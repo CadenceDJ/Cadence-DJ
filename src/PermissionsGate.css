@@ -1,0 +1,238 @@
+/* ── PermissionsGate — Cadence access dialog ── */
+
+.pgate {
+  position: fixed; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: #0c0c14;
+  overflow: hidden;
+}
+
+.pgate-bg {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+}
+.pgate-orb {
+  position: absolute; border-radius: 50%;
+  filter: blur(110px); pointer-events: none;
+}
+.pgate-orb.a {
+  width: 55vw; height: 55vw; top: -16%; left: -12%;
+  background: radial-gradient(ellipse, rgba(15,65,210,.28) 0%, transparent 70%);
+  animation: orbDriftA 20s ease-in-out infinite alternate;
+}
+.pgate-orb.b {
+  width: 45vw; height: 45vw; bottom: -12%; right: -10%;
+  background: radial-gradient(ellipse, rgba(100,20,200,.20) 0%, transparent 70%);
+  animation: orbDriftB 26s ease-in-out infinite alternate;
+}
+
+@keyframes orbDriftA {
+  0%   { transform: translate(0, 0)    scale(1.0); opacity: 0.8; }
+  50%  { transform: translate(6%, 4%)  scale(1.15); opacity: 1.0; }
+  100% { transform: translate(3%, 8%)  scale(0.92); opacity: 0.7; }
+}
+@keyframes orbDriftB {
+  0%   { transform: translate(0, 0)     scale(1.0); opacity: 0.8; }
+  50%  { transform: translate(-5%, -3%) scale(1.12); opacity: 1.0; }
+  100% { transform: translate(-8%, 4%)  scale(0.90); opacity: 0.6; }
+}
+
+/* ── Floating logo tile collage ── */
+.pgate-logo-bg {
+  position: absolute; inset: 0; overflow: hidden;
+}
+.pgate-logo-tile {
+  position: absolute;
+  transform-origin: center center;
+  animation: tileFloat linear infinite both;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.pgate-logo-tile svg { width: 100%; height: 100%; display: block; }
+
+/* Far layer — dim, slow, barely moving */
+.pgate-tile-l0 {
+  opacity: 0.07;
+  filter: blur(1.5px);
+  animation-name: tileFloatFar;
+}
+/* Mid layer — medium, moderate motion */
+.pgate-tile-l1 {
+  opacity: 0.13;
+  filter: blur(0.5px);
+  animation-name: tileFloatMid;
+}
+/* Near layer — brighter, more motion, subtle pulse */
+.pgate-tile-l2 {
+  opacity: 0.20;
+  filter: blur(0px);
+  animation-name: tileFloatNear;
+}
+
+@keyframes tileFloatFar {
+  0%   { transform: rotate(var(--tile-rot)) translate(0px, 0px)   scale(1.00); }
+  25%  { transform: rotate(calc(var(--tile-rot) + 3deg))  translate(6px,  -10px) scale(1.01); }
+  50%  { transform: rotate(calc(var(--tile-rot) + 5deg))  translate(0px,  -18px) scale(0.99); }
+  75%  { transform: rotate(calc(var(--tile-rot) + 2deg))  translate(-6px, -8px)  scale(1.01); }
+  100% { transform: rotate(var(--tile-rot)) translate(0px, 0px)   scale(1.00); }
+}
+
+@keyframes tileFloatMid {
+  0%   { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.13; }
+  20%  { transform: rotate(calc(var(--tile-rot) - 5deg)) translate(14px, -14px) scale(1.04); opacity: 0.16; }
+  50%  { transform: rotate(calc(var(--tile-rot) + 8deg)) translate(0px,  -26px) scale(0.97); opacity: 0.10; }
+  80%  { transform: rotate(calc(var(--tile-rot) - 3deg)) translate(-10px,-12px) scale(1.03); opacity: 0.15; }
+  100% { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.13; }
+}
+
+@keyframes tileFloatNear {
+  0%   { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.20; }
+  15%  { transform: rotate(calc(var(--tile-rot) + 9deg))  translate(16px, -18px) scale(1.06); opacity: 0.26; }
+  40%  { transform: rotate(calc(var(--tile-rot) - 6deg))  translate(8px,  -32px) scale(0.95); opacity: 0.16; }
+  65%  { transform: rotate(calc(var(--tile-rot) + 12deg)) translate(-14px,-20px) scale(1.05); opacity: 0.24; }
+  85%  { transform: rotate(calc(var(--tile-rot) - 4deg))  translate(-6px, -8px)  scale(0.98); opacity: 0.18; }
+  100% { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.20; }
+}
+
+/* Card */
+.pgate-card {
+  position: relative; z-index: 1;
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center;
+  width: clamp(300px, 36vw, 400px);
+  padding: clamp(32px, 5vh, 48px) clamp(28px, 4vw, 40px) clamp(24px, 3.5vh, 34px);
+  border-radius: 26px;
+  background: rgba(14,14,24,0.78);
+  border: 1px solid rgba(255,255,255,0.13);
+  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.10) inset,
+    0 24px 64px rgba(0,0,0,.58),
+    0 0 0 0.5px rgba(255,255,255,0.06);
+  animation: pgateSpringIn 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes pgateSpringIn {
+  0%   { opacity: 0; transform: scale(0.78) translateY(48px); }
+  45%  { opacity: 1; transform: scale(1.04) translateY(-10px); }
+  65%  { transform: scale(0.97) translateY(4px); }
+  80%  { transform: scale(1.015) translateY(-2px); }
+  90%  { transform: scale(0.995) translateY(1px); }
+  100% { transform: scale(1) translateY(0); }
+}
+
+/* Exit — card lifts and fades as sound plays */
+.pgate-card-exit {
+  animation: pgateSpringOut 400ms cubic-bezier(0.4, 0, 1, 1) forwards !important;
+}
+.pgate-card-exit ~ * { pointer-events: none; }
+
+@keyframes pgateSpringOut {
+  0%   { opacity: 1; transform: scale(1) translateY(0); }
+  40%  { opacity: 1; transform: scale(1.03) translateY(-8px); }
+  100% { opacity: 0; transform: scale(0.92) translateY(-28px); }
+}
+
+/* Icon */
+.pgate-icon {
+  width: 72px; height: 72px; border-radius: 22px;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(145deg, rgba(30,60,180,.28), rgba(80,40,200,.14));
+  border: 1px solid rgba(90,130,255,.28);
+  margin-bottom: 20px;
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.10) inset,
+    0 0 32px rgba(70,110,255,.18);
+  animation: pgateChildIn 500ms cubic-bezier(0.22,1,0.36,1) 300ms both;
+}
+
+.pgate-title {
+  font-size: clamp(17px, 2.1vw, 21px);
+  font-weight: 700; letter-spacing: -.030em;
+  color: rgba(255,255,255,0.97);
+  line-height: 1.22; margin-bottom: 10px;
+  animation: pgateChildIn 500ms cubic-bezier(0.22,1,0.36,1) 370ms both;
+}
+
+.pgate-body {
+  font-size: 13.5px; color: rgba(255,255,255,0.72);
+  line-height: 1.62; letter-spacing: -.01em;
+  margin-bottom: 16px;
+  max-width: 280px;
+  animation: pgateChildIn 500ms cubic-bezier(0.22,1,0.36,1) 430ms both;
+}
+
+/* Bullet points */
+.pgate-bullets {
+  display: flex; flex-direction: column; gap: 7px;
+  width: 100%; margin-bottom: 24px;
+  padding: 14px 16px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.08);
+  text-align: left;
+  animation: pgateChildIn 500ms cubic-bezier(0.22,1,0.36,1) 490ms both;
+}
+.pgate-bullet {
+  display: flex; align-items: flex-start; gap: 10px;
+  font-size: 12.5px; color: rgba(255,255,255,0.68);
+  line-height: 1.5; letter-spacing: -.008em;
+}
+.pgate-bullet-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: rgba(90,140,255,0.75);
+  margin-top: 5px; flex-shrink: 0;
+}
+
+/* Buttons */
+.pgate-actions {
+  display: flex; flex-direction: column; align-items: center;
+  gap: 10px; width: 100%;
+  animation: pgateChildIn 500ms cubic-bezier(0.22,1,0.36,1) 550ms both;
+}
+
+@keyframes pgateChildIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.pgate-btn-allow {
+  width: 100%; padding: 14px 0;
+  background: linear-gradient(160deg, #1e93ff 0%, #0070e0 100%);
+  color: #fff; border: none; border-radius: 13px;
+  font-size: 15px; font-weight: 600; letter-spacing: -.018em;
+  cursor: pointer;
+  box-shadow:
+    0 1px 0 rgba(255,255,255,.22) inset,
+    0 6px 24px rgba(10,132,255,.40);
+  transition: transform 150ms ease, box-shadow 150ms ease, opacity 150ms ease;
+  animation: btnGlowPulse 2.4s ease-in-out 1100ms infinite;
+}
+@keyframes btnGlowPulse {
+  0%, 100% { box-shadow: 0 1px 0 rgba(255,255,255,.22) inset, 0 6px 24px rgba(10,132,255,.40); }
+  50%       { box-shadow: 0 1px 0 rgba(255,255,255,.28) inset, 0 8px 36px rgba(10,132,255,.70); }
+}
+.pgate-btn-allow:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 1px 0 rgba(255,255,255,.26) inset, 0 10px 30px rgba(10,132,255,.52);
+}
+.pgate-btn-allow:active  { transform: scale(0.97); }
+.pgate-btn-allow:disabled { opacity: 0.60; cursor: wait; transform: none; }
+
+.pgate-btn-skip {
+  background: transparent; border: none;
+  color: rgba(255,255,255,0.42); font-size: 13.5px; font-weight: 500;
+  cursor: pointer; padding: 4px 12px; border-radius: 8px;
+  transition: color 150ms ease, background 150ms ease;
+}
+.pgate-btn-skip:hover { color: rgba(255,255,255,0.62); background: rgba(255,255,255,.06); }
+.pgate-btn-skip:disabled { opacity: 0.45; cursor: wait; }
+
+/* Hint */
+.pgate-hint {
+  margin-top: 16px;
+  font-size: 11px;
+  color: rgba(255,255,255,0.34);
+  letter-spacing: -.005em;
+  text-align: center;
+  line-height: 1.5;
+}

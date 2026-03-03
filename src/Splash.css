@@ -1,0 +1,250 @@
+/* ═══════════════════════════════════════════════════════════
+   CADENCE — First-launch Splash
+   ═══════════════════════════════════════════════════════════ */
+
+.splash {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: #0c0c14;
+  z-index: 1000;
+  overflow: hidden;
+  cursor: default;
+  -webkit-app-region: no-drag;
+}
+
+.splash.splash-out .splash-orb,
+.splash.splash-out .splash-ring,
+.splash.splash-out .splash-mark,
+.splash.splash-out .splash-tagline,
+.splash.splash-out .splash-bar-wrap,
+.splash.splash-out .splash-bar-label {
+  animation: splashPartExit 440ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+@keyframes splashPartExit {
+  to { opacity: 0; transform: scale(0.96); }
+}
+
+/* Wordmark: brief glow bloom → launches upward and fades */
+.splash.splash-out .splash-wordmark {
+  animation: splashWordLaunch 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes splashWordLaunch {
+  0%   { opacity: 1; transform: scale(1)    translateY(0);     filter: brightness(1); }
+  38%  { opacity: 1; transform: scale(1.07) translateY(-2px);  filter: brightness(1.9) drop-shadow(0 0 38px rgba(255,107,53,1.0)) drop-shadow(0 0 70px rgba(200,80,180,0.7)); }
+  100% { opacity: 0; transform: scale(1.10) translateY(-16px); filter: brightness(2.2); }
+}
+
+/* ── Background orbs ── */
+.splash-orb {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(120px);
+  pointer-events: none;
+}
+.splash-orb.a {
+  width: 60vw; height: 60vw;
+  top: -20%; left: -15%;
+  background: radial-gradient(ellipse, rgba(255, 107, 53, 0.18) 0%, transparent 70%);
+  animation: splashOrbA 3s ease-out forwards;
+}
+.splash-orb.b {
+  width: 50vw; height: 50vw;
+  bottom: -18%; right: -12%;
+  background: radial-gradient(ellipse, rgba(120, 60, 220, 0.15) 0%, transparent 70%);
+  animation: splashOrbB 3s ease-out forwards;
+}
+@keyframes splashOrbA {
+  from { opacity: 0; transform: translate(-30px, 20px) scale(0.8); }
+  to   { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes splashOrbB {
+  from { opacity: 0; transform: translate(30px, -20px) scale(0.8); }
+  to   { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+
+/* ── Ring pulse behind logo ── */
+.splash-ring {
+  position: absolute;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 107, 53, 0.15);
+  animation: ringPulse 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  pointer-events: none;
+}
+.splash-ring:nth-child(1) { width: 220px; height: 220px; animation-delay: 0.4s; }
+.splash-ring:nth-child(2) { width: 340px; height: 340px; animation-delay: 0.6s; border-color: rgba(200, 80, 180, 0.10); }
+.splash-ring:nth-child(3) { width: 480px; height: 480px; animation-delay: 0.8s; border-color: rgba(120, 60, 220, 0.05); }
+
+@keyframes ringPulse {
+  from { opacity: 0; transform: scale(0.6); }
+  30%  { opacity: 1; }
+  to   { opacity: 0; transform: scale(1.1); }
+}
+
+/* ── Content wrapper ── */
+.splash-content {
+  display: flex; flex-direction: column;
+  align-items: center; gap: 0;
+  position: relative; z-index: 1;
+}
+
+/* ── Logo mark (vinyl record icon) ── */
+.splash-mark {
+  width: 72px; height: 72px;
+  margin-bottom: 20px;
+  animation: markReveal 900ms cubic-bezier(0.22, 1, 0.36, 1) 200ms both;
+}
+@keyframes markReveal {
+  from { opacity: 0; transform: scale(0.7) rotate(-20deg); }
+  to   { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+
+.splash-mark svg {
+  display: block;
+}
+
+/* ── Wordmark ── */
+.splash-wordmark {
+  font-size: clamp(52px, 8vw, 88px);
+  font-weight: 800;
+  letter-spacing: -0.058em;
+  line-height: 0.90;
+  background: linear-gradient(135deg,
+    #ff6b35  0%,
+    #c850b4  40%,
+    #783cdc  60%,
+    #ff6b35  100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  padding-right: 0.28em;
+  overflow: visible;
+  animation:
+    wordmarkReveal 1000ms cubic-bezier(0.22, 1, 0.36, 1) 400ms both,
+    splashWordShimmer 5.4s linear 1.4s infinite;
+  filter:
+    drop-shadow(0 0 14px rgba(255,107,53,0.40))
+    drop-shadow(0 0 34px rgba(200,80,180,0.25));
+}
+@keyframes wordmarkReveal {
+  from { opacity: 0; transform: translateY(16px); filter: blur(8px); }
+  to   { opacity: 1; transform: translateY(0);    filter: blur(0); }
+}
+
+/* Seamless shimmer */
+@keyframes splashWordShimmer {
+  0%   { background-position: 0%   center; }
+  100% { background-position: 200% center; }
+}
+
+/* ── Tagline ── */
+.splash-tagline {
+  font-size: clamp(13px, 1.4vw, 16px);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.30);
+  margin-top: 12px;
+  animation: taglineReveal 800ms cubic-bezier(0.22, 1, 0.36, 1) 700ms both;
+}
+@keyframes taglineReveal {
+  from { opacity: 0; transform: translateY(8px); letter-spacing: 0.24em; }
+  to   { opacity: 1; transform: translateY(0);   letter-spacing: 0.12em; }
+}
+
+/* ── Loading bar ── */
+.splash-bar-wrap {
+  position: absolute;
+  bottom: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 120px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.08);
+  overflow: hidden;
+  animation: barWrapFade 400ms ease 600ms both;
+}
+@keyframes barWrapFade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.splash-bar {
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #f97316, #ec4899, #8b5cf6);
+  box-shadow: 0 0 8px rgba(236, 72, 153, 0.6);
+  animation: barFill 12s cubic-bezier(0.1, 0, 0.2, 1) 700ms both;
+}
+@keyframes barFill {
+  from { width: 0%; }
+  85%  { width: 92%; }
+  to   { width: 100%; }
+}
+
+/* ── Bar status label ── */
+.splash-bar-label {
+  position: absolute;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(255,255,255,0.28);
+  animation: labelFadeIn 300ms ease both;
+}
+@keyframes labelFadeIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ── Full-window glare sweep — fires just before transition to onboarding ── */
+.splash-glare {
+  position: absolute; inset: 0; z-index: 100; pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255,255,255,0.02) 20%,
+    rgba(255,255,255,0.60) 50%,
+    rgba(255,255,255,0.02) 80%,
+    transparent 100%
+  );
+  animation: splashGlareSweep 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+@keyframes splashGlareSweep {
+  from { transform: translateX(-130%); }
+  to   { transform: translateX(130%); }
+}
+
+/* ── Reduced motion — skip everything ── */
+@media (prefers-reduced-motion: reduce) {
+  .splash, .splash-orb, .splash-mark, .splash-mark svg,
+  .splash-wordmark, .splash-tagline, .splash-ring,
+  .splash-bar, .splash-bar-wrap { animation: none !important; }
+  .splash.splash-out { opacity: 0; }
+}
+
+/* ── Full-window glare — Apple-style flash at end of splash ── */
+.splash-glare {
+  position: absolute; inset: 0; z-index: 99; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 40%,
+    rgba(255,255,255,0.72) 0%,
+    rgba(200,220,255,0.40) 28%,
+    rgba(100,160,255,0.10) 58%,
+    transparent 80%
+  );
+  animation: splashGlare 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes splashGlare {
+  0%   { opacity: 0; transform: scale(0.7); }
+  35%  { opacity: 1; transform: scale(1.05); }
+  100% { opacity: 0; transform: scale(1.20); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash-glare { display: none; }
+}

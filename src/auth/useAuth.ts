@@ -1,0 +1,47 @@
+// ═══════════════════════════════════════════════════════════════
+//  CADENCE AUTH — React hook
+//
+//  Subscribes to the centralized authClient and re-renders
+//  when auth state changes. Exposes actions for UI binding.
+// ═══════════════════════════════════════════════════════════════
+
+import { useState, useEffect, useCallback, useMemo } from "react";
+import {
+  getAuthState,
+  subscribeAuth,
+  signIn as doSignIn,
+  signOut as doSignOut,
+  isSignInInFlight,
+} from "./authClient.ts";
+import type { AuthState } from "./types.ts";
+
+export interface UseAuthReturn {
+  /** Current auth state snapshot */
+  auth: Readonly<AuthState>;
+  /** Start sign-in (opens browser, no-ops if already in-flight) */
+  signIn: () => Promise<void>;
+  /** Sign out (clears state + persisted profile) */
+  signOut: () => void;
+  /** True if browser is open waiting for callback */
+  inFlight: boolean;
+}
+
+export function useAuth(): UseAuthReturn {
+  const [auth, setAuth] = useState<AuthState>(getAuthState);
+
+  useEffect(() => {
+    // Sync on mount (state may have changed between render and effect)
+    setAuth(getAuthState());
+    return subscribeAuth(setAuth);
+  }, []);
+
+  const signIn  = useCallback(() => doSignIn(), []);
+  const signOut = useCallback(() => doSignOut(), []);
+
+  return useMemo(() => ({
+    auth,
+    signIn,
+    signOut,
+    inFlight: isSignInInFlight(),
+  }), [auth, signIn, signOut]);
+}

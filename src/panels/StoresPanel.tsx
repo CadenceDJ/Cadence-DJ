@@ -1,0 +1,750 @@
+import { useState, useEffect, useRef } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
+
+// ── Types ─────────────────────────────────────────────────────
+interface Profile { display_name: string; avatar_url?: string; plan?: string; followers?: number; }
+interface OAuthStatus { connected: boolean; profile?: Profile; }
+interface AllStatus { spotify: OAuthStatus; soundcloud: OAuthStatus; apple: OAuthStatus; }
+
+interface TrackResult {
+  source: string; title: string; artist: string; album: string; genre: string;
+  year: number | null; duration_ms: number | null; artwork_url: string;
+  store_url: string; preview_url: string; track_number: number | null;
+  isrc: string | null; label: string | null; bpm: number | null; key: string | null;
+  popularity: number | null; spotify_id?: string;
+  energy?: number; danceability?: number; valence?: number; _score?: number;
+}
+
+interface DiffField {
+  field: string; current: string|number|null; suggested: string|number|null;
+  changed: boolean; confidence: number; apply: boolean;
+}
+interface AnalysisResult {
+  track_id: number; track_title: string; track_artist: string;
+  best_match: TrackResult | null; best_score: number; diff: DiffField[];
+  service_counts: Record<string,number>; top_results: TrackResult[];
+}
+
+const API = "http://localhost:8000";
+
+const PLATFORMS = [
+  { id: "apple",      label: "Apple Music", color: "#FC3C44", hasApi: true,  alwaysOn: true  },
+  { id: "spotify",    label: "Spotify",     color: "#1DB954", hasApi: true,  alwaysOn: false },
+  { id: "soundcloud", label: "SoundCloud",  color: "#FF5500", hasApi: true,  alwaysOn: false },
+  { id: "beatport",   label: "Beatport",    color: "#01FF95", hasApi: false, alwaysOn: false },
+  { id: "beatsource", label: "BeatSource",  color: "#FF6B35", hasApi: false, alwaysOn: false },
+];
+
+const FIELD_LABELS: Record<string,string> = {
+  title:"Title", artist:"Artist", album:"Album", genre:"Genre",
+  year:"Year", label:"Label", bpm:"BPM", key:"Key",
+};
+
+const PLATFORM_DESCS: Record<string,string> = {
+  spotify:    "Spotify has the deepest catalog worldwide. Connecting gives you live search, audio features (BPM, key, energy), and cross-analysis.",
+  soundcloud: "SoundCloud is essential for DJ culture — underground tracks, unreleased edits, and exclusive uploads not found anywhere else.",
+  beatport:   "Beatport is the DJ store of record. Opening Beatport from here searches their full catalog in your default browser.",
+  beatsource: "BeatSource is Beatport's open-format platform covering hip-hop, pop, latin, and more — perfect for open-format DJs.",
+};
+
+// ── Icons ─────────────────────────────────────────────────────
+const SearchIcon   = () => <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><circle cx="5.5" cy="5.5" r="4" stroke="currentColor" strokeWidth="1.3"/><path d="M9 9 L11.5 11.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>;
+const ExternalIcon = () => <svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M5.5 1 L9 1 L9 4.5 M9 1 L4.5 5.5 M2 3.5 L2 8 L6.5 8 L6.5 5.5" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+const SparkIcon    = () => <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1 L7 5 L11 6 L7 7 L6 11 L5 7 L1 6 L5 5 Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" fill="none"/></svg>;
+const CheckIcon    = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2.5 5.5 L4.5 7.5 L8.5 3.5" stroke="var(--green)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+
+// ── Service logos (SVG) ────────────────────────────────────────
+function ServiceLogo({ id, size = 40 }: { id: string; size?: number }) {
+  const s = size;
+  switch (id) {
+    case "spotify":
+      return (
+        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
+          <circle cx="20" cy="20" r="20" fill="#1DB954"/>
+          {/* Three arcs — the Spotify soundwave mark */}
+          <path d="M11 15.5c4.8-1.9 10.3-1.9 15.1 0" stroke="#fff" strokeWidth="2.6" strokeLinecap="round"/>
+          <path d="M12.5 20.5c3.9-1.5 8.3-1.5 12.2 0" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"/>
+          <path d="M14 25c2.8-1.1 5.8-1.1 8.6 0"    stroke="#fff" strokeWidth="2.2" strokeLinecap="round"/>
+        </svg>
+      );
+    case "soundcloud":
+      return (
+        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
+          <circle cx="20" cy="20" r="20" fill="#FF5500"/>
+          {/* SoundCloud waveform bars + cloud */}
+          <rect x="9"  y="22" width="2.5" height="7" rx="1.2" fill="#fff" opacity="0.55"/>
+          <rect x="13" y="19" width="2.5" height="10" rx="1.2" fill="#fff" opacity="0.70"/>
+          <rect x="17" y="16" width="2.5" height="13" rx="1.2" fill="#fff"/>
+          <rect x="21" y="18" width="2.5" height="11" rx="1.2" fill="#fff"/>
+          <rect x="25" y="20" width="2.5" height="9"  rx="1.2" fill="#fff" opacity="0.80"/>
+          <rect x="29" y="22" width="2.5" height="7"  rx="1.2" fill="#fff" opacity="0.55"/>
+        </svg>
+      );
+    case "apple":
+      return (
+        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
+          <circle cx="20" cy="20" r="20" fill="#FC3C44"/>
+          {/* Music note */}
+          <path d="M16 27V15l11-2.5V24" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+          <circle cx="14" cy="27" r="3" fill="#fff"/>
+          <circle cx="25" cy="24" r="3" fill="#fff"/>
+        </svg>
+      );
+    case "beatport":
+      return (
+        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
+          <circle cx="20" cy="20" r="20" fill="#01FF95"/>
+          {/* Stylised B */}
+          <path d="M14 12h8a4 4 0 0 1 0 8h-8V12z" fill="#000"/>
+          <path d="M14 20h9a4 4 0 0 1 0 8h-9V20z" fill="#000"/>
+          <rect x="14" y="12" width="2.5" height="16" rx="1" fill="#000"/>
+        </svg>
+      );
+    case "beatsource":
+      return (
+        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
+          <circle cx="20" cy="20" r="20" fill="#FF6B35"/>
+          {/* Waveform / equalizer mark */}
+          <rect x="10" y="18" width="3" height="8"  rx="1.5" fill="#fff"/>
+          <rect x="15" y="14" width="3" height="12" rx="1.5" fill="#fff"/>
+          <rect x="20" y="17" width="3" height="9"  rx="1.5" fill="#fff"/>
+          <rect x="25" y="12" width="3" height="14" rx="1.5" fill="#fff"/>
+          <rect x="30" y="16" width="3" height="10" rx="1.5" fill="#fff" opacity="0.7"/>
+        </svg>
+      );
+    default:
+      return <div style={{ width: s, height: s, borderRadius: "50%", background: "#444" }}/>;
+  }
+}
+
+
+
+function formatDuration(ms: number | null) {
+  if (!ms) return "";
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+}
+
+function SourceBadge({ source }: { source: string }) {
+  const p = PLATFORMS.find(x => x.id === source);
+  return <span className="stores-source-badge" style={{ borderColor: p?.color, color: p?.color }}>{p?.label || source}</span>;
+}
+
+// ── Connect card (shown when not connected) ───────────────────
+function ConnectCard({ provider, onConnect }: { provider: typeof PLATFORMS[0]; onConnect: () => void }) {
+  const [connecting, setConnecting] = useState(false);
+  const [connectError, setConnectError] = useState<string | null>(null);
+
+  async function handleConnect() {
+    setConnecting(true);
+    setConnectError(null);
+    try {
+      onConnect(); // Parent handles API call + openUrl
+    } catch (err: any) {
+      console.error("Connect failed:", err);
+      setConnectError(err?.message || "Could not connect. Is the backend running?");
+    }
+    setConnecting(false);
+  }
+
+  return (
+    <div className="stores-connect-card">
+      <div className="stores-connect-icon-wrap">
+        <div className="stores-connect-logo-glow" style={{ "--svc-color": provider.color } as any}>
+          <ServiceLogo id={provider.id} size={56} />
+        </div>
+      </div>
+      <div className="stores-connect-body">
+        <div className="stores-connect-title">Connect your {provider.label} account</div>
+        <div className="stores-connect-desc">{PLATFORM_DESCS[provider.id]}</div>
+        <div className="stores-connect-steps">
+          <div className="stores-connect-step"><span className="stores-step-num">1</span> Click Connect below</div>
+          <div className="stores-connect-step"><span className="stores-step-num">2</span> Approve in {provider.label}</div>
+          <div className="stores-connect-step"><span className="stores-step-num">3</span> Return here — you're in</div>
+        </div>
+      </div>
+      <button
+        className="stores-connect-btn"
+        style={{ "--conn-color": provider.color } as any}
+        onClick={handleConnect}
+        disabled={connecting}
+      >
+        {connecting
+          ? <><div className="stores-spinner" /> Opening {provider.label}…</>
+          : <>Connect {provider.label}</>}
+      </button>
+      <div className="stores-connect-note">
+        You'll be asked to approve once. Cadence never sees your password.
+      </div>
+      {connectError && (
+        <div className="stores-connect-error">{connectError}</div>
+      )}
+    </div>
+  );
+}
+
+// ── Connected account header ───────────────────────────────────
+function ConnectedHeader({ provider, status, onDisconnect }: {
+  provider: typeof PLATFORMS[0];
+  status: OAuthStatus;
+  onDisconnect: () => void;
+}) {
+  return (
+    <div className="stores-conn-header">
+      {status.profile?.avatar_url
+        ? <img src={status.profile.avatar_url} className="stores-conn-avatar" alt="" />
+        : <div className="stores-conn-avatar-placeholder" style={{ background: provider.color + "33" }}>
+            <div style={{ color: provider.color, fontSize: 14, fontWeight: 800 }}>
+              {(status.profile?.display_name || "?")[0].toUpperCase()}
+            </div>
+          </div>}
+      <div className="stores-conn-info">
+        <div className="stores-conn-name">{status.profile?.display_name || "Connected"}</div>
+        <div className="stores-conn-meta">
+          <div className="stores-conn-logo-sm"><ServiceLogo id={provider.id} size={16}/></div>
+          <span className="stores-conn-name-sm" style={{ color: provider.color }}>{provider.label}</span>
+          {status.profile?.plan === "premium" && <span className="stores-conn-plan">Premium</span>}
+          {status.profile?.followers !== undefined && status.profile.followers > 0 && (
+            <span className="stores-conn-followers">{status.profile.followers.toLocaleString()} followers</span>
+          )}
+        </div>
+      </div>
+      <button className="stores-disconnect-btn" onClick={onDisconnect}>Disconnect</button>
+    </div>
+  );
+}
+
+// ── Result row ────────────────────────────────────────────────
+function ResultRow({ result, onApply, applied }: {
+  result: TrackResult; onApply: () => void; applied: boolean;
+}) {
+  return (
+    <div className="stores-result-row">
+      {result.artwork_url
+        ? <img className="stores-artwork" src={result.artwork_url} alt="" loading="lazy"/>
+        : <div className="stores-artwork-placeholder"/>}
+      <div className="stores-result-meta">
+        <div className="stores-result-title">{result.title}</div>
+        <div className="stores-result-artist">{result.artist}</div>
+        <div className="stores-result-detail">
+          {result.album    && <span>{result.album}</span>}
+          {result.genre    && <><span className="stores-sep">·</span><span>{result.genre}</span></>}
+          {result.year     && <><span className="stores-sep">·</span><span>{result.year}</span></>}
+          {result.duration_ms && <><span className="stores-sep">·</span><span>{formatDuration(result.duration_ms)}</span></>}
+          {result.bpm      && <><span className="stores-sep">·</span><span>{result.bpm} BPM</span></>}
+          {result.key      && <><span className="stores-sep">·</span><span>{result.key}</span></>}
+        </div>
+      </div>
+      <div className="stores-result-actions">
+        <SourceBadge source={result.source} />
+        {result.preview_url && (
+          <audio controls src={result.preview_url} className="stores-preview-audio" title="Preview"/>
+        )}
+        <button className={`stores-apply-btn ${applied ? "stores-apply-done" : ""}`} onClick={onApply}>
+          {applied ? <><CheckIcon /> Applied</> : "Apply Metadata"}
+        </button>
+        {result.store_url && (
+          <a className="stores-open-link" href={result.store_url} target="_blank" rel="noreferrer">
+            <ExternalIcon /> Open
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Cross-Analyze panel ────────────────────────────────────────
+function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
+  const [trackId,     setTrackId]     = useState("");
+  const [analyzing,   setAnalyzing]   = useState(false);
+  const [analysis,    setAnalysis]    = useState<AnalysisResult | null>(null);
+  const [applyDone,   setApplyDone]   = useState<Record<string,boolean>>({});
+  const [fieldFlags,  setFieldFlags]  = useState<Record<string,boolean>>({});
+  const [error,       setError]       = useState<string|null>(null);
+
+  const connectedServices = Object.entries(authStatus)
+    .filter(([,s]) => s.connected)
+    .map(([k]) => k);
+
+  async function handleAnalyze() {
+    const id = parseInt(trackId.trim());
+    if (!id) return;
+    setAnalyzing(true); setAnalysis(null); setError(null);
+    try {
+      const res  = await fetch(`${API}/metadata/analyze/${id}`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
+      });
+      const data: AnalysisResult = await res.json();
+      if ("error" in (data as any)) { setError((data as any).error); }
+      else {
+        setAnalysis(data);
+        const flags: Record<string,boolean> = {};
+        data.diff.forEach(d => { flags[d.field] = d.apply; });
+        setFieldFlags(flags);
+      }
+    } catch { setError("Could not reach backend."); }
+    setAnalyzing(false);
+  }
+
+  async function handleApplySelected() {
+    if (!analysis) return;
+    const payload: Record<string,any> = {};
+    analysis.diff.forEach(d => {
+      if (fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
+    });
+    if (!Object.keys(payload).length) return;
+    const res  = await fetch(`${API}/metadata/apply/${analysis.track_id}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      const done: Record<string,boolean> = {};
+      Object.keys(payload).forEach(k => { done[k] = true; });
+      setApplyDone(done);
+    }
+  }
+
+  const changedFields  = analysis?.diff.filter(d => d.changed) ?? [];
+  const selectedCount  = changedFields.filter(d => fieldFlags[d.field]).length;
+
+  return (
+    <div className="stores-analyze-panel">
+      <div className="stores-analyze-intro">
+        <SparkIcon />
+        <span>
+          Query all connected services at once and get a field-by-field metadata diff.
+          {connectedServices.length === 0 && <> Connect at least one service above first.</>}
+        </span>
+      </div>
+      <div className="stores-analyze-search">
+        <input className="stores-analyze-input" type="number" placeholder="Track ID from your library"
+          value={trackId} onChange={e => setTrackId(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && handleAnalyze()}/>
+        <button className="stores-analyze-btn" onClick={handleAnalyze}
+          disabled={!trackId.trim() || analyzing || connectedServices.length === 0}>
+          {analyzing ? <div className="stores-spinner"/> : "Analyze"}
+        </button>
+      </div>
+      {error && <div className="stores-analyze-error">{error}</div>}
+      {analysis && (
+        <div className="stores-analyze-results">
+          <div className="stores-analyze-head">
+            <div className="stores-analyze-track">
+              {analysis.best_match?.artwork_url && (
+                <img src={analysis.best_match.artwork_url} alt="" className="stores-analyze-art"/>
+              )}
+              <div>
+                <div className="stores-analyze-track-title">{analysis.track_title}</div>
+                <div className="stores-analyze-track-artist">{analysis.track_artist}</div>
+              </div>
+            </div>
+            <div className="stores-analyze-score-wrap">
+              <div className={`stores-analyze-score ${analysis.best_score>=80?"high":analysis.best_score>=50?"mid":"low"}`}>
+                {analysis.best_score}%
+              </div>
+              <div className="stores-analyze-score-label">match confidence</div>
+            </div>
+          </div>
+          <div className="stores-analyze-services">
+            {Object.entries(analysis.service_counts).map(([s,n]) => (
+              <span key={s} className="stores-service-chip">
+                <span className="stores-service-dot" style={{ background: PLATFORMS.find(p=>p.id===s)?.color }}/>
+                {n} from {PLATFORMS.find(p=>p.id===s)?.label||s}
+              </span>
+            ))}
+          </div>
+          {changedFields.length > 0 ? (
+            <>
+              <div className="stores-diff-label">{changedFields.length} field{changedFields.length!==1?"s":""} can be updated</div>
+              <div className="stores-diff-table">
+                {analysis.diff.map(d => (
+                  <div key={d.field} className={`stores-diff-row ${d.changed?"changed":"same"}`}>
+                    <div className="stores-diff-field">{FIELD_LABELS[d.field]||d.field}</div>
+                    <div className="stores-diff-current">{d.current!==null?String(d.current):<span className="stores-diff-empty">empty</span>}</div>
+                    {d.changed ? (
+                      <>
+                        <div className="stores-diff-arrow">→</div>
+                        <div className="stores-diff-suggested">{String(d.suggested)}</div>
+                        <div className="stores-diff-confidence">{d.confidence}%</div>
+                        <label className="stores-diff-toggle">
+                          <input type="checkbox" checked={!!fieldFlags[d.field]}
+                            onChange={e => setFieldFlags(p=>({...p,[d.field]:e.target.checked}))}/>
+                          <span className="stores-diff-toggle-track"/>
+                        </label>
+                      </>
+                    ) : (
+                      <div className="stores-diff-same-badge">✓ Same</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="stores-diff-actions">
+                <button className="stores-apply-selected-btn" disabled={selectedCount===0} onClick={handleApplySelected}>
+                  Apply {selectedCount} Selected Field{selectedCount!==1?"s":""}
+                </button>
+                {Object.keys(applyDone).length > 0 && (
+                  <span className="stores-applied-confirm"><CheckIcon/> {Object.keys(applyDone).length} fields updated</span>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="stores-diff-clean"><CheckIcon/> Metadata looks complete — no changes suggested</div>
+          )}
+          {analysis.best_match?.energy !== undefined && (
+            <div className="stores-spotify-extras">
+              <div className="stores-extras-label">Spotify Audio Analysis</div>
+              <div className="stores-extras-row">
+                {[
+                  {label:"Energy",       value:analysis.best_match.energy},
+                  {label:"Danceability", value:analysis.best_match.danceability},
+                  {label:"Mood",         value:analysis.best_match.valence},
+                ].map(({label,value}) => value!=null?(
+                  <div key={label} className="stores-extras-pill">
+                    <div className="stores-extras-bar"><div className="stores-extras-fill" style={{width:`${value}%`}}/></div>
+                    <div className="stores-extras-pill-label">{label}</div>
+                    <div className="stores-extras-pill-val">{value}%</div>
+                  </div>
+                ):null)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────
+export default function StoresPanel() {
+  const [tab,        setTab]       = useState("apple");
+  const [query,      setQuery]     = useState("");
+  const [loading,    setLoading]   = useState(false);
+  const [results,    setResults]   = useState<TrackResult[]>([]);
+  const [links,      setLinks]     = useState<Record<string,any>>({});
+  const [appliedIdx, setAppliedIdx]= useState<number|null>(null);
+  const [authStatus, setAuthStatus]= useState<AllStatus>({
+    spotify:    { connected: false },
+    soundcloud: { connected: false },
+    apple:      { connected: true  },
+  });
+  // Track which services we're currently polling for (waiting for user to approve in browser)
+  const [polling,    setPolling]   = useState<Record<string,boolean>>({});
+  const pollTimers                  = useRef<Record<string,ReturnType<typeof setInterval>>>({});
+
+  // Load OAuth status on mount + listen for OAuth deep-link callbacks
+  useEffect(() => {
+    loadStatus();
+
+    // Tauri fires "deep-link-oauth" when macOS delivers cadence://oauth/callback?code=...
+    let unlisten: (() => void) | null = null;
+    listen<string>("deep-link-oauth", async (event) => {
+      const url = event.payload;
+      // Parse cadence://oauth/spotify/callback?code=...&state=...
+      //      or cadence://oauth/soundcloud/callback?code=...&state=...
+      try {
+        // Custom schemes need a fake base for URL parsing
+        const normalized = url.replace("cadence://", "https://cadence.app/");
+        const parsed     = new URL(normalized);
+        const parts      = parsed.pathname.split("/").filter(Boolean);
+        // parts = ["oauth", "spotify", "callback"]
+        const provider   = parts[1] as string;
+        const code       = parsed.searchParams.get("code") || "";
+        const state      = parsed.searchParams.get("state") || "";
+        const error      = parsed.searchParams.get("error") || "";
+
+        if (error) {
+          console.error("OAuth error from provider:", error);
+          setPolling(p => ({ ...p, [provider]: false }));
+          return;
+        }
+        if (!code || !state || !provider) return;
+
+        // POST to backend to exchange the code for tokens
+        const res  = await fetch(`${API}/oauth/exchange`, {
+          method:  "POST",
+          headers: { "Content-Type": "application/json" },
+          body:    JSON.stringify({ provider, code, state }),
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+          setPolling(p => ({ ...p, [provider]: false }));
+          // Refresh status to get profile info
+          const statusRes = await fetch(`${API}/oauth/${provider}/status`);
+          const status    = await statusRes.json();
+          setAuthStatus(prev => ({ ...prev, [provider]: status }));
+        } else {
+          console.error("Token exchange failed:", data.error);
+          setPolling(p => ({ ...p, [provider]: false }));
+        }
+      } catch (err) {
+        console.error("Deep-link parse error:", err);
+      }
+    }).then(fn => { unlisten = fn; });
+
+    return () => {
+      Object.values(pollTimers.current).forEach(clearInterval);
+      if (unlisten) unlisten();
+    };
+  }, []);
+
+  async function loadStatus() {
+    try {
+      const res  = await fetch(`${API}/oauth/status`);
+      const data = await res.json();
+      setAuthStatus(data);
+    } catch {}
+  }
+
+  async function startPolling(provider: string) {
+    // Clear any existing poll for this provider
+    if (pollTimers.current[provider]) clearInterval(pollTimers.current[provider]);
+    setPolling(p => ({ ...p, [provider]: true }));
+    let attempts = 0;
+    const id = setInterval(async () => {
+      attempts++;
+      // Auto-cancel after 2 minutes — user probably closed the browser tab
+      if (attempts > 120) {
+        clearInterval(id);
+        setPolling(p => ({ ...p, [provider]: false }));
+        return;
+      }
+      try {
+        const res  = await fetch(`${API}/oauth/${provider}/status`);
+        const data: OAuthStatus = await res.json();
+        if (data.connected) {
+          clearInterval(id);
+          setPolling(p => ({ ...p, [provider]: false }));
+          setAuthStatus(prev => ({ ...prev, [provider]: data }));
+        }
+      } catch {}
+    }, 1000);
+    pollTimers.current[provider] = id;
+  }
+
+  async function handleConnect(provider: string) {
+    try {
+      const res  = await fetch(`${API}/oauth/${provider}/start`);
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      if (data.url) {
+        setPolling(p => ({ ...p, [provider]: true }));
+        await openUrl(data.url);
+        startPolling(provider);
+      }
+    } catch (err) {
+      console.error("OAuth start failed:", err);
+      setPolling(p => ({ ...p, [provider]: false }));
+    }
+  }
+
+  async function handleDisconnect(provider: string) {
+    await fetch(`${API}/oauth/${provider}`, { method: "DELETE" });
+    setAuthStatus(prev => ({ ...prev, [provider]: { connected: false } }));
+    setResults([]);
+  }
+
+  const currentPlatform = PLATFORMS.find(p => p.id === tab)!;
+  const isConnected     = (id: string) => authStatus[id as keyof AllStatus]?.connected ?? false;
+
+  async function handleSearch(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    const q = query.trim();
+    if (!q || tab === "analyze" || !currentPlatform.hasApi) return;
+    setLoading(true); setResults([]);
+    try {
+      const [searchRes, linksRes] = await Promise.all([
+        fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${tab}&limit=12`).then(r=>r.json()),
+        fetch(`${API}/metadata/store-links?q=${encodeURIComponent(q)}`).then(r=>r.json()),
+      ]);
+      if (searchRes.error === "not_connected") {
+        // Token expired — reload status and show reconnect
+        await loadStatus();
+        setResults([]);
+      } else {
+        setResults(searchRes.results || []);
+        setLinks(linksRes || {});
+      }
+    } catch (err) {
+      console.error("Search failed:", err);
+      setResults([]);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    if (query.trim() && currentPlatform.hasApi && isConnected(tab)) handleSearch();
+  }, [tab]);
+
+  return (
+    <div className="stores-panel">
+
+      {/* Header */}
+      <div className="stores-header">
+        <div>
+          <div className="stores-title">Music Stores</div>
+          <div className="stores-subtitle">Search platforms · Fix track metadata · Cross-analyze your library</div>
+        </div>
+        <div className="stores-header-pills">
+          {PLATFORMS.filter(p => !p.alwaysOn && !p.hasApi === false).slice(0,3).map(p => (
+            isConnected(p.id)
+              ? <div key={p.id} className="stores-header-pill connected" style={{"--pill-color": p.color} as any}>
+                  <span className="stores-header-pill-dot" style={{ background: p.color }}/>
+                  {p.label}
+                </div>
+              : null
+          ))}
+        </div>
+      </div>
+
+      {/* Search bar */}
+      <form className="stores-search-row" onSubmit={handleSearch}>
+        <div className="stores-search-wrap">
+          <span className="stores-search-icon"><SearchIcon/></span>
+          <input className="stores-search-input" value={query}
+            onChange={e => setQuery(e.target.value)}
+            placeholder={tab === "analyze" ? "Cross-Analyze uses Track IDs from your library…" : "Artist, title, or track name…"}
+            autoComplete="off" spellCheck={false}
+            disabled={tab === "analyze"}
+          />
+        </div>
+        {tab !== "analyze" && (
+          <button type="submit" className="stores-search-btn"
+            disabled={!query.trim() || loading || !currentPlatform.hasApi || (!currentPlatform.alwaysOn && !isConnected(tab))}>
+            {loading ? <div className="stores-spinner"/> : "Search"}
+          </button>
+        )}
+      </form>
+
+      {/* Tabs */}
+      <div className="stores-tabs">
+        {PLATFORMS.map(p => (
+          <button key={p.id}
+            className={`stores-tab ${tab === p.id ? "active" : ""}`}
+            style={tab === p.id ? {"--tab-color": p.color} as any : {}}
+            onClick={() => { setTab(p.id); setResults([]); }}>
+            {p.label}
+            {!p.alwaysOn && !p.hasApi === false && p.hasApi && (
+              isConnected(p.id)
+                ? <span className="stores-tab-dot" style={{ background: p.color }}/>
+                : polling[p.id]
+                  ? <span className="stores-tab-spinner"/>
+                  : null
+            )}
+          </button>
+        ))}
+        <button className={`stores-tab ${tab==="analyze"?"active":""}`}
+          style={tab==="analyze"?{"--tab-color":"#a78bfa"} as any:{}}
+          onClick={() => { setTab("analyze"); setResults([]); }}>
+          <SparkIcon/> Cross-Analyze
+        </button>
+      </div>
+
+      {/* Content */}
+      <div className="stores-content">
+
+        {/* Cross-Analyze */}
+        {tab === "analyze" && <CrossAnalysisPanel authStatus={authStatus}/>}
+
+        {/* Apple Music — always on, no connect needed */}
+        {tab === "apple" && (
+          <div className="stores-apple">
+            {!query && !loading && (
+              <div className="stores-empty-state">
+                <div className="stores-empty-icon"><div className="stores-empty-dot" style={{ background: "#FC3C44" }}/></div>
+                <div className="stores-empty-label">Search Apple Music</div>
+                <div className="stores-empty-sub">Live search from the iTunes catalog — no sign-in needed.</div>
+              </div>
+            )}
+            {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching Apple Music…</div></div>}
+            {!loading && query && results.length === 0 && <div className="stores-empty-state"><div className="stores-empty-label">No results for "{query}"</div></div>}
+            {results.length > 0 && !loading && (
+              <div className="stores-results">
+                {results.map((r,i) => (
+                  <ResultRow key={i} result={r}
+                    onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
+                    applied={appliedIdx === i}/>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Spotify and SoundCloud — require OAuth */}
+        {(tab === "spotify" || tab === "soundcloud") && (
+          <>
+            {isConnected(tab) ? (
+              <div>
+                <ConnectedHeader
+                  provider={currentPlatform}
+                  status={authStatus[tab as keyof AllStatus]}
+                  onDisconnect={() => handleDisconnect(tab)}/>
+                <div className="stores-conn-divider"/>
+                {!query && !loading && (
+                  <div className="stores-empty-state">
+                    <div className="stores-empty-label">Search {currentPlatform.label}</div>
+                    <div className="stores-empty-sub">
+                      {tab === "spotify" && "Search Spotify's catalog. Results include audio features for DJ analysis."}
+                      {tab === "soundcloud" && "Discover underground and unreleased music from the SoundCloud community."}
+                    </div>
+                  </div>
+                )}
+                {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching {currentPlatform.label}…</div></div>}
+                {!loading && query && results.length === 0 && <div className="stores-empty-state"><div className="stores-empty-label">No results for "{query}"</div></div>}
+                {results.length > 0 && !loading && (
+                  <div className="stores-results">
+                    {results.map((r,i) => (
+                      <ResultRow key={i} result={r}
+                        onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
+                        applied={appliedIdx === i}/>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : polling[tab] ? (
+              <div className="stores-waiting-card">
+                <div className="stores-waiting-spinner" style={{ borderTopColor: currentPlatform.color }}/>
+                <div className="stores-waiting-title">Waiting for approval…</div>
+                <div className="stores-waiting-sub">
+                  Approve the connection in {currentPlatform.label} then return here.
+                </div>
+                <div className="stores-waiting-dots">
+                  <div className="stores-waiting-dot" style={{ background: currentPlatform.color }}/>
+                  <div className="stores-waiting-dot" style={{ background: currentPlatform.color, animationDelay: ".15s" }}/>
+                  <div className="stores-waiting-dot" style={{ background: currentPlatform.color, animationDelay: ".3s" }}/>
+                </div>
+                <button className="stores-waiting-cancel" onClick={() => {
+                  if (pollTimers.current[tab]) clearInterval(pollTimers.current[tab]);
+                  setPolling(p => ({ ...p, [tab]: false }));
+                }}>Cancel</button>
+              </div>
+            ) : (
+              <ConnectCard
+                provider={currentPlatform}
+                onConnect={() => handleConnect(tab)}/>
+            )}
+          </>
+        )}
+
+        {/* External platforms */}
+        {(tab === "beatport" || tab === "beatsource") && (
+          <div className="stores-external">
+            <div className="stores-ext-logo">
+              <div className="stores-ext-logo-icon"><ServiceLogo id={currentPlatform.id} size={28}/></div>
+              <span style={{ color: currentPlatform.color }}>{currentPlatform.label}</span>
+            </div>
+            <div className="stores-ext-desc">{PLATFORM_DESCS[tab]}</div>
+            {query && links[tab]
+              ? <a className="stores-ext-btn" style={{"--btn-color": currentPlatform.color} as any}
+                  href={links[tab].search_url} target="_blank" rel="noreferrer">
+                  <ExternalIcon/> Search "{query}" on {currentPlatform.label}
+                </a>
+              : <div className="stores-ext-hint">Enter a search term above to open {currentPlatform.label}</div>}
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}

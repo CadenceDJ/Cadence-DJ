@@ -1,0 +1,1107 @@
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
+import { UserPreferences } from "../Onboarding";
+import { camelotColor } from "../camelot";
+import "./LibraryPanel.css";
+
+// ═══════════════════════════════════════════════════════════════
+//  COLUMN DEFINITIONS — every DJ-relevant field
+//  Superset of rekordbox + Serato + Cadence analysis fields
+// ═══════════════════════════════════════════════════════════════
+interface ColumnDef {
+  id: string;
+  label: string;
+  shortLabel?: string;   // used in column picker when label is long
+  group: string;         // category in the column picker menu
+  init: number;          // default width px
+  min: number;
+  flex?: boolean;        // stretches with available space
+  defaultVisible: boolean;
+  sortable: boolean;
+  align?: "left" | "center" | "right";
+}
+
+const ALL_COLUMNS: ColumnDef[] = [
+  // ── Always visible (cannot be toggled off) ──
+  { id: "status",      label: "",              group: "_fixed",   init: 22,  min: 22,  defaultVisible: true,  sortable: false, align: "center" },
+
+  // ── Core track info (visible by default) ──
+  { id: "artwork",     label: "",              group: "_fixed",   init: 36,  min: 36,  defaultVisible: true,  sortable: false, align: "center" },
+  { id: "title",       label: "Title",         group: "Track",    init: 200, min: 80,  flex: true, defaultVisible: true,  sortable: true },
+  { id: "artist",      label: "Artist",        group: "Track",    init: 160, min: 60,  flex: true, defaultVisible: true,  sortable: true },
+  { id: "album",       label: "Album",         group: "Track",    init: 140, min: 60,  flex: true, defaultVisible: true,  sortable: true },
+  { id: "genre",       label: "Genre",         group: "Track",    init: 100, min: 50,  defaultVisible: true,  sortable: true },
+  { id: "bpm",         label: "BPM",           group: "DJ",       init: 60,  min: 44,  defaultVisible: true,  sortable: true, align: "right" },
+  { id: "key",         label: "Key",           group: "DJ",       init: 52,  min: 40,  defaultVisible: true,  sortable: true, align: "center" },
+  { id: "musicalKey",  label: "M. Key",        group: "DJ",       init: 56,  min: 44,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "duration",    label: "Time",          group: "Track",    init: 56,  min: 44,  defaultVisible: true,  sortable: true, align: "right" },
+  { id: "rating",      label: "Rating",        group: "Track",    init: 76,  min: 56,  defaultVisible: true,  sortable: true, align: "center" },
+  { id: "dateAdded",   label: "Date Added",    group: "Track",    init: 90,  min: 68,  defaultVisible: true,  sortable: true },
+  { id: "source",      label: "Src",           group: "Track",    init: 40,  min: 34,  defaultVisible: true,  sortable: true, align: "center" },
+
+  // ── Audio quality ──
+  { id: "bitrate",     label: "Bitrate",       group: "Audio",    init: 64,  min: 44,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "quality",     label: "Format",        group: "Audio",    init: 56,  min: 44,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "sampleRate",  label: "Sample Rate",   group: "Audio",    init: 76,  min: 56,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "channels",    label: "Ch",            group: "Audio",    init: 36,  min: 28,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "loudness",    label: "Loudness",      shortLabel: "LUFS", group: "Audio", init: 64,  min: 48,  defaultVisible: false, sortable: true, align: "right" },
+
+  // ── DJ metadata ──
+  { id: "energy",      label: "Energy",        group: "DJ",       init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "danceability",label: "Dance",         group: "DJ",       init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "valence",     label: "Mood",          group: "DJ",       init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "cueCount",    label: "Cues",          group: "DJ",       init: 44,  min: 32,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "loopCount",   label: "Loops",         group: "DJ",       init: 44,  min: 32,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "gridStatus",  label: "Grid",          group: "DJ",       init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "color",       label: "Color",         group: "DJ",       init: 36,  min: 28,  defaultVisible: false, sortable: false, align: "center" },
+
+  // ── Library / history ──
+  { id: "playCount",   label: "Plays",         group: "History",  init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "lastPlayed",  label: "Last Played",   group: "History",  init: 90,  min: 68,  defaultVisible: false, sortable: true },
+  { id: "importDate",  label: "Imported",       group: "History", init: 90,  min: 68,  defaultVisible: false, sortable: true },
+
+  // ── Metadata ──
+  { id: "comment",     label: "Comment",       group: "Meta",     init: 140, min: 60,  flex: true, defaultVisible: false, sortable: true },
+  { id: "label",       label: "Label",         group: "Meta",     init: 100, min: 50,  defaultVisible: false, sortable: true },
+  { id: "remixer",     label: "Remixer",       group: "Meta",     init: 110, min: 50,  defaultVisible: false, sortable: true },
+  { id: "year",        label: "Year",          group: "Meta",     init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "grouping",    label: "Grouping",      group: "Meta",     init: 100, min: 50,  defaultVisible: false, sortable: true },
+  { id: "composer",    label: "Composer",      group: "Meta",     init: 110, min: 50,  defaultVisible: false, sortable: true },
+  { id: "isrc",        label: "ISRC",          group: "Meta",     init: 100, min: 60,  defaultVisible: false, sortable: true },
+
+  // ── File info ──
+  { id: "fileType",    label: "Type",          group: "File",     init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "center" },
+  { id: "fileName",    label: "File Name",     group: "File",     init: 180, min: 80,  flex: true, defaultVisible: false, sortable: true },
+  { id: "filePath",    label: "Location",      group: "File",     init: 220, min: 80,  flex: true, defaultVisible: false, sortable: true },
+  { id: "fileSize",    label: "Size",          group: "File",     init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
+];
+
+// Column groups for the right-click picker menu
+const COL_GROUPS = ["Track", "DJ", "Audio", "History", "Meta", "File"];
+const FIXED_COLS = new Set(["status", "artwork"]);
+
+// Default visible set — the "rekordbox Pro" standard layout
+const DEFAULT_VISIBLE = new Set(
+  ALL_COLUMNS.filter(c => c.defaultVisible).map(c => c.id)
+);
+
+// Build a fast lookup map
+const COL_MAP = new Map(ALL_COLUMNS.map(c => [c.id, c]));
+
+// ═══════════════════════════════════════════════════════════════
+//  TYPES
+// ═══════════════════════════════════════════════════════════════
+type SortDir = "asc" | "desc";
+
+interface Track {
+  // Core
+  title: string; artist: string; album?: string; genre?: string;
+  bpm: string; key: string; musicalKey?: string;
+  duration?: string;
+  // Source
+  source?: "rb" | "sr";
+  // Audio
+  quality: string; bitrate?: number | null;
+  sampleRate?: number | null; channels?: number | null;
+  loudness?: number | null;
+  // DJ
+  energy?: number | null; danceability?: number | null; valence?: number | null;
+  cueCount?: number | null; loopCount?: number | null;
+  gridStatus?: "analyzed" | "none" | "partial";
+  color?: string;
+  // History
+  rating?: number; dateAdded?: string;
+  playCount?: number; lastPlayed?: string; importDate?: string;
+  // Meta
+  comment?: string; label?: string; remixer?: string; year?: string;
+  grouping?: string; composer?: string; isrc?: string;
+  // File
+  fileType?: string; fileName?: string; filePath?: string; fileSize?: string;
+  file_path?: string;
+  // Internal
+  warn?: boolean; seed: number;
+  artwork_url?: string;
+}
+
+interface WaveformData {
+  bass: number[]; mid: number[]; high: number[];
+  duration_secs: number;
+}
+
+interface DeckState {
+  track: Track; waveform: WaveformData | null;
+  loading: boolean; playing: boolean; currentTime: number;
+}
+
+interface Props {
+  activeView: ActiveView; search: string; onTrackSelect: () => void;
+  prefs: UserPreferences; topTracks?: TopTrack[];
+  activeLibrary: ActiveLibrary;
+  playlistFilter?: string[] | null;    // file paths of tracks in the active playlist
+  playlistName?: string | null;
+  preloadedTracks?: any[] | null;      // pre-fetched raw tracks from App.tsx splash
+  playlistCount?: number;              // total playlists for active library
+  totalLibraryTracks?: number;         // total tracks in active library (from detection)
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  MOCK DATA — comprehensive fields
+// ═══════════════════════════════════════════════════════════════
+const MOCK: Track[] = [
+  { title: "Red Lights",       artist: "Tiësto",        album: "A Town Called Paradise", bpm: "128.00", key: "8A", musicalKey: "Am",  duration: "5:43", source: "rb", quality: "FLAC", genre: "Progressive House", rating: 5, dateAdded: "2024-12-15", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 82, danceability: 71, cueCount: 4, loopCount: 1, gridStatus: "analyzed", label: "Musical Freedom", year: "2014", fileType: "FLAC", fileSize: "42.1 MB", seed: 1 },
+  { title: "Miracle Maker",    artist: "Mark Ronson",   album: "Barbie OST", bpm: "122.00", key: "5B", musicalKey: "Db",  duration: "6:12", source: "sr", quality: "320",  genre: "Disco",             rating: 4, dateAdded: "2024-11-20", bitrate: 320, sampleRate: 44100, channels: 2, energy: 68, danceability: 85, cueCount: 2, gridStatus: "analyzed", label: "Columbia", year: "2023", fileType: "MP3", fileSize: "14.9 MB", seed: 2 },
+  { title: "New Gold",         artist: "Gorillaz",      album: "Cracker Island", bpm: "118.00", key: "11A", musicalKey: "F#m", duration: "4:58", source: "rb", quality: "AIFF", genre: "Alternative",       rating: 3, dateAdded: "2024-10-05", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 74, danceability: 62, cueCount: 3, gridStatus: "analyzed", label: "Parlophone", year: "2022", fileType: "AIFF", fileSize: "51.3 MB", seed: 3 },
+  { title: "Rhyme Dust",       artist: "MK & Dom Dolla", album: "Rhyme Dust", bpm: "126.00", key: "3A",  musicalKey: "Cm", duration: "7:22", source: "rb", quality: "WAV",  genre: "Tech House",        rating: 5, dateAdded: "2025-01-08", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 88, danceability: 91, cueCount: 6, loopCount: 2, gridStatus: "analyzed", label: "Defected", year: "2022", fileType: "WAV", fileSize: "76.2 MB", seed: 4 },
+  { title: "Padam Padam",      artist: "Kylie Minogue", album: "Tension", bpm: "124.00", key: "6B", musicalKey: "Gb",  duration: "3:41", source: "sr", quality: "192",  genre: "Pop / Dance",       rating: 4, dateAdded: "2024-09-12", bitrate: 192, sampleRate: 44100, channels: 2, energy: 76, danceability: 80, gridStatus: "none", warn: true, label: "BMG", year: "2023", fileType: "MP3", fileSize: "5.4 MB", seed: 5 },
+  { title: "Actual Life",      artist: "Fred again..",  album: "Actual Life 3", bpm: "132.00", key: "9B", musicalKey: "A",   duration: "5:07", source: "rb", quality: "FLAC", genre: "Electronic",        rating: 5, dateAdded: "2025-02-01", bitrate: 1411, sampleRate: 48000, channels: 2, energy: 65, danceability: 58, cueCount: 5, loopCount: 3, gridStatus: "analyzed", label: "Atlantic", year: "2023", fileType: "FLAC", fileSize: "48.8 MB", seed: 6 },
+  { title: "Escapism",         artist: "RAYE",          album: "My 21st Century Blues", bpm: "140.00", key: "1A", musicalKey: "Abm", duration: "4:33", source: "sr", quality: "WAV",  genre: "Drum & Bass",       rating: 3, dateAdded: "2024-08-22", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 92, danceability: 44, gridStatus: "partial", label: "Human Re Sources", year: "2022", fileType: "WAV", fileSize: "46.7 MB", seed: 7 },
+  { title: "Barricade",        artist: "Underworld",    album: "DRIFT Series 1", bpm: "136.00", key: "4A", musicalKey: "Fm",  duration: "8:15", source: "rb", quality: "320",  genre: "Techno",            rating: 4, dateAdded: "2024-07-14", bitrate: 320, sampleRate: 44100, channels: 2, energy: 85, danceability: 73, cueCount: 8, loopCount: 4, gridStatus: "analyzed", label: "Smith Hyde", year: "2019", fileType: "MP3", fileSize: "19.8 MB", seed: 8 },
+  { title: "Push The Feeling", artist: "Nightcrawlers",  album: "Lets Push It", bpm: "132.00", key: "7B", musicalKey: "B",   duration: "6:54", source: "sr", quality: "128",  genre: "House",             rating: 2, dateAdded: "2024-06-30", bitrate: 128, sampleRate: 44100, channels: 2, energy: 72, danceability: 86, gridStatus: "none", warn: true, label: "ffrr", year: "1995", fileType: "MP3", fileSize: "6.5 MB", seed: 9 },
+  { title: "French Kiss",      artist: "Lil Louis",     album: "French Kiss EP", bpm: "120.00", key: "2A", musicalKey: "Bbm", duration: "7:08", source: "rb", quality: "FLAC", genre: "Deep House",        rating: 5, dateAdded: "2024-05-18", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 55, danceability: 78, cueCount: 3, gridStatus: "analyzed", label: "Diamond", year: "1989", fileType: "FLAC", fileSize: "68.4 MB", seed: 10 },
+  { title: "Saturn",           artist: "Stevie Wonder", album: "Songs in the Key", bpm: "94.00",  key: "6A", musicalKey: "F#m", duration: "4:49", source: "sr", quality: "AIFF", genre: "Soul / Funk",       rating: 4, dateAdded: "2024-04-02", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 60, danceability: 55, gridStatus: "none", label: "Tamla", year: "1976", fileType: "AIFF", fileSize: "49.1 MB", seed: 11 },
+  { title: "One More Time",    artist: "Daft Punk",     album: "Discovery", bpm: "123.00", key: "7A", musicalKey: "Bm",  duration: "5:20", source: "rb", quality: "FLAC", genre: "French House",      rating: 5, dateAdded: "2024-03-10", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 78, danceability: 90, cueCount: 4, loopCount: 2, gridStatus: "analyzed", label: "Virgin", year: "2000", fileType: "FLAC", fileSize: "51.9 MB", seed: 12 },
+];
+
+// ═══════════════════════════════════════════════════════════════
+//  UTILITIES
+// ═══════════════════════════════════════════════════════════════
+function prng(seed: number) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 4294967296; };
+}
+
+function formatTime(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = Math.floor(secs % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function pathBasename(fp: string): string {
+  const parts = fp.split(/[/\\]/);
+  return (parts[parts.length - 1] || fp).replace(/\.[^.]+$/, "");
+}
+
+// Star rating renderer
+function Stars({ count }: { count: number }) {
+  return (
+    <span className="lp-stars" title={`${count}/5`}>
+      {[1,2,3,4,5].map(i => (
+        <span key={i} className={i <= count ? "lp-star-on" : "lp-star-off"}>★</span>
+      ))}
+    </span>
+  );
+}
+
+// ── Waveform renderer ─────────────────────────────────────────
+function WaveformBar({ seed, data, height = 80 }: {
+  seed: number; data?: WaveformData | null; height?: number;
+}) {
+  if (data && data.bass.length > 0) {
+    const n = data.bass.length, w = 100 / n;
+    return (
+      <svg viewBox="0 0 100 1" preserveAspectRatio="none"
+        style={{ width: "100%", height, display: "block" }} aria-hidden>
+        {data.bass.map((bv, i) => {
+          const mv = data.mid[i] ?? 0, hv = data.high[i] ?? 0;
+          const total = bv + mv + hv || 1;
+          const br = bv / total, mr = mv / total, hr = hv / total;
+          const r = Math.min(255, Math.round(br * 240 + mr * 70 + hr * 35));
+          const g = Math.min(255, Math.round(br * 25 + mr * 210 + hr * 130));
+          const b = Math.min(255, Math.round(br * 15 + mr * 55 + hr * 245));
+          const amp = Math.max(bv, mv * 0.9, hv * 0.7);
+          const barH = amp * 0.9, y = (1 - barH) / 2;
+          return <rect key={i} x={i * w} y={y} width={Math.max(w * 0.8, 0.1)}
+            height={barH} fill={`rgb(${r},${g},${b})`} opacity={0.5 + amp * 0.5} />;
+        })}
+      </svg>
+    );
+  }
+  // Seed-based fallback waveform
+  const numBars = 400;
+  const rand = prng(seed);
+  const gen = (base: number, ps: number, as: number) =>
+    Array.from({ length: numBars }, (_, i) => {
+      const r = rand();
+      return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numBars) * Math.PI * (ps + r * 2)) * as));
+    });
+  const smooth = (arr: number[]) => arr.map((v, i) => {
+    const p = i > 0 ? arr[i - 1] : v, n = i < arr.length - 1 ? arr[i + 1] : v;
+    return p * 0.25 + v * 0.5 + n * 0.25;
+  });
+  const bass = smooth(gen(0.3, 1.5, 0.4)), mid = smooth(gen(0.2, 3.0, 0.3)), high = smooth(gen(0.1, 5.0, 0.25));
+  const w = 100 / numBars;
+  return (
+    <svg viewBox="0 0 100 1" preserveAspectRatio="none"
+      style={{ width: "100%", height, display: "block" }} aria-hidden>
+      {bass.map((bv, i) => {
+        const mv = mid[i], hv = high[i], total = bv + mv + hv;
+        const br = bv / total, mr = mv / total, hr = hv / total;
+        const r = Math.min(255, Math.round(br * 240 + mr * 70 + hr * 35));
+        const g = Math.min(255, Math.round(br * 25 + mr * 210 + hr * 130));
+        const b = Math.min(255, Math.round(br * 15 + mr * 55 + hr * 245));
+        const amp = Math.max(bv, mv * 0.9, hv * 0.7);
+        const barH = amp * 0.9, y = (1 - barH) / 2;
+        return <rect key={i} x={i * w} y={y} width={Math.max(w * 0.75, 0.12)}
+          height={barH} fill={`rgb(${r},${g},${b})`} opacity={0.5 + amp * 0.5} />;
+      })}
+    </svg>
+  );
+}
+
+// ── Cell renderer — maps column id to JSX for a given track ───
+function renderCell(colId: string, t: Track): React.ReactNode {
+  switch (colId) {
+    case "status":     return <div className={`lp-status-dot ${t.warn ? "lp-status-warn" : "lp-status-ok"}`}/>;
+    case "artwork":    return t.artwork_url
+      ? <img className="lp-artwork" src={t.artwork_url} alt="" loading="lazy"/>
+      : <div className="lp-artwork-placeholder"/>;
+    case "title":      return <span className="lp-title">{t.title}</span>;
+    case "artist":     return <span className="lp-artist">{t.artist}</span>;
+    case "album":      return <span className="lp-meta">{t.album ?? "—"}</span>;
+    case "genre":      return <span className="lp-meta">{t.genre ?? "—"}</span>;
+    case "bpm":        return <span className="lp-mono">{t.bpm !== "0" && t.bpm !== "0.00" ? t.bpm : "—"}</span>;
+    case "key":        return <span className="lp-key" style={{ color: camelotColor(t.key) }}>{t.key || "—"}</span>;
+    case "musicalKey": return <span className="lp-mono">{t.musicalKey ?? "—"}</span>;
+    case "duration":   return <span className="lp-mono">{t.duration ?? "—"}</span>;
+    case "rating":     return t.rating != null ? <Stars count={t.rating}/> : <span className="lp-dim">—</span>;
+    case "dateAdded":  return <span className="lp-meta">{t.dateAdded ?? "—"}</span>;
+    case "source":     return t.source
+      ? <span className={`lp-source-badge lp-source-${t.source}`}>{t.source === "rb" ? "RB" : "SR"}</span>
+      : <span className="lp-dim">—</span>;
+    case "bitrate":    return <span className="lp-mono">{t.bitrate ? `${t.bitrate}` : "—"}</span>;
+    case "quality":    return <span className={qualityClass(t.quality, t.warn)}>{t.quality || "—"}</span>;
+    case "sampleRate": return <span className="lp-mono">{t.sampleRate ? `${(t.sampleRate/1000).toFixed(1)}k` : "—"}</span>;
+    case "channels":   return <span className="lp-dim">{t.channels ?? "—"}</span>;
+    case "loudness":   return <span className="lp-mono">{t.loudness != null ? `${t.loudness.toFixed(1)}` : "—"}</span>;
+    case "energy":     return <EnergyBar value={t.energy}/>;
+    case "danceability": return <EnergyBar value={t.danceability}/>;
+    case "valence":    return <EnergyBar value={t.valence}/>;
+    case "cueCount":   return <span className="lp-dim">{t.cueCount ?? "—"}</span>;
+    case "loopCount":  return <span className="lp-dim">{t.loopCount ?? "—"}</span>;
+    case "gridStatus": return <GridBadge status={t.gridStatus}/>;
+    case "color":      return t.color ? <div className="lp-color-dot" style={{ background: t.color }}/> : <span className="lp-dim">—</span>;
+    case "playCount":  return <span className="lp-mono">{t.playCount ?? "—"}</span>;
+    case "lastPlayed": return <span className="lp-meta">{t.lastPlayed ?? "—"}</span>;
+    case "importDate": return <span className="lp-meta">{t.importDate ?? "—"}</span>;
+    case "comment":    return <span className="lp-meta lp-comment">{t.comment ?? ""}</span>;
+    case "label":      return <span className="lp-meta">{t.label ?? "—"}</span>;
+    case "remixer":    return <span className="lp-meta">{t.remixer ?? "—"}</span>;
+    case "year":       return <span className="lp-mono">{t.year ?? "—"}</span>;
+    case "grouping":   return <span className="lp-meta">{t.grouping ?? "—"}</span>;
+    case "composer":   return <span className="lp-meta">{t.composer ?? "—"}</span>;
+    case "isrc":       return <span className="lp-mono">{t.isrc ?? "—"}</span>;
+    case "fileType":   return <span className="lp-dim">{t.fileType ?? "—"}</span>;
+    case "fileName":   return <span className="lp-meta">{t.fileName ?? (t.file_path ? pathBasename(t.file_path) : "—")}</span>;
+    case "filePath":   return <span className="lp-filepath">{t.filePath ?? t.file_path ?? "—"}</span>;
+    case "fileSize":   return <span className="lp-mono">{t.fileSize ?? "—"}</span>;
+    default:           return <span className="lp-dim">—</span>;
+  }
+}
+
+// Small cell components
+function qualityClass(q: string, warn?: boolean) {
+  if (warn) return "badge badge-amber";
+  if (q === "FLAC" || q === "AIFF" || q === "WAV") return "badge badge-green";
+  if (q === "320") return "badge badge-neutral";
+  return "badge badge-amber";
+}
+
+function EnergyBar({ value }: { value?: number | null }) {
+  if (value == null) return <span className="lp-dim">—</span>;
+  return (
+    <div className="lp-energy-bar" title={`${value}%`}>
+      <div className="lp-energy-fill" style={{ width: `${value}%` }}/>
+    </div>
+  );
+}
+
+function GridBadge({ status }: { status?: string }) {
+  if (status === "analyzed") return <span className="lp-grid-badge lp-grid-ok">✓</span>;
+  if (status === "partial")  return <span className="lp-grid-badge lp-grid-partial">½</span>;
+  return <span className="lp-dim">—</span>;
+}
+
+// ── Sort logic ────────────────────────────────────────────────
+function sortTracks(tracks: Track[], col: string, dir: SortDir): Track[] {
+  return [...tracks].sort((a, b) => {
+    let av: any = (a as any)[col] ?? "";
+    let bv: any = (b as any)[col] ?? "";
+    if (col === "bpm" || col === "bitrate" || col === "sampleRate" || col === "energy"
+        || col === "danceability" || col === "valence" || col === "playCount"
+        || col === "rating" || col === "cueCount" || col === "loopCount" || col === "loudness") {
+      av = parseFloat(av) || 0; bv = parseFloat(bv) || 0;
+    }
+    const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+    return dir === "asc" ? cmp : -cmp;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  COLUMN PICKER — right-click header to toggle columns
+// ═══════════════════════════════════════════════════════════════
+function ColumnPicker({ x, y, visible, onToggle, onClose }: {
+  x: number; y: number;
+  visible: Set<string>;
+  onToggle: (id: string) => void;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    setTimeout(() => document.addEventListener("mousedown", h), 10);
+    return () => document.removeEventListener("mousedown", h);
+  }, [onClose]);
+
+  // Clamp position to viewport
+  const style: React.CSSProperties = {
+    position: "fixed", top: Math.min(y, window.innerHeight - 420),
+    left: Math.min(x, window.innerWidth - 220), zIndex: 200,
+  };
+
+  return (
+    <div ref={ref} className="lp-col-picker" style={style}>
+      <div className="lp-col-picker-title">Show Columns</div>
+      {COL_GROUPS.map(group => {
+        const cols = ALL_COLUMNS.filter(c => c.group === group);
+        if (!cols.length) return null;
+        return (
+          <div key={group}>
+            <div className="lp-col-picker-group">{group}</div>
+            {cols.map(c => (
+              <label key={c.id} className="lp-col-picker-item">
+                <input type="checkbox"
+                  checked={visible.has(c.id)}
+                  onChange={() => onToggle(c.id)}
+                />
+                <span className="lp-col-picker-check"/>
+                <span>{c.label || c.shortLabel || c.id}</span>
+              </label>
+            ))}
+          </div>
+        );
+      })}
+      <div className="lp-col-picker-divider"/>
+      <button className="lp-col-picker-reset" onClick={() => {
+        // Reset to defaults — parent handles
+        ALL_COLUMNS.forEach(c => {
+          if (c.defaultVisible && !visible.has(c.id)) onToggle(c.id);
+          if (!c.defaultVisible && visible.has(c.id)) onToggle(c.id);
+        });
+      }}>Reset to Default</button>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  MAIN COMPONENT
+// ═══════════════════════════════════════════════════════════════
+export default function LibraryPanel({ activeView, search, onTrackSelect, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0 }: Props) {
+  const [sortCol,     setSortCol]     = useState<string>("title");
+  const [sortDir,     setSortDir]     = useState<SortDir>("asc");
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [selectedIdxs, setSelectedIdxs] = useState<Set<number>>(new Set());
+  const [visibleCols, setVisibleCols] = useState<Set<string>>(() => new Set(DEFAULT_VISIBLE));
+  const [colPickerPos, setColPickerPos] = useState<{x:number,y:number}|null>(null);
+
+  // Track removal UI state
+  const [ctxMenu, setCtxMenu] = useState<{x:number,y:number,track:Track,idx:number}|null>(null);
+  const [removeDialog, setRemoveDialog] = useState<{tracks:Track[],action:"refs"|"trash"|"both"}|null>(null);
+  const [crossRefDialog, setCrossRefDialog] = useState<{checks:{path:string,in_serato:boolean,in_rekordbox:boolean}[],tracks:Track[]}|null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  // Deck state
+  const [deck, setDeck] = useState<DeckState | null>(null);
+  const [dropHover, setDropHover] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const animRef  = useRef<number>(0);
+  const waveClickRef = useRef<HTMLDivElement>(null);
+  const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
+
+  // Real library from backend
+  const [libraryTracks, setLibraryTracks] = useState<Track[]>([]);
+  const [libLoaded, setLibLoaded] = useState(false);
+
+  // Virtual scrolling
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [listHeight, setListHeight] = useState(600);
+
+  // ── Derive active columns from visibility set ──
+  const activeCols = useMemo(() =>
+    ALL_COLUMNS.filter(c => FIXED_COLS.has(c.id) || visibleCols.has(c.id)),
+    [visibleCols]
+  );
+
+  // Reset scroll and selection when library switches
+  useEffect(() => {
+    setSelectedIdx(null);
+    setScrollTop(0);
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [activeLibrary]);
+
+  // ── Build CSS grid template from active columns ──
+  const gridTemplate = useMemo(() =>
+    activeCols.map(c => c.flex
+      ? `minmax(${c.min}px, 1fr)`
+      : `${c.init}px`
+    ).join(" "),
+    [activeCols]
+  );
+
+  // Column toggle handler
+  const toggleCol = useCallback((id: string) => {
+    if (FIXED_COLS.has(id)) return;
+    setVisibleCols(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+
+  // ── Map raw backend tracks into Track objects ──
+  const mapRawTracks = useCallback((tracks: any[]): Track[] => {
+    return tracks.map((t: any, i: number) => ({
+      title: t.title || pathBasename(t.file_path),
+      artist: t.artist || "Unknown Artist",
+      album: t.album || undefined,
+      genre: t.genre || undefined,
+      bpm: t.bpm && t.bpm !== "0" && t.bpm !== "0.00" ? t.bpm : "—",
+      key: t.key || "—",
+      duration: t.duration || "—",
+      source: t.source as "rb" | "sr",
+      quality: t.bitrate ? (t.bitrate >= 900 ? "FLAC" : `${t.bitrate}`) : "—",
+      bitrate: t.bitrate,
+      sampleRate: t.sample_rate,
+      channels: t.channels,
+      rating: t.rating,
+      dateAdded: t.date_added,
+      playCount: t.play_count,
+      cueCount: t.cue_count,
+      loopCount: t.loop_count,
+      gridStatus: t.grid_status as any,
+      energy: t.energy,
+      danceability: t.danceability,
+      valence: t.valence,
+      color: t.color,
+      label: t.label,
+      remixer: t.remixer,
+      year: t.year,
+      comment: t.comment,
+      fileType: t.file_path?.split(".").pop()?.toUpperCase(),
+      fileSize: t.file_size ? `${(t.file_size / 1048576).toFixed(1)} MB` : undefined,
+      warn: t.bitrate != null && t.bitrate > 0 && t.bitrate < 256,
+      seed: i,
+      file_path: t.file_path,
+    }));
+  }, []);
+
+  // ── Load library tracks — use preloaded data if available, otherwise fetch ──
+  useEffect(() => {
+    if (preloadedTracks && preloadedTracks.length > 0) {
+      setLibraryTracks(mapRawTracks(preloadedTracks));
+      setLibLoaded(true);
+    } else {
+      invoke<any[]>("list_library_tracks")
+        .then(tracks => {
+          setLibraryTracks(mapRawTracks(tracks));
+          setLibLoaded(true);
+        })
+        .catch(() => setLibLoaded(true));
+    }
+  }, [preloadedTracks, mapRawTracks]);
+
+  // ── Audio playback time tracking ──
+  useEffect(() => {
+    const tick = () => {
+      if (audioRef.current && deck?.playing) {
+        setDeck(prev => prev ? { ...prev, currentTime: audioRef.current!.currentTime } : prev);
+        animRef.current = requestAnimationFrame(tick);
+      }
+    };
+    if (deck?.playing) animRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(animRef.current);
+  }, [deck?.playing]);
+
+  useEffect(() => () => {
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+  }, []);
+
+  // ── Source selection ──
+  const realTracks: Track[] = useMemo(() =>
+    topTracks.map((t, i) => ({
+      title: t.title || "Unknown Title", artist: t.artist || "Unknown Artist",
+      bpm: t.bpm || "—", key: t.key || "—", quality: "—", seed: i + 100,
+      file_path: t.file_path,
+    })), [topTracks]);
+
+  const isRecentView = activeView === "library-recent";
+  const activeSourceKey = activeLibrary === "rekordbox" ? "rb" : "sr";
+  const allTracks = isRecentView && realTracks.length > 0 ? realTracks
+    : libLoaded && libraryTracks.length > 0 ? libraryTracks : MOCK;
+  // Single-library mode: only show tracks belonging to the active library
+  const sourceList = useMemo(() => {
+    let list = allTracks.filter(t => !t.source || t.source === activeSourceKey);
+    // Playlist filtering: when a playlist is active, filter to its track file paths
+    if (activeView === "library-playlist" && playlistFilter && playlistFilter.length > 0) {
+      const pathSet = new Set(playlistFilter.map(p => p.replace(/\\/g, "/")));
+      list = list.filter(t => {
+        const fp = (t.file_path || t.filePath || "").replace(/\\/g, "/");
+        return fp && pathSet.has(fp);
+      });
+    }
+    return list;
+  }, [allTracks, activeSourceKey, activeView, playlistFilter]);
+
+  // ── Filter + sort ──
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase();
+    const base = q ? sourceList.filter(t =>
+      t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) ||
+      (t.album?.toLowerCase().includes(q)) || (t.genre?.toLowerCase().includes(q)) ||
+      t.bpm.includes(q) || t.key.toLowerCase().includes(q) ||
+      (t.label?.toLowerCase().includes(q)) || (t.comment?.toLowerCase().includes(q))
+    ) : sourceList;
+    return sortTracks(base, sortCol, sortDir);
+  }, [search, sortCol, sortDir, sourceList]);
+
+  const rowH = prefs.trackDensity === "compact" ? 28 : prefs.trackDensity === "spacious" ? 48 : 36;
+
+  // Virtual scrolling — only render visible rows + buffer
+  const OVERSCAN = 15;
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(entries => {
+      for (const e of entries) setListHeight(e.contentRect.height);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const handleScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    setScrollTop(e.currentTarget.scrollTop);
+  }, []);
+
+  const totalHeight = filtered.length * rowH;
+  const startIdx = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
+  const visibleCount = Math.ceil(listHeight / rowH) + OVERSCAN * 2;
+  const endIdx = Math.min(filtered.length, startIdx + visibleCount);
+  const visibleRows = filtered.slice(startIdx, endIdx);
+  const offsetY = startIdx * rowH;
+
+  // ── Deck handlers ──
+  const loadTrackIntoDeck = useCallback((track: Track) => {
+    // Prevent double-trigger: same track already loaded/loading
+    if (deck?.track.file_path === track.file_path && deck?.track.seed === track.seed) return;
+
+    // Cancel previous audio + animation
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    cancelAnimationFrame(animRef.current);
+
+    // "Latest wins" — bump counter; stale results will be ignored
+    const reqId = ++deckRequestRef.current;
+
+    setDeck({ track, waveform: null, loading: true, playing: false, currentTime: 0 });
+
+    if (track.file_path) {
+      invoke<WaveformData>("analyze_waveform", { filePath: track.file_path })
+        .then(wf => {
+          if (deckRequestRef.current !== reqId) return;  // stale
+          setDeck(prev => prev ? { ...prev, waveform: wf, loading: false } : prev);
+        })
+        .catch(() => {
+          if (deckRequestRef.current !== reqId) return;
+          setDeck(prev => prev ? { ...prev, loading: false } : prev);
+        });
+      try {
+        const audio = new Audio();
+        audio.src = convertFileSrc(track.file_path);
+        audio.preload = "auto";
+        audio.addEventListener("ended", () => setDeck(prev => prev ? { ...prev, playing: false, currentTime: 0 } : prev));
+        audioRef.current = audio;
+      } catch {}
+    } else {
+      setDeck(prev => prev ? { ...prev, loading: false } : prev);
+    }
+  }, [deck]);
+
+  const togglePlay = useCallback(() => {
+    if (!deck || !audioRef.current) return;
+    if (deck.playing) { audioRef.current.pause(); setDeck(prev => prev ? { ...prev, playing: false } : prev); }
+    else { audioRef.current.play().then(() => setDeck(prev => prev ? { ...prev, playing: true } : prev)).catch(() => {}); }
+  }, [deck]);
+
+  const handleWaveformClick = useCallback((e: React.MouseEvent) => {
+    if (!deck?.waveform || !audioRef.current || !waveClickRef.current) return;
+    const rect = waveClickRef.current.getBoundingClientRect();
+    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    audioRef.current.currentTime = pct * deck.waveform.duration_secs;
+    setDeck(prev => prev ? { ...prev, currentTime: audioRef.current!.currentTime } : prev);
+  }, [deck]);
+
+  const ejectDeck = useCallback(() => {
+    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    cancelAnimationFrame(animRef.current);
+    ++deckRequestRef.current;  // invalidate any in-flight waveform request
+    setDeck(null);
+  }, []);
+
+  // ── Row + header interactions ──
+  const handleRowDragStart = useCallback((e: React.DragEvent, track: Track) => {
+    e.dataTransfer.setData("application/x-cadence-track", JSON.stringify(track));
+    e.dataTransfer.effectAllowed = "copy";
+  }, []);
+
+  const handleDeckDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault(); setDropHover(false);
+    const data = e.dataTransfer.getData("application/x-cadence-track");
+    if (data) { try { loadTrackIntoDeck(JSON.parse(data)); } catch {} }
+  }, [loadTrackIntoDeck]);
+
+  const handleHeaderClick = (col: string) => {
+    const def = COL_MAP.get(col);
+    if (!def?.sortable) return;
+    if (sortCol === col) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortCol(col); setSortDir("asc"); }
+  };
+
+  // Sort arrow
+  const SortArrow = ({ col }: { col: string }) => {
+    const def = COL_MAP.get(col);
+    if (!def?.sortable) return null;
+    if (sortCol !== col) return (
+      <svg className="lp-sort-arrow lp-sort-arrow-idle" width="8" height="8" viewBox="0 0 8 8" fill="none">
+        <path d="M4 1v6M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity=".35"/>
+      </svg>);
+    return (
+      <svg className="lp-sort-arrow lp-sort-arrow-active" width="8" height="8" viewBox="0 0 8 8" fill="none">
+        {sortDir === "asc"
+          ? <path d="M4 7V1M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+          : <path d="M4 1v6M1.5 4.5L4 7L6.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>}
+      </svg>);
+  };
+
+  // Deck computed values
+  const deckProgress = deck?.waveform ? Math.min(1, deck.currentTime / deck.waveform.duration_secs) : 0;
+  const deckDuration = deck?.waveform?.duration_secs ?? 0;
+  const deckBPM = deck ? parseFloat(deck.track.bpm) || 0 : 0;
+
+
+  // ═══════════════════════════════════════════════════════════════
+  //  TRACK REMOVAL HANDLERS
+  // ═══════════════════════════════════════════════════════════════
+  const getSelectedTracks = useCallback((): Track[] => {
+    if (selectedIdxs.size > 0) return Array.from(selectedIdxs).sort((a,b) => a - b).map(i => filtered[i]).filter(Boolean);
+    if (selectedIdx !== null && filtered[selectedIdx]) return [filtered[selectedIdx]];
+    return [];
+  }, [selectedIdxs, selectedIdx, filtered]);
+
+  const handleRemoveRefs = useCallback(async (tracks: Track[]) => {
+    const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
+    if (paths.length === 0) return;
+    setRemoving(true);
+    try {
+      if (activeLibrary === "serato") {
+        await invoke("remove_serato_track_refs", { paths });
+      } else {
+        await invoke("remove_rekordbox_track_refs", { paths });
+      }
+      // Remove from local state
+      setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
+      setSelectedIdx(null); setSelectedIdxs(new Set());
+    } catch (e: any) {
+      console.error("Remove refs failed:", e);
+    } finally {
+      setRemoving(false); setRemoveDialog(null);
+    }
+  }, [activeLibrary]);
+
+  const handleTrashFiles = useCallback(async (tracks: Track[]) => {
+    const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
+    if (paths.length === 0) return;
+    // First check cross-references
+    try {
+      const checks: {path:string,in_serato:boolean,in_rekordbox:boolean}[] = await invoke("check_cross_references", { paths });
+      const crossRefs = checks.filter(c =>
+        (activeLibrary === "serato" && c.in_rekordbox) ||
+        (activeLibrary === "rekordbox" && c.in_serato)
+      );
+      if (crossRefs.length > 0) {
+        setCrossRefDialog({ checks: crossRefs, tracks });
+        setRemoveDialog(null);
+        return;
+      }
+    } catch (e) {
+      console.error("Cross-ref check failed:", e);
+    }
+    // No cross-refs — proceed
+    await executeTrash(tracks);
+  }, [activeLibrary]);
+
+  const executeTrash = useCallback(async (tracks: Track[]) => {
+    const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
+    if (paths.length === 0) return;
+    setRemoving(true);
+    try {
+      await invoke("trash_audio_files", {
+        request: { paths, source: activeLibrary, also_remove_refs: true }
+      });
+      setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
+      setSelectedIdx(null); setSelectedIdxs(new Set());
+    } catch (e: any) {
+      console.error("Trash failed:", e);
+    } finally {
+      setRemoving(false); setRemoveDialog(null); setCrossRefDialog(null);
+    }
+  }, [activeLibrary]);
+
+  // Close context menu on outside click
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [ctxMenu]);
+
+  // ═══════════════════════════════════════════════════════════════
+  //  RENDER
+  // ═══════════════════════════════════════════════════════════════
+  return (
+    <div className="lp-root">
+
+      {/* ══ DECK — always-present beatgrid / waveform viewer ══ */}
+      <div
+        className={`lp-deck ${deck ? "lp-deck-loaded" : "lp-deck-empty"} ${dropHover ? "lp-deck-hover" : ""}`}
+        onDrop={handleDeckDrop}
+        onDragOver={e => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; setDropHover(true); }}
+        onDragLeave={() => setDropHover(false)}
+      >
+        {!deck ? (
+          <div className="lp-deck-dropzone">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+              <circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>
+            </svg>
+            <span>Double-click a track or drag here to load deck</span>
+          </div>
+        ) : (
+          <>
+            {/* Track info bar */}
+            <div className="lp-deck-info">
+              <div className="lp-deck-title-row">
+                <span className="lp-deck-title">{deck.track.title}</span>
+                <span className="lp-deck-artist">{deck.track.artist}</span>
+              </div>
+              <div className="lp-deck-meta">
+                {deckBPM > 0 && <span className="lp-deck-bpm">{deck.track.bpm} BPM</span>}
+                <span className="lp-deck-key" style={{ color: camelotColor(deck.track.key) }}>{deck.track.key}</span>
+                {deck.track.musicalKey && <span className="lp-deck-musical-key">{deck.track.musicalKey}</span>}
+                <span className="lp-deck-time">
+                  {deck.waveform ? `${formatTime(deck.currentTime)} / ${formatTime(deckDuration)}` : deck.track.duration || "—"}
+                </span>
+                {deck.track.energy != null && (
+                  <span className="lp-deck-energy" title={`Energy ${deck.track.energy}%`}>
+                    ⚡ {deck.track.energy}%
+                  </span>
+                )}
+              </div>
+              <div className="lp-deck-controls">
+                <button className="lp-deck-btn" onClick={togglePlay} title={deck.playing ? "Pause" : "Play"}>
+                  {deck.playing
+                    ? <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg>
+                    : <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.5v11l9-5.5z"/></svg>}
+                </button>
+                <button className="lp-deck-btn lp-deck-btn-eject" onClick={ejectDeck} title="Eject">
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 1L1 7h10L6 1zM1 9h10v2H1V9z"/></svg>
+                </button>
+              </div>
+            </div>
+
+            {/* Waveform — the most detailed beatgrid any DJ app has ever seen */}
+            <div className="lp-deck-wave" ref={waveClickRef} onClick={handleWaveformClick}>
+              {deck.loading ? (
+                <div className="lp-deck-loading">
+                  <div className="lp-deck-spinner"/>
+                  <span>Analyzing waveform…</span>
+                </div>
+              ) : (
+                <>
+                  <WaveformBar seed={deck.track.seed} data={deck.waveform} height={80}/>
+                  {/* Playhead */}
+                  <div className="lp-deck-playhead" style={{ left: `${deckProgress * 100}%` }}/>
+
+                  {/* Beat grid — multi-level hierarchy: beat → bar → phrase → section */}
+                  {deckBPM > 0 && deckDuration > 0 && (
+                    <div className="lp-deck-beatgrid">
+                      {(() => {
+                        const beatSec = 60 / deckBPM;
+                        const totalBeats = Math.floor(deckDuration / beatSec);
+                        const step = totalBeats > 400 ? Math.ceil(totalBeats / 400) : 1;
+                        const ticks = [];
+                        for (let b = 0; b < totalBeats; b += step) {
+                          const pct = (b * beatSec / deckDuration) * 100;
+                          const isSection = b % 64 === 0;
+                          const isPhrase = b % 16 === 0;
+                          const isBar = b % 4 === 0;
+                          const cls = isSection ? "lp-beat-section"
+                            : isPhrase ? "lp-beat-phrase"
+                            : isBar ? "lp-beat-bar" : "";
+                          ticks.push(<div key={b} className={`lp-beat-tick ${cls}`} style={{ left: `${pct}%` }}/>);
+                        }
+                        return ticks;
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Phrase markers — numbered labels at top for sections */}
+                  {deckBPM > 0 && deckDuration > 0 && (
+                    <div className="lp-deck-phrase-markers">
+                      {(() => {
+                        const beatSec = 60 / deckBPM;
+                        const totalBeats = Math.floor(deckDuration / beatSec);
+                        const markers = [];
+                        for (let b = 0; b < totalBeats; b += 16) {
+                          const pct = (b * beatSec / deckDuration) * 100;
+                          markers.push(
+                            <div key={b} className="lp-phrase-marker" style={{ left: `${pct}%` }}>
+                              {Math.floor(b / 16) + 1}
+                            </div>
+                          );
+                        }
+                        return markers;
+                      })()}
+                    </div>
+                  )}
+
+                  {/* Elapsed overlay */}
+                  <div className="lp-deck-elapsed" style={{ width: `${deckProgress * 100}%` }}/>
+                </>
+              )}
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* ══ COLUMN HEADERS — right-click to toggle columns ══ */}
+      <div className="lp-header"
+        style={{ display: "grid", gridTemplateColumns: gridTemplate }}
+        onContextMenu={e => { e.preventDefault(); setColPickerPos({ x: e.clientX, y: e.clientY }); }}>
+        {activeCols.map(col => (
+          <div key={col.id}
+            className={`lp-header-cell ${col.sortable ? "lp-header-sortable" : ""} ${sortCol === col.id ? "lp-header-sorted" : ""}`}
+            style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}
+            onClick={() => handleHeaderClick(col.id)}
+            title={col.id === "status" || col.id === "artwork" ? "" : `Sort by ${col.label} · Right-click to manage columns`}>
+            {col.label}
+            {col.sortable && <SortArrow col={col.id}/>}
+          </div>
+        ))}
+      </div>
+
+      {/* ══ TRACK ROWS — virtualized ══ */}
+      <div className="lp-list" ref={listRef} onScroll={handleScroll}>
+        <div style={{ height: totalHeight, position: "relative" }}>
+          <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
+            {visibleRows.map((t, vi) => {
+              const i = startIdx + vi;
+              const isSelected = selectedIdxs.has(i) || selectedIdx === i;
+              return (
+                <div key={t.seed ?? i}
+                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${deck?.track === t ? "lp-row-deck" : ""}`}
+                  style={{ height: rowH, display: "grid", gridTemplateColumns: gridTemplate }}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey) {
+                      setSelectedIdxs(prev => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+                    } else if (e.shiftKey && selectedIdx !== null) {
+                      const lo = Math.min(selectedIdx, i), hi = Math.max(selectedIdx, i);
+                      const n = new Set<number>(); for (let s = lo; s <= hi; s++) n.add(s);
+                      setSelectedIdxs(n);
+                    } else {
+                      setSelectedIdx(i); setSelectedIdxs(new Set([i]));
+                    }
+                    onTrackSelect();
+                  }}
+                  onContextMenu={(e) => { e.preventDefault(); setSelectedIdx(i); if (!selectedIdxs.has(i)) setSelectedIdxs(new Set([i])); setCtxMenu({ x: e.clientX, y: e.clientY, track: t, idx: i }); }}
+                  onDoubleClick={() => loadTrackIntoDeck(t)}
+                  draggable
+                  onDragStart={e => handleRowDragStart(e, t)}
+                >
+                  {activeCols.map(col => (
+                    <div key={col.id} className="lp-cell"
+                      style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}>
+                      {renderCell(col.id, t)}
+                    </div>
+                  ))}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* ══ STATUS BAR (unified) ══ */}
+      <div className="lp-statusbar">
+        <span className={activeLibrary === "rekordbox" ? "lp-statusbar-rb" : "lp-statusbar-sr"}>
+          {activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}
+        </span>
+        <div className="lp-statusbar-divider"/>
+        {activeView === "library-playlist" && playlistName ? (
+          <>
+            <span className="lp-statusbar-playlist">▶ {playlistName}</span>
+            <div className="lp-statusbar-divider"/>
+            <span>{filtered.length.toLocaleString()} tracks</span>
+          </>
+        ) : (
+          <span>{(totalLibraryTracks || filtered.length).toLocaleString()} tracks</span>
+        )}
+        {playlistCount > 0 && (
+          <>
+            <div className="lp-statusbar-divider"/>
+            <span>{playlistCount} playlists</span>
+          </>
+        )}
+        {/* Selection actions */}
+        {selectedIdxs.size > 0 && (
+          <>
+            <div className="lp-statusbar-divider"/>
+            <span className="lp-statusbar-sel">{selectedIdxs.size} selected</span>
+            <button className="lp-statusbar-action" onClick={() => {
+              const tracks = getSelectedTracks();
+              if (tracks.length > 0) setRemoveDialog({ tracks, action: "refs" });
+            }}>Remove</button>
+            <button className="lp-statusbar-action lp-statusbar-action-danger" onClick={() => {
+              const tracks = getSelectedTracks();
+              if (tracks.length > 0) setRemoveDialog({ tracks, action: "both" });
+            }}>Trash</button>
+          </>
+        )}
+        <div className="lp-statusbar-spacer"/>
+        <span className="lp-statusbar-cols">{activeCols.length - 2} columns</span>
+        <div className="lp-statusbar-divider"/>
+        <span>{sortCol} {sortDir === "asc" ? "↑" : "↓"}</span>
+        {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
+        {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
+        <div className="lp-statusbar-divider"/>
+        <span>v0.5.2</span>
+      </div>
+
+      {/* ══ COLUMN PICKER (right-click overlay) ══ */}
+      {colPickerPos && (
+        <ColumnPicker
+          x={colPickerPos.x} y={colPickerPos.y}
+          visible={visibleCols}
+          onToggle={toggleCol}
+          onClose={() => setColPickerPos(null)}
+        />
+      )}
+
+      {/* ══ TRACK CONTEXT MENU ══ */}
+      {ctxMenu && (
+        <div className="lp-ctx-menu" style={{ top: ctxMenu.y, left: ctxMenu.x }}
+          onClick={e => e.stopPropagation()}>
+          <div className="lp-ctx-header">
+            {selectedIdxs.size > 1 ? `${selectedIdxs.size} tracks selected` : ctxMenu.track.title}
+          </div>
+          <button className="lp-ctx-item" onClick={() => {
+            const tracks = getSelectedTracks();
+            setRemoveDialog({ tracks, action: "refs" });
+            setCtxMenu(null);
+          }}>
+            Remove from {activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}
+          </button>
+          <button className="lp-ctx-item lp-ctx-danger" onClick={() => {
+            const tracks = getSelectedTracks();
+            setRemoveDialog({ tracks, action: "both" });
+            setCtxMenu(null);
+          }}>
+            Move to Trash
+          </button>
+          <div className="lp-ctx-divider"/>
+          <button className="lp-ctx-item" onClick={() => { loadTrackIntoDeck(ctxMenu.track); setCtxMenu(null); }}>
+            Load in Deck
+          </button>
+        </div>
+      )}
+
+      {/* ══ REMOVE CONFIRMATION DIALOG ══ */}
+      {removeDialog && (
+        <div className="lp-dialog-overlay" onClick={() => !removing && setRemoveDialog(null)}>
+          <div className="lp-dialog" onClick={e => e.stopPropagation()}>
+            <div className="lp-dialog-title">
+              {removeDialog.action === "both" ? "Move to Trash" : "Remove from Library"}
+            </div>
+            <div className="lp-dialog-body">
+              {removeDialog.action === "both" ? (
+                <p>This will remove {removeDialog.tracks.length === 1 ? "this track" : `these ${removeDialog.tracks.length} tracks`} from
+                  {" "}{activeLibrary === "rekordbox" ? "rekordbox" : "Serato"} and move the audio {removeDialog.tracks.length === 1 ? "file" : "files"} to Trash.</p>
+              ) : (
+                <p>This will remove {removeDialog.tracks.length === 1 ? "this track" : `these ${removeDialog.tracks.length} tracks`} from
+                  {" "}{activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}. Audio files will not be deleted.</p>
+              )}
+              <div className="lp-dialog-tracklist">
+                {removeDialog.tracks.slice(0, 8).map((t, i) => (
+                  <div key={i} className="lp-dialog-track">
+                    <span className="lp-dialog-track-title">{t.title}</span>
+                    <span className="lp-dialog-track-artist">{t.artist}</span>
+                  </div>
+                ))}
+                {removeDialog.tracks.length > 8 && (
+                  <div className="lp-dialog-more">…and {removeDialog.tracks.length - 8} more</div>
+                )}
+              </div>
+              <p className="lp-dialog-note">A backup will be created before any changes are made.</p>
+            </div>
+            <div className="lp-dialog-actions">
+              <button className="lp-dialog-btn-cancel" onClick={() => setRemoveDialog(null)} disabled={removing}>Cancel</button>
+              <button className={`lp-dialog-btn-confirm ${removeDialog.action === "both" ? "lp-dialog-btn-danger" : ""}`}
+                disabled={removing}
+                onClick={() => {
+                  if (removeDialog.action === "both") handleTrashFiles(removeDialog.tracks);
+                  else handleRemoveRefs(removeDialog.tracks);
+                }}>
+                {removing ? "Working…" : removeDialog.action === "both" ? "Move to Trash" : "Remove"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══ CROSS-REFERENCE WARNING DIALOG ══ */}
+      {crossRefDialog && (
+        <div className="lp-dialog-overlay" onClick={() => !removing && setCrossRefDialog(null)}>
+          <div className="lp-dialog" onClick={e => e.stopPropagation()}>
+            <div className="lp-dialog-title lp-dialog-title-warn">Tracks Found in Both Libraries</div>
+            <div className="lp-dialog-body">
+              <p>{crossRefDialog.checks.length === 1 ? "This track is" : `${crossRefDialog.checks.length} tracks are`} also referenced
+                in {activeLibrary === "serato" ? "rekordbox" : "Serato"}. What would you like to do?</p>
+              <div className="lp-dialog-tracklist">
+                {crossRefDialog.checks.slice(0, 5).map((c, i) => {
+                  const basename = c.path.split("/").pop() || c.path;
+                  return <div key={i} className="lp-dialog-track"><span className="lp-dialog-track-title">{basename}</span></div>;
+                })}
+                {crossRefDialog.checks.length > 5 && (
+                  <div className="lp-dialog-more">…and {crossRefDialog.checks.length - 5} more</div>
+                )}
+              </div>
+            </div>
+            <div className="lp-dialog-actions lp-dialog-actions-col">
+              <button className="lp-dialog-btn-confirm"
+                disabled={removing}
+                onClick={() => handleRemoveRefs(crossRefDialog.tracks)}>
+                {removing ? "Working…" : `Remove from ${activeLibrary === "rekordbox" ? "rekordbox" : "Serato"} only (keep files)`}
+              </button>
+              <button className="lp-dialog-btn-confirm lp-dialog-btn-danger"
+                disabled={removing}
+                onClick={() => executeTrash(crossRefDialog.tracks)}>
+                {removing ? "Working…" : "Remove from both libraries & trash files"}
+              </button>
+              <button className="lp-dialog-btn-cancel" onClick={() => setCrossRefDialog(null)} disabled={removing}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

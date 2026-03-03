@@ -1,0 +1,26 @@
+// ═══════════════════════════════════════════════════════════════
+//  PLAYLIST MODEL — single source of truth
+// ═══════════════════════════════════════════════════════════════
+
+export interface Playlist {
+  id: string;                          // deterministic: e.g. "rb:playlist:42" or "sr:crate:Tech House"
+  name: string;
+  source: "rekordbox" | "serato";
+  parentId?: string | null;            // folder hierarchy
+  kind: "folder" | "playlist";
+  trackIds: string[];                  // file paths from membership mapping
+}
+
+/** DTO shape returned by the Tauri `list_library_playlists` command */
+export interface PlaylistResult {
+  playlists: PlaylistDTO[];
+  memberships: Record<string, string[]>;  // playlistId → file paths
+}
+
+export interface PlaylistDTO {
+  id: string;
+  name: string;
+  source: string;
+  parent_id: string | null;
+  kind: string;
+}

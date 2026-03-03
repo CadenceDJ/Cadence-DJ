@@ -92,6 +92,43 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const { auth, signIn: authSignIn, inFlight: authInFlight } = useAuth();
   const [previewRan, setPreviewRan] = useState(false);
 
+  // ── Resize window to 75% of display for onboarding ──
+  useEffect(() => {
+    const win = getCurrentWindow();
+    let origWidth = 0;
+    let origHeight = 0;
+
+    (async () => {
+      // Save the original window size so we can restore on unmount
+      const factor = await win.scaleFactor();
+      const phys   = await win.outerSize();
+      origWidth  = phys.width  / factor;
+      origHeight = phys.height / factor;
+
+      // Get the current monitor's logical size
+      const monitor = await win.currentMonitor();
+      if (monitor) {
+        const sw = monitor.size.width  / factor;
+        const sh = monitor.size.height / factor;
+        const newW = Math.round(sw * 0.75);
+        const newH = Math.round(sh * 0.75);
+        await win.setSize(new (await import("@tauri-apps/api/dpi")).LogicalSize(newW, newH));
+        await win.center();
+      }
+    })();
+
+    return () => {
+      // Restore original size when leaving onboarding
+      if (origWidth > 0 && origHeight > 0) {
+        (async () => {
+          const { LogicalSize } = await import("@tauri-apps/api/dpi");
+          await win.setSize(new LogicalSize(origWidth, origHeight));
+          await win.center();
+        })();
+      }
+    };
+  }, []);
+
   // Derive library info from detected prop
   const rbLib = detected.find(d => d.type === "rekordbox");
   const srLib = detected.find(d => d.type === "serato");

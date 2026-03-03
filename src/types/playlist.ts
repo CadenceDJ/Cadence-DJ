@@ -24,3 +24,18 @@ export interface PlaylistDTO {
   parent_id: string | null;
   kind: string;
 }
+
+/** Lightweight node from `list_playlists` (names + hierarchy, no track membership) */
+export interface PlaylistNode {
+  id: string;
+  name: string;
+  source: "rekordbox" | "serato";
+  parent_id: string | null;
+  kind: "folder" | "playlist";
+  depth: number;
+}
+
+export interface PlaylistTree {
+  rekordbox: PlaylistNode[];
+  serato: PlaylistNode[];
+}

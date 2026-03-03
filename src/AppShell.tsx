@@ -10,7 +10,7 @@ import LibraryPanel from "./panels/LibraryPanel";
 import OrganizePanel from "./panels/OrganizePanel";
 import TooltipSystem from "./components/TooltipSystem";
 import type { TooltipId } from "./lib/tooltips";
-import type { Playlist } from "./types/playlist";
+import type { Playlist, PlaylistTree } from "./types/playlist";
 import type { RawLibraryTrack, PlaylistResultRaw, PlaylistDTO } from "./App";
 
 /* ── Types ───────────────────────────────────────────── */
@@ -160,6 +160,25 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [activePlaylistId, setActivePlaylistId] = useState<string | null>(null);
   const [showAllPlaylists, setShowAllPlaylists] = useState(false);
 
+  // On-demand playlist membership (normalized file paths)
+  const [membershipPaths, setMembershipPaths] = useState<Set<string> | null>(null);
+  const [membershipLoading, setMembershipLoading] = useState(false);
+
+  // Lightweight playlist tree (names + hierarchy, no track membership)
+  const [playlistTree, setPlaylistTree] = useState<PlaylistTree>({ rekordbox: [], serato: [] });
+
+  // Playlist folder open/closed state — persisted per library in cadence_prefs
+  const [folderOpen, setFolderOpen] = useState<Record<string, Record<string, boolean>>>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      if (raw) {
+        const stored = JSON.parse(raw);
+        if (stored.playlistFolderOpen) return stored.playlistFolderOpen;
+      }
+    } catch {}
+    return { rekordbox: {}, serato: {} };
+  });
+
   // Backend-sourced playlist counts (lightweight, no track data)
   const [playlistCounts, setPlaylistCounts] = useState<{ rekordbox: number; serato: number }>({ rekordbox: 0, serato: 0 });
 
@@ -209,18 +228,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     "health-orphans": healthCounts.orphans > 0 ? String(healthCounts.orphans) : "",
   };
 
-  // ── User playlists (for sidebar list rendering) ──
-  const userPlaylists = (() => {
-    const seen = new Set<string>();
-    return playlists.filter(p => {
-      if (p.kind !== "playlist") return false;
-      if (SYSTEM_PLAYLIST_NAMES.has(p.name)) return false;
-      if (seen.has(p.id)) return false;
-      seen.add(p.id);
-      return true;
-    });
-  })();
-
   // Badge count — sourced from lightweight backend command
   const rbPlaylistCount = playlistCounts.rekordbox;
   const srPlaylistCount = playlistCounts.serato;
@@ -235,6 +242,22 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         const raw = localStorage.getItem("cadence_prefs");
         const stored = raw ? JSON.parse(raw) : {};
         stored.collapsedSections = [...next];
+        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  // Toggle a playlist folder open/closed and persist to cadence_prefs
+  const toggleFolder = useCallback((lib: string, folderId: string, currentOpen: boolean) => {
+    setFolderOpen(prev => {
+      const libState = { ...(prev[lib] || {}) };
+      libState[folderId] = !currentOpen;
+      const next = { ...prev, [lib]: libState };
+      try {
+        const raw = localStorage.getItem("cadence_prefs");
+        const stored = raw ? JSON.parse(raw) : {};
+        stored.playlistFolderOpen = next;
         localStorage.setItem("cadence_prefs", JSON.stringify(stored));
       } catch {}
       return next;
@@ -281,6 +304,32 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       .then(c => setPlaylistCounts(c))
       .catch(() => {});
   }, [detected]);
+
+  // Fetch lightweight playlist tree (names + hierarchy, no membership)
+  useEffect(() => {
+    invoke<PlaylistTree>("list_playlists")
+      .then(t => setPlaylistTree(t))
+      .catch(() => {});
+  }, [detected]);
+
+  // Fetch playlist membership on-demand when a playlist is selected
+  useEffect(() => {
+    if (!activePlaylistId || view !== "library-playlist") {
+      setMembershipPaths(null);
+      setMembershipLoading(false);
+      return;
+    }
+    setMembershipLoading(true);
+    invoke<string[]>("get_playlist_membership", { source: activeLib, playlistId: activePlaylistId })
+      .then(paths => {
+        setMembershipPaths(new Set(paths));
+        setMembershipLoading(false);
+      })
+      .catch(() => {
+        setMembershipPaths(new Set());
+        setMembershipLoading(false);
+      });
+  }, [activePlaylistId, view, activeLib]);
 
   // DEV sanity log — fires once per data/library change
   useEffect(() => {
@@ -419,10 +468,27 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 {/* Insert Playlists section after Library */}
                 {gi === 0 && (() => {
                   const plCollapsed = collapsedSections.has("Playlists");
-                  const activePls = userPlaylists.filter(
-                    p => p.source === activeLib,
-                  );
-                  const displayed = showAllPlaylists ? activePls : activePls.slice(0, 8);
+                  const treeNodes = activeLib === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
+                  const activeNodes = treeNodes.filter(n => !SYSTEM_PLAYLIST_NAMES.has(n.name));
+                  const libFolderState = folderOpen[activeLib] || {};
+                  const isFolderOpen = (id: string, depth: number) =>
+                    id in libFolderState ? libFolderState[id] : depth === 0;
+
+                  // Filter to visible nodes: hide descendants of closed folders
+                  const closedAncestors = new Set<string>();
+                  const visibleNodes: typeof activeNodes = [];
+                  for (const node of activeNodes) {
+                    if (node.parent_id && closedAncestors.has(node.parent_id)) {
+                      if (node.kind === "folder") closedAncestors.add(node.id);
+                      continue;
+                    }
+                    visibleNodes.push(node);
+                    if (node.kind === "folder" && !isFolderOpen(node.id, node.depth)) {
+                      closedAncestors.add(node.id);
+                    }
+                  }
+
+                  const displayed = showAllPlaylists ? visibleNodes : visibleNodes.slice(0, 12);
                   return (
                     <div className="nav-group">
                       <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Playlists")}>
@@ -431,25 +497,34 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                       </button>
                       {!plCollapsed && (
                         <>
-                          {displayed.map(pl => (
-                            <button
-                              key={pl.id}
-                              className={`nav-item nav-item-playlist ${view === "library-playlist" && activePlaylistId === pl.id ? "active" : ""}`}
-                              onClick={() => { setView("library-playlist"); setActivePlaylistId(pl.id); }}
-                            >
-                              <span className="nav-icon">▶</span>
-                              {pl.name}
-                              {pl.trackIds.length > 0 && (
-                                <span className="nav-count">{pl.trackIds.length}</span>
-                              )}
-                            </button>
-                          ))}
-                          {activePls.length > 8 && !showAllPlaylists && (
+                          {displayed.map(node => {
+                            const isFolder = node.kind === "folder";
+                            const open = isFolder && isFolderOpen(node.id, node.depth);
+                            const trackCount = playlists.find(p => p.id === node.id)?.trackIds.length ?? 0;
+                            return (
+                              <button
+                                key={node.id}
+                                className={`nav-item nav-item-playlist${isFolder ? " nav-item-folder" : ""}${!isFolder && view === "library-playlist" && activePlaylistId === node.id ? " active" : ""}`}
+                                style={node.depth > 0 ? { paddingLeft: `${12 + node.depth * 14}px` } : undefined}
+                                onClick={() => {
+                                  if (isFolder) { toggleFolder(activeLib, node.id, open); }
+                                  else { setView("library-playlist"); setActivePlaylistId(node.id); }
+                                }}
+                              >
+                                <span className="nav-icon">{isFolder ? (open ? "\u25BE" : "\u25B8") : "\u25B6"}</span>
+                                {node.name}
+                                {!isFolder && trackCount > 0 && (
+                                  <span className="nav-count">{trackCount}</span>
+                                )}
+                              </button>
+                            );
+                          })}
+                          {visibleNodes.length > 12 && !showAllPlaylists && (
                             <button className="nav-item nav-item-viewall" onClick={() => setShowAllPlaylists(true)}>
-                              View All…
+                              View All...
                             </button>
                           )}
-                          {activePls.length === 0 && (
+                          {activeNodes.length === 0 && (
                             <div className="nav-item nav-item-empty">No playlists found</div>
                           )}
                         </>
@@ -607,6 +682,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               activeLibrary={activeLib}
               playlistFilter={activePlaylist?.trackIds ?? null}
               playlistName={activePlaylist?.name ?? null}
+              membershipPaths={membershipPaths}
+              membershipLoading={membershipLoading}
               preloadedTracks={preloadedTracks}
               playlistCount={playlists.filter(p => p.kind === "playlist" && (activeLib === "rekordbox" ? p.source === "rekordbox" : p.source === "serato")).length}
               totalLibraryTracks={totalTracks}

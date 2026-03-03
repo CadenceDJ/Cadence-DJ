@@ -1,0 +1,245 @@
+import { useState, useEffect, useCallback } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import "./App.css";
+import Onboarding, { UserPreferences, DetectedLibrary } from "./Onboarding";
+import AppShell from "./AppShell";
+import Splash from "./Splash";
+import PermissionsGate from "./PermissionsGate";
+import { initAuthListener } from "./auth/authClient.ts";
+
+const DEFAULT_PREFS: UserPreferences = {
+  exportFormat: "both",
+  theme:        "auto",
+  trackDensity: "comfortable",
+  topFeatures:  [],
+  dismissedTooltipIds: [],
+  importSource: "none",
+};
+
+export interface TopTrack {
+  title:      string;
+  artist:     string;
+  bpm:        string;
+  key:        string;
+  play_count: number;
+  file_path:  string;
+}
+
+/** Raw track row from the Rust backend */
+export interface RawLibraryTrack {
+  title: string; artist: string; bpm: string; key: string; duration: string;
+  genre: string; bitrate: number | null; source: string; file_path: string;
+  album?: string; label?: string; remixer?: string; year?: string;
+  comment?: string; sample_rate?: number; channels?: number;
+  play_count?: number; rating?: number; date_added?: string;
+  cue_count?: number; loop_count?: number; grid_status?: string;
+  energy?: number; danceability?: number; valence?: number;
+  color?: string; file_size?: number;
+}
+
+export interface PlaylistDTO {
+  id: string; name: string; source: string; parent_id: string | null; kind: string;
+}
+export interface PlaylistResultRaw {
+  playlists: PlaylistDTO[];
+  memberships: Record<string, string[]>;
+}
+
+export default function App() {
+  const [ready,          setReady]          = useState(false);
+  const [onboarded,      setOnboarded]      = useState(false);
+  const [firstRun,       setFirstRun]       = useState(false);
+  const [showSplash,     setShowSplash]     = useState(true);
+  const [showPermGate,   setShowPermGate]   = useState(false);
+  const [_permGateReshow, setPermGateReshow] = useState(false);
+  const [permState,      setPermState]      = useState<null|"granted"|"skipped">(null);
+  const [cameFromSplash, setCameFromSplash] = useState(false);
+  const [prefs,          setPrefs]          = useState<UserPreferences>(DEFAULT_PREFS);
+  const [topFeatures,    setTopFeatures]    = useState<string[]>([]);
+  const [detected,       setDetected]       = useState<DetectedLibrary[]>([]);
+  const [sampleTracks,   setSampleTracks]   = useState<TopTrack[]>([]);
+  const [preloadedTracks,    setPreloadedTracks]    = useState<RawLibraryTrack[] | null>(null);
+  const [preloadedPlaylists, setPreloadedPlaylists] = useState<PlaylistResultRaw | null>(null);
+
+  // ── Load persisted state (runs once, doesn't affect splash) ──
+  useEffect(() => {
+    initAuthListener();
+    const done = localStorage.getItem("cadence_onboarded");
+    if (done) {
+      setOnboarded(true);
+      try {
+        const p = localStorage.getItem("cadence_prefs");
+        if (p) setPrefs(JSON.parse(p));
+        const f = localStorage.getItem("cadence_top_features");
+        if (f) setTopFeatures(JSON.parse(f));
+      } catch {}
+    }
+    setReady(true);
+  }, []);
+
+  // ── Apply theme ───────────────────────────────────────
+  useEffect(() => {
+    const resolved = prefs.theme === "auto"
+      ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      : prefs.theme;
+    document.documentElement.setAttribute("data-theme", resolved);
+    if (prefs.theme !== "auto") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const h  = () => document.documentElement.setAttribute("data-theme", mq.matches ? "dark" : "light");
+    mq.addEventListener("change", h);
+    return () => mq.removeEventListener("change", h);
+  }, [prefs.theme]);
+
+  // ── Library detection ─────────────────────────────────
+  const runDetect = useCallback(async (): Promise<DetectedLibrary[]> => {
+    try {
+      const libs = await invoke<DetectedLibrary[]>("detect_libraries");
+      const valid = Array.isArray(libs) ? libs : [];
+      setDetected(valid);
+
+      // Fetch top tracks from whichever source has the most tracks
+      if (valid.length > 0) {
+        const best = valid.reduce((a, b) => a.trackCount >= b.trackCount ? a : b);
+        try {
+          const top = await invoke<TopTrack[]>("get_top_tracks", {
+            source: best.type,
+            limit:  10,
+          });
+          if (Array.isArray(top) && top.length > 0) setSampleTracks(top);
+        } catch { /* non-fatal — fallback samples used */ }
+      }
+
+      return valid;
+    } catch { return []; }
+  }, []);
+
+  // ── Preload everything during splash ──────────────────
+  const preloadAll = useCallback(async () => {
+    // Run all three calls in parallel — detect libraries, load tracks, load playlists
+    const [libs, tracks, playlists] = await Promise.allSettled([
+      invoke<DetectedLibrary[]>("detect_libraries"),
+      invoke<RawLibraryTrack[]>("list_library_tracks"),
+      invoke<PlaylistResultRaw>("list_library_playlists"),
+    ]);
+
+    if (libs.status === "fulfilled") {
+      const valid = Array.isArray(libs.value) ? libs.value : [];
+      setDetected(valid);
+      // Also fetch top tracks from the best library
+      if (valid.length > 0) {
+        const best = valid.reduce((a, b) => a.trackCount >= b.trackCount ? a : b);
+        try {
+          const top = await invoke<TopTrack[]>("get_top_tracks", { source: best.type, limit: 10 });
+          if (Array.isArray(top) && top.length > 0) setSampleTracks(top);
+        } catch {}
+      }
+    }
+    if (tracks.status === "fulfilled" && Array.isArray(tracks.value)) {
+      setPreloadedTracks(tracks.value);
+    }
+    if (playlists.status === "fulfilled" && playlists.value) {
+      setPreloadedPlaylists(playlists.value);
+    }
+  }, []);
+
+  // ── Splash done → route to perm gate or app ───────────
+  const handleSplashDone = useCallback(() => {
+    setShowSplash(false);
+    setCameFromSplash(true);
+    if (!onboarded) {
+      // First run: show perm gate after splash
+      setShowPermGate(true);
+    }
+    // Data already preloaded during splash — no need to re-fetch
+  }, [onboarded]);
+
+  // ── Permissions: Allow ────────────────────────────────
+  const handlePermAllow = useCallback(async () => {
+    const libs = await runDetect();
+    setPermState("granted");
+    setShowPermGate(false);
+    setPermGateReshow(false);
+    return libs;
+  }, [runDetect]);
+
+  // ── Permissions: Not now ──────────────────────────────
+  const handlePermSkip = useCallback(() => {
+    setPermState("skipped");
+    setShowPermGate(false);
+    setPermGateReshow(false);
+  }, []);
+
+  // ── Re-show perm gate from inside onboarding ─────────
+  const handleReshowPermGate = useCallback(() => {
+    setPermGateReshow(true);
+    setShowPermGate(true);
+  }, []);
+
+  // ── Inline detect (without full gate re-show) ─────────
+  const handleRequestPermFromOnboarding = useCallback(async (): Promise<DetectedLibrary[]> => {
+    const libs = await runDetect();
+    setPermState("granted");
+    return libs;
+  }, [runDetect]);
+
+  // ── Render ────────────────────────────────────────────
+
+  // Nothing until localStorage is read (prevents flash)
+  if (!ready) return null;
+
+  // Step 1: Splash — always on every launch
+  if (showSplash) {
+    return <Splash onDone={handleSplashDone} onPreload={preloadAll} />;
+  }
+
+  // Step 2: Permissions gate — first run, after splash
+  if (showPermGate) {
+    return <div className="screen-transition" key="perm"><PermissionsGate onAllow={async () => { await handlePermAllow(); }} onSkip={handlePermSkip} /></div>;
+  }
+
+  // Step 3: Onboarding — starts at track count (identity) screen
+  if (!onboarded) {
+    return (
+      <div className="screen-transition" key="onboard">
+      <Onboarding
+        detected={detected}
+        fromSplash={cameFromSplash}
+        permissionsDenied={permState === "skipped"}
+        onRequestPermissions={handleRequestPermFromOnboarding}
+        onShowPermGate={handleReshowPermGate}
+        sampleTracks={sampleTracks.map(t => ({
+          title:  t.title,
+          artist: t.artist,
+          bpm:    t.bpm,
+          key:    t.key,
+        }))}
+        onComplete={(p) => {
+          setPrefs(p);
+          setTopFeatures(p.topFeatures ?? []);
+          setOnboarded(true);
+          setFirstRun(true);
+          localStorage.setItem("cadence_prefs",        JSON.stringify(p));
+          localStorage.setItem("cadence_onboarded",    "1");
+          localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));
+        }}
+      />
+      </div>
+    );
+  }
+
+  // Step 4: Main app (returning users land here after splash)
+  return (
+    <div className="screen-transition" key="app">
+    <AppShell
+      prefs={prefs}
+      topFeatures={topFeatures}
+      isFirstRun={firstRun}
+      detected={detected}
+      topTracks={sampleTracks}
+      onFirstRunDone={() => setFirstRun(false)}
+      preloadedTracks={preloadedTracks}
+      preloadedPlaylists={preloadedPlaylists}
+    />
+    </div>
+  );
+}

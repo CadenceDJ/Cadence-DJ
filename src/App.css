@@ -1,0 +1,193 @@
+/* ══════════════════════════════════════════════════════════
+   CADENCE — App.css (component styles only)
+   Shell layout + design tokens live in AppShell.css.
+   ══════════════════════════════════════════════════════════ */
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  background: transparent;
+  color: rgba(255,255,255,0.93);
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-font-smoothing: antialiased;
+  border-radius: 12px;
+}
+
+html {
+  background: transparent;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+/* ── Screen transition wrapper ─────────────────────────── */
+.screen-transition {
+  position: fixed; inset: 0;
+  border-radius: 12px; overflow: hidden;
+  animation: screenFadeIn 0.5s ease both;
+}
+@keyframes screenFadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* ══════════════════════════════════════════════════════════
+   TOOLBAR — kept only for search-bar and stat-pill styles.
+   Shell .toolbar layout is in AppShell.css.
+   ══════════════════════════════════════════════════════════ */
+
+/* Liquid glass search bar */
+.search-bar {
+  width: 300px; height: 30px;
+  padding: 0 14px;
+  font-size: 13px;
+  outline: none;
+  cursor: text;
+  color: var(--text-1);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+  transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+}
+
+.search-bar::placeholder { color: var(--text-4); }
+
+.search-bar:focus {
+  border-color: rgba(236,72,153,0.65);
+  background: rgba(236,72,153,0.08);
+  box-shadow: 0 0 0 3px rgba(236,72,153,0.16), 0 4px 20px rgba(236,72,153,0.18);
+}
+
+/* Stat pills */
+.stat-pill {
+  height: 26px; padding: 0 12px;
+  font-size: 11px; color: var(--text-2);
+  display: flex; align-items: center; gap: 4px; white-space: nowrap;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+}
+
+.stat-pill span { color: var(--accent); font-weight: 700; }
+
+/* ══════════════════════════════════════════════════════════
+   SIDEBAR — playlist-item styles only.
+   Shell .sidebar layout is in AppShell.css.
+   ══════════════════════════════════════════════════════════ */
+
+.playlist-item {
+  display: flex; align-items: center; gap: 7px;
+  padding: 5px 10px; margin: 1px 6px;
+  border-radius: 9px;
+  font-size: 12.5px; color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+
+.playlist-item:hover {
+  background: var(--hover-bg);
+  color: var(--text-1);
+  transform: translateX(2px);
+}
+
+/* Active playlist — glass glow */
+.playlist-item.active {
+  background: linear-gradient(135deg, rgba(236,72,153,0.22) 0%, rgba(139,92,246,0.12) 100%);
+  color: #ec4899;
+  border: 1px solid rgba(236,72,153,0.28);
+  box-shadow:
+    0 1px 0 rgba(255,255,255,0.08) inset,
+    0 0 16px rgba(236,72,153,0.14),
+    inset 2px 0 0 rgba(236,72,153,0.60);
+}
+
+[data-theme="light"] .playlist-item.active {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.25) inset, 0 4px 14px rgba(236,72,153,0.30);
+}
+
+.playlist-item .icon  { font-size: 11px; opacity: 0.5; flex-shrink: 0; }
+.playlist-item .name  { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.playlist-item .count { margin-left: auto; font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
+.playlist-item.active .count { color: rgba(236,72,153,0.55); }
+[data-theme="light"] .playlist-item.active .count { color: rgba(255,255,255,0.70); }
+
+/* ══════════════════════════════════════════════════════════
+   MAIN TRACK LIST — component styles only.
+   Shell .main layout is in AppShell.css.
+   ══════════════════════════════════════════════════════════ */
+
+.track-list-header {
+  display: grid;
+  grid-template-columns: 24px 2fr 1.5fr 1fr 62px 52px 64px 52px 56px 18px;
+  padding: 0 16px; height: 30px; align-items: center;
+  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--text-4);
+  border-bottom: 1px solid var(--border);
+  background: rgba(14,14,24,0.95);
+}
+
+.track-list { flex: 1; overflow-y: auto; }
+.track-list::-webkit-scrollbar { width: 4px; }
+.track-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 2px; }
+
+.track-row {
+  display: grid;
+  grid-template-columns: 24px 2fr 1.5fr 1fr 62px 52px 64px 52px 56px 18px;
+  padding: 0 16px; height: var(--row-height); align-items: center;
+  font-size: 12px; cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.12s ease;
+  position: relative;
+}
+
+.track-row:hover { background: var(--hover-bg); }
+
+.track-row.active {
+  background: var(--accent-dim);
+  border-bottom-color: rgba(236,72,153,0.14);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.track-row:last-child { border-bottom: none; }
+.track-row .title    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; padding-right: 12px; color: var(--text-1); }
+.track-row .artist   { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 11.5px; padding-right: 12px; }
+.track-row .genre    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 11px; }
+.track-row .bpm      { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.track-row .key-cam  { font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
+.track-row .key-mus  { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.track-row .duration { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.track-row .format   { color: var(--text-3); font-size: 10.5px; }
+
+[data-theme="light"] .track-row.active {
+  background: rgba(236,72,153,0.09);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* ══════════════════════════════════════════════════════════
+   QUALITY DOTS — glowing
+   ══════════════════════════════════════════════════════════ */
+.quality-dot { width: 7px; height: 7px; border-radius: 50%; }
+.quality-dot.green  { background: var(--green);  box-shadow: 0 0 6px rgba(50,215,75,0.65); }
+.quality-dot.yellow { background: var(--yellow); box-shadow: 0 0 6px rgba(255,214,10,0.55); }
+.quality-dot.orange { background: var(--orange); box-shadow: 0 0 6px rgba(255,159,10,0.55); }
+.quality-dot.red    { background: var(--red);    box-shadow: 0 0 6px rgba(255,69,58,0.60); }
+.quality-dot.grey   { background: var(--text-muted); }
+
+/* ══════════════════════════════════════════════════════════
+   STATES
+   ══════════════════════════════════════════════════════════ */
+.loading, .empty {
+  display: flex; align-items: center; justify-content: center;
+  height: 200px; color: var(--text-3); font-size: 13px;
+  flex-direction: column; gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, .app::before { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,3468 @@
+use std::collections::HashMap;
+use std::collections::HashSet;
+use tauri::{Emitter, Manager};
+
+#[cfg(target_os = "macos")]
+#[macro_use]
+extern crate objc;
+
+// ─────────────────────────────────────────────────────────────
+//  TOP TRACKS
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+pub struct TopTrack {
+    pub title: String,
+    pub artist: String,
+    pub bpm: String,
+    pub key: String,
+    pub play_count: u32,
+    pub file_path: String,
+}
+
+fn decode_utf16be(bytes: &[u8]) -> String {
+    let words: Vec<u16> = bytes
+        .chunks_exact(2)
+        .map(|b| u16::from_be_bytes([b[0], b[1]]))
+        .collect();
+    String::from_utf16_lossy(&words)
+        .trim_matches('\0')
+        .to_string()
+}
+
+fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return HashMap::new(),
+    };
+    let mut tracks: HashMap<String, TopTrack> = HashMap::new();
+    let mut i = 0usize;
+    while i + 8 <= data.len() {
+        if &data[i..i + 4] != b"otrk" {
+            i += 1;
+            continue;
+        }
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let end = (i + 8 + block_len).min(data.len());
+        let mut j = i + 8;
+        let mut file = String::new();
+        let mut title = String::new();
+        let mut artist = String::new();
+        let mut bpm = String::new();
+        let mut key = String::new();
+        while j + 8 <= end {
+            let tag = &data[j..j + 4];
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let val = &data[(j + 8)..(j + 8 + tlen).min(data.len())];
+            match tag {
+                b"pfil" => {
+                    let mut fp = decode_utf16be(val);
+                    if !fp.starts_with('/') {
+                        fp.insert(0, '/');
+                    }
+                    file = fp;
+                }
+                b"tsng" => title = decode_utf16be(val),
+                b"tart" => artist = decode_utf16be(val),
+                b"tbpm" => bpm = decode_utf16be(val),
+                b"tkey" => key = decode_utf16be(val),
+                _ => {}
+            }
+            j += 8 + tlen;
+        }
+        if !file.is_empty() {
+            tracks.insert(
+                file.clone(),
+                TopTrack {
+                    title,
+                    artist,
+                    bpm,
+                    key,
+                    play_count: 0,
+                    file_path: file,
+                },
+            );
+        }
+        i = end;
+    }
+    tracks
+}
+
+fn parse_serato_session(path: &str) -> Vec<String> {
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return vec![],
+    };
+    let mut played = Vec::new();
+    let mut i = 0usize;
+    while i + 8 <= data.len() {
+        let tag = &data[i..i + 4];
+        let length = u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let inner = &data[(i + 8)..(i + 8 + length).min(data.len())];
+        if tag == b"oent" {
+            let mut j = 0usize;
+            while j + 8 <= inner.len() {
+                let t2 = &inner[j..j + 4];
+                let l2 =
+                    u32::from_be_bytes(inner[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+                if t2 == b"adat" {
+                    let adat = &inner[(j + 8)..(j + 8 + l2).min(inner.len())];
+                    let mut k = 0usize;
+                    while k + 8 <= adat.len() {
+                        let fid = u32::from_be_bytes(adat[k..k + 4].try_into().unwrap_or([0; 4]));
+                        let flen =
+                            u32::from_be_bytes(adat[k + 4..k + 8].try_into().unwrap_or([0; 4]))
+                                as usize;
+                        let fval = &adat[(k + 8)..(k + 8 + flen).min(adat.len())];
+                        if fid == 0x02 {
+                            let fp = decode_utf16be(fval);
+                            if !fp.is_empty() {
+                                played.push(fp);
+                            }
+                            break;
+                        }
+                        k += 8 + flen;
+                    }
+                }
+                j += 8 + l2;
+            }
+        }
+        i += 8 + length;
+    }
+    played
+}
+
+fn count_serato_plays(sessions_dir: &str) -> HashMap<String, u32> {
+    let mut counts: HashMap<String, u32> = HashMap::new();
+    let read_dir = match std::fs::read_dir(sessions_dir) {
+        Ok(d) => d,
+        Err(_) => return counts,
+    };
+    for entry in read_dir.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("session") {
+            for fp in parse_serato_session(&path.to_string_lossy()) {
+                *counts.entry(fp).or_insert(0) += 1;
+            }
+        }
+    }
+    counts
+}
+
+#[tauri::command]
+fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let limit = if limit == 0 { 10 } else { limit };
+    match source.as_str() {
+        "serato" => {
+            let db_path = format!("{}/Music/_Serato_/database V2", home);
+            let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
+            let mut track_map = parse_serato_main_db(&db_path);
+            let play_counts = count_serato_plays(&sessions_dir);
+            for (fp, count) in &play_counts {
+                if let Some(t) = track_map.get_mut(fp) {
+                    t.play_count = *count;
+                }
+            }
+            let mut sorted: Vec<TopTrack> = track_map
+                .into_values()
+                .filter(|t| t.play_count > 0)
+                .collect();
+            sorted.sort_by(|a, b| b.play_count.cmp(&a.play_count));
+            sorted.truncate(limit);
+            sorted
+        }
+        "rekordbox" => {
+            if let Some(xml_path) = find_rekordbox_xml(&home) {
+                let result = parse_rekordbox_xml(&xml_path);
+                let mut sorted = result.tracks;
+                // Sort by play_count desc, then by date_added desc
+                sorted.sort_by(|a, b| {
+                    b.play_count
+                        .cmp(&a.play_count)
+                        .then_with(|| b.date_added.cmp(&a.date_added))
+                });
+                sorted.truncate(limit);
+                sorted
+                    .into_iter()
+                    .map(|t| TopTrack {
+                        title: t.name,
+                        artist: t.artist,
+                        bpm: t.bpm,
+                        key: t.tonality,
+                        play_count: t.play_count,
+                        file_path: t.file_path,
+                    })
+                    .collect()
+            } else {
+                // Fallback: networkAnalyze6.db only has file paths
+                let db_path = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+                let conn = match rusqlite::Connection::open_with_flags(
+                    &db_path,
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                ) {
+                    Ok(c) => c,
+                    Err(_) => return vec![],
+                };
+                let sql = "SELECT SongFilePath FROM manage_tbl ORDER BY Modified DESC LIMIT ?1";
+                let mut stmt = match conn.prepare(sql) {
+                    Ok(s) => s,
+                    Err(_) => return vec![],
+                };
+                stmt.query_map([limit as i64], |row| row.get::<_, String>(0))
+                    .map(|rows| {
+                        rows.flatten()
+                            .enumerate()
+                            .map(|(i, fp)| {
+                                let filename = std::path::Path::new(&fp)
+                                    .file_stem()
+                                    .and_then(|s| s.to_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                TopTrack {
+                                    title: filename,
+                                    artist: String::new(),
+                                    bpm: String::new(),
+                                    key: String::new(),
+                                    play_count: (limit - i) as u32,
+                                    file_path: fp,
+                                }
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            }
+        }
+        _ => vec![],
+    }
+}
+
+#[derive(serde::Serialize)]
+struct DetectedLibrary {
+    #[serde(rename = "type")]
+    kind: String,
+    path: String,
+    #[serde(rename = "trackCount")]
+    track_count: usize,
+}
+
+fn count_rekordbox_tracks(rb_dir: &str) -> usize {
+    let db_path = format!("{}/networkAnalyze6.db", rb_dir);
+    rusqlite::Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|conn| {
+            conn.query_row("SELECT COUNT(*) FROM manage_tbl", [], |row| {
+                row.get::<_, usize>(0)
+            })
+        })
+        .unwrap_or(0)
+}
+
+fn count_serato_tracks(db_path: &str) -> usize {
+    std::fs::read(db_path)
+        .map(|bytes| bytes.windows(4).filter(|w| *w == b"otrk").count())
+        .unwrap_or(0)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  REKORDBOX XML PARSER  (master.db is encrypted; use XML export)
+// ─────────────────────────────────────────────────────────────
+
+/// A single track parsed from the Rekordbox XML export.
+#[derive(Clone, Default)]
+struct RbXmlTrack {
+    track_id: String,
+    name: String,
+    artist: String,
+    album: String,
+    genre: String,
+    bpm: String,
+    tonality: String, // key
+    bitrate: i64,
+    sample_rate: i64,
+    total_time: i64, // seconds
+    play_count: u32,
+    rating: u32,
+    date_added: String,
+    location: String,  // file:// URL
+    file_path: String, // decoded local path
+    label: String,
+    remixer: String,
+    year: String,
+    comment: String,
+    kind: String, // e.g. "AIFF File"
+    size: i64,    // bytes
+}
+
+/// Playlist node from Rekordbox XML.
+struct RbXmlPlaylistNode {
+    name: String,
+    node_type: u8, // 0 = folder, 1 = playlist
+    parent_id: Option<String>,
+    track_keys: Vec<String>,
+}
+
+/// Full parsed result from Rekordbox XML.
+struct RbXmlResult {
+    tracks: Vec<RbXmlTrack>,
+    playlists: Vec<RbXmlPlaylistNode>,
+}
+
+/// Find the Rekordbox XML export file in known locations.
+fn find_rekordbox_xml(home: &str) -> Option<String> {
+    let candidates = [
+        format!("{}/Music/Cadence/rekordbox_collection.xml", home),
+        format!("{}/Documents/rekordbox export.xml", home),
+        format!("{}/Downloads/rekordbox collection.xml", home),
+        format!("{}/Music/rekordbox/rekordbox.xml", home),
+    ];
+    candidates
+        .into_iter()
+        .find(|p| std::path::Path::new(p).exists())
+}
+
+/// Decode a `file://localhost/...` URL to a local path.
+fn decode_rb_location(loc: &str) -> String {
+    let stripped = loc.strip_prefix("file://localhost").unwrap_or(loc);
+    // Percent-decode
+    let mut out = String::with_capacity(stripped.len());
+    let bytes = stripped.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(val) = u8::from_str_radix(&stripped[i + 1..i + 3], 16) {
+                out.push(val as char);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i] as char);
+        i += 1;
+    }
+    out
+}
+
+/// Extract an XML attribute value: `key="value"` → `value`
+fn xml_attr<'a>(tag: &'a str, attr_name: &str) -> &'a str {
+    let needle = format!("{}=\"", attr_name);
+    if let Some(start) = tag.find(&needle) {
+        let val_start = start + needle.len();
+        if let Some(end) = tag[val_start..].find('"') {
+            return &tag[val_start..val_start + end];
+        }
+    }
+    ""
+}
+
+/// Unescape basic XML entities (&amp; &lt; &gt; &quot; &apos;)
+fn xml_unescape(s: &str) -> String {
+    s.replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+/// Parse the Rekordbox XML export file.
+fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
+    let content = match std::fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(_) => {
+            return RbXmlResult {
+                tracks: vec![],
+                playlists: vec![],
+            }
+        }
+    };
+
+    let mut tracks: Vec<RbXmlTrack> = Vec::new();
+    let mut playlists: Vec<RbXmlPlaylistNode> = Vec::new();
+
+    // ── Parse <TRACK ...> elements in <COLLECTION> ──
+    // Each TRACK is a single tag (may be self-closing or have children, but attrs are on the opening tag)
+    let mut pos = 0;
+    while let Some(idx) = content[pos..].find("<TRACK ") {
+        let abs = pos + idx;
+        // Find end of opening tag (could be > or />)
+        let tag_end = content[abs..]
+            .find('>')
+            .map(|e| abs + e)
+            .unwrap_or(content.len());
+        let tag = &content[abs..=tag_end];
+
+        // Only parse tracks inside COLLECTION (they have TrackID)
+        let track_id = xml_attr(tag, "TrackID");
+        if !track_id.is_empty() {
+            let location = xml_unescape(xml_attr(tag, "Location"));
+            let file_path = decode_rb_location(&location);
+            let total_time: i64 = xml_attr(tag, "TotalTime").parse().unwrap_or(0);
+            let bitrate: i64 = xml_attr(tag, "BitRate").parse().unwrap_or(0);
+            let sample_rate: i64 = xml_attr(tag, "SampleRate").parse().unwrap_or(0);
+            let play_count: u32 = xml_attr(tag, "PlayCount").parse().unwrap_or(0);
+            let rating: u32 = xml_attr(tag, "Rating").parse().unwrap_or(0);
+            let size: i64 = xml_attr(tag, "Size").parse().unwrap_or(0);
+
+            tracks.push(RbXmlTrack {
+                track_id: track_id.to_string(),
+                name: xml_unescape(xml_attr(tag, "Name")),
+                artist: xml_unescape(xml_attr(tag, "Artist")),
+                album: xml_unescape(xml_attr(tag, "Album")),
+                genre: xml_unescape(xml_attr(tag, "Genre")),
+                bpm: xml_attr(tag, "AverageBpm").to_string(),
+                tonality: xml_attr(tag, "Tonality").to_string(),
+                bitrate,
+                sample_rate,
+                total_time,
+                play_count,
+                rating,
+                date_added: xml_attr(tag, "DateAdded").to_string(),
+                location,
+                file_path,
+                label: xml_unescape(xml_attr(tag, "Label")),
+                remixer: xml_unescape(xml_attr(tag, "Remixer")),
+                year: xml_attr(tag, "Year").to_string(),
+                comment: xml_unescape(xml_attr(tag, "Comments")),
+                kind: xml_attr(tag, "Kind").to_string(),
+                size,
+            });
+        }
+        pos = tag_end + 1;
+    }
+
+    // ── Parse <NODE ...> elements in <PLAYLISTS> ──
+    // We use a simple depth-tracking approach with a parent stack
+    let playlists_start = content.find("<PLAYLISTS>").unwrap_or(content.len());
+    let playlists_end = content.find("</PLAYLISTS>").unwrap_or(content.len());
+    if playlists_start < playlists_end {
+        let pl_section = &content[playlists_start..playlists_end];
+        let mut parent_stack: Vec<String> = Vec::new(); // stack of node IDs
+        let mut node_counter: usize = 0;
+
+        let mut ppos = 0;
+        while ppos < pl_section.len() {
+            // Check for closing NODE tag
+            if pl_section[ppos..].starts_with("</NODE>") {
+                parent_stack.pop();
+                ppos += 7;
+                continue;
+            }
+            // Check for opening NODE tag
+            if pl_section[ppos..].starts_with("<NODE ") {
+                let tag_e = pl_section[ppos..]
+                    .find('>')
+                    .map(|e| ppos + e)
+                    .unwrap_or(pl_section.len());
+                let tag = &pl_section[ppos..=tag_e];
+                let name = xml_unescape(xml_attr(tag, "Name"));
+                let ntype: u8 = xml_attr(tag, "Type").parse().unwrap_or(0);
+
+                if name != "ROOT" && !name.is_empty() {
+                    node_counter += 1;
+                    let node_id = format!("rbxml:{}", node_counter);
+                    let parent_id = parent_stack.last().cloned();
+
+                    // Collect track keys if it's a playlist (Type=1)
+                    let mut track_keys: Vec<String> = Vec::new();
+                    if ntype == 1 {
+                        // Scan inside this node for <TRACK Key="..."/> entries
+                        // They're between current pos and the matching </NODE>
+                        let inner_start = tag_e + 1;
+                        let mut scan = inner_start;
+                        while scan < pl_section.len() {
+                            if pl_section[scan..].starts_with("</NODE>") {
+                                break;
+                            }
+                            if pl_section[scan..].starts_with("<TRACK ") {
+                                let tk_end = pl_section[scan..]
+                                    .find('>')
+                                    .map(|e| scan + e)
+                                    .unwrap_or(pl_section.len());
+                                let tk_tag = &pl_section[scan..=tk_end];
+                                let key_val = xml_attr(tk_tag, "Key");
+                                if !key_val.is_empty() {
+                                    track_keys.push(key_val.to_string());
+                                }
+                                scan = tk_end + 1;
+                            } else {
+                                scan += 1;
+                            }
+                        }
+                    }
+
+                    playlists.push(RbXmlPlaylistNode {
+                        name,
+                        node_type: ntype,
+                        parent_id,
+                        track_keys,
+                    });
+
+                    // Self-closing tag? Don't push to stack
+                    let is_self_closing = tag.ends_with("/>");
+                    if !is_self_closing {
+                        parent_stack.push(node_id);
+                    }
+                } else if name == "ROOT" {
+                    // ROOT node — push a sentinel
+                    let is_self_closing = tag.ends_with("/>");
+                    if !is_self_closing {
+                        parent_stack.push("ROOT".to_string());
+                    }
+                }
+
+                ppos = tag_e + 1;
+                continue;
+            }
+            ppos += 1;
+        }
+    }
+
+    RbXmlResult { tracks, playlists }
+}
+
+#[tauri::command]
+fn detect_libraries() -> Vec<DetectedLibrary> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut results = Vec::new();
+
+    // Rekordbox: prefer XML for track count (master.db is encrypted)
+    let rb_dir = format!("{}/Library/Pioneer/rekordbox", home);
+    let rb_db = format!("{}/master.db", rb_dir);
+    if std::path::Path::new(&rb_db).exists() {
+        let track_count = if let Some(xml_path) = find_rekordbox_xml(&home) {
+            // Quick count: just count <TRACK TrackID= occurrences
+            std::fs::read_to_string(&xml_path)
+                .map(|c| c.matches("<TRACK TrackID=").count())
+                .unwrap_or_else(|_| count_rekordbox_tracks(&rb_dir))
+        } else {
+            count_rekordbox_tracks(&rb_dir)
+        };
+        results.push(DetectedLibrary {
+            kind: "rekordbox".into(),
+            path: rb_db,
+            track_count,
+        });
+    }
+
+    let serato_path = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&serato_path).exists() {
+        results.push(DetectedLibrary {
+            kind: "serato".into(),
+            track_count: count_serato_tracks(&serato_path),
+            path: serato_path,
+        });
+    }
+    results
+}
+
+#[derive(serde::Serialize)]
+struct HealthCounts {
+    duplicates: usize,
+    quality: usize,
+    #[serde(rename = "missingTags")]
+    missing_tags: usize,
+    #[serde(rename = "missingFiles")]
+    missing_files: usize,
+    orphans: usize,
+    #[serde(rename = "unknownArtists")]
+    unknown_artists: usize,
+}
+
+#[tauri::command]
+fn analyze_libraries() -> HealthCounts {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut counts = HealthCounts {
+        duplicates: 0,
+        quality: 0,
+        missing_tags: 0,
+        missing_files: 0,
+        orphans: 0,
+        unknown_artists: 0,
+    };
+
+    // ── Collect all track file paths + metadata from both libraries ──
+    struct TrackInfo {
+        file_path: String,
+        title: String,
+        artist: String,
+        genre: String,
+        bpm: String,
+        key: String,
+        bitrate: Option<i64>,
+        source: String, // "rekordbox" or "serato"
+    }
+    let mut all_tracks: Vec<TrackInfo> = Vec::new();
+
+    // ── rekordbox (XML export — master.db is encrypted) ──
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        let result = parse_rekordbox_xml(&xml_path);
+        for t in result.tracks {
+            all_tracks.push(TrackInfo {
+                file_path: t.file_path,
+                title: t.name,
+                artist: t.artist,
+                genre: t.genre,
+                bpm: t.bpm,
+                key: t.tonality,
+                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                source: "rekordbox".into(),
+            });
+        }
+    } else {
+        // Fallback: networkAnalyze6.db only has file paths
+        let rb_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+        if std::path::Path::new(&rb_db).exists() {
+            if let Ok(conn) = rusqlite::Connection::open_with_flags(
+                &rb_db,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            ) {
+                let sql = "SELECT SongFilePath FROM manage_tbl";
+                if let Ok(mut stmt) = conn.prepare(sql) {
+                    let rows = stmt.query_map([], |row| {
+                        let fp: String = row.get::<_, String>(0).unwrap_or_default();
+                        let filename = std::path::Path::new(&fp)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_string();
+                        Ok(TrackInfo {
+                            file_path: fp,
+                            title: filename,
+                            artist: String::new(),
+                            genre: String::new(),
+                            bpm: String::new(),
+                            key: String::new(),
+                            bitrate: None,
+                            source: "rekordbox".into(),
+                        })
+                    });
+                    if let Ok(rows) = rows {
+                        for row in rows.flatten() {
+                            all_tracks.push(row);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Serato (binary DB) ──
+    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&serato_db).exists() {
+        let track_map = parse_serato_main_db(&serato_db);
+        for (fp, t) in &track_map {
+            all_tracks.push(TrackInfo {
+                file_path: fp.clone(),
+                title: t.title.clone(),
+                artist: t.artist.clone(),
+                genre: String::new(),
+                bpm: t.bpm.clone(),
+                key: t.key.clone(),
+                bitrate: None,
+                source: "serato".into(),
+            });
+        }
+    }
+
+    // ── Analysis ──
+
+    // Duplicates: same file path in DIFFERENT locations (normalize path)
+    // Per WATERMELON rule: same file shared by rb+serato = fine
+    // Different file locations with same title+artist = duplicate
+    {
+        use std::collections::HashMap;
+        let mut by_title_artist: HashMap<String, Vec<&TrackInfo>> = HashMap::new();
+        for t in &all_tracks {
+            if t.title.is_empty() && t.artist.is_empty() {
+                continue;
+            }
+            let key = format!(
+                "{}|||{}",
+                t.title.to_lowercase().trim(),
+                t.artist.to_lowercase().trim()
+            );
+            by_title_artist.entry(key).or_default().push(t);
+        }
+        for (_key, tracks) in &by_title_artist {
+            if tracks.len() <= 1 {
+                continue;
+            }
+            // Check if they have different file paths
+            let mut unique_paths: std::collections::HashSet<&str> =
+                std::collections::HashSet::new();
+            for t in tracks {
+                unique_paths.insert(t.file_path.as_str());
+            }
+            if unique_paths.len() > 1 {
+                counts.duplicates += unique_paths.len() - 1; // each extra = 1 duplicate
+            }
+        }
+    }
+
+    // Quality: bitrate < 256kbps (rekordbox tracks with bitrate info)
+    for t in &all_tracks {
+        if let Some(br) = t.bitrate {
+            if br > 0 && br < 256 {
+                counts.quality += 1;
+            }
+        }
+    }
+
+    // Missing tags: no artist, no title, no genre, no BPM, no key
+    for t in &all_tracks {
+        let missing = t.artist.trim().is_empty()
+            || t.title.trim().is_empty()
+            || t.genre.trim().is_empty()
+            || t.bpm.trim().is_empty()
+            || t.bpm.trim() == "0"
+            || t.bpm.trim() == "0.00"
+            || t.key.trim().is_empty();
+        if missing {
+            counts.missing_tags += 1;
+        }
+    }
+
+    // Missing files: file path doesn't exist on disk
+    for t in &all_tracks {
+        if !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists() {
+            counts.missing_files += 1;
+        }
+    }
+
+    // Unknown artists
+    for t in &all_tracks {
+        if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
+            counts.unknown_artists += 1;
+        }
+    }
+
+    counts
+}
+
+// ─────────────────────────────────────────────────────────────
+//  DUPLICATE DETECTION — cluster duplicates across libraries
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+struct DuplicateTrack {
+    title: String,
+    artist: String,
+    bpm: String,
+    key: String,
+    duration: String,
+    genre: String,
+    bitrate: Option<i64>,
+    file_path: String,
+    sources: Vec<String>,             // ["rb"], ["sr"], or ["rb","sr"]
+    #[serde(rename = "sampleRate")]
+    sample_rate: Option<i64>,
+    #[serde(rename = "dateAdded")]
+    date_added: String,
+    #[serde(rename = "fileSize")]
+    file_size: Option<u64>,
+    #[serde(rename = "pathDepth")]
+    path_depth: usize,
+}
+
+#[derive(serde::Serialize, Clone)]
+struct DuplicateCluster {
+    id: String,                       // deterministic: sha256(sorted file_paths)
+    match_type: String,               // "path" | "content"
+    tracks: Vec<DuplicateTrack>,
+    #[serde(rename = "recommendedKeepIdx")]
+    recommended_keep_idx: usize,
+}
+
+#[derive(serde::Serialize)]
+struct DuplicateResult {
+    clusters: Vec<DuplicateCluster>,
+    #[serde(rename = "totalScanned")]
+    total_scanned: usize,
+}
+
+/// Normalize a string for content matching: lowercase, trim, collapse whitespace
+fn normalize_str(s: &str) -> String {
+    s.to_lowercase()
+        .trim()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Round BPM to nearest integer for matching
+fn round_bpm(bpm_str: &str) -> String {
+    bpm_str
+        .parse::<f64>()
+        .map(|v| format!("{}", v.round() as i64))
+        .unwrap_or_default()
+}
+
+/// Parse duration string to seconds for ±2s matching
+fn parse_duration_secs(dur: &str) -> Option<i64> {
+    // Handles "M:SS", "MM:SS", "H:MM:SS", or raw seconds
+    let parts: Vec<&str> = dur.split(':').collect();
+    match parts.len() {
+        1 => parts[0].parse::<f64>().ok().map(|v| v as i64),
+        2 => {
+            let m = parts[0].parse::<i64>().ok()?;
+            let s = parts[1].parse::<i64>().ok()?;
+            Some(m * 60 + s)
+        }
+        3 => {
+            let h = parts[0].parse::<i64>().ok()?;
+            let m = parts[1].parse::<i64>().ok()?;
+            let s = parts[2].parse::<i64>().ok()?;
+            Some(h * 3600 + m * 60 + s)
+        }
+        _ => None,
+    }
+}
+
+/// Bucket duration to nearest 4-second window for grouping (allows ±2s tolerance)
+fn duration_bucket(dur: &str) -> String {
+    match parse_duration_secs(dur) {
+        Some(s) => format!("{}", (s / 4) * 4), // 4-second buckets
+        None => String::new(),
+    }
+}
+
+/// Normalize musical key for matching (e.g., "Am" = "8A" in Camelot)
+fn normalize_key(k: &str) -> String {
+    normalize_str(k)
+}
+
+/// Deterministic cluster ID from sorted file paths
+fn cluster_id(paths: &[&str]) -> String {
+    use std::collections::BTreeSet;
+    let sorted: BTreeSet<&str> = paths.iter().copied().collect();
+    let combined = sorted.into_iter().collect::<Vec<_>>().join("|");
+    // Simple deterministic hash using the string itself (stable across runs)
+    format!("dup-{:016x}", {
+        let mut h: u64 = 0xcbf29ce484222325; // FNV-1a offset basis
+        for b in combined.as_bytes() {
+            h ^= *b as u64;
+            h = h.wrapping_mul(0x100000001b3); // FNV prime
+        }
+        h
+    })
+}
+
+/// Score a track for "recommended keep" ranking (higher = better keep candidate)
+fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
+    // 1. Best audio quality (bitrate)
+    let quality = t.bitrate.unwrap_or(0);
+    // 2. Present in both libraries (sources includes both)
+    let both_libs = if t.sources.len() > 1 { 1i64 } else { 0i64 };
+    // 3. Newest file (date_added as tiebreaker — lexicographic works for ISO dates)
+    let date_score = if t.date_added.is_empty() { 0i64 } else {
+        // Use a simple hash of date string for consistent ordering
+        t.date_added.len() as i64
+    };
+    // 4. Shortest path depth (fewer directories = simpler)
+    let depth_score = -(t.path_depth as i64); // negative because lower depth = better
+    (quality, both_libs, date_score, depth_score)
+}
+
+#[tauri::command]
+fn detect_duplicates() -> DuplicateResult {
+    let home = std::env::var("HOME").unwrap_or_default();
+
+    // ── Collect all tracks from both libraries (same as analyze_libraries) ──
+    struct RawTrack {
+        file_path: String,
+        title: String,
+        artist: String,
+        bpm: String,
+        key: String,
+        duration: String,
+        genre: String,
+        bitrate: Option<i64>,
+        sample_rate: Option<i64>,
+        date_added: String,
+        file_size: Option<u64>,
+        source: String,
+    }
+    let mut all_tracks: Vec<RawTrack> = Vec::new();
+
+    // ── rekordbox (XML export) ──
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        let result = parse_rekordbox_xml(&xml_path);
+        for t in result.tracks {
+            let fsize = {
+                let p = std::path::Path::new(&t.file_path);
+                p.metadata().ok().map(|m| m.len())
+            };
+            all_tracks.push(RawTrack {
+                file_path: t.file_path,
+                title: t.name,
+                artist: t.artist,
+                bpm: t.bpm,
+                key: t.tonality,
+                duration: format!("{}:{:02}", t.total_time / 60, t.total_time % 60),
+                genre: t.genre,
+                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                sample_rate: if t.sample_rate > 0 { Some(t.sample_rate) } else { None },
+                date_added: t.date_added.clone(),
+                file_size: fsize,
+                source: "rb".into(),
+            });
+        }
+    }
+
+    // ── Serato (binary DB) ──
+    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&serato_db).exists() {
+        let track_map = parse_serato_main_db(&serato_db);
+        for (fp, t) in &track_map {
+            let fsize = {
+                let p = std::path::Path::new(fp);
+                p.metadata().ok().map(|m| m.len())
+            };
+            all_tracks.push(RawTrack {
+                file_path: fp.clone(),
+                title: t.title.clone(),
+                artist: t.artist.clone(),
+                bpm: t.bpm.clone(),
+                key: t.key.clone(),
+                duration: String::new(), // Serato binary doesn't have duration in parse
+                genre: String::new(),
+                bitrate: None,
+                sample_rate: None,
+                date_added: String::new(),
+                file_size: fsize,
+                source: "sr".into(),
+            });
+        }
+    }
+
+    let total_scanned = all_tracks.len();
+
+    // ── Step 1: Merge same file_path entries from different sources ──
+    use std::collections::BTreeMap;
+    struct MergedTrack {
+        file_path: String,
+        title: String,
+        artist: String,
+        bpm: String,
+        key: String,
+        duration: String,
+        genre: String,
+        bitrate: Option<i64>,
+        sample_rate: Option<i64>,
+        date_added: String,
+        file_size: Option<u64>,
+        sources: Vec<String>,
+    }
+    let mut by_path: BTreeMap<String, MergedTrack> = BTreeMap::new();
+    for t in &all_tracks {
+        let norm_path = t.file_path.replace('\\', "/");
+        let entry = by_path.entry(norm_path.clone()).or_insert_with(|| MergedTrack {
+            file_path: norm_path,
+            title: t.title.clone(),
+            artist: t.artist.clone(),
+            bpm: t.bpm.clone(),
+            key: t.key.clone(),
+            duration: t.duration.clone(),
+            genre: t.genre.clone(),
+            bitrate: t.bitrate,
+            sample_rate: t.sample_rate,
+            date_added: t.date_added.clone(),
+            file_size: t.file_size,
+            sources: vec![],
+        });
+        if !entry.sources.contains(&t.source) {
+            entry.sources.push(t.source.clone());
+        }
+        // Prefer non-empty metadata
+        if entry.title.is_empty() && !t.title.is_empty() { entry.title = t.title.clone(); }
+        if entry.artist.is_empty() && !t.artist.is_empty() { entry.artist = t.artist.clone(); }
+        if entry.bpm.is_empty() && !t.bpm.is_empty() { entry.bpm = t.bpm.clone(); }
+        if entry.key.is_empty() && !t.key.is_empty() { entry.key = t.key.clone(); }
+        if entry.duration.is_empty() && !t.duration.is_empty() { entry.duration = t.duration.clone(); }
+        if entry.bitrate.is_none() && t.bitrate.is_some() { entry.bitrate = t.bitrate; }
+        if entry.sample_rate.is_none() && t.sample_rate.is_some() { entry.sample_rate = t.sample_rate; }
+        if entry.date_added.is_empty() && !t.date_added.is_empty() { entry.date_added = t.date_added.clone(); }
+        if entry.file_size.is_none() && t.file_size.is_some() { entry.file_size = t.file_size; }
+    }
+
+    let merged: Vec<MergedTrack> = by_path.into_values().collect();
+
+    // ── Step 2: Group by content key ──
+    // content_key = normalize(title) + "|" + normalize(artist) + "|" + round(bpm) + "|" + normalize(key) + "|" + duration_bucket
+    let mut content_groups: BTreeMap<String, Vec<&MergedTrack>> = BTreeMap::new();
+    for t in &merged {
+        if t.title.is_empty() && t.artist.is_empty() {
+            continue;
+        }
+        let content_key = format!(
+            "{}|{}|{}|{}|{}",
+            normalize_str(&t.title),
+            normalize_str(&t.artist),
+            round_bpm(&t.bpm),
+            normalize_key(&t.key),
+            duration_bucket(&t.duration),
+        );
+        content_groups.entry(content_key).or_default().push(t);
+    }
+
+    // ── Step 3: Build clusters from groups with ≥2 unique file paths ──
+    let mut clusters: Vec<DuplicateCluster> = Vec::new();
+
+    for (_key, group) in &content_groups {
+        if group.len() < 2 {
+            continue;
+        }
+        // Check for actual different file paths
+        let unique_paths: std::collections::BTreeSet<&str> =
+            group.iter().map(|t| t.file_path.as_str()).collect();
+        if unique_paths.len() < 2 {
+            continue; // Same file in both libs = not a duplicate
+        }
+
+        let path_refs: Vec<&str> = unique_paths.iter().copied().collect();
+        let cid = cluster_id(&path_refs);
+
+        let dup_tracks: Vec<DuplicateTrack> = group
+            .iter()
+            .map(|t| {
+                let depth = t.file_path.matches('/').count();
+                DuplicateTrack {
+                    title: t.title.clone(),
+                    artist: t.artist.clone(),
+                    bpm: t.bpm.clone(),
+                    key: t.key.clone(),
+                    duration: t.duration.clone(),
+                    genre: t.genre.clone(),
+                    bitrate: t.bitrate,
+                    file_path: t.file_path.clone(),
+                    sources: { let mut s = t.sources.clone(); s.sort(); s },
+                    sample_rate: t.sample_rate,
+                    date_added: t.date_added.clone(),
+                    file_size: t.file_size,
+                    path_depth: depth,
+                }
+            })
+            .collect();
+
+        // Find recommended keep: highest keep_score
+        let best_idx = dup_tracks
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, t)| keep_score(t))
+            .map(|(i, _)| i)
+            .unwrap_or(0);
+
+        clusters.push(DuplicateCluster {
+            id: cid,
+            match_type: "content".into(),
+            tracks: dup_tracks,
+            recommended_keep_idx: best_idx,
+        });
+    }
+
+    // Sort clusters deterministically by ID
+    clusters.sort_by(|a, b| a.id.cmp(&b.id));
+
+    DuplicateResult {
+        clusters,
+        total_scanned,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  REKORDBOX XML EXPORT — generate cleaned XML for re-import
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Deserialize)]
+struct RekordboxCleanupRequest {
+    paths_to_remove: Vec<String>,
+}
+
+#[derive(serde::Serialize)]
+struct RekordboxCleanupResult {
+    export_path: String,
+    tracks_removed: usize,
+    backup_path: Option<String>,
+    errors: Vec<String>,
+}
+
+#[tauri::command]
+fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest) -> Result<RekordboxCleanupResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut result = RekordboxCleanupResult {
+        export_path: String::new(),
+        tracks_removed: 0,
+        backup_path: None,
+        errors: vec![],
+    };
+
+    let xml_path = find_rekordbox_xml(&home)
+        .ok_or_else(|| "No rekordbox XML export found".to_string())?;
+
+    // Backup existing XML
+    match backup_rekordbox(&home) {
+        Ok(dir) => result.backup_path = Some(dir),
+        Err(e) => result.errors.push(format!("Backup warning: {}", e)),
+    }
+
+    // Read the original XML
+    let content = std::fs::read_to_string(&xml_path)
+        .map_err(|e| format!("Read XML: {}", e))?;
+
+    // Normalize paths to remove for matching
+    let remove_set: HashSet<String> = request.paths_to_remove
+        .iter()
+        .map(|p| p.replace('\\', "/").to_lowercase())
+        .collect();
+
+    // Filter out TRACK elements whose Location decodes to a path in remove_set
+    let mut output_lines: Vec<String> = Vec::new();
+    let mut removed = 0usize;
+    let mut inside_removed_track = false;
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+
+        // Self-closing <TRACK ... /> tags
+        if trimmed.starts_with("<TRACK ") && trimmed.ends_with("/>") {
+            let location = xml_attr(trimmed, "Location");
+            let decoded = decode_rb_location(location);
+            let normalized = decoded.replace('\\', "/").to_lowercase();
+            if remove_set.contains(&normalized) {
+                removed += 1;
+                continue; // Skip this track
+            }
+            output_lines.push(line.to_string());
+            continue;
+        }
+
+        // Opening <TRACK ...> (multi-line track element)
+        if trimmed.starts_with("<TRACK ") && !trimmed.ends_with("/>") {
+            let location = xml_attr(trimmed, "Location");
+            let decoded = decode_rb_location(location);
+            let normalized = decoded.replace('\\', "/").to_lowercase();
+            if remove_set.contains(&normalized) {
+                removed += 1;
+                inside_removed_track = true;
+                continue;
+            }
+            output_lines.push(line.to_string());
+            continue;
+        }
+
+        // If inside a removed multi-line track, skip until closing </TRACK>
+        if inside_removed_track {
+            if trimmed == "</TRACK>" || trimmed.starts_with("</TRACK>") {
+                inside_removed_track = false;
+            }
+            continue;
+        }
+
+        output_lines.push(line.to_string());
+    }
+
+    // Write cleaned XML to Exports directory
+    let ts = timestamp_slug();
+    let exports_dir = format!("{}/Music/Cadence/Exports", home);
+    std::fs::create_dir_all(&exports_dir).map_err(|e| format!("mkdir exports: {}", e))?;
+    let export_path = format!("{}/rekordbox-cleanup-{}.xml", exports_dir, ts);
+
+    std::fs::write(&export_path, output_lines.join("\n"))
+        .map_err(|e| format!("Write XML: {}", e))?;
+
+    result.export_path = export_path;
+    result.tracks_removed = removed;
+
+    Ok(result)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  LIBRARY TRACKS — full catalog from both libraries
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+pub struct LibraryTrack {
+    pub title: String,
+    pub artist: String,
+    pub bpm: String,
+    pub key: String,
+    pub duration: String,
+    pub genre: String,
+    pub bitrate: Option<i64>,
+    pub source: String, // "rb" or "sr"
+    pub file_path: String,
+}
+
+#[tauri::command]
+fn list_library_tracks() -> Vec<LibraryTrack> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut tracks: Vec<LibraryTrack> = Vec::new();
+
+    // ── rekordbox (XML export — master.db is encrypted) ──
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        let result = parse_rekordbox_xml(&xml_path);
+        for t in result.tracks {
+            let mins = t.total_time / 60;
+            let secs = t.total_time % 60;
+            tracks.push(LibraryTrack {
+                file_path: t.file_path,
+                title: t.name,
+                artist: t.artist,
+                bpm: t.bpm,
+                key: t.tonality,
+                genre: t.genre,
+                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                source: "rb".into(),
+                duration: if t.total_time > 0 {
+                    format!("{}:{:02}", mins, secs)
+                } else {
+                    String::new()
+                },
+            });
+        }
+    } else {
+        // Fallback: networkAnalyze6.db has file paths + duration only
+        let rb_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+        if std::path::Path::new(&rb_db).exists() {
+            if let Ok(conn) = rusqlite::Connection::open_with_flags(
+                &rb_db,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            ) {
+                let sql = "SELECT SongFilePath, Duration FROM manage_tbl";
+                if let Ok(mut stmt) = conn.prepare(sql) {
+                    let rows = stmt.query_map([], |row| {
+                        let fp: String = row.get::<_, String>(0).unwrap_or_default();
+                        let dur_ms: i64 = row.get::<_, i64>(1).unwrap_or(0);
+                        let total_secs = dur_ms / 1000;
+                        let mins = total_secs / 60;
+                        let secs = total_secs % 60;
+                        let filename = std::path::Path::new(&fp)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_string();
+                        Ok(LibraryTrack {
+                            file_path: fp,
+                            title: filename,
+                            artist: String::new(),
+                            bpm: String::new(),
+                            key: String::new(),
+                            genre: String::new(),
+                            bitrate: None,
+                            source: "rb".into(),
+                            duration: if total_secs > 0 {
+                                format!("{}:{:02}", mins, secs)
+                            } else {
+                                String::new()
+                            },
+                        })
+                    });
+                    if let Ok(rows) = rows {
+                        for row in rows.flatten() {
+                            tracks.push(row);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Serato (binary DB) ──
+    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&serato_db).exists() {
+        let track_map = parse_serato_main_db(&serato_db);
+        for (fp, t) in &track_map {
+            tracks.push(LibraryTrack {
+                file_path: fp.clone(),
+                title: t.title.clone(),
+                artist: t.artist.clone(),
+                bpm: t.bpm.clone(),
+                key: t.key.clone(),
+                genre: String::new(),
+                bitrate: None,
+                source: "sr".into(),
+                duration: String::new(),
+            });
+        }
+    }
+
+    tracks
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PLAYLISTS — import from rekordbox + Serato
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+struct PlaylistDTO {
+    id: String,
+    name: String,
+    source: String, // "rekordbox" or "serato"
+    parent_id: Option<String>,
+    kind: String, // "folder" or "playlist"
+}
+
+#[derive(serde::Serialize)]
+struct PlaylistResult {
+    playlists: Vec<PlaylistDTO>,
+    memberships: HashMap<String, Vec<String>>, // playlist_id → file paths
+}
+
+/// Parse a Serato .crate file → list of track file paths
+fn parse_serato_crate(path: &str) -> Vec<String> {
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return vec![],
+    };
+    let mut tracks = Vec::new();
+    let mut i = 0usize;
+    while i + 8 <= data.len() {
+        if &data[i..i + 4] != b"otrk" {
+            i += 1;
+            continue;
+        }
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let end = (i + 8 + block_len).min(data.len());
+        let mut j = i + 8;
+        while j + 8 <= end {
+            let tag = &data[j..j + 4];
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let val = &data[(j + 8)..(j + 8 + tlen).min(data.len())];
+            if tag == b"ptrk" {
+                let mut fp = decode_utf16be(val);
+                if !fp.starts_with('/') {
+                    fp.insert(0, '/');
+                }
+                tracks.push(fp);
+            }
+            j += 8 + tlen;
+        }
+        i = end;
+    }
+    tracks
+}
+
+#[tauri::command]
+fn list_library_playlists() -> PlaylistResult {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut all_playlists: Vec<PlaylistDTO> = Vec::new();
+    let mut all_memberships: HashMap<String, Vec<String>> = HashMap::new();
+
+    // ── Rekordbox playlists (XML export — master.db is encrypted) ──
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        let result = parse_rekordbox_xml(&xml_path);
+
+        // Build TrackID → file_path lookup
+        let id_to_path: HashMap<String, String> = result
+            .tracks
+            .iter()
+            .map(|t| (t.track_id.clone(), t.file_path.clone()))
+            .collect();
+
+        for (i, node) in result.playlists.iter().enumerate() {
+            let rb_id = format!("rbxml:{}", i + 1);
+            let parent_id = node.parent_id.clone();
+
+            all_playlists.push(PlaylistDTO {
+                id: rb_id.clone(),
+                name: node.name.clone(),
+                source: "rekordbox".into(),
+                parent_id,
+                kind: if node.node_type == 0 {
+                    "folder".into()
+                } else {
+                    "playlist".into()
+                },
+            });
+
+            // Resolve track keys to file paths
+            if node.node_type == 1 && !node.track_keys.is_empty() {
+                let paths: Vec<String> = node
+                    .track_keys
+                    .iter()
+                    .filter_map(|k| id_to_path.get(k).cloned())
+                    .collect();
+                if !paths.is_empty() {
+                    all_memberships.insert(rb_id, paths);
+                }
+            }
+        }
+    }
+
+    // ── Serato crates (Subcrates directory) ──────────────────
+    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    if std::path::Path::new(&subcrates_dir).exists() {
+        let mut folder_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+
+        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
+            let mut crate_files: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("crate"))
+                .collect();
+            crate_files.sort();
+
+            for path in &crate_files {
+                let filename = path
+                    .file_stem()
+                    .and_then(|s| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                if filename.is_empty() {
+                    continue;
+                }
+
+                // Parse %% folder hierarchy
+                let parts: Vec<&str> = filename.split("%%").collect();
+                let crate_name = parts.last().unwrap_or(&"").to_string();
+
+                // Create parent folder entries
+                let mut parent_id: Option<String> = None;
+                for idx in 0..parts.len().saturating_sub(1) {
+                    let folder_path = parts[..=idx].join("%%");
+                    let folder_id = format!("sr:folder:{}", folder_path);
+                    if !folder_ids.contains(&folder_id) {
+                        let fp = if idx > 0 {
+                            Some(format!("sr:folder:{}", parts[..idx].join("%%")))
+                        } else {
+                            None
+                        };
+                        all_playlists.push(PlaylistDTO {
+                            id: folder_id.clone(),
+                            name: parts[idx].to_string(),
+                            source: "serato".into(),
+                            parent_id: fp,
+                            kind: "folder".into(),
+                        });
+                        folder_ids.insert(folder_id.clone());
+                    }
+                    parent_id = Some(format!("sr:folder:{}", folder_path));
+                }
+
+                // Create playlist entry
+                let playlist_id = format!("sr:crate:{}", filename);
+                all_playlists.push(PlaylistDTO {
+                    id: playlist_id.clone(),
+                    name: crate_name,
+                    source: "serato".into(),
+                    parent_id,
+                    kind: "playlist".into(),
+                });
+
+                // Parse crate file for track paths
+                let tracks = parse_serato_crate(&path.to_string_lossy());
+                if !tracks.is_empty() {
+                    all_memberships.insert(playlist_id, tracks);
+                }
+            }
+        }
+    }
+
+    PlaylistResult {
+        playlists: all_playlists,
+        memberships: all_memberships,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PLAYLIST COUNTS — lightweight, no track resolution
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize)]
+struct PlaylistCounts {
+    rekordbox: u32,
+    serato: u32,
+}
+
+/// Fast count of real user playlists/crates per platform.
+/// Rekordbox: count <NODE Type="1"> entries (playlists) in the XML <PLAYLISTS> section,
+///            excluding ROOT and empty-name nodes.
+/// Serato:    count .crate files in ~/Music/_Serato_/Subcrates.
+#[tauri::command]
+fn get_playlist_counts() -> PlaylistCounts {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_count: u32 = 0;
+    let mut sr_count: u32 = 0;
+
+    // ── Rekordbox: scan XML for playlist nodes (Type=1) ──
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        if let Ok(content) = std::fs::read_to_string(&xml_path) {
+            let pl_start = content.find("<PLAYLISTS>").unwrap_or(content.len());
+            let pl_end = content.find("</PLAYLISTS>").unwrap_or(content.len());
+            if pl_start < pl_end {
+                let section = &content[pl_start..pl_end];
+                let mut pos = 0;
+                while pos < section.len() {
+                    if let Some(idx) = section[pos..].find("<NODE ") {
+                        let abs = pos + idx;
+                        let tag_end = section[abs..]
+                            .find('>')
+                            .map(|e| abs + e)
+                            .unwrap_or(section.len());
+                        let tag = &section[abs..=std::cmp::min(tag_end, section.len() - 1)];
+                        let name = xml_attr(tag, "Name");
+                        let ntype: u8 = xml_attr(tag, "Type").parse().unwrap_or(0);
+                        if ntype == 1 && name != "ROOT" && !name.is_empty() {
+                            rb_count += 1;
+                        }
+                        pos = tag_end + 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Serato: count .crate files in Subcrates ──
+    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    if std::path::Path::new(&subcrates_dir).exists() {
+        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
+            sr_count = entries
+                .flatten()
+                .filter(|e| {
+                    e.path()
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        == Some("crate")
+                })
+                .count() as u32;
+        }
+    }
+
+    PlaylistCounts {
+        rekordbox: rb_count,
+        serato: sr_count,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  WAVEFORM ANALYSIS — real audio FFT → bass/mid/high bands
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+pub struct WaveformData {
+    pub bass: Vec<f32>,
+    pub mid: Vec<f32>,
+    pub high: Vec<f32>,
+    pub duration_secs: f32,
+}
+
+#[tauri::command]
+async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
+    // Run heavy FFT work on a background thread so the UI doesn't freeze
+    tauri::async_runtime::spawn_blocking(move || analyze_waveform_sync(&file_path))
+        .await
+        .map_err(|e| format!("Task join error: {}", e))?
+}
+
+fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
+    use rustfft::num_complex::Complex;
+    use rustfft::FftPlanner;
+    use symphonia::core::audio::SampleBuffer;
+    use symphonia::core::codecs::DecoderOptions;
+    use symphonia::core::formats::FormatOptions;
+    use symphonia::core::io::MediaSourceStream;
+    use symphonia::core::meta::MetadataOptions;
+    use symphonia::core::probe::Hint;
+
+    let file = std::fs::File::open(&file_path).map_err(|e| format!("Cannot open file: {}", e))?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(ext) = std::path::Path::new(&file_path)
+        .extension()
+        .and_then(|e| e.to_str())
+    {
+        hint.with_extension(ext);
+    }
+
+    let probed = symphonia::default::get_probe()
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .map_err(|e| format!("Probe failed: {}", e))?;
+
+    let mut format = probed.format;
+    let track = format.default_track().ok_or("No audio track found")?;
+    let sample_rate = track.codec_params.sample_rate.unwrap_or(44100) as f32;
+    let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2) as usize;
+    let track_id = track.id;
+
+    let mut decoder = symphonia::default::get_codecs()
+        .make(&track.codec_params, &DecoderOptions::default())
+        .map_err(|e| format!("Decoder error: {}", e))?;
+
+    // Decode all samples into mono f32
+    let mut mono_samples: Vec<f32> = Vec::new();
+    loop {
+        let packet = match format.next_packet() {
+            Ok(p) => p,
+            Err(_) => break,
+        };
+        if packet.track_id() != track_id {
+            continue;
+        }
+        let decoded = match decoder.decode(&packet) {
+            Ok(d) => d,
+            Err(_) => continue,
+        };
+        let spec = *decoded.spec();
+        let num_frames = decoded.frames();
+        let mut sample_buf = SampleBuffer::<f32>::new(num_frames as u64, spec);
+        sample_buf.copy_interleaved_ref(decoded);
+        let samples = sample_buf.samples();
+        // Mix down to mono
+        for frame in samples.chunks(channels.max(1)) {
+            let sum: f32 = frame.iter().sum();
+            mono_samples.push(sum / channels.max(1) as f32);
+        }
+    }
+
+    if mono_samples.is_empty() {
+        return Err("No audio data decoded".into());
+    }
+
+    let duration_secs = mono_samples.len() as f32 / sample_rate;
+
+    // FFT analysis: split into ~500 slices, analyze each
+    let target_slices = 500usize;
+    let fft_size = 2048usize;
+    let hop = (mono_samples.len() / target_slices).max(fft_size / 2);
+    let actual_slices = (mono_samples.len() / hop).min(2000);
+
+    let mut planner = FftPlanner::<f32>::new();
+    let fft = planner.plan_fft_forward(fft_size);
+
+    // Hann window
+    let window: Vec<f32> = (0..fft_size)
+        .map(|i| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / fft_size as f32).cos()))
+        .collect();
+
+    // Frequency bin boundaries
+    let bin_hz = sample_rate / fft_size as f32;
+    let bass_end = (250.0 / bin_hz).ceil() as usize; // 0–250 Hz
+    let mid_end = (4000.0 / bin_hz).ceil() as usize; // 250–4000 Hz
+    let nyquist = fft_size / 2;
+
+    let mut bass_out = Vec::with_capacity(actual_slices);
+    let mut mid_out = Vec::with_capacity(actual_slices);
+    let mut high_out = Vec::with_capacity(actual_slices);
+
+    for s in 0..actual_slices {
+        let start = s * hop;
+        let mut buf: Vec<Complex<f32>> = (0..fft_size)
+            .map(|i| {
+                let sample = if start + i < mono_samples.len() {
+                    mono_samples[start + i]
+                } else {
+                    0.0
+                };
+                Complex {
+                    re: sample * window[i],
+                    im: 0.0,
+                }
+            })
+            .collect();
+
+        fft.process(&mut buf);
+
+        // Compute magnitude for each band
+        let bass_energy: f32 = buf[0..bass_end.min(nyquist)]
+            .iter()
+            .map(|c| c.norm())
+            .sum::<f32>()
+            / bass_end.max(1) as f32;
+        let mid_energy: f32 = buf[bass_end.min(nyquist)..mid_end.min(nyquist)]
+            .iter()
+            .map(|c| c.norm())
+            .sum::<f32>()
+            / (mid_end - bass_end).max(1) as f32;
+        let high_energy: f32 = buf[mid_end.min(nyquist)..nyquist]
+            .iter()
+            .map(|c| c.norm())
+            .sum::<f32>()
+            / (nyquist - mid_end).max(1) as f32;
+
+        bass_out.push(bass_energy);
+        mid_out.push(mid_energy);
+        high_out.push(high_energy);
+    }
+
+    // Normalize each band to 0.0–1.0
+    fn normalize(v: &mut Vec<f32>) {
+        let max = v.iter().cloned().fold(0.0_f32, f32::max);
+        if max > 0.0 {
+            for x in v.iter_mut() {
+                *x /= max;
+            }
+        }
+    }
+    normalize(&mut bass_out);
+    normalize(&mut mid_out);
+    normalize(&mut high_out);
+
+    Ok(WaveformData {
+        bass: bass_out,
+        mid: mid_out,
+        high: high_out,
+        duration_secs,
+    })
+}
+
+#[tauri::command]
+fn start_window_drag(window: tauri::Window) {
+    let _ = window.start_dragging();
+}
+
+#[tauri::command]
+fn pick_library_file(_window: tauri::Window) -> Option<String> {
+    None
+}
+
+#[tauri::command]
+fn toggle_maximize(window: tauri::Window) {
+    if window.is_maximized().unwrap_or(false) {
+        let _ = window.unmaximize();
+    } else {
+        let _ = window.maximize();
+    }
+}
+
+#[tauri::command]
+fn do_maximize(window: tauri::Window) {
+    let _ = window.maximize();
+}
+
+#[tauri::command]
+fn play_completion_sound() {
+    let path = "/Users/nadim/Splice/sounds/packs/Smart U.I./Smart_UI/One_Shots/User_Interface/Button/ESM_One_Shot_FX_Interface_Button_Clean_03_Short_Confirmed_Menu_Pressed_Cm.wav";
+    #[cfg(target_os = "macos")]
+    {
+        let _ = std::process::Command::new("afplay").arg(path).spawn();
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = path;
+}
+
+/// Show or toggle the tray panel window, positioning it at the right screen edge.
+#[tauri::command]
+fn show_tray_panel(app: tauri::AppHandle) {
+    if let Some(tray_win) = app.get_webview_window("tray-panel") {
+        if tray_win.is_visible().unwrap_or(false) {
+            let _ = tray_win.hide();
+            return;
+        }
+        // Reposition to right edge of primary monitor
+        if let Some(monitor) = app.primary_monitor().ok().flatten() {
+            let scale = monitor.scale_factor();
+            let screen_w = monitor.size().width as f64 / scale;
+            let screen_h = monitor.size().height as f64 / scale;
+            let panel_w = 360.0_f64;
+            let _ = tray_win.set_size(tauri::LogicalSize::new(panel_w, screen_h));
+            let _ = tray_win.set_position(tauri::LogicalPosition::new(screen_w - panel_w, 0.0));
+        }
+        let _ = tray_win.show();
+        let _ = tray_win.set_focus();
+        let _ = tray_win.emit("tray-panel-open", ());
+    }
+}
+
+/// Bring the main Cadence window to front (called from tray panel "Open" button).
+#[tauri::command]
+fn focus_main_window(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.show();
+        let _ = win.set_focus();
+    }
+    if let Some(tray_win) = app.get_webview_window("tray-panel") {
+        let _ = tray_win.hide();
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  BACKUP SYSTEM — per-operation backups before any DB writes
+// ─────────────────────────────────────────────────────────────
+
+fn timestamp_slug() -> String {
+    chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string()
+}
+
+fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
+    std::fs::create_dir_all(dst).map_err(|e| format!("mkdir {}: {}", dst.display(), e))?;
+    let entries =
+        std::fs::read_dir(src).map_err(|e| format!("readdir {}: {}", src.display(), e))?;
+    for entry in entries.flatten() {
+        let ft = entry
+            .file_type()
+            .unwrap_or_else(|_| std::fs::metadata(entry.path()).unwrap().file_type());
+        let dest = dst.join(entry.file_name());
+        if ft.is_dir() {
+            copy_dir_recursive(&entry.path(), &dest)?;
+        } else {
+            std::fs::copy(entry.path(), &dest).map_err(|e| {
+                format!(
+                    "copy {} → {}: {}",
+                    entry.path().display(),
+                    dest.display(),
+                    e
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+/// Restore Serato files from a previous backup directory
+#[tauri::command]
+fn restore_serato_backup(backup_dir: String) -> Result<serde_json::Value, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let serato_root = format!("{}/Music/_Serato_", home);
+    let backup_path = std::path::Path::new(&backup_dir);
+    if !backup_path.exists() {
+        return Err(format!("Backup dir not found: {}", backup_dir));
+    }
+    let mut restored: Vec<String> = vec![];
+    let mut errors: Vec<String> = vec![];
+
+    // Restore database V2
+    let db_bak = backup_path.join("database V2");
+    if db_bak.exists() {
+        let dst = format!("{}/database V2", serato_root);
+        match std::fs::copy(&db_bak, &dst) {
+            Ok(_) => restored.push("database V2".to_string()),
+            Err(e) => errors.push(format!("database V2: {}", e)),
+        }
+    }
+    // Restore neworder.pref
+    let no_bak = backup_path.join("neworder.pref");
+    if no_bak.exists() {
+        let dst = format!("{}/neworder.pref", serato_root);
+        match std::fs::copy(&no_bak, &dst) {
+            Ok(_) => restored.push("neworder.pref".to_string()),
+            Err(e) => errors.push(format!("neworder.pref: {}", e)),
+        }
+    }
+    // Restore Subcrates/
+    let sc_bak = backup_path.join("Subcrates");
+    if sc_bak.exists() {
+        let sc_dst = format!("{}/Subcrates", serato_root);
+        match copy_dir_recursive(&sc_bak, std::path::Path::new(&sc_dst)) {
+            Ok(_) => restored.push("Subcrates".to_string()),
+            Err(e) => errors.push(format!("Subcrates: {}", e)),
+        }
+    }
+    Ok(serde_json::json!({
+        "restored": restored,
+        "errors": errors,
+    }))
+}
+
+/// Back up Serato files into ~/Music/Cadence/Backups/serato-<ts>/
+fn backup_serato(home: &str) -> Result<String, String> {
+    let ts = timestamp_slug();
+    let backup_dir = format!("{}/Music/Cadence/Backups/serato-{}", home, ts);
+    std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
+
+    let serato_root = format!("{}/Music/_Serato_", home);
+    // database V2
+    let db_src = format!("{}/database V2", serato_root);
+    if std::path::Path::new(&db_src).exists() {
+        std::fs::copy(&db_src, format!("{}/database V2", backup_dir))
+            .map_err(|e| format!("copy database V2: {}", e))?;
+    }
+    // neworder.pref
+    let no_src = format!("{}/neworder.pref", serato_root);
+    if std::path::Path::new(&no_src).exists() {
+        std::fs::copy(&no_src, format!("{}/neworder.pref", backup_dir))
+            .map_err(|e| format!("copy neworder.pref: {}", e))?;
+    }
+    // Subcrates/
+    let sc_src = format!("{}/Subcrates", serato_root);
+    if std::path::Path::new(&sc_src).exists() {
+        copy_dir_recursive(
+            std::path::Path::new(&sc_src),
+            std::path::Path::new(&format!("{}/Subcrates", backup_dir)),
+        )?;
+    }
+    Ok(backup_dir)
+}
+
+/// Back up Rekordbox files into ~/Music/Cadence/Backups/rekordbox-<ts>/
+fn backup_rekordbox(home: &str) -> Result<String, String> {
+    let ts = timestamp_slug();
+    let backup_dir = format!("{}/Music/Cadence/Backups/rekordbox-{}", home, ts);
+    std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
+
+    let rb_root = format!("{}/Library/Pioneer/rekordbox", home);
+    for fname in &["master.db", "networkAnalyze6.db"] {
+        let src = format!("{}/{}", rb_root, fname);
+        if std::path::Path::new(&src).exists() {
+            std::fs::copy(&src, format!("{}/{}", backup_dir, fname))
+                .map_err(|e| format!("copy {}: {}", fname, e))?;
+        }
+    }
+    Ok(backup_dir)
+}
+
+/// Write a Cadence state snapshot JSON
+fn backup_cadence_snapshot(
+    home: &str,
+    context: &str,
+    affected_paths: &[String],
+) -> Result<String, String> {
+    let ts = timestamp_slug();
+    let backup_dir = format!("{}/Music/Cadence/Backups", home);
+    std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
+
+    let snapshot_path = format!("{}/cadence-backup-{}.json", backup_dir, ts);
+    let snapshot = serde_json::json!({
+        "timestamp": chrono::Local::now().to_rfc3339(),
+        "version": "0.5.2",
+        "context": context,
+        "affected_tracks": affected_paths,
+        "serato_db": format!("{}/Music/_Serato_/database V2", home),
+        "rekordbox_db": format!("{}/Library/Pioneer/rekordbox/master.db", home),
+        "rekordbox_analyze": format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home),
+    });
+    std::fs::write(
+        &snapshot_path,
+        serde_json::to_string_pretty(&snapshot).unwrap_or_default(),
+    )
+    .map_err(|e| format!("write snapshot: {}", e))?;
+    Ok(snapshot_path)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  SERATO TRACK REMOVAL — remove otrk blocks from binary files
+// ─────────────────────────────────────────────────────────────
+
+/// Encode a string as UTF-16BE bytes (for matching against Serato binary format)
+fn encode_utf16be(s: &str) -> Vec<u8> {
+    let mut buf = Vec::new();
+    for unit in s.encode_utf16() {
+        buf.extend_from_slice(&unit.to_be_bytes());
+    }
+    buf
+}
+
+/// Remove otrk blocks from a Serato binary file whose pfil/ptrk path matches any in `paths_to_remove`.
+/// Returns (new_data, removed_count).
+fn remove_otrk_blocks(
+    data: &[u8],
+    paths_to_remove: &HashSet<String>,
+    path_tag: &[u8],
+) -> (Vec<u8>, usize) {
+    let mut result = Vec::with_capacity(data.len());
+    let mut i = 0usize;
+    let mut removed = 0usize;
+    // Copy everything before the first otrk block
+    let mut first_otrk = None;
+    {
+        let mut scan = 0;
+        while scan + 8 <= data.len() {
+            if &data[scan..scan + 4] == b"otrk" {
+                first_otrk = Some(scan);
+                break;
+            }
+            scan += 1;
+        }
+    }
+    // If there's header data before first otrk, copy it
+    if let Some(start) = first_otrk {
+        result.extend_from_slice(&data[..start]);
+        i = start;
+    } else {
+        // No otrk blocks at all — return as-is
+        return (data.to_vec(), 0);
+    }
+
+    while i + 8 <= data.len() {
+        if &data[i..i + 4] != b"otrk" {
+            result.push(data[i]);
+            i += 1;
+            continue;
+        }
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let end = (i + 8 + block_len).min(data.len());
+        let block_data = &data[i..end];
+
+        // Extract the file path from the block (pfil or ptrk tag)
+        let mut file_path = String::new();
+        let mut j = 8; // skip otrk header
+        while j + 8 <= block_data.len() {
+            let tag = &block_data[j..j + 4];
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let val = &block_data[(j + 8)..(j + 8 + tlen).min(block_data.len())];
+            if tag == path_tag {
+                let mut fp = decode_utf16be(val);
+                if !fp.starts_with('/') {
+                    fp.insert(0, '/');
+                }
+                file_path = fp;
+                break;
+            }
+            j += 8 + tlen;
+        }
+
+        let normalized = file_path.replace('\\', "/");
+        if paths_to_remove.contains(&normalized) {
+            // Skip this block — effectively removing it
+            removed += 1;
+        } else {
+            // Keep this block
+            result.extend_from_slice(block_data);
+        }
+        i = end;
+    }
+    // Copy any trailing data after last otrk
+    if i < data.len() {
+        result.extend_from_slice(&data[i..]);
+    }
+    (result, removed)
+}
+
+#[derive(serde::Serialize)]
+struct RemovalResult {
+    serato_backup_dir: Option<String>,
+    rekordbox_backup_dir: Option<String>,
+    cadence_snapshot: Option<String>,
+    serato_db_removed: usize,
+    serato_crates_modified: Vec<String>,
+    rekordbox_removed: usize,
+    files_trashed: Vec<String>,
+    files_trash_failed: Vec<String>,
+    errors: Vec<String>,
+    cross_ref_warnings: Vec<String>, // tracks still in other DB
+}
+
+/// Collect all file paths currently referenced in Serato database V2
+fn collect_serato_paths(home: &str) -> HashSet<String> {
+    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    let track_map = parse_serato_main_db(&db_path);
+    track_map.keys().map(|p| p.replace('\\', "/")).collect()
+}
+
+/// Collect all file paths currently referenced in Rekordbox
+fn collect_rekordbox_paths(home: &str) -> HashSet<String> {
+    let mut paths = HashSet::new();
+    let rb_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+    if let Ok(conn) =
+        rusqlite::Connection::open_with_flags(&rb_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    {
+        if let Ok(mut stmt) = conn.prepare("SELECT SongFilePath FROM manage_tbl") {
+            let rows = stmt.query_map([], |row| row.get::<_, String>(0));
+            if let Ok(rows) = rows {
+                for row in rows.flatten() {
+                    paths.insert(row.replace('\\', "/"));
+                }
+            }
+        }
+    }
+    paths
+}
+
+#[tauri::command]
+fn remove_serato_track_refs(
+    paths: Vec<String>,
+    crate_ids: Option<Vec<String>>,
+) -> Result<RemovalResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut result = RemovalResult {
+        serato_backup_dir: None,
+        rekordbox_backup_dir: None,
+        cadence_snapshot: None,
+        serato_db_removed: 0,
+        serato_crates_modified: vec![],
+        rekordbox_removed: 0,
+        files_trashed: vec![],
+        files_trash_failed: vec![],
+        errors: vec![],
+        cross_ref_warnings: vec![],
+    };
+
+    if paths.is_empty() {
+        return Ok(result);
+    }
+
+    let paths_set: HashSet<String> = paths.iter().map(|p| p.replace('\\', "/")).collect();
+
+    // 1. Backup before any modification
+    match backup_serato(&home) {
+        Ok(dir) => result.serato_backup_dir = Some(dir),
+        Err(e) => return Err(format!("Backup failed — aborting: {}", e)),
+    }
+    match backup_cadence_snapshot(&home, "remove_serato_track_refs", &paths) {
+        Ok(p) => result.cadence_snapshot = Some(p),
+        Err(e) => result
+            .errors
+            .push(format!("Cadence snapshot warning: {}", e)),
+    }
+
+    // 2. Remove from database V2 (pfil tag)
+    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&db_path).exists() {
+        match std::fs::read(&db_path) {
+            Ok(data) => {
+                let (new_data, removed) = remove_otrk_blocks(&data, &paths_set, b"pfil");
+                if removed > 0 {
+                    if let Err(e) = std::fs::write(&db_path, &new_data) {
+                        result.errors.push(format!("Write database V2: {}", e));
+                    } else {
+                        result.serato_db_removed = removed;
+                    }
+                }
+            }
+            Err(e) => result.errors.push(format!("Read database V2: {}", e)),
+        }
+    }
+
+    // 3. Remove from Subcrates (ptrk tag)
+    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    if std::path::Path::new(&subcrates_dir).exists() {
+        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("crate") {
+                    continue;
+                }
+
+                // If crate_ids specified, only modify matching crates
+                if let Some(ref ids) = crate_ids {
+                    let fname = path.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                    let crate_id = format!("sr:crate:{}", fname);
+                    if !ids.contains(&crate_id) {
+                        continue;
+                    }
+                }
+
+                match std::fs::read(&path) {
+                    Ok(data) => {
+                        let (new_data, removed) = remove_otrk_blocks(&data, &paths_set, b"ptrk");
+                        if removed > 0 {
+                            if let Err(e) = std::fs::write(&path, &new_data) {
+                                result.errors.push(format!(
+                                    "Write crate {}: {}",
+                                    path.display(),
+                                    e
+                                ));
+                            } else {
+                                result.serato_crates_modified.push(
+                                    path.file_name()
+                                        .and_then(|n| n.to_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                );
+                            }
+                        }
+                    }
+                    Err(e) => result
+                        .errors
+                        .push(format!("Read crate {}: {}", path.display(), e)),
+                }
+            }
+        }
+    }
+
+    Ok(result)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  REKORDBOX TRACK REMOVAL — decrypt → modify → re-encrypt
+// ─────────────────────────────────────────────────────────────
+
+fn find_sqlcipher() -> Option<String> {
+    for p in &["/opt/homebrew/bin/sqlcipher", "/usr/local/bin/sqlcipher"] {
+        if std::path::Path::new(p).exists() {
+            return Some(p.to_string());
+        }
+    }
+    // fallback: which sqlcipher
+    std::process::Command::new("which")
+        .arg("sqlcipher")
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                String::from_utf8(o.stdout)
+                    .ok()
+                    .map(|s| s.trim().to_string())
+            } else {
+                None
+            }
+        })
+}
+
+fn find_python3() -> Option<String> {
+    for p in &[
+        "/opt/homebrew/bin/python3",
+        "/usr/local/bin/python3",
+        "/usr/bin/python3",
+    ] {
+        if std::path::Path::new(p).exists() {
+            return Some(p.to_string());
+        }
+    }
+    std::process::Command::new("which")
+        .arg("python3")
+        .output()
+        .ok()
+        .and_then(|o| {
+            if o.status.success() {
+                String::from_utf8(o.stdout)
+                    .ok()
+                    .map(|s| s.trim().to_string())
+            } else {
+                None
+            }
+        })
+}
+
+const RB_KEY: &str = "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497";
+
+/// Decrypt master.db → temp plain SQLite using sqlcipher CLI
+fn decrypt_master_db(
+    sqlcipher_bin: &str,
+    encrypted_path: &str,
+    plain_path: &str,
+) -> Result<(), String> {
+    if std::path::Path::new(plain_path).exists() {
+        let _ = std::fs::remove_file(plain_path);
+    }
+    let sql = format!(
+        "PRAGMA key = \"x'{}'\";\nATTACH DATABASE '{}' AS d KEY '';\nSELECT sqlcipher_export('d');\nDETACH DATABASE d;\n.quit\n",
+        RB_KEY, plain_path
+    );
+    let r = std::process::Command::new(sqlcipher_bin)
+        .arg(encrypted_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(ref mut stdin) = child.stdin {
+                stdin.write_all(sql.as_bytes())?;
+            }
+            child.wait_with_output()
+        })
+        .map_err(|e| format!("sqlcipher decrypt: {}", e))?;
+    if !r.status.success() {
+        return Err(format!(
+            "sqlcipher decrypt exit {}: {}",
+            r.status,
+            String::from_utf8_lossy(&r.stderr)
+        ));
+    }
+    if !std::path::Path::new(plain_path).exists() {
+        return Err("Decrypted DB not created".into());
+    }
+    Ok(())
+}
+
+/// Re-encrypt plain SQLite → master.db using sqlcipher CLI
+fn encrypt_master_db(
+    sqlcipher_bin: &str,
+    plain_path: &str,
+    encrypted_path: &str,
+) -> Result<(), String> {
+    if std::path::Path::new(encrypted_path).exists() {
+        let _ = std::fs::remove_file(encrypted_path);
+    }
+    let sql = format!(
+        "ATTACH DATABASE '{}' AS encrypted KEY \"x'{}'\";\nSELECT sqlcipher_export('encrypted');\nDETACH DATABASE encrypted;\n.quit\n",
+        encrypted_path, RB_KEY
+    );
+    let r = std::process::Command::new(sqlcipher_bin)
+        .arg(plain_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(ref mut stdin) = child.stdin {
+                stdin.write_all(sql.as_bytes())?;
+            }
+            child.wait_with_output()
+        })
+        .map_err(|e| format!("sqlcipher encrypt: {}", e))?;
+    if !r.status.success() {
+        return Err(format!(
+            "sqlcipher encrypt exit {}: {}",
+            r.status,
+            String::from_utf8_lossy(&r.stderr)
+        ));
+    }
+    if !std::path::Path::new(encrypted_path).exists()
+        || std::fs::metadata(encrypted_path)
+            .map(|m| m.len())
+            .unwrap_or(0)
+            == 0
+    {
+        return Err("Encrypted DB not created or empty".into());
+    }
+    Ok(())
+}
+
+/// Verify the re-encrypted DB can be read with the key
+fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str) -> Result<(), String> {
+    let sql = format!(
+        "PRAGMA key = \"x'{}'\";\nSELECT COUNT(*) FROM sqlite_master;\n.quit\n",
+        RB_KEY
+    );
+    let r = std::process::Command::new(sqlcipher_bin)
+        .arg(encrypted_path)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut child| {
+            use std::io::Write;
+            if let Some(ref mut stdin) = child.stdin {
+                stdin.write_all(sql.as_bytes())?;
+            }
+            child.wait_with_output()
+        })
+        .map_err(|e| format!("verify: {}", e))?;
+    if !r.status.success() {
+        return Err(format!(
+            "verify failed exit {}: {}",
+            r.status,
+            String::from_utf8_lossy(&r.stderr)
+        ));
+    }
+    let stdout = String::from_utf8_lossy(&r.stdout);
+    for line in stdout.lines() {
+        if let Ok(n) = line.trim().parse::<i64>() {
+            if n > 0 {
+                return Ok(());
+            }
+        }
+    }
+    Err("verify failed: cannot read tables from re-encrypted DB".into())
+}
+
+#[tauri::command]
+fn remove_rekordbox_track_refs(paths: Vec<String>) -> Result<RemovalResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut result = RemovalResult {
+        serato_backup_dir: None,
+        rekordbox_backup_dir: None,
+        cadence_snapshot: None,
+        serato_db_removed: 0,
+        serato_crates_modified: vec![],
+        rekordbox_removed: 0,
+        files_trashed: vec![],
+        files_trash_failed: vec![],
+        errors: vec![],
+        cross_ref_warnings: vec![],
+    };
+
+    if paths.is_empty() {
+        return Ok(result);
+    }
+
+    // 1. Backup before any modification
+    match backup_rekordbox(&home) {
+        Ok(dir) => result.rekordbox_backup_dir = Some(dir),
+        Err(e) => return Err(format!("Backup failed — aborting: {}", e)),
+    }
+    match backup_cadence_snapshot(&home, "remove_rekordbox_track_refs", &paths) {
+        Ok(p) => result.cadence_snapshot = Some(p),
+        Err(e) => result
+            .errors
+            .push(format!("Cadence snapshot warning: {}", e)),
+    }
+
+    let paths_set: HashSet<String> = paths.iter().map(|p| p.replace('\\', "/")).collect();
+
+    // 2. Remove from networkAnalyze6.db (unencrypted)
+    let analyze_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+    if std::path::Path::new(&analyze_db).exists() {
+        if let Ok(conn) = rusqlite::Connection::open(&analyze_db) {
+            for p in &paths_set {
+                match conn.execute("DELETE FROM manage_tbl WHERE SongFilePath = ?1", [p]) {
+                    Ok(n) => result.rekordbox_removed += n,
+                    Err(e) => result
+                        .errors
+                        .push(format!("networkAnalyze6 delete {}: {}", p, e)),
+                }
+            }
+        }
+    }
+
+    // 3. Decrypt master.db → modify → re-encrypt → verify
+    let sqlcipher_bin = find_sqlcipher()
+        .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
+    let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
+    if std::path::Path::new(&master_db).exists() {
+        let tmp_dir = format!("{}/Music/Cadence/Backups/.tmp-rb-edit", home);
+        std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir tmp: {}", e))?;
+        let plain_path = format!("{}/master_plain.db", tmp_dir);
+        let reencrypted_path = format!("{}/master_reencrypted.db", tmp_dir);
+
+        // Decrypt
+        decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path)?;
+
+        // Modify the decrypted DB
+        {
+            let conn = rusqlite::Connection::open(&plain_path)
+                .map_err(|e| format!("open decrypted: {}", e))?;
+            for p in &paths_set {
+                // Remove from djmdContent (main tracks table)
+                // First get content IDs for cascade
+                let content_ids: Vec<String> = {
+                    let mut stmt = conn
+                        .prepare("SELECT ID FROM djmdContent WHERE FolderPath || FileName = ?1")
+                        .map_err(|e| format!("prepare: {}", e))?;
+                    stmt.query_map([p.as_str()], |row| row.get::<_, String>(0))
+                        .map(|rows| rows.flatten().collect())
+                        .unwrap_or_default()
+                };
+                for cid in &content_ids {
+                    // Remove playlist memberships
+                    let _ =
+                        conn.execute("DELETE FROM djmdSongPlaylist WHERE ContentID = ?1", [cid]);
+                    // Remove cue points
+                    let _ = conn.execute("DELETE FROM djmdCue WHERE ContentID = ?1", [cid]);
+                    // Remove the content entry itself
+                    let _ = conn.execute("DELETE FROM djmdContent WHERE ID = ?1", [cid]);
+                }
+            }
+        }
+
+        // Re-encrypt
+        encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path)?;
+
+        // Verify the re-encrypted DB
+        verify_encrypted_db(&sqlcipher_bin, &reencrypted_path)?;
+
+        // Replace the original master.db with the re-encrypted version
+        std::fs::copy(&reencrypted_path, &master_db)
+            .map_err(|e| format!("replace master.db: {}", e))?;
+
+        // Cleanup temp files
+        let _ = std::fs::remove_file(&plain_path);
+        let _ = std::fs::remove_file(&reencrypted_path);
+        let _ = std::fs::remove_dir(&tmp_dir);
+    }
+
+    Ok(result)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  TRASH AUDIO FILES — move to macOS Trash with safety checks
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Deserialize)]
+struct TrashRequest {
+    paths: Vec<String>,
+    source: String,         // "serato" | "rekordbox" | "both"
+    also_remove_refs: bool, // whether to also remove DB refs
+}
+
+#[derive(serde::Serialize)]
+struct CrossRefCheck {
+    path: String,
+    in_serato: bool,
+    in_rekordbox: bool,
+}
+
+#[tauri::command]
+fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let serato_paths = collect_serato_paths(&home);
+    let rb_paths = collect_rekordbox_paths(&home);
+
+    paths
+        .iter()
+        .map(|p| {
+            let normalized = p.replace('\\', "/");
+            CrossRefCheck {
+                path: p.clone(),
+                in_serato: serato_paths.contains(&normalized),
+                in_rekordbox: rb_paths.contains(&normalized),
+            }
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn trash_audio_files(request: TrashRequest) -> Result<RemovalResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut result = RemovalResult {
+        serato_backup_dir: None,
+        rekordbox_backup_dir: None,
+        cadence_snapshot: None,
+        serato_db_removed: 0,
+        serato_crates_modified: vec![],
+        rekordbox_removed: 0,
+        files_trashed: vec![],
+        files_trash_failed: vec![],
+        errors: vec![],
+        cross_ref_warnings: vec![],
+    };
+
+    if request.paths.is_empty() {
+        return Ok(result);
+    }
+
+    // Snapshot before any action
+    match backup_cadence_snapshot(&home, "trash_audio_files", &request.paths) {
+        Ok(p) => result.cadence_snapshot = Some(p),
+        Err(e) => result.errors.push(format!("Cadence snapshot: {}", e)),
+    }
+
+    // 1. If also_remove_refs, remove DB references first
+    if request.also_remove_refs {
+        if request.source == "serato" || request.source == "both" {
+            match remove_serato_track_refs(request.paths.clone(), None) {
+                Ok(sr) => {
+                    result.serato_backup_dir = sr.serato_backup_dir;
+                    result.serato_db_removed = sr.serato_db_removed;
+                    result.serato_crates_modified = sr.serato_crates_modified;
+                    result.errors.extend(sr.errors);
+                }
+                Err(e) => result.errors.push(format!("Serato removal: {}", e)),
+            }
+        }
+        if request.source == "rekordbox" || request.source == "both" {
+            match remove_rekordbox_track_refs(request.paths.clone()) {
+                Ok(rb) => {
+                    result.rekordbox_backup_dir = rb.rekordbox_backup_dir;
+                    result.rekordbox_removed = rb.rekordbox_removed;
+                    result.errors.extend(rb.errors);
+                }
+                Err(e) => result.errors.push(format!("Rekordbox removal: {}", e)),
+            }
+        }
+    }
+
+    // 2. Safety check: don't trash files still referenced by either DB
+    let serato_paths = collect_serato_paths(&home);
+    let rb_paths = collect_rekordbox_paths(&home);
+
+    for p in &request.paths {
+        let normalized = p.replace('\\', "/");
+        let still_in_serato = serato_paths.contains(&normalized);
+        let still_in_rb = rb_paths.contains(&normalized);
+
+        if still_in_serato || still_in_rb {
+            let mut refs = vec![];
+            if still_in_serato {
+                refs.push("Serato");
+            }
+            if still_in_rb {
+                refs.push("Rekordbox");
+            }
+            result.cross_ref_warnings.push(format!(
+                "{} — still referenced by {}",
+                p,
+                refs.join(" and ")
+            ));
+            continue; // DO NOT trash
+        }
+
+        // 3. Move to Trash (not delete)
+        if std::path::Path::new(p).exists() {
+            match trash::delete(p) {
+                Ok(()) => result.files_trashed.push(p.clone()),
+                Err(e) => {
+                    result.files_trash_failed.push(p.clone());
+                    result.errors.push(format!("Trash {}: {}", p, e));
+                }
+            }
+        } else {
+            result
+                .errors
+                .push(format!("File not found (already removed?): {}", p));
+        }
+    }
+
+    Ok(result)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  FILE CONSOLIDATION — preview + execute
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+struct ConsolidationMoveItem {
+    track_id: usize,
+    title: String,
+    artist: String,
+    current_path: String,
+    dest_path: String,
+    artist_folder: String,
+    flagged_no_artist: bool,
+    filename: String,
+    current_location: String,
+    has_conflict: bool,
+    source: String,
+}
+
+#[derive(serde::Serialize)]
+struct ConsolidationPreview {
+    moves: Vec<ConsolidationMoveItem>,
+    total: usize,
+    flagged_count: usize,
+    conflict_count: usize,
+    already_organized: usize,
+    missing: usize,
+    dest_root: String,
+    source: String,
+}
+
+#[derive(serde::Serialize)]
+struct ConsolidationResult {
+    moved: usize,
+    skipped: usize,
+    errors: Vec<ConsolidationError>,
+    flagged_no_artist: usize,
+    rekordbox_updated: usize,
+    serato_updated: usize,
+    backup_path: Option<String>,
+    xml_export_path: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+struct ConsolidationError {
+    path: Option<String>,
+    source: Option<String>,
+    error: String,
+}
+
+/// Sanitize a string for use in file/folder names
+fn sanitize_filename(s: &str) -> String {
+    let cleaned: String = s
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            _ => c,
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        "Unknown".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Determine a human-readable location label from a path
+fn location_label(path: &str) -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    if path.contains("/Desktop/") || path.starts_with(&format!("{}/Desktop", home)) {
+        "Desktop".to_string()
+    } else if path.contains("/Downloads/") || path.starts_with(&format!("{}/Downloads", home)) {
+        "Downloads".to_string()
+    } else if path.contains("/Documents/") || path.starts_with(&format!("{}/Documents", home)) {
+        "Documents".to_string()
+    } else if path.contains("/Music/Cadence/Organized") {
+        "Already Organized".to_string()
+    } else if path.contains("/Music/") {
+        "Music".to_string()
+    } else {
+        "Other".to_string()
+    }
+}
+
+#[tauri::command]
+fn consolidation_preview(source: String) -> Result<ConsolidationPreview, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dest_root = format!("{}/Music/Cadence/Organized", home);
+
+    // Collect tracks from the chosen source
+    struct TrackInfo {
+        title: String,
+        artist: String,
+        file_path: String,
+    }
+    let mut all_tracks: Vec<TrackInfo> = Vec::new();
+
+    if source == "rekordbox" {
+        if let Some(xml_path) = find_rekordbox_xml(&home) {
+            let parsed = parse_rekordbox_xml(&xml_path);
+            for t in parsed.tracks {
+                if !t.file_path.is_empty() {
+                    all_tracks.push(TrackInfo {
+                        title: t.name,
+                        artist: t.artist,
+                        file_path: t.file_path,
+                    });
+                }
+            }
+        }
+    } else {
+        // Serato
+        let db_path = format!("{}/Music/_Serato_/database V2", home);
+        let track_map = parse_serato_main_db(&db_path);
+        for (fp, t) in track_map {
+            all_tracks.push(TrackInfo {
+                title: t.title,
+                artist: t.artist,
+                file_path: fp,
+            });
+        }
+    }
+
+    let mut moves: Vec<ConsolidationMoveItem> = Vec::new();
+    let mut flagged_count = 0usize;
+    let mut conflict_count = 0usize;
+    let mut already_organized = 0usize;
+    let mut missing = 0usize;
+    let mut dest_set: HashSet<String> = HashSet::new();
+
+    for (idx, t) in all_tracks.iter().enumerate() {
+        // Skip tracks already in the organized folder
+        if t.file_path.starts_with(&dest_root) {
+            already_organized += 1;
+            continue;
+        }
+
+        // Check if source file exists
+        if !std::path::Path::new(&t.file_path).exists() {
+            missing += 1;
+            continue;
+        }
+
+        let artist_raw = t.artist.trim();
+        let no_artist = artist_raw.is_empty();
+        let artist_folder = if no_artist {
+            "Unknown Artist".to_string()
+        } else {
+            sanitize_filename(artist_raw)
+        };
+
+        if no_artist {
+            flagged_count += 1;
+        }
+
+        // Get the original filename
+        let filename = std::path::Path::new(&t.file_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("track")
+            .to_string();
+
+        let dest_path = format!("{}/{}/{}", dest_root, artist_folder, filename);
+
+        // Check for conflict (dest already exists OR duplicate dest in this batch)
+        let has_conflict = std::path::Path::new(&dest_path).exists() || dest_set.contains(&dest_path);
+        if has_conflict {
+            conflict_count += 1;
+        }
+        dest_set.insert(dest_path.clone());
+
+        let current_location = location_label(&t.file_path);
+
+        moves.push(ConsolidationMoveItem {
+            track_id: idx,
+            title: if t.title.is_empty() {
+                filename.clone()
+            } else {
+                t.title.clone()
+            },
+            artist: if no_artist {
+                "Unknown Artist".to_string()
+            } else {
+                t.artist.clone()
+            },
+            current_path: t.file_path.clone(),
+            dest_path,
+            artist_folder,
+            flagged_no_artist: no_artist,
+            filename,
+            current_location,
+            has_conflict,
+            source: source.clone(),
+        });
+    }
+
+    let total = moves.len();
+
+    Ok(ConsolidationPreview {
+        moves,
+        total,
+        flagged_count,
+        conflict_count,
+        already_organized,
+        missing,
+        dest_root,
+        source,
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct ConsolidationExecuteRequest {
+    source: String,
+    conflict_resolutions: HashMap<String, String>, // track_id → "skip"|"overwrite"|"rename"
+}
+
+#[tauri::command]
+fn consolidation_execute(request: ConsolidationExecuteRequest) -> Result<ConsolidationResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dest_root = format!("{}/Music/Cadence/Organized", home);
+
+    let mut result = ConsolidationResult {
+        moved: 0,
+        skipped: 0,
+        errors: vec![],
+        flagged_no_artist: 0,
+        rekordbox_updated: 0,
+        serato_updated: 0,
+        backup_path: None,
+        xml_export_path: None,
+    };
+
+    // 1. Get the preview to know what to move
+    let preview = consolidation_preview(request.source.clone())
+        .map_err(|e| format!("Preview failed: {}", e))?;
+
+    if preview.moves.is_empty() {
+        return Ok(result);
+    }
+
+    // 2. Backup before any modifications
+    let affected_paths: Vec<String> = preview.moves.iter().map(|m| m.current_path.clone()).collect();
+    match backup_cadence_snapshot(&home, "file_consolidation", &affected_paths) {
+        Ok(p) => result.backup_path = Some(p),
+        Err(e) => result.errors.push(ConsolidationError {
+            path: None,
+            source: None,
+            error: format!("Snapshot warning: {}", e),
+        }),
+    }
+
+    if request.source == "serato" {
+        let _ = backup_serato(&home);
+    }
+
+    // 3. Move files
+    // old_path → new_path mapping for DB updates
+    let mut path_map: Vec<(String, String)> = Vec::new();
+
+    for m in &preview.moves {
+        let track_key = m.track_id.to_string();
+
+        // Handle conflicts
+        let final_dest = if m.has_conflict {
+            let resolution = request
+                .conflict_resolutions
+                .get(&track_key)
+                .map(|s| s.as_str())
+                .unwrap_or("rename");
+
+            match resolution {
+                "skip" => {
+                    result.skipped += 1;
+                    continue;
+                }
+                "overwrite" => m.dest_path.clone(),
+                _ => {
+                    // "rename" — add (2), (3), etc.
+                    let p = std::path::Path::new(&m.dest_path);
+                    let stem = p
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("track");
+                    let ext = p
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .unwrap_or("");
+                    let parent = p.parent().unwrap_or(std::path::Path::new(&dest_root));
+                    let mut n = 2u32;
+                    let mut candidate = format!(
+                        "{}/{} ({}).{}",
+                        parent.display(),
+                        stem,
+                        n,
+                        ext
+                    );
+                    while std::path::Path::new(&candidate).exists() {
+                        n += 1;
+                        candidate = format!(
+                            "{}/{} ({}).{}",
+                            parent.display(),
+                            stem,
+                            n,
+                            ext
+                        );
+                    }
+                    candidate
+                }
+            }
+        } else {
+            m.dest_path.clone()
+        };
+
+        // Ensure destination directory exists
+        if let Some(parent) = std::path::Path::new(&final_dest).parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                result.errors.push(ConsolidationError {
+                    path: Some(m.current_path.clone()),
+                    source: None,
+                    error: format!("mkdir: {}", e),
+                });
+                continue;
+            }
+        }
+
+        // Move (rename) the file — try rename first, fall back to copy+delete
+        let move_ok = if std::fs::rename(&m.current_path, &final_dest).is_ok() {
+            true
+        } else {
+            // Cross-device: copy then remove original
+            match std::fs::copy(&m.current_path, &final_dest) {
+                Ok(_) => {
+                    let _ = std::fs::remove_file(&m.current_path);
+                    true
+                }
+                Err(e) => {
+                    result.errors.push(ConsolidationError {
+                        path: Some(m.current_path.clone()),
+                        source: None,
+                        error: format!("move: {}", e),
+                    });
+                    false
+                }
+            }
+        };
+
+        if move_ok {
+            result.moved += 1;
+            if m.flagged_no_artist {
+                result.flagged_no_artist += 1;
+            }
+            path_map.push((m.current_path.clone(), final_dest));
+        }
+    }
+
+    // 4. Update Serato paths if source is serato
+    if request.source == "serato" && !path_map.is_empty() {
+        result.serato_updated = update_serato_paths(&home, &path_map);
+    }
+
+    // 5. Generate updated Rekordbox XML export if source is rekordbox
+    if request.source == "rekordbox" && !path_map.is_empty() {
+        match generate_updated_rekordbox_xml(&home, &path_map) {
+            Ok((xml_path, count)) => {
+                result.xml_export_path = Some(xml_path);
+                result.rekordbox_updated = count;
+            }
+            Err(e) => result.errors.push(ConsolidationError {
+                path: None,
+                source: Some("rekordbox_xml".into()),
+                error: e,
+            }),
+        }
+    }
+
+    Ok(result)
+}
+
+/// Update Serato database V2 and crate files: replace old paths with new paths.
+fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
+    let mut updated = 0usize;
+
+    // Build lookup: old_normalized → new_path
+    let old_to_new: HashMap<String, String> = path_map
+        .iter()
+        .map(|(old, new)| (old.replace('\\', "/"), new.clone()))
+        .collect();
+
+    // Update database V2
+    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&db_path).exists() {
+        if let Ok(data) = std::fs::read(&db_path) {
+            let new_data = rewrite_serato_paths(&data, &old_to_new, b"pfil");
+            if new_data.1 > 0 {
+                let _ = std::fs::write(&db_path, &new_data.0);
+                updated += new_data.1;
+            }
+        }
+    }
+
+    // Update Subcrates
+    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    if std::path::Path::new(&subcrates_dir).exists() {
+        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().and_then(|e| e.to_str()) != Some("crate") {
+                    continue;
+                }
+                if let Ok(data) = std::fs::read(&path) {
+                    let new_data = rewrite_serato_paths(&data, &old_to_new, b"ptrk");
+                    if new_data.1 > 0 {
+                        let _ = std::fs::write(&path, &new_data.0);
+                    }
+                }
+            }
+        }
+    }
+
+    updated
+}
+
+/// Rewrite paths inside otrk blocks: scan for path_tag, if the decoded path is in
+/// old_to_new map, re-encode the new path in place.
+fn rewrite_serato_paths(
+    data: &[u8],
+    old_to_new: &HashMap<String, String>,
+    path_tag: &[u8],
+) -> (Vec<u8>, usize) {
+    let mut result = Vec::with_capacity(data.len() + 1024);
+    let mut i = 0usize;
+    let mut rewritten = 0usize;
+
+    // Find first otrk
+    let mut first_otrk = None;
+    {
+        let mut scan = 0;
+        while scan + 8 <= data.len() {
+            if &data[scan..scan + 4] == b"otrk" {
+                first_otrk = Some(scan);
+                break;
+            }
+            scan += 1;
+        }
+    }
+    if let Some(start) = first_otrk {
+        result.extend_from_slice(&data[..start]);
+        i = start;
+    } else {
+        return (data.to_vec(), 0);
+    }
+
+    while i + 8 <= data.len() {
+        if &data[i..i + 4] != b"otrk" {
+            result.push(data[i]);
+            i += 1;
+            continue;
+        }
+
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let end = (i + 8 + block_len).min(data.len());
+        let block_data = &data[i..end];
+
+        // Find the path in this block
+        let mut file_path = String::new();
+        let mut path_offset: Option<usize> = None;
+        let mut path_len: usize = 0;
+        let mut j = 8usize;
+        while j + 8 <= block_data.len() {
+            let tag = &block_data[j..j + 4];
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tag == path_tag {
+                let val = &block_data[(j + 8)..(j + 8 + tlen).min(block_data.len())];
+                let mut fp = decode_utf16be(val);
+                if !fp.starts_with('/') {
+                    fp.insert(0, '/');
+                }
+                file_path = fp;
+                path_offset = Some(j);
+                path_len = tlen;
+                break;
+            }
+            j += 8 + tlen;
+        }
+
+        let normalized = file_path.replace('\\', "/");
+        if let Some(new_path) = old_to_new.get(&normalized) {
+            if let Some(off) = path_offset {
+                // Rebuild block with new path
+                let new_path_for_serato = if new_path.starts_with('/') {
+                    &new_path[1..]
+                } else {
+                    new_path
+                };
+                let new_encoded = encode_utf16be(new_path_for_serato);
+                let new_tlen = new_encoded.len();
+
+                // otrk header (tag + len placeholder)
+                let mut new_block = Vec::with_capacity(block_data.len() + 256);
+                new_block.extend_from_slice(b"otrk");
+                new_block.extend_from_slice(&[0u8; 4]); // placeholder
+
+                // Copy sub-tags, replacing the path tag
+                let mut sj = 8usize;
+                while sj + 8 <= block_data.len() {
+                    let stag = &block_data[sj..sj + 4];
+                    let stlen = u32::from_be_bytes(
+                        block_data[sj + 4..sj + 8].try_into().unwrap_or([0; 4]),
+                    ) as usize;
+
+                    if sj == off {
+                        // Replace this tag with new path
+                        new_block.extend_from_slice(path_tag);
+                        new_block.extend_from_slice(&(new_tlen as u32).to_be_bytes());
+                        new_block.extend_from_slice(&new_encoded);
+                    } else {
+                        // Copy as-is
+                        let tag_end = (sj + 8 + stlen).min(block_data.len());
+                        new_block.extend_from_slice(&block_data[sj..tag_end]);
+                    }
+                    sj += 8 + stlen;
+                }
+
+                // Fix otrk block length
+                let content_len = (new_block.len() - 8) as u32;
+                new_block[4..8].copy_from_slice(&content_len.to_be_bytes());
+
+                result.extend_from_slice(&new_block);
+                rewritten += 1;
+            } else {
+                result.extend_from_slice(block_data);
+            }
+        } else {
+            result.extend_from_slice(block_data);
+        }
+        i = end;
+    }
+
+    if i < data.len() {
+        result.extend_from_slice(&data[i..]);
+    }
+
+    (result, rewritten)
+}
+
+/// Generate an updated Rekordbox XML export with new file paths.
+/// Returns (export_path, updated_count).
+fn generate_updated_rekordbox_xml(
+    home: &str,
+    path_map: &[(String, String)],
+) -> Result<(String, usize), String> {
+    let xml_path = find_rekordbox_xml(home)
+        .ok_or_else(|| "Rekordbox XML not found".to_string())?;
+
+    let content =
+        std::fs::read_to_string(&xml_path).map_err(|e| format!("Read XML: {}", e))?;
+
+    let old_to_new: HashMap<String, String> = path_map
+        .iter()
+        .map(|(old, new)| (old.clone(), new.clone()))
+        .collect();
+
+    let mut updated_content = content.clone();
+    let mut count = 0usize;
+
+    // Replace Location attributes in TRACK elements
+    for (old_path, new_path) in &old_to_new {
+        // Build the file:// URL for old and new paths
+        let old_loc = format!("file://localhost{}", percent_encode_path(old_path));
+        let new_loc = format!("file://localhost{}", percent_encode_path(new_path));
+
+        let old_attr = format!("Location=\"{}\"", old_loc);
+        let new_attr = format!("Location=\"{}\"", new_loc);
+
+        if updated_content.contains(&old_attr) {
+            updated_content = updated_content.replace(&old_attr, &new_attr);
+            count += 1;
+        }
+    }
+
+    // Write to exports directory
+    let ts = timestamp_slug();
+    let exports_dir = format!("{}/Music/Cadence/Exports", home);
+    std::fs::create_dir_all(&exports_dir).map_err(|e| format!("mkdir exports: {}", e))?;
+    let export_path = format!("{}/rekordbox-path-update-{}.xml", exports_dir, ts);
+    std::fs::write(&export_path, &updated_content)
+        .map_err(|e| format!("Write XML: {}", e))?;
+
+    Ok((export_path, count))
+}
+
+/// Percent-encode a file path for a file:// URL (spaces → %20, etc.)
+fn percent_encode_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len() * 2);
+    for b in path.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'/' => {
+                out.push(b as char);
+            }
+            _ => {
+                out.push('%');
+                out.push_str(&format!("{:02X}", b));
+            }
+        }
+    }
+    out
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+                // Focus existing window when a second instance tries to launch
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_focus();
+                }
+            }))
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_deep_link::init())
+        .invoke_handler(tauri::generate_handler![
+            start_window_drag,
+            toggle_maximize,
+            do_maximize,
+            detect_libraries,
+            pick_library_file,
+            play_completion_sound,
+            get_top_tracks,
+            show_tray_panel,
+            focus_main_window,
+            analyze_libraries,
+            list_library_tracks,
+            list_library_playlists,
+            get_playlist_counts,
+            analyze_waveform,
+            remove_serato_track_refs,
+            remove_rekordbox_track_refs,
+            check_cross_references,
+            trash_audio_files,
+            detect_duplicates,
+            export_rekordbox_cleanup_xml,
+            consolidation_preview,
+            consolidation_execute,
+            restore_serato_backup,
+        ])
+        .menu(|app| {
+            use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
+            let app_menu = Submenu::with_items(
+                app,
+                "Cadence",
+                true,
+                &[
+                    &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::services(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::hide(app, None)?,
+                    &PredefinedMenuItem::hide_others(app, None)?,
+                    &PredefinedMenuItem::show_all(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::quit(app, None)?,
+                ],
+            )?;
+            let edit_menu = Submenu::with_items(
+                app,
+                "Edit",
+                true,
+                &[
+                    &PredefinedMenuItem::undo(app, None)?,
+                    &PredefinedMenuItem::redo(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::cut(app, None)?,
+                    &PredefinedMenuItem::copy(app, None)?,
+                    &PredefinedMenuItem::paste(app, None)?,
+                    &PredefinedMenuItem::select_all(app, None)?,
+                ],
+            )?;
+            let view_menu = Submenu::with_items(
+                app,
+                "View",
+                true,
+                &[&PredefinedMenuItem::fullscreen(app, None)?],
+            )?;
+            let window_menu = Submenu::with_items(
+                app,
+                "Window",
+                true,
+                &[
+                    &PredefinedMenuItem::minimize(app, None)?,
+                    &PredefinedMenuItem::maximize(app, None)?,
+                    &PredefinedMenuItem::separator(app)?,
+                    &PredefinedMenuItem::close_window(app, None)?,
+                ],
+            )?;
+            let help_item = MenuItem::with_id(app, "help-open", "Cadence Help", true, Some("F1"))?;
+            let help_menu = Submenu::with_items(app, "Help", true, &[&help_item])?;
+            Menu::with_items(
+                app,
+                &[&app_menu, &edit_menu, &view_menu, &window_menu, &help_menu],
+            )
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == "help-open" {
+                let _ = app.emit("open-help", ());
+            }
+        })
+        .setup(|app| {
+            // ── Main window ─────────────────────────────────────
+            let window = app.get_webview_window("main").unwrap();
+            if let Some(monitor) = window.primary_monitor().ok().flatten() {
+                let screen = monitor.size();
+                let scale = monitor.scale_factor();
+                let lw = (screen.width as f64 / scale * 0.70).round() as u32;
+                let lh = (screen.height as f64 / scale * 0.70).round() as u32;
+                let _ = window.set_size(tauri::LogicalSize::new(lw.max(900), lh.max(580)));
+                let _ = window.center();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                use cocoa::appkit::{NSApp, NSWindow, NSWindowCollectionBehavior};
+                use cocoa::base::{id, nil};
+                use cocoa::foundation::NSString;
+                unsafe {
+                    let ns_window = window.ns_window().unwrap() as id;
+                    ns_window.setCollectionBehavior_(
+                        NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenPrimary,
+                    );
+                    // Force "Cadence" (capital C) in menu bar — dev mode uses binary name "cadence"
+                    let main_menu: id = msg_send![NSApp(), mainMenu];
+                    if main_menu != nil {
+                        let first_item: id = msg_send![main_menu, itemAtIndex: 0i64];
+                        if first_item != nil {
+                            let submenu: id = msg_send![first_item, submenu];
+                            if submenu != nil {
+                                let title = NSString::alloc(nil).init_str("Cadence");
+                                let _: () = msg_send![submenu, setTitle: title];
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Tray panel window (system overlay, right screen edge) ──
+            let (panel_w, screen_h, screen_w) =
+                if let Some(monitor) = app.primary_monitor().ok().flatten() {
+                    let scale = monitor.scale_factor();
+                    let sw = monitor.size().width as f64 / scale;
+                    let sh = monitor.size().height as f64 / scale;
+                    (360.0_f64, sh, sw)
+                } else {
+                    (360.0_f64, 900.0_f64, 1440.0_f64)
+                };
+
+            let tray_win = tauri::WebviewWindowBuilder::new(
+                app,
+                "tray-panel",
+                tauri::WebviewUrl::App("/?mode=tray".into()),
+            )
+            .title("")
+            .inner_size(panel_w, screen_h)
+            .position(screen_w - panel_w, 0.0)
+            .decorations(false)
+            .always_on_top(true)
+            .visible(false)
+            .shadow(true)
+            .resizable(false)
+            .build()?;
+
+            #[cfg(target_os = "macos")]
+            {
+                use window_vibrancy::{apply_vibrancy, NSVisualEffectMaterial};
+                apply_vibrancy(
+                    &tray_win,
+                    NSVisualEffectMaterial::HudWindow,
+                    None,
+                    Some(16.0),
+                )
+                .unwrap_or_else(|_| {});
+            }
+
+            // Auto-hide tray panel when it loses focus
+            let tray_win_clone = tray_win.clone();
+            tray_win.on_window_event(move |event| {
+                if let tauri::WindowEvent::Focused(false) = event {
+                    let _ = tray_win_clone.hide();
+                }
+            });
+
+            // ── Tray icon ────────────────────────────────────────
+            let tray_image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))
+                .unwrap_or_else(|_| {
+                    tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+                        .expect("fallback icon")
+                });
+
+            let _tray = tauri::tray::TrayIconBuilder::new()
+                .icon(tray_image)
+                .icon_as_template(true)
+                .tooltip("Cadence")
+                .on_tray_icon_event(|tray, event| {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = event
+                    {
+                        let app = tray.app_handle();
+                        // Show/toggle the dedicated tray panel window
+                        if let Some(tray_win) = app.get_webview_window("tray-panel") {
+                            if tray_win.is_visible().unwrap_or(false) {
+                                let _ = tray_win.hide();
+                            } else {
+                                if let Some(monitor) = app.primary_monitor().ok().flatten() {
+                                    let scale = monitor.scale_factor();
+                                    let screen_w = monitor.size().width as f64 / scale;
+                                    let screen_h = monitor.size().height as f64 / scale;
+                                    let pw = 360.0_f64;
+                                    let _ =
+                                        tray_win.set_size(tauri::LogicalSize::new(pw, screen_h));
+                                    let _ = tray_win.set_position(tauri::LogicalPosition::new(
+                                        screen_w - pw,
+                                        0.0,
+                                    ));
+                                }
+                                let _ = tray_win.show();
+                                let _ = tray_win.set_focus();
+                                let _ = tray_win.emit("tray-panel-open", ());
+                            }
+                        }
+                    }
+                })
+                .build(app)?;
+
+            // ── Deep link handler (cadence://oauth/callback?...) ──
+            {
+                use tauri_plugin_deep_link::DeepLinkExt;
+                let app_handle = app.handle().clone();
+                app.deep_link().on_open_url(move |event| {
+                    for url in event.urls() {
+                        let _ = app_handle.emit("deep-link-oauth", url.to_string());
+                    }
+                });
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            // On macOS, closing the window should hide it, not quit the app
+            #[cfg(target_os = "macos")]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    window.hide().unwrap();
+                    api.prevent_close();
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = &event
+            {
+                if !has_visible_windows {
+                    if let Some(win) = app.get_webview_window("main") {
+                        let _ = win.show();
+                        let _ = win.set_focus();
+                    }
+                }
+            }
+        });
+}

@@ -1,0 +1,27 @@
+# node
+node_modules/
+dist/
+.vite/
+*.log
+# tauri/rust
+src-tauri/target/
+src-tauri/.tauri/
+**/*.rs.bk
+# python
+__pycache__/
+*.pyc
+.venv/
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+# editor
+.vscode/
+.idea/
+# local backups/artifacts (keep your actual app backups elsewhere)
+backups/
+src_onboarding_*_backup/
+cadence.iconset/
+# env/secrets
+.env
+.env.*

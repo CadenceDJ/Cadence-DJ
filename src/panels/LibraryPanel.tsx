@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
 import { camelotColor } from "../camelot";
+import { normalizePath } from "../lib/normalizePath";
 import "./LibraryPanel.css";
 
 // ═══════════════════════════════════════════════════════════════
@@ -141,6 +142,8 @@ interface Props {
   activeLibrary: ActiveLibrary;
   playlistFilter?: string[] | null;    // file paths of tracks in the active playlist
   playlistName?: string | null;
+  membershipPaths?: Set<string> | null; // on-demand normalized paths from get_playlist_membership
+  membershipLoading?: boolean;          // true while membership is being fetched
   preloadedTracks?: any[] | null;      // pre-fetched raw tracks from App.tsx splash
   playlistCount?: number;              // total playlists for active library
   totalLibraryTracks?: number;         // total tracks in active library (from detection)
@@ -397,7 +400,7 @@ function ColumnPicker({ x, y, visible, onToggle, onClose }: {
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, onTrackSelect, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0 }: Props) {
+export default function LibraryPanel({ activeView, search, onTrackSelect, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading }: Props) {
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -543,16 +546,47 @@ export default function LibraryPanel({ activeView, search, onTrackSelect, prefs,
   // Single-library mode: only show tracks belonging to the active library
   const sourceList = useMemo(() => {
     let list = allTracks.filter(t => !t.source || t.source === activeSourceKey);
-    // Playlist filtering: when a playlist is active, filter to its track file paths
-    if (activeView === "library-playlist" && playlistFilter && playlistFilter.length > 0) {
-      const pathSet = new Set(playlistFilter.map(p => p.replace(/\\/g, "/")));
+    // Playlist filtering via membershipPaths (canonical normalized paths from backend)
+    if (activeView === "library-playlist" && membershipPaths && membershipPaths.size > 0) {
       list = list.filter(t => {
-        const fp = (t.file_path || t.filePath || "").replace(/\\/g, "/");
+        const fp = normalizePath(t.file_path || t.filePath);
+        return fp && membershipPaths.has(fp);
+      });
+    } else if (activeView === "library-playlist" && playlistFilter && playlistFilter.length > 0) {
+      const pathSet = new Set(playlistFilter.map(p => normalizePath(p)));
+      list = list.filter(t => {
+        const fp = normalizePath(t.file_path || t.filePath);
         return fp && pathSet.has(fp);
       });
     }
     return list;
-  }, [allTracks, activeSourceKey, activeView, playlistFilter]);
+  }, [allTracks, activeSourceKey, activeView, playlistFilter, membershipPaths]);
+
+  // DEV-only: membership matching diagnostics
+  useEffect(() => {
+    if (!import.meta.env.DEV || !membershipPaths || membershipLoading) return;
+    const membershipCount = membershipPaths.size;
+    const libSourceTracks = allTracks.filter(t => !t.source || t.source === activeSourceKey);
+    const trackPathSet = new Set(libSourceTracks.map(t => normalizePath(t.file_path || t.filePath)));
+    const matchedCount = [...membershipPaths].filter(p => trackPathSet.has(p)).length;
+    const unmatched = [...membershipPaths].filter(p => !trackPathSet.has(p));
+    console.log(
+      `[Cadence] Playlist membership: ${membershipCount} paths, ${matchedCount} matched, ${unmatched.length} unmatched`
+    );
+    if (unmatched.length > 0) {
+      console.log("[Cadence] First 10 unmatched membership paths:", unmatched.slice(0, 10));
+    }
+    if (matchedCount === 0 && membershipCount > 0) {
+      console.warn(
+        "[Cadence] ⚠ likely normalization mismatch — 0 tracks matched from",
+        membershipCount,
+        "membership paths. Sample Track.file_path values:",
+        libSourceTracks.slice(0, 5).map(t => t.file_path || t.filePath),
+        "Sample membership paths:",
+        [...membershipPaths].slice(0, 5)
+      );
+    }
+  }, [membershipPaths, membershipLoading, allTracks, activeSourceKey]);
 
   // ── Filter + sort ──
   const filtered = useMemo(() => {
@@ -901,6 +935,12 @@ export default function LibraryPanel({ activeView, search, onTrackSelect, prefs,
       </div>
 
       {/* ══ TRACK ROWS — virtualized ══ */}
+      {membershipLoading && (
+        <div style={{ padding: "24px", textAlign: "center", color: "#888", fontSize: 13 }}>Loading playlist…</div>
+      )}
+      {!membershipLoading && activeView === "library-playlist" && membershipPaths && membershipPaths.size === 0 && (
+        <div style={{ padding: "24px", textAlign: "center", color: "#888", fontSize: 13 }}>No tracks found for this playlist.</div>
+      )}
       <div className="lp-list" ref={listRef} onScroll={handleScroll}>
         <div style={{ height: totalHeight, position: "relative" }}>
           <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>

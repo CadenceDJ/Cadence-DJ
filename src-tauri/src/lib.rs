@@ -954,7 +954,7 @@ fn detect_duplicates() -> DuplicateResult {
     }
     let mut by_path: BTreeMap<String, MergedTrack> = BTreeMap::new();
     for t in &all_tracks {
-        let norm_path = t.file_path.replace('\\', "/");
+        let norm_path = normalize_path(&t.file_path);
         let entry = by_path.entry(norm_path.clone()).or_insert_with(|| MergedTrack {
             file_path: norm_path,
             title: t.title.clone(),
@@ -1125,8 +1125,7 @@ fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest) -> Result<Reko
         // Self-closing <TRACK ... /> tags
         if trimmed.starts_with("<TRACK ") && trimmed.ends_with("/>") {
             let location = xml_attr(trimmed, "Location");
-            let decoded = decode_rb_location(location);
-            let normalized = decoded.replace('\\', "/").to_lowercase();
+            let normalized = normalize_path(&decode_rb_location(location));
             if remove_set.contains(&normalized) {
                 removed += 1;
                 continue; // Skip this track
@@ -1138,8 +1137,7 @@ fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest) -> Result<Reko
         // Opening <TRACK ...> (multi-line track element)
         if trimmed.starts_with("<TRACK ") && !trimmed.ends_with("/>") {
             let location = xml_attr(trimmed, "Location");
-            let decoded = decode_rb_location(location);
-            let normalized = decoded.replace('\\', "/").to_lowercase();
+            let normalized = normalize_path(&decode_rb_location(location));
             if remove_set.contains(&normalized) {
                 removed += 1;
                 inside_removed_track = true;
@@ -1204,7 +1202,7 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
             let mins = t.total_time / 60;
             let secs = t.total_time % 60;
             tracks.push(LibraryTrack {
-                file_path: t.file_path,
+                file_path: normalize_path(&t.file_path),
                 title: t.name,
                 artist: t.artist,
                 bpm: t.bpm,
@@ -1241,7 +1239,7 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
                             .unwrap_or("")
                             .to_string();
                         Ok(LibraryTrack {
-                            file_path: fp,
+                            file_path: normalize_path(&fp),
                             title: filename,
                             artist: String::new(),
                             bpm: String::new(),
@@ -1272,7 +1270,7 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
         let track_map = parse_serato_main_db(&serato_db);
         for (fp, t) in &track_map {
             tracks.push(LibraryTrack {
-                file_path: fp.clone(),
+                file_path: normalize_path(fp),
                 title: t.title.clone(),
                 artist: t.artist.clone(),
                 bpm: t.bpm.clone(),
@@ -1534,6 +1532,334 @@ fn get_playlist_counts() -> PlaylistCounts {
         rekordbox: rb_count,
         serato: sr_count,
     }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PLAYLIST TREE — lightweight names + hierarchy, no membership
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+struct PlaylistNode {
+    id: String,
+    name: String,
+    source: String,
+    parent_id: Option<String>,
+    kind: String,
+    depth: u32,
+}
+
+#[derive(serde::Serialize)]
+struct PlaylistTree {
+    rekordbox: Vec<PlaylistNode>,
+    serato: Vec<PlaylistNode>,
+}
+
+/// Fast playlist tree: names + hierarchy only.
+/// Rekordbox: parses <NODE> elements from XML <PLAYLISTS> section.
+/// Serato: scans .crate files in ~/Music/_Serato_/Subcrates, derives
+///         folder hierarchy from %% delimiters in filenames.
+#[tauri::command]
+fn list_playlists() -> PlaylistTree {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_nodes: Vec<PlaylistNode> = Vec::new();
+    let mut sr_nodes: Vec<PlaylistNode> = Vec::new();
+
+    // ── Rekordbox: parse XML PLAYLISTS tree ──
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        if let Ok(content) = std::fs::read_to_string(&xml_path) {
+            let pl_start = content.find("<PLAYLISTS>").unwrap_or(content.len());
+            let pl_end = content.find("</PLAYLISTS>").unwrap_or(content.len());
+            if pl_start < pl_end {
+                let section = &content[pl_start..pl_end];
+                let mut parent_stack: Vec<String> = Vec::new();
+                let mut node_counter: usize = 0;
+                let mut ppos = 0;
+
+                while ppos < section.len() {
+                    if section[ppos..].starts_with("</NODE>") {
+                        parent_stack.pop();
+                        ppos += 7;
+                        continue;
+                    }
+                    if section[ppos..].starts_with("<NODE ") {
+                        let tag_e = section[ppos..]
+                            .find('>')
+                            .map(|e| ppos + e)
+                            .unwrap_or(section.len());
+                        let tag = &section[ppos..=std::cmp::min(tag_e, section.len() - 1)];
+                        let name = xml_unescape(xml_attr(tag, "Name"));
+                        let ntype: u8 = xml_attr(tag, "Type").parse().unwrap_or(0);
+                        let is_self_closing = tag.ends_with("/>");
+
+                        if name != "ROOT" && !name.is_empty() {
+                            node_counter += 1;
+                            let node_id = format!("rbxml:{}", node_counter);
+                            let parent_id =
+                                parent_stack.last().cloned().filter(|s| s != "ROOT");
+                            let depth = parent_stack
+                                .iter()
+                                .filter(|s| *s != "ROOT")
+                                .count() as u32;
+
+                            rb_nodes.push(PlaylistNode {
+                                id: node_id.clone(),
+                                name,
+                                source: "rekordbox".to_string(),
+                                parent_id,
+                                kind: if ntype == 0 {
+                                    "folder".to_string()
+                                } else {
+                                    "playlist".to_string()
+                                },
+                                depth,
+                            });
+
+                            if !is_self_closing {
+                                parent_stack.push(node_id);
+                            }
+                        } else if name == "ROOT" && !is_self_closing {
+                            parent_stack.push("ROOT".to_string());
+                        }
+
+                        ppos = tag_e + 1;
+                        continue;
+                    }
+                    ppos += 1;
+                }
+            }
+        }
+    }
+
+    // ── Serato: scan .crate files, derive hierarchy from %% ──
+    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    if std::path::Path::new(&subcrates_dir).exists() {
+        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
+            let mut crate_names: Vec<String> = entries
+                .flatten()
+                .filter_map(|e| {
+                    let p = e.path();
+                    if p.extension().and_then(|ext| ext.to_str()) == Some("crate") {
+                        p.file_stem()
+                            .and_then(|s| s.to_str())
+                            .map(|s| s.to_string())
+                    } else {
+                        None
+                    }
+                })
+                .filter(|n| !n.is_empty())
+                .collect();
+            crate_names.sort();
+
+            let mut seen_folders =
+                std::collections::HashSet::<String>::new();
+
+            for crate_name in &crate_names {
+                let parts: Vec<&str> = crate_name.split("%%").collect();
+
+                // Create folder nodes for intermediate segments
+                for i in 0..parts.len().saturating_sub(1) {
+                    let folder_path = parts[..=i].join("%%");
+                    if seen_folders.insert(folder_path.clone()) {
+                        let parent_id = if i > 0 {
+                            Some(format!(
+                                "sr:folder:{}",
+                                parts[..i].join("%%")
+                            ))
+                        } else {
+                            None
+                        };
+                        sr_nodes.push(PlaylistNode {
+                            id: format!("sr:folder:{}", folder_path),
+                            name: parts[i].to_string(),
+                            source: "serato".to_string(),
+                            parent_id,
+                            kind: "folder".to_string(),
+                            depth: i as u32,
+                        });
+                    }
+                }
+
+                // Playlist (crate) node
+                let depth = parts.len().saturating_sub(1) as u32;
+                let parent_id = if parts.len() > 1 {
+                    Some(format!(
+                        "sr:folder:{}",
+                        parts[..parts.len() - 1].join("%%")
+                    ))
+                } else {
+                    None
+                };
+                sr_nodes.push(PlaylistNode {
+                    id: format!("sr:crate:{}", crate_name),
+                    name: parts.last().unwrap_or(&"").to_string(),
+                    source: "serato".to_string(),
+                    parent_id,
+                    kind: "playlist".to_string(),
+                    depth,
+                });
+            }
+        }
+    }
+
+    PlaylistTree {
+        rekordbox: rb_nodes,
+        serato: sr_nodes,
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PLAYLIST MEMBERSHIP — on-demand track paths, cached
+// ─────────────────────────────────────────────────────────────
+
+static MEMBERSHIP_CACHE: std::sync::Mutex<Option<HashMap<String, Vec<String>>>> =
+    std::sync::Mutex::new(None);
+
+/// Canonical path normalization used everywhere in Cadence.
+/// Handles file:// URLs, percent-encoding, backslashes, case, whitespace,
+/// surrounding quotes, and repeated slashes.
+fn normalize_path(p: &str) -> String {
+    if p.is_empty() {
+        return String::new();
+    }
+    // 1. Trim whitespace and surrounding quotes
+    let s = p.trim().trim_matches('"').trim_matches('\'');
+    if s.is_empty() {
+        return String::new();
+    }
+    // 2. Strip file:// URL scheme
+    //    file://localhost/Users/… → /Users/…   (strip 16 chars)
+    //    file:///Users/…          → /Users/…   (strip 7 chars, keep 3rd slash)
+    let s = if let Some(rest) = s.strip_prefix("file://localhost") {
+        rest
+    } else if s.starts_with("file:///") {
+        &s[7..] // keep the third slash as the leading /
+    } else {
+        s
+    };
+    // 3. Percent-decode
+    let mut decoded = String::with_capacity(s.len());
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(val) = u8::from_str_radix(
+                std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""),
+                16,
+            ) {
+                decoded.push(val as char);
+                i += 3;
+                continue;
+            }
+        }
+        decoded.push(bytes[i] as char);
+        i += 1;
+    }
+    // 4. Backslashes → forward slashes
+    let s = decoded.replace('\\', "/");
+    // 5. Collapse repeated slashes (but keep leading slash)
+    let mut result = String::with_capacity(s.len());
+    let mut prev_slash = false;
+    for (idx, ch) in s.chars().enumerate() {
+        if ch == '/' {
+            if !prev_slash || idx == 0 {
+                result.push('/');
+            }
+            prev_slash = true;
+        } else {
+            prev_slash = false;
+            result.push(ch);
+        }
+    }
+    // 6. Lowercase (macOS is case-insensitive)
+    result.to_lowercase()
+}
+
+/// Alias kept for readability in membership context — delegates to canonical normalize_path.
+#[inline]
+fn normalize_membership_path(p: &str) -> String {
+    normalize_path(p)
+}
+
+/// Return normalized file paths for tracks in a single playlist.
+/// Rekordbox: parse XML, find node by rbxml:N id, resolve track keys via COLLECTION.
+/// Serato: derive crate path from sr:crate:X id, parse binary .crate file.
+/// Results are cached in-memory for the app session.
+#[tauri::command]
+fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
+    let cache_key = format!("{}::{}", source, playlist_id);
+
+    // Check cache
+    if let Ok(guard) = MEMBERSHIP_CACHE.lock() {
+        if let Some(map) = guard.as_ref() {
+            if let Some(cached) = map.get(&cache_key) {
+                return cached.clone();
+            }
+        }
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let paths: Vec<String> = match source.as_str() {
+        "rekordbox" => {
+            // playlist_id format: "rbxml:N"
+            let target_index: usize = playlist_id
+                .strip_prefix("rbxml:")
+                .and_then(|n| n.parse::<usize>().ok())
+                .unwrap_or(0);
+            if target_index == 0 {
+                return vec![];
+            }
+
+            if let Some(xml_path) = find_rekordbox_xml(&home) {
+                let result = parse_rekordbox_xml(&xml_path);
+                // Build TrackID → file_path lookup
+                let id_to_path: HashMap<String, String> = result
+                    .tracks
+                    .iter()
+                    .map(|t| (t.track_id.clone(), t.file_path.clone()))
+                    .collect();
+
+                // Playlist nodes are 1-indexed
+                if let Some(node) = result.playlists.get(target_index - 1) {
+                    node.track_keys
+                        .iter()
+                        .filter_map(|k| id_to_path.get(k))
+                        .map(|p| normalize_membership_path(p))
+                        .collect()
+                } else {
+                    vec![]
+                }
+            } else {
+                vec![]
+            }
+        }
+        "serato" => {
+            // playlist_id format: "sr:crate:CrateName" or "sr:crate:Folder%%Sub%%Name"
+            let crate_name = playlist_id
+                .strip_prefix("sr:crate:")
+                .unwrap_or("");
+            if crate_name.is_empty() {
+                return vec![];
+            }
+
+            let crate_path = format!(
+                "{}/Music/_Serato_/Subcrates/{}.crate",
+                home, crate_name
+            );
+            parse_serato_crate(&crate_path)
+                .into_iter()
+                .map(|p| normalize_membership_path(&p))
+                .collect()
+        }
+        _ => vec![],
+    };
+
+    // Store in cache
+    if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() {
+        let map = guard.get_or_insert_with(HashMap::new);
+        map.insert(cache_key, paths.clone());
+    }
+
+    paths
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3226,6 +3552,8 @@ pub fn run() {
             list_library_tracks,
             list_library_playlists,
             get_playlist_counts,
+            list_playlists,
+            get_playlist_membership,
             analyze_waveform,
             remove_serato_track_refs,
             remove_rekordbox_track_refs,

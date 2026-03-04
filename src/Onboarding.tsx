@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
@@ -106,7 +106,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       origHeight = phys.height / factor;
 
       // Get the current monitor's logical size
-      const monitor = await win.currentMonitor();
+      const monitor = await currentMonitor();
       if (monitor) {
         const sw = monitor.size.width  / factor;
         const sh = monitor.size.height / factor;

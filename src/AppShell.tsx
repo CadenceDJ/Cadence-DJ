@@ -659,24 +659,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
           </div>
 
-          {/* Publish button — context-aware to active library */}
-          <button className="publish-btn" title={`Write changes back to ${activeLib === "rekordbox" ? "rekordbox" : "Serato"}`}>
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M7 1v9M4 4l3-3 3 3"/><path d="M1 9v3a1 1 0 001 1h10a1 1 0 001-1V9"/>
-            </svg>
-            Publish to {activeLib === "rekordbox" ? "rekordbox" : "Serato"}
-          </button>
-
-{/* Track count moved to unified bottom bar */}
         </header>
 
         {/* ── Content routing ── */}
         {isLibraryView ? (
-          <div className="content-bleed" key={view}>
+          <div className="content-bleed">
             <LibraryPanel
               activeView={view}
               search={search}
-              onTrackSelect={() => {}}
               prefs={prefs}
               topTracks={topTracks}
               activeLibrary={activeLib}
@@ -690,7 +680,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             />
           </div>
         ) : isHealthView ? (
-          <div className="content-bleed" key={view}>
+          <div className="content-bleed">
             <HealthPanel
               activeView={view}
               onNavigate={setView}
@@ -702,7 +692,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             />
           </div>
         ) : (
-          <div className="content" key={view}>
+          <div className="content">
             {/* Organize — File Consolidator */}
             {view === "organize" && (
               <OrganizePanel onUnknownArtistsFlagged={(n) => setHealthCounts(prev => ({ ...prev, unknownArtists: prev.unknownArtists + n }))} />

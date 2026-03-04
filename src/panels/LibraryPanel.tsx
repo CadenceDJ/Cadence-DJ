@@ -137,7 +137,7 @@ interface DeckState {
 }
 
 interface Props {
-  activeView: ActiveView; search: string; onTrackSelect: () => void;
+  activeView: ActiveView; search: string;
   prefs: UserPreferences; topTracks?: TopTrack[];
   activeLibrary: ActiveLibrary;
   playlistFilter?: string[] | null;    // file paths of tracks in the active playlist
@@ -400,7 +400,7 @@ function ColumnPicker({ x, y, visible, onToggle, onClose }: {
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, onTrackSelect, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading }: Props) {
+export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading }: Props) {
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -961,7 +961,6 @@ export default function LibraryPanel({ activeView, search, onTrackSelect, prefs,
                     } else {
                       setSelectedIdx(i); setSelectedIdxs(new Set([i]));
                     }
-                    onTrackSelect();
                   }}
                   onContextMenu={(e) => { e.preventDefault(); setSelectedIdx(i); if (!selectedIdxs.has(i)) setSelectedIdxs(new Set([i])); setCtxMenu({ x: e.clientX, y: e.clientY, track: t, idx: i }); }}
                   onDoubleClick={() => loadTrackIntoDeck(t)}

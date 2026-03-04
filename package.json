@@ -11,7 +11,9 @@
     "desktop": "tauri dev",
     "desktop:build": "tauri build",
     "ios": "tauri ios dev",
-    "ios:init": "tauri ios init"
+    "ios:init": "tauri ios init",
+    "checkpoint": "bash scripts/checkpoint.sh",
+    "checkpoint:watch": "bash scripts/checkpoint-watch.sh"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

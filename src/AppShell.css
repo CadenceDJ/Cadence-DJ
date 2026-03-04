@@ -307,28 +307,6 @@
 }
 .topbar-pill span { color: rgba(255,255,255,0.8); font-weight: 700; }
 
-/* ── Publish button ────────────────────────────────────── */
-.publish-btn {
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  width: 170px; height: 32px; border-radius: 8px;
-  font-size: 12px; font-weight: 600; white-space: nowrap;
-  background: linear-gradient(135deg, rgba(200,80,180,0.15), rgba(120,60,220,0.12));
-  border: 1px solid rgba(200,80,180,0.2);
-  color: rgba(255,255,255,0.8);
-  cursor: pointer; transition: all 0.2s;
-  font-family: var(--font); flex-shrink: 0;
-}
-.publish-btn:hover {
-  background: linear-gradient(135deg, rgba(200,80,180,0.25), rgba(120,60,220,0.2));
-  border-color: rgba(200,80,180,0.35);
-  color: rgba(255,255,255,0.95);
-  box-shadow: 0 0 12px rgba(200,80,180,0.15);
-}
-.publish-btn:active {
-  transform: scale(0.97);
-}
-.publish-btn svg { opacity: 0.7; flex-shrink: 0; }
-
 /* ── Content ───────────────────────────────────────────── */
 .content {
   flex: 1; overflow-y: auto; overflow-x: hidden;

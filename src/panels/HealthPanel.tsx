@@ -1226,10 +1226,6 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             </button>
           </div>
 
-          {/* NadUka brand stamp — bottom right corner */}
-          <div className="hp-naduka-stamp">
-            <img src="/src/assets/naduka-logo-white.png" alt="NadUka" className="hp-naduka-logo" />
-          </div>
         </div>
       )}
 

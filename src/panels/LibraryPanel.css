@@ -24,9 +24,9 @@
 .lp-deck-dropzone {
   display: flex; align-items: center; justify-content: center;
   gap: 10px; padding: 12px; min-height: 48px;
-  color: var(--text-4); font-size: 12px;
+  color: var(--text-3); font-size: 12px;
 }
-.lp-deck-dropzone svg { opacity: 0.3; }
+.lp-deck-dropzone svg { opacity: 0.45; }
 
 /* ── Deck info bar ─────────────────────────────────────── */
 .lp-deck-info {
@@ -137,9 +137,9 @@
 .lp-header {
   flex-shrink: 0; height: 28px; align-items: center;
   font-size: 10px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.06em; color: var(--text-4);
-  border-bottom: 1px solid rgba(255,255,255,0.06);
-  background: rgba(10,10,20,0.95);
+  letter-spacing: 0.06em; color: var(--text-3);
+  border-bottom: 1px solid var(--border-glass);
+  background: var(--bg-surface);
   user-select: none; position: relative;
 }
 .lp-header-cell {
@@ -211,13 +211,14 @@
   border: 1px solid rgba(255,255,255,0.06);
 }
 
-/* Status dot */
-.lp-status-dot {
-  width: 6px; height: 6px; border-radius: 50%;
+/* Source indicator dot */
+.lp-src-dot {
+  width: 5px; height: 5px; border-radius: 50%;
   margin: 0 auto; flex-shrink: 0;
 }
-.lp-status-ok { background: var(--accent-green); box-shadow: 0 0 4px rgba(40,200,64,0.4); }
-.lp-status-warn { background: var(--accent-orange); box-shadow: 0 0 4px rgba(255,107,53,0.4); }
+.lp-src-rb { background: #ff9f0a; }
+.lp-src-sr { background: #0a84ff; }
+.lp-src-none { background: var(--text-muted); }
 
 /* Star rating */
 .lp-stars { font-size: 10px; letter-spacing: -1px; line-height: 1; }
@@ -332,23 +333,26 @@
 }
 .lp-col-picker-check {
   width: 14px; height: 14px; border-radius: 4px;
-  border: 1.5px solid rgba(255,255,255,0.15);
-  background: rgba(255,255,255,0.03);
+  border: 1.5px solid var(--border-glass-strong);
+  background: var(--bg-glass);
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0; transition: all 0.15s;
   position: relative;
 }
 .lp-col-picker-item input:checked + .lp-col-picker-check {
-  background: var(--accent-pink);
-  border-color: var(--accent-pink);
+  background: var(--text-2);
+  border-color: var(--text-2);
 }
 .lp-col-picker-item input:checked + .lp-col-picker-check::after {
   content: '✓'; font-size: 9px; font-weight: 700;
-  color: white; line-height: 1;
+  color: var(--bg-base); line-height: 1;
+}
+.lp-col-picker-check:focus-visible {
+  outline: 2px solid var(--accent-pink); outline-offset: 1px;
 }
 .lp-col-picker-divider {
   height: 1px; margin: 6px 12px;
-  background: rgba(255,255,255,0.06);
+  background: var(--border-glass);
 }
 .lp-col-picker-reset {
   display: block; width: calc(100% - 24px);

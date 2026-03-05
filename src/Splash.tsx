@@ -124,17 +124,10 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
       <div className="splash-content">
         <div className="splash-mark">
           <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
-            <defs>
-              <linearGradient id="splashBars" x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stopColor="#ff6b35"/>
-                <stop offset="50%" stopColor="#c850b4"/>
-                <stop offset="100%" stopColor="#783cdc"/>
-              </linearGradient>
-            </defs>
-            <rect x="16" y="24" width="7" height="24" rx="3.5" fill="url(#splashBars)" opacity=".9"/>
-            <rect x="27" y="30" width="7" height="14" rx="3.5" fill="url(#splashBars)" opacity=".6"/>
-            <rect x="38" y="18" width="7" height="32" rx="3.5" fill="url(#splashBars)"/>
-            <rect x="49" y="26" width="7" height="20" rx="3.5" fill="url(#splashBars)" opacity=".75"/>
+            <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/>
+            <rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/>
+            <rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/>
+            <rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
           </svg>
         </div>
         <div className="splash-wordmark">Cadence</div>

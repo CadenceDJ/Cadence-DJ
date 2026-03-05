@@ -71,12 +71,6 @@
 }
 .hp-welcome-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
 
-/* NadUka stamp */
-.hp-naduka-stamp {
-  position: absolute; bottom: 18px; right: 24px;
-  opacity: 0.15; z-index: 1;
-}
-.hp-naduka-logo { height: 18px; width: auto; filter: grayscale(1); }
 
 /* ── Vinyl scene ───────────────────────────────────────── */
 .hp-vinyl-scene {

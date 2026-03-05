@@ -1,11 +1,63 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow, currentMonitor } from "@tauri-apps/api/window";
+import { LogicalSize } from "@tauri-apps/api/dpi";
 import "./App.css";
 import Onboarding, { UserPreferences, DetectedLibrary } from "./Onboarding";
 import AppShell from "./AppShell";
 import Splash from "./Splash";
 import PermissionsGate from "./PermissionsGate";
 import { initAuthListener } from "./auth/authClient.ts";
+
+/**
+ * Module-level boot guard — survives React remounts (StrictMode, hide/show, etc.).
+ * Once the app has fully booted past Splash into AppShell or Onboarding,
+ * this flag ensures we never replay the Splash/Onboarding pipeline on
+ * window hide→show cycles or webview re-creation.
+ */
+let _hasBooted = false;
+
+/** Tracks which window mode was last applied — prevents duplicate calls. */
+let _launchModeApplied: string | null = null;
+
+/**
+ * Apply the correct window geometry once per mode transition.
+ *  • "onboarding" — center on current monitor (Onboarding.tsx handles 75% resize)
+ *  • "main"       — desktop-maximize (zoom), NOT macOS full-screen Space
+ *
+ * Before maximizing, we set the window to 70% of the *current* monitor so
+ * that when the user later un-maximizes (or drags to another display, which
+ * macOS auto-un-maximizes) the "restore" size is sensible for the display
+ * the window is actually on — not some stale size from a different monitor.
+ */
+async function applyLaunchWindowMode(mode: "onboarding" | "main") {
+  if (_launchModeApplied === mode) return;
+  _launchModeApplied = mode;
+
+  const win = getCurrentWindow();
+
+  if (mode === "onboarding") {
+    await win.center();
+  } else {
+    await win.setFullscreen(false);   // ensure not in a macOS Space
+
+    // Set a sensible "restore" size before maximizing.
+    // This uses the *current* monitor (where the window is right now),
+    // so un-maximize always produces a reasonable window on that display.
+    try {
+      const mon = await currentMonitor();
+      if (mon) {
+        const factor = await win.scaleFactor();
+        const lw = Math.round(mon.size.width  / factor * 0.70);
+        const lh = Math.round(mon.size.height / factor * 0.70);
+        await win.setSize(new LogicalSize(Math.max(lw, 900), Math.max(lh, 580)));
+        await win.center();
+      }
+    } catch { /* non-fatal — maximize will still work with whatever size exists */ }
+
+    await win.maximize();             // desktop zoom
+  }
+}
 
 const DEFAULT_PREFS: UserPreferences = {
   exportFormat: "both",
@@ -46,10 +98,12 @@ export interface PlaylistResultRaw {
 }
 
 export default function App() {
-  const [ready,          setReady]          = useState(false);
-  const [onboarded,      setOnboarded]      = useState(false);
+  // If we already booted this process, skip splash + onboarding entirely on remount
+  const alreadyOnboarded = _hasBooted || !!localStorage.getItem("cadence_onboarded");
+  const [ready,          setReady]          = useState(_hasBooted);
+  const [onboarded,      setOnboarded]      = useState(alreadyOnboarded);
   const [firstRun,       setFirstRun]       = useState(false);
-  const [showSplash,     setShowSplash]     = useState(true);
+  const [showSplash,     setShowSplash]     = useState(!_hasBooted);
   const [showPermGate,   setShowPermGate]   = useState(false);
   const [_permGateReshow, setPermGateReshow] = useState(false);
   const [permState,      setPermState]      = useState<null|"granted"|"skipped">(null);
@@ -75,6 +129,8 @@ export default function App() {
       } catch {}
     }
     setReady(true);
+    // If already booted (remount after hide/show), mark immediately
+    if (_hasBooted) return;
   }, []);
 
   // ── Apply theme ───────────────────────────────────────
@@ -89,6 +145,19 @@ export default function App() {
     mq.addEventListener("change", h);
     return () => mq.removeEventListener("change", h);
   }, [prefs.theme]);
+
+  // ── Apply window mode AFTER React commit + browser paint ──
+  useEffect(() => {
+    if (!ready || showSplash) return;          // still in splash or not ready
+
+    const mode = onboarded ? "main" : "onboarding";
+
+    // Defer to next frame so the new screen is already painted
+    const raf = requestAnimationFrame(() => {
+      applyLaunchWindowMode(mode);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [ready, showSplash, onboarded]);
 
   // ── Library detection ─────────────────────────────────
   const runDetect = useCallback(async (): Promise<DetectedLibrary[]> => {
@@ -149,6 +218,9 @@ export default function App() {
     if (!onboarded) {
       // First run: show perm gate after splash
       setShowPermGate(true);
+    } else {
+      // Returning user — splash is done, mark process as booted
+      _hasBooted = true;
     }
     // Data already preloaded during splash — no need to re-fetch
   }, [onboarded]);
@@ -218,6 +290,7 @@ export default function App() {
           setTopFeatures(p.topFeatures ?? []);
           setOnboarded(true);
           setFirstRun(true);
+          _hasBooted = true;
           localStorage.setItem("cadence_prefs",        JSON.stringify(p));
           localStorage.setItem("cadence_onboarded",    "1");
           localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));

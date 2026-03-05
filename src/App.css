@@ -6,7 +6,7 @@
 body {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   background: transparent;
-  color: rgba(255,255,255,0.93);
+  color: var(--text-1);
   height: 100vh;
   overflow: hidden;
   user-select: none;
@@ -19,6 +19,15 @@ html {
   background: transparent;
   border-radius: 12px;
   overflow: hidden;
+}
+
+/* ── Canonical app frame — clips ALL screens (including position:fixed) ── */
+#root {
+  position: fixed;
+  inset: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  transform: translateZ(0);  /* containing block for fixed descendants */
 }
 
 /* ── Screen transition wrapper ─────────────────────────── */
@@ -129,7 +138,7 @@ html {
   font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
   color: var(--text-4);
   border-bottom: 1px solid var(--border);
-  background: rgba(14,14,24,0.95);
+  background: var(--bg-surface);
 }
 
 .track-list { flex: 1; overflow-y: auto; }

@@ -418,23 +418,25 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           {hasBoth ? (
             <>
               <button
-                className={`lib-switch-btn ${activeLib === "rekordbox" ? "active" : ""}`}
+                className={`lib-switch-btn lib-btn-rb ${activeLib === "rekordbox" ? "active" : ""}`}
                 onClick={() => setActiveLib("rekordbox")}
               >
+                <span className="lib-dot lib-dot-rb"/>
                 rekordbox
                 <span className="lib-count">{rbLib?.trackCount.toLocaleString()}</span>
               </button>
               <button
-                className={`lib-switch-btn ${activeLib === "serato" ? "active" : ""}`}
+                className={`lib-switch-btn lib-btn-sr ${activeLib === "serato" ? "active" : ""}`}
                 onClick={() => setActiveLib("serato")}
               >
+                <span className="lib-dot lib-dot-sr"/>
                 Serato
                 <span className="lib-count">{srLib?.trackCount.toLocaleString()}</span>
               </button>
             </>
           ) : (
             <div className="lib-single-badge">
-              <span className={`lib-single-dot ${activeLib === "rekordbox" ? "lib-dot-rb" : "lib-dot-sr"}`}/>
+              <span className={`lib-dot ${activeLib === "rekordbox" ? "lib-dot-rb" : "lib-dot-sr"}`}/>
               {activeLib === "rekordbox" ? "rekordbox" : "Serato"} Library
               <span className="lib-count">{totalTracks.toLocaleString()}</span>
             </div>
@@ -588,7 +590,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                           if (!String(it.id).startsWith("_")) setView(it.id);
                           setQuickOpen(false);
                         }}>
-                        {it.label}
+                        <span className="quick-item-label">{it.label}</span>
                         <span className="quick-shortcut">{it.shortcut}</span>
                       </button>
                     ))}
@@ -606,10 +608,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             {healthOpen && (
               <div className="quick-drop">
                 {HEALTH_ITEMS.map(it => (
-                  <button key={it.id} className="quick-item"
+                  <button key={it.id}
+                    className={`quick-item${view === it.id ? " active" : ""}`}
                     onClick={() => { setView(it.id); setHealthOpen(false); }}>
-                    <span style={{ marginRight: 8, fontSize: 11 }}>{it.icon}</span>
-                    {it.label}
+                    <span className="quick-item-icon">{it.icon}</span>
+                    <span className="quick-item-label">{it.label}</span>
+                    {navCounts[it.id] && <span className="quick-count">{navCounts[it.id]}</span>}
                   </button>
                 ))}
               </div>

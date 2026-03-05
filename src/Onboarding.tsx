@@ -4,6 +4,16 @@ import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
+import { camelotColor } from "./camelot";
+
+/**
+ * Module-level guard: the onboarding 75%-resize must run exactly once per
+ * process lifetime.  Without this, React StrictMode double-mounts or an
+ * unmount→remount cycle would re-query `currentMonitor()` and re-size the
+ * window (possibly to a *different* monitor's 75 %, giving the user the
+ * impression the window "auto-resized on display change").
+ */
+let _onboardingResized = false;
 
 // ── Types (consumed by App.tsx) ───────────────────────────
 export interface UserPreferences {
@@ -50,20 +60,6 @@ const KEY_EXAMPLES = [
   { camelot: "11A", musical: "F#m" },
   { camelot: "3A", musical: "Bbm" },
 ];
-const KEY_COLORS: Record<string, string> = {
-  "1A": "#FF2D2D", "1B": "#FF2D2D",
-  "2A": "#FF6600", "2B": "#FF6600",
-  "3A": "#FF9900", "3B": "#FF9900",
-  "4A": "#FFDD00", "4B": "#FFDD00",
-  "5A": "#66FF00", "5B": "#66FF00",
-  "6A": "#00FF66", "6B": "#00FF66",
-  "7A": "#00FFCC", "7B": "#00FFCC",
-  "8A": "#00AAFF", "8B": "#00AAFF",
-  "9A": "#4455FF", "9B": "#4455FF",
-  "10A": "#9933FF", "10B": "#9933FF",
-  "11A": "#FF00CC", "11B": "#FF00CC",
-  "12A": "#FF0055", "12B": "#FF0055",
-};
 const TOTAL_STEPS = 8;
 
 const PREV_TRACKS = [
@@ -92,20 +88,17 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const { auth, signIn: authSignIn, inFlight: authInFlight } = useAuth();
   const [previewRan, setPreviewRan] = useState(false);
 
-  // ── Resize window to 75% of display for onboarding ──
+  // ── Resize window to 75% of display for onboarding (once per process) ──
+  // Guarded by _onboardingResized so React StrictMode double-mounts, or an
+  // unmount→remount cycle, cannot re-fire and change the window size.
+  // App.tsx applyLaunchWindowMode handles maximize on completion.
   useEffect(() => {
-    const win = getCurrentWindow();
-    let origWidth = 0;
-    let origHeight = 0;
+    if (_onboardingResized) return;          // already ran this process
+    _onboardingResized = true;
 
     (async () => {
-      // Save the original window size so we can restore on unmount
+      const win = getCurrentWindow();
       const factor = await win.scaleFactor();
-      const phys   = await win.outerSize();
-      origWidth  = phys.width  / factor;
-      origHeight = phys.height / factor;
-
-      // Get the current monitor's logical size
       const monitor = await currentMonitor();
       if (monitor) {
         const sw = monitor.size.width  / factor;
@@ -116,17 +109,6 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         await win.center();
       }
     })();
-
-    return () => {
-      // Restore original size when leaving onboarding
-      if (origWidth > 0 && origHeight > 0) {
-        (async () => {
-          const { LogicalSize } = await import("@tauri-apps/api/dpi");
-          await win.setSize(new LogicalSize(origWidth, origHeight));
-          await win.center();
-        })();
-      }
-    };
   }, []);
 
   // Derive library info from detected prop
@@ -400,17 +382,17 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                       <div style={{ display: "flex", gap: 14 }}>
                         <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
                           <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 0.5 }}>Camelot</div>
-                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: KEY_COLORS[k.camelot], opacity: 1-i*0.12 }}>{k.camelot}</div>)}
+                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: camelotColor(k.camelot), opacity: 1-i*0.12 }}>{k.camelot}</div>)}
                         </div>
                         <div style={{ width: 1, background: c.divider, alignSelf: "stretch" }} />
                         <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
                           <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 0.5 }}>Musical</div>
-                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: KEY_COLORS[k.camelot], opacity: 1-i*0.12 }}>{k.musical}</div>)}
+                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: camelotColor(k.camelot), opacity: 1-i*0.12 }}>{k.musical}</div>)}
                         </div>
                       </div>
                     ) : (
                       <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-                        {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: KEY_COLORS[k.camelot], opacity: 1-i*0.12 }}>{o.v === "camelot" ? k.camelot : k.musical}</div>)}
+                        {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: camelotColor(k.camelot), opacity: 1-i*0.12 }}>{o.v === "camelot" ? k.camelot : k.musical}</div>)}
                       </div>
                     )}
                   </div>
@@ -422,29 +404,29 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
         {/* ═══ STEP 3: WHAT MATTERS MOST ═══ */}
         {step === 3 && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, width: "100%", maxWidth: 740, overflow: "auto", flex: 1 }}>
-            <div style={{ textAlign: "center", marginBottom: 8 }}>
-              <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>What Matters Most?</h2>
-              <p style={{ fontSize: 16, fontWeight: 700, margin: "0 0 4px" }}>Pick up to 3.</p>
-              <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>Cadence will tailor your experience around what you use most.</p>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, width: "100%", maxWidth: 740 }}>
+            <div style={{ textAlign: "center" }}>
+              <h2 style={{ fontSize: 28, fontWeight: 700, margin: "0 0 4px" }}>What Matters Most?</h2>
+              <p style={{ fontSize: 14, fontWeight: 700, margin: "0 0 2px" }}>Pick up to 3.</p>
+              <p style={{ fontSize: 13, color: c.sub, margin: 0, lineHeight: 1.3 }}>Cadence will tailor your experience around what you use most.</p>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, width: "100%", maxWidth: 680 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, width: "100%", maxWidth: 680 }}>
               {FEATURES.map(f => {
                 const on = selectedFeatures.includes(f.id);
                 const maxed = selectedFeatures.length >= 3 && !on;
                 return (
-                  <div key={f.id} style={{ ...glass, padding: "24px 22px", display: "flex", flexDirection: "column", gap: 10, cursor: maxed ? "not-allowed" : "pointer", opacity: maxed ? 0.35 : 1, position: "relative", ...(on ? { borderColor: `${f.color}50`, background: `${f.color}0a` } : {}) }} onClick={() => toggleFeature(f.id)}>
-                    <div style={{ width: 48, height: 48, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", background: `${f.color}18`, color: f.color }}>
-                      <div style={{ width: 12, height: 12, borderRadius: "50%", background: f.color }} />
+                  <div key={f.id} style={{ ...glass, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6, cursor: maxed ? "not-allowed" : "pointer", opacity: maxed ? 0.35 : 1, position: "relative", ...(on ? { borderColor: `${f.color}50`, background: `${f.color}0a` } : {}) }} onClick={() => toggleFeature(f.id)}>
+                    <div style={{ width: 36, height: 36, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: `${f.color}18`, color: f.color }}>
+                      <div style={{ width: 9, height: 9, borderRadius: "50%", background: f.color }} />
                     </div>
-                    <div style={{ fontSize: 17, fontWeight: 700 }}>{f.label}</div>
-                    <div style={{ fontSize: 13, color: c.muted, lineHeight: 1.45 }}>{f.sub}</div>
-                    {on && <div style={{ position: "absolute", top: 12, right: 12, width: 24, height: 24, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: "#fff", fontWeight: 800, background: f.color }}>✓</div>}
+                    <div style={{ fontSize: 15, fontWeight: 700 }}>{f.label}</div>
+                    <div style={{ fontSize: 12, color: c.muted, lineHeight: 1.35 }}>{f.sub}</div>
+                    {on && <div style={{ position: "absolute", top: 10, right: 10, width: 20, height: 20, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: "#fff", fontWeight: 800, background: f.color }}>✓</div>}
                   </div>
                 );
               })}
             </div>
-            {selectedFeatures.length > 0 && <p style={{ fontSize: 14, color: c.muted, marginTop: 4 }}>{selectedFeatures.length} of 3 selected</p>}
+            {selectedFeatures.length > 0 && <p style={{ fontSize: 13, color: c.muted, marginTop: 2, marginBottom: 0 }}>{selectedFeatures.length} of 3 selected</p>}
           </div>
         )}
 
@@ -515,7 +497,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                       <div style={{ flex: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: c.sub }}>{tk.artist}</div>
                       <div style={{ flex: 1, textAlign: "right", color: c.sub, fontVariantNumeric: "tabular-nums" }}>{tk.bpm}</div>
                       <div style={{ width: 60, textAlign: "right", fontWeight: 700 }}>
-                        <span style={{ color: KEY_COLORS[tk.key] || "#ff6b35", fontSize: density === "compact" ? 13 : 14, fontWeight: 800, textShadow: `0 0 8px ${KEY_COLORS[tk.key] || "#ff6b35"}66` }}>{tk.key}</span>
+                        <span style={{ color: camelotColor(tk.key), fontSize: density === "compact" ? 13 : 14, fontWeight: 800, textShadow: `0 0 8px ${camelotColor(tk.key)}66` }}>{tk.key}</span>
                       </div>
                     </div>
                   );

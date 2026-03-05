@@ -81,17 +81,10 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
             >
               {/* Mini bars logo tile */}
               <svg viewBox="0 0 72 72" fill="none">
-                <defs>
-                  <linearGradient id={`bg${l.id}`} x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse">
-                    <stop offset="0%" stopColor="#ff6b35"/>
-                    <stop offset="50%" stopColor="#c850b4"/>
-                    <stop offset="100%" stopColor="#783cdc"/>
-                  </linearGradient>
-                </defs>
-                <rect x="16" y="24" width="7" height="24" rx="3.5" fill={`url(#bg${l.id})`} opacity=".9"/>
-                <rect x="27" y="30" width="7" height="14" rx="3.5" fill={`url(#bg${l.id})`} opacity=".6"/>
-                <rect x="38" y="18" width="7" height="32" rx="3.5" fill={`url(#bg${l.id})`}/>
-                <rect x="49" y="26" width="7" height="20" rx="3.5" fill={`url(#bg${l.id})`} opacity=".75"/>
+                <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/>
+                <rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/>
+                <rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/>
+                <rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
               </svg>
             </div>
           ))}
@@ -105,11 +98,6 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
           <div style={{ position: "relative", width: 64, height: 64 }}>
             <svg width="64" height="64" viewBox="0 0 72 72" fill="none">
               <defs>
-                <linearGradient id="pgBars" x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stopColor="#ff6b35"/>
-                  <stop offset="50%" stopColor="#c850b4"/>
-                  <stop offset="100%" stopColor="#783cdc"/>
-                </linearGradient>
                 <linearGradient id="pgBg" x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse">
                   <stop offset="0%" stopColor="#1a1428"/>
                   <stop offset="100%" stopColor="#0d0a14"/>
@@ -117,10 +105,10 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
               </defs>
               <rect width="72" height="72" rx="16" fill="url(#pgBg)"/>
               <rect x=".5" y=".5" width="71" height="71" rx="15.5" stroke="rgba(255,255,255,0.08)"/>
-              <rect x="16" y="24" width="7" height="24" rx="3.5" fill="url(#pgBars)" opacity=".9"/>
-              <rect x="27" y="30" width="7" height="14" rx="3.5" fill="url(#pgBars)" opacity=".6"/>
-              <rect x="38" y="18" width="7" height="32" rx="3.5" fill="url(#pgBars)"/>
-              <rect x="49" y="26" width="7" height="20" rx="3.5" fill="url(#pgBars)" opacity=".75"/>
+              <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/>
+              <rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/>
+              <rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/>
+              <rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
             </svg>
             <div style={{ position: "absolute", bottom: -3, right: -3, width: 22, height: 22, borderRadius: 7, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(20px)" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 019.9-1"/></svg>
@@ -144,7 +132,7 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
               <span className="pgate-path-name">rekordbox</span>
               <span className="pgate-path-loc">~/Library/Pioneer/rekordbox/</span>
             </div>
-            <span className="pgate-path-pip" style={{ background: "#ff6b35" }} />
+            <span className="pgate-path-pip" style={{ background: "#E8A93E" }} />
           </div>
           <div className="pgate-path-row">
             <span className="pgate-path-emoji">💿</span>

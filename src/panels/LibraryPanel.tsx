@@ -32,7 +32,7 @@ const ALL_COLUMNS: ColumnDef[] = [
   { id: "artwork",     label: "",              group: "_fixed",   init: 36,  min: 36,  defaultVisible: true,  sortable: false, align: "center" },
   { id: "title",       label: "Title",         group: "Track",    init: 200, min: 80,  flex: true, defaultVisible: true,  sortable: true },
   { id: "artist",      label: "Artist",        group: "Track",    init: 160, min: 60,  flex: true, defaultVisible: true,  sortable: true },
-  { id: "album",       label: "Album",         group: "Track",    init: 140, min: 60,  flex: true, defaultVisible: true,  sortable: true },
+  { id: "album",       label: "Album",         group: "Track",    init: 140, min: 60,  flex: true, defaultVisible: false, sortable: true },
   { id: "genre",       label: "Genre",         group: "Track",    init: 100, min: 50,  defaultVisible: true,  sortable: true },
   { id: "bpm",         label: "BPM",           group: "DJ",       init: 60,  min: 44,  defaultVisible: true,  sortable: true, align: "right" },
   { id: "key",         label: "Key",           group: "DJ",       init: 52,  min: 40,  defaultVisible: true,  sortable: true, align: "center" },
@@ -256,7 +256,9 @@ function WaveformBar({ seed, data, height = 80 }: {
 // ── Cell renderer — maps column id to JSX for a given track ───
 function renderCell(colId: string, t: Track): React.ReactNode {
   switch (colId) {
-    case "status":     return <div className={`lp-status-dot ${t.warn ? "lp-status-warn" : "lp-status-ok"}`}/>;
+    case "status":     return t.source
+      ? <div className={`lp-src-dot lp-src-${t.source}`} title={t.source === "rb" ? "Rekordbox" : "Serato"}/>
+      : <div className="lp-src-dot lp-src-none"/>;
     case "artwork":    return t.artwork_url
       ? <img className="lp-artwork" src={t.artwork_url} alt="" loading="lazy"/>
       : <div className="lp-artwork-placeholder"/>;

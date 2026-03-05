@@ -3628,15 +3628,14 @@ pub fn run() {
         })
         .setup(|app| {
             // ── Main window ─────────────────────────────────────
+            // NOTE: Window starts at tauri.conf.json defaults (1120×770, centered).
+            // The frontend (App.tsx / Onboarding.tsx) applies the correct geometry
+            // once the boot pipeline decides on a mode (onboarding → 75% centered,
+            // main → maximize).  We intentionally do NOT resize here to avoid
+            // setting a "restore-from-maximize" size tied to the primary display,
+            // which would cause an unexpected size jump when the user later
+            // unmaximizes on a different display.
             let window = app.get_webview_window("main").unwrap();
-            if let Some(monitor) = window.primary_monitor().ok().flatten() {
-                let screen = monitor.size();
-                let scale = monitor.scale_factor();
-                let lw = (screen.width as f64 / scale * 0.70).round() as u32;
-                let lh = (screen.height as f64 / scale * 0.70).round() as u32;
-                let _ = window.set_size(tauri::LogicalSize::new(lw.max(900), lh.max(580)));
-                let _ = window.center();
-            }
             #[cfg(target_os = "macos")]
             {
                 use cocoa::appkit::{NSApp, NSWindow, NSWindowCollectionBehavior};

@@ -14,8 +14,8 @@
 .hp-welcome-bg {
   position: absolute; inset: 0;
   background:
-    radial-gradient(ellipse at 30% 20%, rgba(200,80,180,0.06) 0%, transparent 60%),
-    radial-gradient(ellipse at 70% 80%, rgba(120,60,220,0.05) 0%, transparent 60%);
+    radial-gradient(ellipse at 30% 20%, rgba(216,92,116,0.06) 0%, transparent 60%),
+    radial-gradient(ellipse at 70% 80%, rgba(102,86,178,0.05) 0%, transparent 60%);
   pointer-events: none;
 }
 
@@ -67,7 +67,7 @@
   font-family: var(--font); cursor: pointer;
   letter-spacing: 0.02em;
   transition: filter 0.15s, transform 0.1s;
-  box-shadow: 0 4px 20px rgba(200,80,180,0.25);
+  box-shadow: 0 4px 20px rgba(216,92,116,0.25);
 }
 .hp-welcome-btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
 
@@ -81,7 +81,7 @@
 
 .hp-vinyl-glow {
   position: absolute; inset: -30%; border-radius: 50%;
-  background: radial-gradient(ellipse, rgba(200,80,180,0.1) 0%, transparent 70%);
+  background: radial-gradient(ellipse, rgba(216,92,116,0.1) 0%, transparent 70%);
   animation: glowPulse 3s ease-in-out infinite;
   pointer-events: none;
 }
@@ -91,7 +91,7 @@
   position: relative; overflow: hidden;
   transition: transform 0.15s ease;
   box-shadow:
-    0 0 40px rgba(200,80,180,0.08),
+    0 0 40px rgba(216,92,116,0.08),
     0 0 0 1px rgba(255,255,255,0.06) inset;
 }
 
@@ -118,9 +118,9 @@
 }
 .hp-vinyl-spin-2 {
   background: conic-gradient(
-    rgba(200,80,180,0.02) 0deg, transparent 90deg,
-    rgba(120,60,220,0.02) 180deg, transparent 270deg,
-    rgba(200,80,180,0.02) 360deg
+    rgba(216,92,116,0.02) 0deg, transparent 90deg,
+    rgba(102,86,178,0.02) 180deg, transparent 270deg,
+    rgba(216,92,116,0.02) 360deg
   );
   animation: vinylSpin 12s linear infinite reverse;
 }
@@ -249,12 +249,12 @@
 }
 .hp-scan-hero:hover {
   transform: translateY(-1px);
-  border-color: rgba(200,80,180,0.15);
+  border-color: rgba(216,92,116,0.15);
 }
 .hp-scan-hero-ring {
   width: 44px; height: 44px; border-radius: 12px;
-  background: rgba(200,80,180,0.08);
-  border: 1px solid rgba(200,80,180,0.12);
+  background: rgba(216,92,116,0.08);
+  border: 1px solid rgba(216,92,116,0.12);
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
@@ -298,9 +298,9 @@
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
-.hp-quick-icon[data-color="amber"]  { background: rgba(255,107,53,0.1); color: var(--accent-orange); border: 1px solid rgba(255,107,53,0.12); }
+.hp-quick-icon[data-color="amber"]  { background: rgba(232,169,62,0.1); color: var(--accent-orange); border: 1px solid rgba(232,169,62,0.12); }
 .hp-quick-icon[data-color="blue"]   { background: rgba(0,212,255,0.08); color: var(--accent-cyan); border: 1px solid rgba(0,212,255,0.10); }
-.hp-quick-icon[data-color="purple"] { background: rgba(120,60,220,0.08); color: var(--accent-purple); border: 1px solid rgba(120,60,220,0.10); }
+.hp-quick-icon[data-color="purple"] { background: rgba(102,86,178,0.08); color: var(--accent-purple); border: 1px solid rgba(102,86,178,0.10); }
 .hp-quick-text { min-width: 0; }
 .hp-quick-label { font-size: 13px; font-weight: 700; margin-bottom: 2px; }
 .hp-quick-desc { font-size: 11px; color: var(--text-3); }
@@ -328,7 +328,7 @@
 .hp-drill-btn-primary {
   background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
   color: #fff; font-weight: 700;
-  box-shadow: 0 4px 20px rgba(255,107,53,0.2);
+  box-shadow: 0 4px 20px rgba(232,169,62,0.2);
 }
 .hp-drill-btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
 .hp-drill-btn-secondary {
@@ -409,7 +409,7 @@
 }
 .hp-dup-cluster-item:hover { background: rgba(255,255,255,0.03); }
 .hp-dup-cluster-item.active {
-  background: rgba(200,80,180,0.06);
+  background: rgba(216,92,116,0.06);
   border-left: 2px solid var(--accent-pink);
 }
 .hp-dup-cluster-name {
@@ -490,8 +490,8 @@
 .hp-dup-info-bpm { font-variant-numeric: tabular-nums; }
 .hp-dup-info-key {
   padding: 1px 6px; border-radius: 4px; font-size: 11px; font-weight: 700;
-  background: rgba(200,80,180,0.1); color: rgba(200,80,180,0.8);
-  border: 1px solid rgba(200,80,180,0.15);
+  background: rgba(216,92,116,0.1); color: rgba(216,92,116,0.8);
+  border: 1px solid rgba(216,92,116,0.15);
 }
 .hp-dup-info-dur { color: var(--text-4); }
 .hp-dup-info-br { color: var(--text-4); }
@@ -506,12 +506,12 @@
   letter-spacing: 0.04em; text-transform: uppercase;
 }
 .hp-dup-badge-rb {
-  background: rgba(255,107,53,0.12); color: var(--accent-orange);
-  border: 1px solid rgba(255,107,53,0.18);
+  background: rgba(232,169,62,0.12); color: var(--accent-orange);
+  border: 1px solid rgba(232,169,62,0.18);
 }
 .hp-dup-badge-sr {
-  background: rgba(120,60,220,0.10); color: var(--accent-purple);
-  border: 1px solid rgba(120,60,220,0.16);
+  background: rgba(102,86,178,0.10); color: var(--accent-purple);
+  border: 1px solid rgba(102,86,178,0.16);
 }
 
 /* Removal toggles column */
@@ -594,7 +594,7 @@
 .hp-auto-panel {
   flex-shrink: 0; padding: 14px 20px;
   border-bottom: 1px solid rgba(255,255,255,0.06);
-  background: rgba(255,107,53,0.03);
+  background: rgba(232,169,62,0.03);
   animation: fadeSlideUp 0.2s ease both;
 }
 .hp-auto-panel-head {
@@ -615,8 +615,8 @@
 }
 .hp-auto-mode:hover { border-color: rgba(255,255,255,0.1); }
 .hp-auto-mode.active {
-  border-color: rgba(255,107,53,0.3);
-  background: rgba(255,107,53,0.06);
+  border-color: rgba(232,169,62,0.3);
+  background: rgba(232,169,62,0.06);
 }
 .hp-auto-mode input[type="radio"] { display: none; }
 .hp-auto-mode-label {
@@ -627,9 +627,9 @@
   font-size: 11px; color: var(--text-4); line-height: 1.4;
 }
 .hp-auto-btn.active {
-  background: rgba(255,107,53,0.12);
+  background: rgba(232,169,62,0.12);
   color: var(--accent-orange);
-  border-color: rgba(255,107,53,0.2);
+  border-color: rgba(232,169,62,0.2);
 }
 
 /* ── Bucket add button (per candidate) ────────────────── */
@@ -645,23 +645,23 @@
   background: rgba(255,255,255,0.08); color: var(--text-2);
 }
 .hp-bucket-add-btn.active {
-  background: rgba(200,80,180,0.10);
-  border-color: rgba(200,80,180,0.2);
+  background: rgba(216,92,116,0.10);
+  border-color: rgba(216,92,116,0.2);
   color: var(--accent-pink);
 }
 .hp-bucket-add-btn.active:hover {
-  background: rgba(200,80,180,0.15);
+  background: rgba(216,92,116,0.15);
 }
 .hp-dup-candidate.bucketed {
-  border-color: rgba(200,80,180,0.15);
-  background: rgba(200,80,180,0.03);
+  border-color: rgba(216,92,116,0.15);
+  background: rgba(216,92,116,0.03);
 }
 
 /* ── Bucket bar ───────────────────────────────────────── */
 .hp-bucket-bar {
   flex-shrink: 0; padding: 10px 20px;
-  border-top: 1px solid rgba(200,80,180,0.12);
-  background: rgba(200,80,180,0.04);
+  border-top: 1px solid rgba(216,92,116,0.12);
+  background: rgba(216,92,116,0.04);
   display: flex; align-items: center; gap: 12px;
   animation: fadeSlideUp 0.2s ease both;
 }

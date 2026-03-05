@@ -301,6 +301,97 @@ def metadata_apply(track_id: int, body: dict):
     return apply_metadata_to_track(track_id, body)
 
 
+@app.get("/metadata/candidates")
+def metadata_candidates(limit: int = Query(default=200, le=500)):
+    """
+    Return tracks that are good candidates for metadata fixing.
+    Criteria: missing genre, missing album, missing year, empty artist,
+    or generic artist names.
+    """
+    db = SessionLocal()
+    try:
+        candidates = []
+        tracks = db.query(Track).limit(limit + 200).all()  # overfetch to filter
+        for t in tracks:
+            issues = []
+            if not t.genre or t.genre.strip() == "":
+                issues.append("no_genre")
+            if not t.album or t.album.strip() == "":
+                issues.append("no_album")
+            if not t.year:
+                issues.append("no_year")
+            if not t.artist or t.artist.strip() == "" or t.artist.strip().lower() in ("unknown artist", "unknown", "various", "n/a"):
+                issues.append("no_artist")
+            if not t.label or t.label.strip() == "":
+                issues.append("no_label")
+            if not t.key and not t.key_raw:
+                issues.append("no_key")
+            if issues:
+                candidates.append({
+                    "id": t.id,
+                    "title": t.title or "",
+                    "artist": t.artist or "",
+                    "album": t.album or "",
+                    "genre": t.genre or "",
+                    "year": t.year,
+                    "issues": issues,
+                })
+            if len(candidates) >= limit:
+                break
+        return {"candidates": candidates, "total": len(candidates)}
+    finally:
+        db.close()
+
+
+@app.post("/metadata/analyze-batch")
+def metadata_analyze_batch(body: dict):
+    """
+    Analyze a batch of tracks against music services.
+    Body: { track_ids: number[] }
+    Returns results one-by-one style (all at once, but frontend can stream).
+    """
+    track_ids = body.get("track_ids", [])
+    if not track_ids:
+        return {"results": [], "error": "No track_ids provided"}
+
+    # Build credentials from stored OAuth tokens
+    credentials = {}
+    sp_token = _oauth.spotify_refresh()
+    if sp_token:
+        # Use a special key so analyzer knows to use token-based search
+        credentials["spotify_access_token"] = sp_token
+
+    results = []
+    for tid in track_ids[:50]:  # cap at 50 per batch
+        try:
+            result = analyze_track(tid, credentials=credentials)
+            if "error" not in result:
+                changed_count = sum(1 for d in result.get("diff", []) if d.get("changed"))
+                results.append({
+                    "track_id": tid,
+                    "title": result.get("track_title", ""),
+                    "artist": result.get("track_artist", ""),
+                    "best_score": result.get("best_score", 0),
+                    "best_source": result.get("best_match", {}).get("_source", "") if result.get("best_match") else "",
+                    "diff": result.get("diff", []),
+                    "changed_count": changed_count,
+                    "artwork_url": result.get("best_match", {}).get("artwork_url", "") if result.get("best_match") else "",
+                })
+            else:
+                results.append({
+                    "track_id": tid,
+                    "title": result.get("track_title", ""),
+                    "artist": result.get("track_artist", ""),
+                    "best_score": 0,
+                    "diff": [],
+                    "changed_count": 0,
+                    "error": result["error"],
+                })
+        except Exception as e:
+            results.append({"track_id": tid, "error": str(e), "best_score": 0, "diff": [], "changed_count": 0})
+    return {"results": results, "total": len(results)}
+
+
 # ══════════════════════════════════════════════════════════════
 #  OAUTH ROUTES
 # ══════════════════════════════════════════════════════════════

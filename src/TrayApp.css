@@ -1,4 +1,4 @@
-/* TrayApp — system overlay panel, full window height, slides in from right */
+/* TrayApp — CleanMyMac-style system panel */
 
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -10,28 +10,26 @@ html, body, #root {
 
 body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
 
-/* The root slides in from right on mount */
+/* ── Root ── */
 .tray-root {
   display: flex;
   flex-direction: column;
   height: 100vh;
   width: 100%;
-  /* macOS vibrancy shows through — keep background very translucent */
   background: rgba(14, 14, 26, 0.82);
   border-left: 1px solid rgba(255, 255, 255, 0.10);
-  border-left-color: rgba(255, 255, 255, 0.12);
-  /* Slide in */
   transform: translateX(100%);
   opacity: 0;
   transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
               opacity   240ms cubic-bezier(0.22, 1, 0.36, 1);
+  position: relative;
 }
 .tray-root-in {
   transform: translateX(0);
   opacity: 1;
 }
 
-/* Top specular highlight */
+/* Top specular */
 .tray-root::before {
   content: '';
   position: absolute;
@@ -58,161 +56,223 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif
 .tray-header {
   display: flex;
   align-items: center;
-  padding: 20px 18px 16px;
-  border-bottom: 1px solid rgba(255,255,255,0.07);
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
   flex-shrink: 0;
-  /* macOS menubar height clearance */
-  padding-top: 34px;
+  padding-top: 34px; /* macOS menubar clearance */
 }
 .tray-header-left {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 8px;
   flex: 1;
 }
-.tray-icon-mark {
-  width: 34px; height: 34px;
-  border-radius: 9px;
-  background: rgba(10,132,255,0.14);
-  border: 1px solid rgba(10,132,255,0.22);
-  display: flex; align-items: center; justify-content: center;
-  color: rgba(255,255,255,0.85);
-  flex-shrink: 0;
-}
-.tray-header-text { flex: 1; }
+.tray-logo { flex-shrink: 0; }
 .tray-app-name {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 800;
   letter-spacing: -0.025em;
-  color: rgba(255,255,255,0.95);
-  line-height: 1.1;
-}
-.tray-health-label {
-  font-size: 11.5px;
-  font-weight: 600;
-  margin-top: 2px;
-  line-height: 1;
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 .tray-close-btn {
-  width: 26px; height: 26px;
+  width: 24px; height: 24px;
   border-radius: 50%;
-  background: rgba(255,255,255,0.07);
-  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.08);
   cursor: pointer;
-  color: rgba(255,255,255,0.35);
+  color: rgba(255,255,255,0.30);
   display: flex; align-items: center; justify-content: center;
   transition: background 140ms, color 140ms;
   flex-shrink: 0;
 }
 .tray-close-btn:hover {
-  background: rgba(255,255,255,0.13);
-  color: rgba(255,255,255,0.80);
+  background: rgba(255,255,255,0.12);
+  color: rgba(255,255,255,0.70);
+}
+
+/* ── Scrollable area ── */
+.tray-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.tray-scroll::-webkit-scrollbar { width: 3px; }
+.tray-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 2px; }
+
+/* ── Hero — Health Score Ring ── */
+.tray-hero {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 20px 18px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.tray-score-ring {
+  width: 90px; height: 90px;
+  position: relative;
+  flex-shrink: 0;
+}
+.tray-ring-svg {
+  width: 100%; height: 100%;
+}
+.tray-ring-progress {
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  filter: drop-shadow(0 0 6px currentColor);
+}
+.tray-score-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+.tray-score-num {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: rgba(255,255,255,0.92);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.tray-score-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.35);
+  margin-top: 3px;
+}
+.tray-hero-info { flex: 1; }
+.tray-hero-label {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin-bottom: 3px;
+}
+.tray-hero-sub {
+  font-size: 11.5px;
+  color: rgba(255,255,255,0.38);
+  line-height: 1.4;
 }
 
 /* ── Section ── */
 .tray-section {
-  padding: 14px 18px;
-  border-bottom: 1px solid rgba(255,255,255,0.05);
+  padding: 14px 16px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
 }
 .tray-section-label {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: rgba(255,255,255,0.25);
+  color: rgba(255,255,255,0.22);
   margin-bottom: 10px;
 }
 
-/* ── Library grid ── */
+/* ── Library cards ── */
 .tray-lib-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .tray-lib-card {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 12px;
-  padding: 12px 12px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+  padding: 10px 12px;
   transition: background 140ms;
 }
-.tray-lib-card:hover { background: rgba(255,255,255,0.08); }
-.tray-lib-card-icon {
-  width: 28px; height: 28px;
+.tray-lib-card:hover { background: rgba(255,255,255,0.07); }
+.tray-lib-icon {
+  width: 30px; height: 30px;
   border-radius: 8px;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
+  border: 1px solid;
 }
-.tray-lib-rb { background: rgba(10,132,255,0.14); border: 1px solid rgba(10,132,255,0.22); color: #0A84FF; }
-.tray-lib-sr { background: rgba(48,209,88,0.12);  border: 1px solid rgba(48,209,88,0.20);  color: #30D158; }
-.tray-lib-card-body { min-width: 0; }
-.tray-lib-card-name {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: rgba(255,255,255,0.35);
-  margin-bottom: 3px;
+.tray-lib-info { flex: 1; min-width: 0; }
+.tray-lib-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.82);
+  margin-bottom: 1px;
 }
-.tray-lib-card-count {
-  font-size: 17px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: rgba(255,255,255,0.92);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-.tray-lib-card-unit {
+.tray-lib-count {
   font-size: 11px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.45);
+  font-variant-numeric: tabular-nums;
+}
+.tray-lib-unit {
   font-weight: 500;
-  color: rgba(255,255,255,0.30);
-  letter-spacing: 0;
+  color: rgba(255,255,255,0.25);
+}
+.tray-lib-status {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.tray-lib-connected {
+  color: #30D158;
+  background: rgba(48,209,88,0.10);
+  border: 1px solid rgba(48,209,88,0.15);
 }
 
-/* ── Health row ── */
-.tray-health-row {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 6px;
-}
-.tray-health-item {
+/* ── Issues list ── */
+.tray-issues-list {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.07);
-  border-radius: 10px;
-  padding: 10px 4px 8px;
+  gap: 2px;
 }
-.tray-health-item-count {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.tray-health-item-label {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: rgba(255,255,255,0.28);
-  text-align: center;
-  line-height: 1.3;
-}
-
-/* ── Scan pill ── */
-.tray-scan-pill {
+.tray-issue-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: rgba(10,132,255,0.10);
-  border: 1px solid rgba(10,132,255,0.20);
+  padding: 7px 10px;
+  border-radius: 8px;
+  transition: background 120ms;
+}
+.tray-issue-row:hover { background: rgba(255,255,255,0.04); }
+.tray-issue-icon {
+  width: 18px;
+  text-align: center;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.tray-issue-label {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.55);
+}
+.tray-issue-count {
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  min-width: 24px;
+  text-align: right;
+}
+
+/* ── Scan card ── */
+.tray-scan-card {
+  background: rgba(10,132,255,0.08);
+  border: 1px solid rgba(10,132,255,0.15);
   border-radius: 10px;
-  padding: 10px 12px;
+  padding: 12px;
+}
+.tray-scan-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 .tray-scan-dot {
   width: 7px; height: 7px;
@@ -225,23 +285,94 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif
   0%, 100% { opacity: 1; transform: scale(1); }
   50% { opacity: 0.6; transform: scale(0.85); }
 }
-.tray-scan-text { font-size: 12px; color: rgba(255,255,255,0.55); flex: 1; }
-.tray-scan-pct  { font-size: 11.5px; font-weight: 700; color: #0A84FF; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.tray-scan-text {
+  font-size: 12px;
+  color: rgba(255,255,255,0.50);
+  flex: 1;
+}
+.tray-scan-bar {
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255,255,255,0.06);
+  overflow: hidden;
+  margin-bottom: 6px;
+}
+.tray-scan-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: #0A84FF;
+  transition: width 0.4s;
+}
+.tray-scan-pct {
+  font-size: 11px;
+  font-weight: 700;
+  color: #0A84FF;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 
 /* ── Jobs ── */
 .tray-job-row {
   display: flex; align-items: center; gap: 8px;
   margin-bottom: 7px;
 }
-.tray-job-name { font-size: 12px; color: rgba(255,255,255,0.45); min-width: 80px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tray-job-bar  { flex: 1; height: 3px; border-radius: 2px; background: rgba(255,255,255,0.08); overflow: hidden; }
-.tray-job-fill { height: 100%; border-radius: 2px; background: #0A84FF; transition: width 0.4s; }
-.tray-job-pct  { font-size: 11px; color: rgba(255,255,255,0.30); flex-shrink: 0; width: 32px; text-align: right; font-variant-numeric: tabular-nums; }
+.tray-job-name {
+  font-size: 12px; color: rgba(255,255,255,0.42);
+  min-width: 80px; max-width: 100px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tray-job-bar {
+  flex: 1; height: 3px; border-radius: 2px;
+  background: rgba(255,255,255,0.06); overflow: hidden;
+}
+.tray-job-fill {
+  height: 100%; border-radius: 2px;
+  background: #0A84FF; transition: width 0.4s;
+}
+.tray-job-pct {
+  font-size: 11px; color: rgba(255,255,255,0.28);
+  flex-shrink: 0; width: 32px; text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Quick Actions ── */
+.tray-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.tray-action-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255,255,255,0.06);
+  background: rgba(255,255,255,0.03);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255,255,255,0.55);
+  transition: all 140ms;
+}
+.tray-action-btn:hover {
+  background: rgba(255,255,255,0.07);
+  color: rgba(255,255,255,0.80);
+  border-color: rgba(255,255,255,0.10);
+}
+.tray-action-icon {
+  width: 20px;
+  text-align: center;
+  font-size: 13px;
+  opacity: 0.65;
+}
 
 /* ── Footer ── */
 .tray-footer {
-  padding: 16px 18px 28px;
-  border-top: 1px solid rgba(255,255,255,0.07);
+  padding: 14px 16px 26px;
+  border-top: 1px solid rgba(255,255,255,0.06);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -249,9 +380,9 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif
 }
 .tray-open-btn {
   flex: 1;
-  height: 38px;
+  height: 36px;
   border-radius: 10px;
-  background: linear-gradient(160deg, rgba(30,147,255,0.88) 0%, rgba(0,112,224,0.88) 100%);
+  background: linear-gradient(135deg, #E8A93E 0%, #D85C74 50%, #6656B2 100%);
   color: #fff;
   border: none;
   cursor: pointer;
@@ -259,17 +390,17 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  box-shadow: 0 1px 0 rgba(255,255,255,0.22) inset, 0 4px 16px rgba(10,132,255,0.32);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.18) inset, 0 4px 16px rgba(216,92,116,0.25);
   transition: transform 140ms, box-shadow 140ms;
 }
 .tray-open-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 1px 0 rgba(255,255,255,0.26) inset, 0 8px 24px rgba(10,132,255,0.45);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.22) inset, 0 8px 24px rgba(216,92,116,0.35);
 }
 .tray-open-btn:active { transform: scale(0.97); }
 .tray-total {
   font-size: 11px;
-  color: rgba(255,255,255,0.22);
+  color: rgba(255,255,255,0.20);
   text-align: right;
   line-height: 1.4;
   white-space: nowrap;

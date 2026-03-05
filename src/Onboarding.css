@@ -8,9 +8,9 @@
 
 /* ── Design tokens ───────────────────────────────────────── */
 :root {
-  --blue:        #ec4899;
-  --blue-glow:   rgba(236,72,153,0.22);
-  --blue-ring:   rgba(236,72,153,0.45);
+  --blue:        #D85C74;
+  --blue-glow:   rgba(216,92,116,0.22);
+  --blue-ring:   rgba(216,92,116,0.45);
   --amber:       #FF9F0A;
 
   --bg:          #0c0c14;
@@ -18,7 +18,7 @@
   --bg-card-hi:  rgba(255,255,255,0.11);
   --border:      rgba(255,255,255,0.10);
   --border-hi:   rgba(255,255,255,0.18);
-  --border-on:   rgba(236,72,153,0.50);
+  --border-on:   rgba(216,92,116,0.50);
 
   --text-1:      rgba(255,255,255,0.94);
   --text-2:      rgba(255,255,255,0.48);

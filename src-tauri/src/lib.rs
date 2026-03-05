@@ -2247,7 +2247,7 @@ fn backup_cadence_snapshot(
     let snapshot_path = format!("{}/cadence-backup-{}.json", backup_dir, ts);
     let snapshot = serde_json::json!({
         "timestamp": chrono::Local::now().to_rfc3339(),
-        "version": "0.5.2",
+        "version": "0.5.3",
         "context": context,
         "affected_tracks": affected_paths,
         "serato_db": format!("{}/Music/_Serato_/database V2", home),

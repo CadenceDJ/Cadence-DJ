@@ -29,7 +29,7 @@ const ALL_COLUMNS: ColumnDef[] = [
   { id: "status",      label: "",              group: "_fixed",   init: 22,  min: 22,  defaultVisible: true,  sortable: false, align: "center" },
 
   // ── Core track info (visible by default) ──
-  { id: "artwork",     label: "",              group: "_fixed",   init: 36,  min: 36,  defaultVisible: true,  sortable: false, align: "center" },
+  { id: "artwork",     label: "Art",           group: "Track",    init: 36,  min: 36,  defaultVisible: false, sortable: false, align: "center" },
   { id: "title",       label: "Title",         group: "Track",    init: 200, min: 80,  flex: true, defaultVisible: true,  sortable: true },
   { id: "artist",      label: "Artist",        group: "Track",    init: 160, min: 60,  flex: true, defaultVisible: true,  sortable: true },
   { id: "album",       label: "Album",         group: "Track",    init: 140, min: 60,  flex: true, defaultVisible: false, sortable: true },
@@ -81,7 +81,7 @@ const ALL_COLUMNS: ColumnDef[] = [
 
 // Column groups for the right-click picker menu
 const COL_GROUPS = ["Track", "DJ", "Audio", "History", "Meta", "File"];
-const FIXED_COLS = new Set(["status", "artwork"]);
+const FIXED_COLS = new Set(["status"]);
 
 // Default visible set — the "rekordbox Pro" standard layout
 const DEFAULT_VISIBLE = new Set(
@@ -187,6 +187,74 @@ function pathBasename(fp: string): string {
 }
 
 // Star rating renderer
+// ── Health dot with custom tooltip ────────────────────────────
+function HealthDot({ level, tip }: { level: string; tip: string }) {
+  const [show, setShow] = useState(false);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  const ref = useRef<HTMLDivElement>(null);
+  return (
+    <div
+      ref={ref}
+      className={`lp-health-dot lp-health-${level}`}
+      onMouseEnter={() => {
+        if (ref.current) {
+          const r = ref.current.getBoundingClientRect();
+          setPos({ x: r.left + r.width / 2, y: r.top - 4 });
+        }
+        setShow(true);
+      }}
+      onMouseLeave={() => setShow(false)}
+    >
+      {show && (
+        <div className="lp-health-tip" style={{ left: pos.x, top: pos.y }}>
+          <span className={`lp-health-tip-dot lp-health-${level}`}/>
+          {tip}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Status column legend popup ────────────────────────────────
+function StatusLegend() {
+  const [show, setShow] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ x: 0, y: 0 });
+  return (
+    <div
+      ref={ref}
+      className="lp-status-legend-trigger"
+      onMouseEnter={() => {
+        if (ref.current) {
+          const r = ref.current.getBoundingClientRect();
+          setPos({ x: r.left, y: r.bottom + 6 });
+        }
+        setShow(true);
+      }}
+      onMouseLeave={() => setShow(false)}
+    >
+      ●
+      {show && (
+        <div className="lp-status-legend" style={{ left: pos.x, top: pos.y }}>
+          <div className="lp-status-legend-title">Tag Health</div>
+          <div className="lp-status-legend-row">
+            <span className="lp-health-dot lp-health-green"/>
+            <span>All tags complete</span>
+          </div>
+          <div className="lp-status-legend-row">
+            <span className="lp-health-dot lp-health-amber"/>
+            <span>1 tag missing</span>
+          </div>
+          <div className="lp-status-legend-row">
+            <span className="lp-health-dot lp-health-red"/>
+            <span>2+ tags missing</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Stars({ count }: { count: number }) {
   return (
     <span className="lp-stars" title={`${count}/5`}>
@@ -256,9 +324,21 @@ function WaveformBar({ seed, data, height = 80 }: {
 // ── Cell renderer — maps column id to JSX for a given track ───
 function renderCell(colId: string, t: Track): React.ReactNode {
   switch (colId) {
-    case "status":     return t.source
-      ? <div className={`lp-src-dot lp-src-${t.source}`} title={t.source === "rb" ? "Rekordbox" : "Serato"}/>
-      : <div className="lp-src-dot lp-src-none"/>;
+    case "status": {
+      // Health indicator: check essential tag completeness
+      const hasKey = !!t.key && t.key !== "—";
+      const hasBpm = !!t.bpm && t.bpm !== "0" && t.bpm !== "0.00";
+      const hasGenre = !!t.genre && t.genre !== "—";
+      const hasArtist = !!t.artist;
+      const missing: string[] = [];
+      if (!hasArtist) missing.push("artist");
+      if (!hasBpm) missing.push("BPM");
+      if (!hasKey) missing.push("key");
+      if (!hasGenre) missing.push("genre");
+      const level = t.warn ? "red" : missing.length === 0 ? "green" : missing.length <= 1 ? "amber" : "red";
+      const tip = level === "green" ? "All tags complete" : `Missing: ${missing.join(", ")}`;
+      return <HealthDot level={level} tip={tip}/>;
+    }
     case "artwork":    return t.artwork_url
       ? <img className="lp-artwork" src={t.artwork_url} alt="" loading="lazy"/>
       : <div className="lp-artwork-placeholder"/>;
@@ -415,6 +495,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const [removeDialog, setRemoveDialog] = useState<{tracks:Track[],action:"refs"|"trash"|"both"}|null>(null);
   const [crossRefDialog, setCrossRefDialog] = useState<{checks:{path:string,in_serato:boolean,in_rekordbox:boolean}[],tracks:Track[]}|null>(null);
   const [removing, setRemoving] = useState(false);
+
+  // Track info slide-out
+  const [infoTrack, setInfoTrack] = useState<Track | null>(null);
 
   // Deck state
   const [deck, setDeck] = useState<DeckState | null>(null);
@@ -929,8 +1012,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             className={`lp-header-cell ${col.sortable ? "lp-header-sortable" : ""} ${sortCol === col.id ? "lp-header-sorted" : ""}`}
             style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}
             onClick={() => handleHeaderClick(col.id)}
-            title={col.id === "status" || col.id === "artwork" ? "" : `Sort by ${col.label} · Right-click to manage columns`}>
-            {col.label}
+            title={col.id === "status" || col.id === "artwork" ? undefined : `Sort by ${col.label} · Right-click to manage columns`}>
+            {col.id === "status" ? <StatusLegend/> : col.label}
             {col.sortable && <SortArrow col={col.id}/>}
           </div>
         ))}
@@ -1025,7 +1108,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
         {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
         <div className="lp-statusbar-divider"/>
-        <span>v0.5.2</span>
+        <span>Cadence v0.5.3</span>
       </div>
 
       {/* ══ COLUMN PICKER (right-click overlay) ══ */}
@@ -1062,6 +1145,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <div className="lp-ctx-divider"/>
           <button className="lp-ctx-item" onClick={() => { loadTrackIntoDeck(ctxMenu.track); setCtxMenu(null); }}>
             Load in Deck
+          </button>
+          <div className="lp-ctx-divider"/>
+          <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
+            Track Info
           </button>
         </div>
       )}
@@ -1108,6 +1195,97 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           </div>
         </div>
       )}
+
+      {/* ══ TRACK INFO SLIDE-OUT PANEL ══ */}
+      <div className={`lp-info-panel ${infoTrack ? "lp-info-open" : ""}`}>
+        {infoTrack && (
+          <>
+            <div className="lp-info-header">
+              <span className="lp-info-heading">Track Info</span>
+              <button className="lp-info-close" onClick={() => setInfoTrack(null)}>✕</button>
+            </div>
+
+            {/* Artwork + title block */}
+            <div className="lp-info-hero">
+              {infoTrack.artwork_url
+                ? <img className="lp-info-art" src={infoTrack.artwork_url} alt=""/>
+                : <div className="lp-info-art-placeholder">♫</div>}
+              <div className="lp-info-title-block">
+                <div className="lp-info-title">{infoTrack.title}</div>
+                <div className="lp-info-artist">{infoTrack.artist}</div>
+                {infoTrack.album && <div className="lp-info-album">{infoTrack.album}</div>}
+              </div>
+            </div>
+
+            {/* DJ Section */}
+            <div className="lp-info-section">
+              <div className="lp-info-section-title">DJ</div>
+              <div className="lp-info-grid">
+                <div className="lp-info-field"><span className="lp-info-label">BPM</span><span className="lp-info-value">{infoTrack.bpm !== "0" && infoTrack.bpm !== "0.00" ? infoTrack.bpm : "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Key</span><span className="lp-info-value" style={{ color: camelotColor(infoTrack.key) }}>{infoTrack.key || "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Musical Key</span><span className="lp-info-value">{infoTrack.musicalKey ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Energy</span><span className="lp-info-value">{infoTrack.energy != null ? `${infoTrack.energy}%` : "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Cues</span><span className="lp-info-value">{infoTrack.cueCount ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Loops</span><span className="lp-info-value">{infoTrack.loopCount ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Grid</span><span className="lp-info-value">{infoTrack.gridStatus ?? "—"}</span></div>
+              </div>
+            </div>
+
+            {/* Track Section */}
+            <div className="lp-info-section">
+              <div className="lp-info-section-title">Track</div>
+              <div className="lp-info-grid">
+                <div className="lp-info-field"><span className="lp-info-label">Genre</span><span className="lp-info-value">{infoTrack.genre ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Duration</span><span className="lp-info-value">{infoTrack.duration ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Rating</span><span className="lp-info-value">{infoTrack.rating != null ? "★".repeat(infoTrack.rating) + "☆".repeat(5 - infoTrack.rating) : "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Year</span><span className="lp-info-value">{infoTrack.year ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Label</span><span className="lp-info-value">{infoTrack.label ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Remixer</span><span className="lp-info-value">{infoTrack.remixer ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Composer</span><span className="lp-info-value">{infoTrack.composer ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">ISRC</span><span className="lp-info-value">{infoTrack.isrc ?? "—"}</span></div>
+              </div>
+            </div>
+
+            {/* Audio Section */}
+            <div className="lp-info-section">
+              <div className="lp-info-section-title">Audio</div>
+              <div className="lp-info-grid">
+                <div className="lp-info-field"><span className="lp-info-label">Format</span><span className="lp-info-value">{infoTrack.quality || infoTrack.fileType || "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Bitrate</span><span className="lp-info-value">{infoTrack.bitrate ? `${infoTrack.bitrate} kbps` : "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Sample Rate</span><span className="lp-info-value">{infoTrack.sampleRate ? `${(infoTrack.sampleRate / 1000).toFixed(1)} kHz` : "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Channels</span><span className="lp-info-value">{infoTrack.channels ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Loudness</span><span className="lp-info-value">{infoTrack.loudness != null ? `${infoTrack.loudness.toFixed(1)} LUFS` : "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Size</span><span className="lp-info-value">{infoTrack.fileSize ?? "—"}</span></div>
+              </div>
+            </div>
+
+            {/* History Section */}
+            <div className="lp-info-section">
+              <div className="lp-info-section-title">History</div>
+              <div className="lp-info-grid">
+                <div className="lp-info-field"><span className="lp-info-label">Date Added</span><span className="lp-info-value">{infoTrack.dateAdded ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Play Count</span><span className="lp-info-value">{infoTrack.playCount ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Last Played</span><span className="lp-info-value">{infoTrack.lastPlayed ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Source</span><span className="lp-info-value">{infoTrack.source === "rb" ? "rekordbox" : infoTrack.source === "sr" ? "Serato" : "—"}</span></div>
+              </div>
+            </div>
+
+            {/* Comment */}
+            {infoTrack.comment && (
+              <div className="lp-info-section">
+                <div className="lp-info-section-title">Comment</div>
+                <div className="lp-info-comment">{infoTrack.comment}</div>
+              </div>
+            )}
+
+            {/* File path */}
+            <div className="lp-info-section lp-info-section-file">
+              <div className="lp-info-section-title">File</div>
+              <div className="lp-info-filepath">{infoTrack.filePath || infoTrack.file_path || infoTrack.fileName || "—"}</div>
+            </div>
+          </>
+        )}
+      </div>
 
       {/* ══ CROSS-REFERENCE WARNING DIALOG ══ */}
       {crossRefDialog && (

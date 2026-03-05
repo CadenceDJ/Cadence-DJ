@@ -161,8 +161,8 @@ function ScanRing({ progress }: { progress: number }) {
       />
       <defs>
         <linearGradient id="scanGrad" x1="0" y1="0" x2="130" y2="130" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ff6b35"/>
-          <stop offset="100%" stopColor="#c850b4"/>
+          <stop offset="0%" stopColor="#E8A93E"/>
+          <stop offset="100%" stopColor="#D85C74"/>
         </linearGradient>
       </defs>
       <text x="65" y="60" textAnchor="middle" fill="rgba(255,255,255,0.95)"
@@ -193,8 +193,8 @@ function ScoreRing({ score = 76 }: { score?: number }) {
         />
         <defs>
           <linearGradient id="scoreGrad" x1="0" y1="0" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#ff6b35" />
-            <stop offset="100%" stopColor="#783cdc" />
+            <stop offset="0%" stopColor="#E8A93E" />
+            <stop offset="100%" stopColor="#6656B2" />
           </linearGradient>
         </defs>
       </svg>
@@ -219,7 +219,7 @@ function ResultsVinyl() {
       <div style={{
         width: 180, height: 180, borderRadius: "50%",
         background: "conic-gradient(from 0deg, #1a1a2e 0deg, #0d0d1a 30deg, #1a1a2e 60deg, #0d0d1a 90deg, #1a1a2e 120deg, #0d0d1a 150deg, #1a1a2e 180deg, #0d0d1a 210deg, #1a1a2e 240deg, #0d0d1a 270deg, #1a1a2e 300deg, #0d0d1a 330deg, #1a1a2e 360deg)",
-        boxShadow: "0 0 40px rgba(200,80,180,0.15), 0 0 80px rgba(120,60,220,0.08), inset 0 0 30px rgba(0,0,0,0.5)",
+        boxShadow: "0 0 40px rgba(216,92,116,0.15), 0 0 80px rgba(102,86,178,0.08), inset 0 0 30px rgba(0,0,0,0.5)",
         animation: "vinylSpin 8s linear infinite",
         display: "flex", alignItems: "center", justifyContent: "center",
       }}>
@@ -245,7 +245,7 @@ function ResultsVinyl() {
       </div>
       <div style={{
         position: "absolute", inset: -10, borderRadius: "50%",
-        background: "radial-gradient(circle, rgba(200,80,180,0.08) 60%, transparent 70%)",
+        background: "radial-gradient(circle, rgba(216,92,116,0.08) 60%, transparent 70%)",
         animation: "glowPulse 3s ease-in-out infinite",
       }} />
     </div>
@@ -254,11 +254,11 @@ function ResultsVinyl() {
 
 // ── Results-view health cards config ──────────────────────────
 const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string }[] = [
-  { view: "health-duplicates",    label: "Duplicates",    key: "duplicates",    color: "#ff6b35", icon: "❏" },
-  { view: "health-quality",       label: "Low Quality",   key: "quality",       color: "#c850b4", icon: "▿" },
-  { view: "health-missing-tags",  label: "Missing Tags",  key: "missingTags",   color: "#783cdc", icon: "≡" },
+  { view: "health-duplicates",    label: "Duplicates",    key: "duplicates",    color: "#E8A93E", icon: "⧉" },
+  { view: "health-quality",       label: "Low Quality",   key: "quality",       color: "#D85C74", icon: "▽" },
+  { view: "health-missing-tags",  label: "Missing Tags",  key: "missingTags",   color: "#6656B2", icon: "⊘" },
   { view: "health-missing-files", label: "Missing Files",  key: "missingFiles",  color: "#ef4444", icon: "⚠" },
-  { view: "health-orphans",       label: "Orphaned",      key: "orphans",       color: "#00d4ff", icon: "◌" },
+  { view: "health-orphans",       label: "Orphaned",      key: "orphans",       color: "#00d4ff", icon: "◇" },
 ];
 
 // ── Issue card config ─────────────────────────────────────────
@@ -1311,8 +1311,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                           <td style={{ fontVariantNumeric: "tabular-nums" }}>{t.bpm}</td>
                           <td><span style={{
                             padding: "2px 8px", borderRadius: 5, fontSize: 11, fontWeight: 700,
-                            background: "rgba(200,80,180,0.1)", color: "rgba(200,80,180,0.8)",
-                            border: "1px solid rgba(200,80,180,0.15)",
+                            background: "rgba(216,92,116,0.1)", color: "rgba(216,92,116,0.8)",
+                            border: "1px solid rgba(216,92,116,0.15)",
                           }}>{t.key}</span></td>
                         </tr>
                       ))}

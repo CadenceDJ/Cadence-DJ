@@ -255,26 +255,22 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const menuRef = useRef<HTMLDivElement>(null);
   const win = getCurrentWindow();
 
-  // Detected library counts (from OS file scan)
+  // Detected library info
   const rbLib    = detected.find(d => d.type === "rekordbox");
   const srLib    = detected.find(d => d.type === "serato");
 
-  // Fallback: count from preloaded tracks if detect_libraries returns 0
-  const rbTrackCount = useMemo(() => {
-    const detected_count = rbLib?.trackCount ?? 0;
-    if (detected_count > 0) return detected_count;
-    if (!preloadedTracks) return 0;
-    return preloadedTracks.filter(t => t.source === "rb" || !t.source).length;
-  }, [rbLib, preloadedTracks]);
-
-  const srTrackCount = useMemo(() => {
-    const detected_count = srLib?.trackCount ?? 0;
-    if (detected_count > 0) return detected_count;
-    if (!preloadedTracks) return 0;
-    return preloadedTracks.filter(t => t.source === "sr").length;
-  }, [srLib, preloadedTracks]);
-
+  // Track counts: prefer detected count, fall back to counting preloaded tracks
+  const rbTrackCount = rbLib?.trackCount
+    || (preloadedTracks?.filter(t => t.source === "rb" || !t.source).length ?? 0);
+  const srTrackCount = srLib?.trackCount
+    || (preloadedTracks?.filter(t => t.source === "sr").length ?? 0);
   const totalTracks = activeLib === "rekordbox" ? rbTrackCount : srTrackCount;
+
+  // Debug: log detected vs computed counts (remove after confirming fix)
+  useEffect(() => {
+    console.log("[Cadence] detected:", detected, "preloadedTracks count:", preloadedTracks?.length ?? 0,
+      "rb:", rbTrackCount, "sr:", srTrackCount);
+  }, [detected, preloadedTracks, rbTrackCount, srTrackCount]);
 
   // Nav counts (dynamic based on active library)
   const navCounts: Record<string, string> = {
@@ -542,6 +538,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         </div>
 
         <div className="sidebar-nav">
+          {/* ═══ Health — top-level section (above Library) ═══ */}
+          <div className="nav-group">
+            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Health")}>
+              Health
+              <span className={`nav-caret${collapsedSections.has("Health") ? " collapsed" : ""}`}>›</span>
+            </button>
+            {!collapsedSections.has("Health") && NAV_HEALTH.map(it => (
+              <button key={it.id}
+                className={`nav-item${view === it.id ? " active" : ""}`}
+                onClick={() => { setView(it.id); setActivePlaylistId(null); }}>
+                <span className="nav-icon">{it.icon}</span>
+                {it.label}
+                {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
+              </button>
+            ))}
+          </div>
+
           {/* ═══ Library — top-level section ═══ */}
           <div className="nav-group">
             <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Library")}>
@@ -626,20 +639,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   );
                 })()}
 
-                {/* ── Health subsection ── */}
-                <button className="nav-label nav-label-toggle nav-sub-toggle" onClick={() => toggleSection("Health")}>
-                  Health
-                  <span className={`nav-caret${collapsedSections.has("Health") ? " collapsed" : ""}`}>›</span>
-                </button>
-                {!collapsedSections.has("Health") && NAV_HEALTH.map(it => (
-                  <button key={it.id}
-                    className={`nav-item nav-item-sub${view === it.id ? " active" : ""}`}
-                    onClick={() => { setView(it.id); setActivePlaylistId(null); }}>
-                    <span className="nav-icon">{it.icon}</span>
-                    {it.label}
-                    {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
-                  </button>
-                ))}
               </>
             )}
           </div>

@@ -1,0 +1,85 @@
+import { features } from "@/lib/site-config";
+import Button from "@/components/Button";
+import Section from "@/components/Section";
+
+export const metadata = {
+  title: "Product — Cadence",
+  description:
+    "Explore Cadence features: unified DJ library view, safe duplicate finder, file consolidation, health checks, metadata cleanup, and playlist management.",
+  alternates: {
+    canonical: "https://cadencedj.com/product",
+  },
+};
+
+export default function ProductPage() {
+  return (
+    <>
+      {/* ───────────────────────────────────────────────────────
+          Hero
+      ──────────────────────────────────────────────────────── */}
+      <Section
+        eyebrow="Product"
+        title="Built for DJs who demand precision."
+        subtitle="Cadence brings your Rekordbox and Serato libraries into one native macOS app — so you can find problems, fix them safely, and keep your collection in peak shape."
+        className="pt-32 pb-16"
+      />
+
+      {/* ───────────────────────────────────────────────────────
+          Feature Deep-Dives
+      ──────────────────────────────────────────────────────── */}
+      {features.map((feature, i) => {
+        const isOdd = i % 2 === 0; // 0-indexed: first item text-left
+        return (
+          <section
+            key={feature.slug}
+            id={feature.slug}
+            className="mx-auto max-w-6xl px-6 py-20"
+          >
+            <div
+              className={`flex flex-col items-center gap-12 lg:flex-row ${
+                isOdd ? "" : "lg:flex-row-reverse"
+              }`}
+            >
+              {/* Text column */}
+              <div className="flex-1 space-y-4">
+                <p className="gradient-text text-sm font-semibold uppercase tracking-widest">
+                  {feature.tagline}
+                </p>
+                <h2 className="text-3xl font-bold tracking-tight text-[var(--text-1)] sm:text-4xl">
+                  {feature.title}
+                </h2>
+                <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
+                  {feature.description}
+                </p>
+              </div>
+
+              {/* Screenshot placeholder */}
+              <div className="glass-panel flex aspect-video w-full flex-1 items-center justify-center rounded-2xl">
+                <p className="text-sm font-medium text-[var(--text-3)]">
+                  [Screenshot: {feature.title}]
+                </p>
+              </div>
+            </div>
+          </section>
+        );
+      })}
+
+      {/* ───────────────────────────────────────────────────────
+          Final CTA
+      ──────────────────────────────────────────────────────── */}
+      <section className="px-6 py-32 text-center">
+        <h2 className="gradient-text text-4xl font-extrabold tracking-tight sm:text-5xl">
+          See it in action.
+        </h2>
+        <p className="mx-auto mt-4 max-w-lg text-lg text-[var(--text-2)]">
+          Join the waitlist and be the first to try Cadence when it launches.
+        </p>
+        <div className="mt-10">
+          <Button href="/waitlist" variant="primary" size="lg">
+            Get Early Access
+          </Button>
+        </div>
+      </section>
+    </>
+  );
+}

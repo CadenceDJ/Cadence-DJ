@@ -1,8 +1,8 @@
 [package]
 name = "cadence"
-version = "0.5.3"
-description = "A Tauri App"
-authors = ["you"]
+version = "0.5.5"
+description = "A NadUka Company"
+authors = ["NadUka"]
 edition = "2021"
 
 [lib]

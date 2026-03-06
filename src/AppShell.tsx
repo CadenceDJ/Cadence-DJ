@@ -1,13 +1,19 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import "./AppShell.css";
 import { UserPreferences, DetectedLibrary } from "./Onboarding";
 import { useAuth } from "./auth/useAuth.ts";
+import { useEntitlements } from "./auth/useEntitlements.ts";
+import { getAccessToken } from "./auth/authClient.ts";
 import HealthPanel from "./panels/HealthPanel";
 import LibraryPanel from "./panels/LibraryPanel";
 import OrganizePanel from "./panels/OrganizePanel";
+import StoresPanel from "./panels/StoresPanel";
+import PrepPanel from "./panels/PrepPanel";
+import SettingsPanel from "./panels/SettingsPanel";
+import { useToast } from "./components/Toast";
 import TooltipSystem from "./components/TooltipSystem";
 import type { TooltipId } from "./lib/tooltips";
 import type { Playlist, PlaylistTree } from "./types/playlist";
@@ -20,13 +26,14 @@ export type ActiveView =
   | "health-overview" | "health-duplicates" | "health-quality"
   | "health-missing-tags" | "health-missing-files" | "health-orphans"
   | "health-metadata"
-  | "organize" | "stores";
+  | "organize" | "stores" | "account" | "settings";
 
-export type ActiveLibrary = "rekordbox" | "serato";
+export type ActiveLibrary = "all" | "rekordbox" | "serato";
 
 export interface HealthCounts {
   duplicates: number; quality: number; missingTags: number;
   missingFiles: number; orphans: number; unknownArtists: number;
+  metadata: number;
 }
 export interface ScanState {
   status: "idle" | "running" | "done";
@@ -83,8 +90,6 @@ const NAV_ORGANIZE: NavItem[] = [
 ];
 
 // Flat lookup for icon/label by view id
-const ALL_NAV_ITEMS = [...NAV_LIBRARY, ...NAV_HEALTH, ...NAV_PREP, ...NAV_ORGANIZE];
-
 /* ── View titles ─────────────────────────────────────── */
 const VIEW_TITLES: Record<string, string> = {
   "library-all": "All Tracks",
@@ -101,6 +106,8 @@ const VIEW_TITLES: Record<string, string> = {
   "health-missing-files": "Missing Files",
   "health-orphans": "Orphaned Tracks",
   "health-metadata": "Metadata Fixer",
+  "account": "Account",
+  "settings": "Settings",
 };
 
 /* ── Quick Jump menu config ──────────────────────────── */
@@ -119,14 +126,14 @@ const QUICK_MENU = [
   ]},
 ];
 
-/* ── Health quick-access items ────────────────────────── */
-const HEALTH_ITEMS: { label: string; id: ActiveView; icon: string }[] = [
-  { label: "Overview",      id: "health-overview",      icon: "♥" },
-  { label: "Duplicates",    id: "health-duplicates",    icon: "⧉" },
-  { label: "Missing Files", id: "health-missing-files", icon: "⚠" },
-  { label: "Missing Tags",  id: "health-missing-tags",  icon: "⊘" },
-  { label: "Low Quality",   id: "health-quality",       icon: "▽" },
-  { label: "Orphaned",      id: "health-orphans",       icon: "◇" },
+/* ── Health tray items ────────────────────────────────── */
+const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: keyof HealthCounts; color: string }[] = [
+  { label: "Duplicates",    id: "health-duplicates",    icon: "⧉", key: "duplicates",   color: "#E8A93E" },
+  { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "#D85C74" },
+  { label: "Missing Tags",  id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
+  { label: "Missing Files", id: "health-missing-files", icon: "⚠", key: "missingFiles",  color: "#ef4444" },
+  { label: "Orphaned",      id: "health-orphans",       icon: "◇", key: "orphans",       color: "#00d4ff" },
+  { label: "Metadata",      id: "health-metadata",      icon: "✎", key: "metadata",      color: "#C47AAC" },
 ];
 
 /* ── System playlist names to exclude from counts ───── */
@@ -146,15 +153,22 @@ function BarsLogo({ size = 26 }: { size?: number }) {
 
 /* ── Main Component ──────────────────────────────────── */
 export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onFirstRunDone, topTracks = [], preloadedTracks, preloadedPlaylists }: Props) {
-  const [view, setView]             = useState<ActiveView>("library-all");
+  const [view, setView]             = useState<ActiveView>(isFirstRun ? "health-overview" : "library-all");
   const [search, setSearch]         = useState("");
   const [quickOpen, setQuickOpen]   = useState(false);
   const [dismissedTooltipIds, setDismissedTooltipIds] = useState<TooltipId[]>(prefs.dismissedTooltipIds ?? []);
+  const [settingsTheme, setSettingsTheme] = useState<"dark" | "light" | "auto">(prefs.theme ?? "auto");
+  const [settingsSource, setSettingsSource] = useState(prefs.importSource);
   const [activeLib, setActiveLib]   = useState<ActiveLibrary>(() => {
-    // Default to whichever library was selected in onboarding
+    if (prefs.importSource === "all") return "all";
     if (prefs.importSource === "serato") return "serato";
     return "rekordbox";
   });
+
+  // Sync active library filter to Rust backend for scoped health analysis
+  useEffect(() => {
+    invoke("set_active_library_filter", { source: activeLib }).catch(() => {});
+  }, [activeLib]);
 
   // Playlist state
   const [playlists, setPlaylists]           = useState<Playlist[]>([]);
@@ -236,24 +250,39 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [healthOpen, setHealthOpen] = useState(false);
   const healthMenuRef = useRef<HTMLDivElement>(null);
 
-  // Auth avatar dropdown
-  const { auth, signIn: authSignIn, signOut: authSignOut, inFlight: authInFlight } = useAuth();
-  const [accountOpen, setAccountOpen] = useState(false);
-  const accountMenuRef = useRef<HTMLDivElement>(null);
-  const accountBtnRef = useRef<HTMLButtonElement>(null);
-  const [accountDropPos, setAccountDropPos] = useState<{ top: number; left: number } | null>(null);
+  // Auth
+  const { auth, signIn: authSignIn, signOut: authSignOut } = useAuth();
+  const { plan, entitlements } = useEntitlements();
+
+  // Devices state
+  interface DeviceInfo { id: string; name: string | null; fingerprint: string; isActive: boolean; lastSeenAt: string; createdAt: string; }
+  interface DevicesData { devices: DeviceInfo[]; activeDeviceIds: string[]; maxDevices: number; transfers: { used: number; limit: number; remaining: number; windowResetDate: string }; }
+  const [devicesData, setDevicesData] = useState<DevicesData | null>(null);
+  const [devicesLoading, setDevicesLoading] = useState(false);
+  const fetchDevices = useCallback(async () => {
+    const token = await getAccessToken();
+    if (!token) return;
+    setDevicesLoading(true);
+    try {
+      const res = await fetch("https://cadencedj.com/api/account/devices", { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setDevicesData(await res.json());
+    } catch { /* non-fatal */ }
+    finally { setDevicesLoading(false); }
+  }, []);
+  // Fetch devices when account view is shown
+  useEffect(() => { if (view === "account" && auth.status === "signedIn") fetchDevices(); }, [view, auth.status, fetchDevices]);
 
   // Health state
   const [healthCounts, setHealthCounts] = useState<HealthCounts>({
     duplicates: 0, quality: 0, missingTags: 0,
-    missingFiles: 0, orphans: 0, unknownArtists: 0,
+    missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0,
   });
   const [scanState, setScanState] = useState<ScanState>({
     status: "idle", progress: 0, phase: "",
   });
+  const scanAbortRef = useRef(false);
 
   const menuRef = useRef<HTMLDivElement>(null);
-  const win = getCurrentWindow();
 
   // Detected library info
   const rbLib    = detected.find(d => d.type === "rekordbox");
@@ -264,13 +293,21 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     || (preloadedTracks?.filter(t => t.source === "rb" || !t.source).length ?? 0);
   const srTrackCount = srLib?.trackCount
     || (preloadedTracks?.filter(t => t.source === "sr").length ?? 0);
-  const totalTracks = activeLib === "rekordbox" ? rbTrackCount : srTrackCount;
 
-  // Debug: log detected vs computed counts (remove after confirming fix)
-  useEffect(() => {
-    console.log("[Cadence] detected:", detected, "preloadedTracks count:", preloadedTracks?.length ?? 0,
-      "rb:", rbTrackCount, "sr:", srTrackCount);
-  }, [detected, preloadedTracks, rbTrackCount, srTrackCount]);
+  // "All" count: deduplicated by file path (tracks in both libraries counted once)
+  const allTrackCount = useMemo(() => {
+    if (!preloadedTracks || preloadedTracks.length === 0) return rbTrackCount + srTrackCount;
+    const seen = new Set<string>();
+    for (const t of preloadedTracks) {
+      const fp = (t.file_path || "").toLowerCase();
+      if (fp) seen.add(fp);
+      else seen.add(`__seed_${Math.random()}`);
+    }
+    return seen.size;
+  }, [preloadedTracks, rbTrackCount, srTrackCount]);
+
+  const totalTracks = activeLib === "all" ? allTrackCount
+    : activeLib === "rekordbox" ? rbTrackCount : srTrackCount;
 
   // Nav counts (dynamic based on active library)
   const navCounts: Record<string, string> = {
@@ -280,18 +317,44 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     "health-missing-tags": healthCounts.missingTags > 0 ? String(healthCounts.missingTags) : "",
     "health-missing-files": healthCounts.missingFiles > 0 ? String(healthCounts.missingFiles) : "",
     "health-orphans": healthCounts.orphans > 0 ? String(healthCounts.orphans) : "",
+    "health-metadata": healthCounts.metadata > 0 ? String(healthCounts.metadata) : "",
   };
 
   // Badge count — sourced from lightweight backend command
   const rbPlaylistCount = playlistCounts.rekordbox;
   const srPlaylistCount = playlistCounts.serato;
-  const activePlaylistCount = activeLib === "rekordbox" ? rbPlaylistCount : srPlaylistCount;
+  const activePlaylistCount = activeLib === "all"
+    ? rbPlaylistCount + srPlaylistCount
+    : activeLib === "rekordbox" ? rbPlaylistCount : srPlaylistCount;
 
   // Toggle sidebar section collapse
   const toggleSection = useCallback((section: string) => {
     setCollapsedSections(prev => {
       const next = new Set(prev);
       if (next.has(section)) next.delete(section); else next.add(section);
+      try {
+        const raw = localStorage.getItem("cadence_prefs");
+        const stored = raw ? JSON.parse(raw) : {};
+        stored.collapsedSections = [...next];
+        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+      } catch {}
+      return next;
+    });
+  }, []);
+
+  // Auto-collapse: clicking a nav item in one section collapses all others
+  const selectNavItem = useCallback((itemId: ActiveView, section: string) => {
+    setView(itemId);
+    setActivePlaylistId(null);
+    setCollapsedSections(prev => {
+      const next = new Set(prev);
+      const sections = ["Health", "Library", "Prep", "Organize"];
+      for (const sec of sections) {
+        if (sec === section) next.delete(sec);
+        else next.add(sec);
+      }
+      // Keep Playlists open if Library section is being expanded
+      if (section === "Library") next.delete("Playlists");
       try {
         const raw = localStorage.getItem("cadence_prefs");
         const stored = raw ? JSON.parse(raw) : {};
@@ -323,7 +386,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     const handleClick = (e: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setQuickOpen(false);
       if (healthMenuRef.current && !healthMenuRef.current.contains(e.target as Node)) setHealthOpen(false);
-      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) setAccountOpen(false);
+      // Account tray handles its own outside-click
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
@@ -374,15 +437,26 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       return;
     }
     setMembershipLoading(true);
-    invoke<string[]>("get_playlist_membership", { source: activeLib, playlistId: activePlaylistId })
-      .then(paths => {
-        setMembershipPaths(new Set(paths));
-        setMembershipLoading(false);
-      })
-      .catch(() => {
-        setMembershipPaths(new Set());
+    if (activeLib === "all") {
+      // Fetch from both libraries and merge
+      Promise.all([
+        invoke<string[]>("get_playlist_membership", { source: "rekordbox", playlistId: activePlaylistId }).catch(() => []),
+        invoke<string[]>("get_playlist_membership", { source: "serato", playlistId: activePlaylistId }).catch(() => []),
+      ]).then(([rb, sr]) => {
+        setMembershipPaths(new Set([...rb, ...sr]));
         setMembershipLoading(false);
       });
+    } else {
+      invoke<string[]>("get_playlist_membership", { source: activeLib, playlistId: activePlaylistId })
+        .then(paths => {
+          setMembershipPaths(new Set(paths));
+          setMembershipLoading(false);
+        })
+        .catch(() => {
+          setMembershipPaths(new Set());
+          setMembershipLoading(false);
+        });
+    }
   }, [activePlaylistId, view, activeLib]);
 
   // DEV sanity log — fires once per data/library change
@@ -403,36 +477,104 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     ? activePlaylist.name
     : VIEW_TITLES[view] || view;
 
-  // Window drag
+  // Window drag — also brings window to front on click
   const handleDrag = useCallback((e: React.MouseEvent) => {
     const t = e.target as HTMLElement;
-    if (t.closest("button,input,a")) return;
+    if (t.closest("button,input,a,select")) return;
     if (e.button !== 0) return;
     e.preventDefault();
+    getCurrentWindow().setFocus().catch(() => {});
     invoke("start_window_drag").catch(() => {});
   }, []);
 
-  // Start scan handler
-  const handleStartScan = useCallback(() => {
-    setScanState({ status: "running", progress: 0, phase: "Initializing…" });
-    // Simulate scan for now — will connect to real backend
-    let p = 0;
-    const phases = ["Reading library databases…", "Scanning file system…", "Analyzing metadata…", "Checking duplicates…", "Finalizing…"];
-    const iv = setInterval(() => {
-      p += Math.random() * 8 + 2;
-      if (p >= 100) {
-        p = 100;
-        clearInterval(iv);
-        setScanState({ status: "done", progress: 100, phase: "Complete" });
-        try {
-          const counts = { duplicates: 142, quality: 89, missingTags: 312, missingFiles: 7, orphans: 24, unknownArtists: 0 };
-          setHealthCounts(counts);
-        } catch {}
-      } else {
-        setScanState({ status: "running", progress: p, phase: phases[Math.min(Math.floor(p / 20), phases.length - 1)] });
-      }
-    }, 300);
+  // Toast
+  const toast = useToast();
+
+  // Welcome-back toast when user signs in from the main app
+  const prevAuthStatus = useRef(auth.status);
+  useEffect(() => {
+    if (prevAuthStatus.current !== "signedIn" && auth.status === "signedIn") {
+      const name = auth.profile?.displayName || "DJ";
+      toast.success(`Welcome Back, ${name}!`);
+      setView("account");
+    }
+    prevAuthStatus.current = auth.status;
+  }, [auth.status, auth.profile?.displayName, toast]);
+
+  // Settings handlers — persist to localStorage + apply immediately
+  const handleThemeChange = useCallback((t: "dark" | "light" | "auto") => {
+    setSettingsTheme(t);
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.theme = t;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+      const resolved = t === "auto"
+        ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+        : t;
+      document.documentElement.setAttribute("data-theme", resolved);
+    } catch {}
   }, []);
+
+  const handleDefaultSourceChange = useCallback((s: "all" | "rekordbox" | "serato") => {
+    setSettingsSource(s);
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.importSource = s;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+      setActiveLib(s === "all" ? "all" : s);
+      toast.info(`Default source set to ${s === "all" ? "All Libraries" : s === "rekordbox" ? "rekordbox" : "Serato"}`);
+    } catch {}
+  }, [toast]);
+
+  // Start scan handler — calls real backend, progress rolls up smoothly
+  const handleStartScan = useCallback(async () => {
+    scanAbortRef.current = false;
+    setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
+    setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
+
+    // Listen for real progress events from Rust backend
+    const unlisten = await listen<{ phase: string; progress: number }>("scan-progress", (event) => {
+      if (scanAbortRef.current) return;
+      setScanState({ status: "running", progress: event.payload.progress, phase: event.payload.phase });
+    });
+
+    try {
+      // Set user's quality threshold before scanning
+      try {
+        const raw = localStorage.getItem("cadence_prefs");
+        const qt = raw ? (JSON.parse(raw).qualityThreshold ?? 320) : 320;
+        await invoke("set_quality_threshold", { threshold: qt });
+      } catch { /* non-fatal */ }
+
+      // Phase 1: analyze_libraries (emits events at 5→95%)
+      const baseCounts = await invoke<HealthCounts>("analyze_libraries");
+      if (scanAbortRef.current) { unlisten(); return; }
+      setHealthCounts(baseCounts);
+
+      // Phase 2: detect duplicates (96→99%)
+      setScanState({ status: "running", progress: 96, phase: "Detecting duplicates…" });
+      const dupResult = await invoke<{ clusters: unknown[]; totalScanned: number }>("detect_duplicates");
+      if (scanAbortRef.current) { unlisten(); return; }
+      const finalCounts = { ...baseCounts, duplicates: dupResult.clusters.length };
+      setHealthCounts(finalCounts);
+
+      // Pause at 100% so user sees it before switching to done
+      setScanState({ status: "running", progress: 100, phase: "Complete" });
+      await new Promise(r => setTimeout(r, 800));
+      setScanState({ status: "done", progress: 100, phase: "Complete" });
+      const total = Object.values(finalCounts).reduce((a, b) => a + b, 0);
+      toast.success(`Analysis complete — ${total} issue${total !== 1 ? "s" : ""} found`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("Health scan failed:", msg);
+      setScanState({ status: "idle", progress: 0, phase: msg });
+      toast.error(`Scan failed: ${msg}`);
+    } finally {
+      unlisten();
+    }
+  }, [toast]);
 
   const handleTooltipsDone = useCallback((ids: TooltipId[]) => {
     setDismissedTooltipIds(ids);
@@ -451,77 +593,31 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const isHealthView = view.startsWith("health-");
 
   return (
-    <div className="shell">
+    <div className="shell" onMouseDown={() => getCurrentWindow().setFocus().catch(() => {})}>
 
       {/* ── Sidebar ── */}
       <nav className="sidebar" style={{ width: sidebarWidth }}>
         <div className="sidebar-resize" onMouseDown={handleResizeStart} />
-        <div className="sidebar-top" onMouseDown={handleDrag}>
-          <div className="traffic">
-            <button className="dot dot-close" onClick={() => win.close()} />
-            <button className="dot dot-min"   onClick={() => win.minimize()} />
-            <button className="dot dot-max"   onClick={() => win.toggleMaximize()} />
-          </div>
+        <div className="sidebar-top">
           <div className="logo-row">
             <BarsLogo size={26} />
             <span className="logo-text">Cadence</span>
-            {/* Account button — inline with logo */}
-            <div className="account-wrap account-sidebar" ref={accountMenuRef}>
-              <button className="account-btn" ref={accountBtnRef} onClick={() => {
-                if (!accountOpen && accountBtnRef.current) {
-                  const r = accountBtnRef.current.getBoundingClientRect();
-                  setAccountDropPos({ top: r.bottom + 6, left: r.left });
-                }
-                setAccountOpen(!accountOpen);
-              }}>
-                {auth.status === "signedIn" && auth.profile?.avatarUrl ? (
-                  <img className="account-avatar" src={auth.profile.avatarUrl} alt="" />
-                ) : auth.status === "signedIn" ? (
-                  <span className="account-initials">
-                    {(auth.profile?.displayName || "?")[0].toUpperCase()}
-                  </span>
-                ) : (
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" style={{ opacity: 0.5 }}>
-                    <circle cx="8" cy="6" r="3"/><path d="M2.5 14c0-3 2.5-4.5 5.5-4.5s5.5 1.5 5.5 4.5"/>
-                  </svg>
-                )}
-                <span>{auth.status === "signedIn" ? (auth.profile?.displayName || "Account") : "Sign in"}</span>
-              </button>
-              {accountOpen && accountDropPos && (
-                <div className="quick-drop quick-drop-fixed"
-                  style={{ position: "fixed", top: accountDropPos.top, left: accountDropPos.left }}>
-                  {auth.status === "signedIn" ? (
-                    <>
-                      <button className="quick-item" onClick={() => { openUrl("https://cadence.app/account"); setAccountOpen(false); }}>
-                        Account
-                      </button>
-                      <button className="quick-item" onClick={() => { openUrl("https://cadence.app/account"); setAccountOpen(false); }}>
-                        Manage subscription
-                      </button>
-                      <button className="quick-item" onClick={() => { authSignOut(); setAccountOpen(false); }}>
-                        Sign out
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      className="quick-item"
-                      disabled={authInFlight}
-                      onClick={() => { authSignIn(); setAccountOpen(false); }}
-                    >
-                      {authInFlight ? "Opening browser…" : "Sign in / Create account"}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
         </div>
 
-        {/* Library switcher — always shows both libraries */}
+        {/* Library switcher — All, rekordbox, Serato */}
         <div className="lib-switcher">
           <button
+            className={`lib-switch-btn lib-btn-all ${activeLib === "all" ? "active" : ""}`}
+            onClick={() => { setActiveLib("all"); if (!view.startsWith("library-")) setView("library-all"); }}
+          >
+            <span className="lib-dot lib-dot-all"/>
+            All Libraries
+            <span className="lib-count"><span className="lib-dedup-hint">unique</span> {allTrackCount.toLocaleString()}</span>
+          </button>
+          <button
             className={`lib-switch-btn lib-btn-rb ${activeLib === "rekordbox" ? "active" : ""}`}
-            onClick={() => setActiveLib("rekordbox")}
+            onClick={() => { setActiveLib("rekordbox"); if (!view.startsWith("library-")) setView("library-all"); }}
           >
             <span className="lib-dot lib-dot-rb"/>
             rekordbox
@@ -529,7 +625,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </button>
           <button
             className={`lib-switch-btn lib-btn-sr ${activeLib === "serato" ? "active" : ""}`}
-            onClick={() => setActiveLib("serato")}
+            onClick={() => { setActiveLib("serato"); if (!view.startsWith("library-")) setView("library-all"); }}
           >
             <span className="lib-dot lib-dot-sr"/>
             Serato
@@ -544,15 +640,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               Health
               <span className={`nav-caret${collapsedSections.has("Health") ? " collapsed" : ""}`}>›</span>
             </button>
-            {!collapsedSections.has("Health") && NAV_HEALTH.map(it => (
-              <button key={it.id}
-                className={`nav-item${view === it.id ? " active" : ""}`}
-                onClick={() => { setView(it.id); setActivePlaylistId(null); }}>
-                <span className="nav-icon">{it.icon}</span>
-                {it.label}
-                {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
-              </button>
-            ))}
+            <div className={`nav-section-body${collapsedSections.has("Health") ? " collapsed" : ""}`}>
+              {NAV_HEALTH.map(it => (
+                <button key={it.id}
+                  data-nav-id={`nav-${it.id}`}
+                  className={`nav-item${view === it.id ? " active" : ""}`}
+                  onClick={() => selectNavItem(it.id, "Health")}>
+                  <span className="nav-icon">{it.icon}</span>
+                  {it.label}
+                  {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* ═══ Library — top-level section ═══ */}
@@ -561,13 +660,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               Library
               <span className={`nav-caret${collapsedSections.has("Library") ? " collapsed" : ""}`}>›</span>
             </button>
-            {!collapsedSections.has("Library") && (
-              <>
+            <div className={`nav-section-body${collapsedSections.has("Library") ? " collapsed" : ""}`}>
                 {/* Direct items: Recently Added, All Tracks */}
                 {NAV_LIBRARY.map(it => (
                   <button key={it.id}
+                    data-nav-id={`nav-${it.id}`}
                     className={`nav-item${view === it.id ? " active" : ""}`}
-                    onClick={() => { setView(it.id); setActivePlaylistId(null); }}>
+                    onClick={() => selectNavItem(it.id, "Library")}>
                     <span className="nav-icon">{it.icon}</span>
                     {it.label}
                     {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
@@ -577,9 +676,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 {/* ── Playlists subsection (under All Tracks) ── */}
                 {(() => {
                   const plCollapsed = collapsedSections.has("Playlists");
-                  const treeNodes = activeLib === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
+                  const treeNodes = activeLib === "all"
+                    ? [...playlistTree.rekordbox, ...playlistTree.serato]
+                    : activeLib === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
                   const activeNodes = treeNodes.filter(n => !SYSTEM_PLAYLIST_NAMES.has(n.name));
-                  const libFolderState = folderOpen[activeLib] || {};
+                  const libFolderState = activeLib === "all"
+                    ? { ...folderOpen["rekordbox"], ...folderOpen["serato"] }
+                    : (folderOpen[activeLib] || {});
                   const isFolderOpen = (id: string, depth: number) =>
                     id in libFolderState ? libFolderState[id] : depth === 0;
 
@@ -639,8 +742,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   );
                 })()}
 
-              </>
-            )}
+            </div>
           </div>
 
           {/* ═══ Prep — top-level section ═══ */}
@@ -649,14 +751,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               Prep
               <span className={`nav-caret${collapsedSections.has("Prep") ? " collapsed" : ""}`}>›</span>
             </button>
-            {!collapsedSections.has("Prep") && NAV_PREP.map(it => (
-              <button key={it.id}
-                className={`nav-item${view === it.id ? " active" : ""}`}
-                onClick={() => { setView(it.id); setActivePlaylistId(null); }}>
-                <span className="nav-icon">{it.icon}</span>
-                {it.label}
-              </button>
-            ))}
+            <div className={`nav-section-body${collapsedSections.has("Prep") ? " collapsed" : ""}`}>
+              {NAV_PREP.map(it => (
+                <button key={it.id}
+                  data-nav-id={`nav-${it.id}`}
+                  className={`nav-item${view === it.id ? " active" : ""}`}
+                  onClick={() => selectNavItem(it.id, "Prep")}>
+                  <span className="nav-icon">{it.icon}</span>
+                  {it.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {/* ═══ Organize — separate top-level section ═══ */}
@@ -665,17 +770,58 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               Organize
               <span className={`nav-caret${collapsedSections.has("Organize") ? " collapsed" : ""}`}>›</span>
             </button>
-            {!collapsedSections.has("Organize") && NAV_ORGANIZE.map(it => (
-              <button key={it.id}
-                className={`nav-item${view === it.id ? " active" : ""}`}
-                onClick={() => { setView(it.id); setActivePlaylistId(null); }}>
-                <span className="nav-icon">{it.icon}</span>
-                {it.label}
-              </button>
-            ))}
+            <div className={`nav-section-body${collapsedSections.has("Organize") ? " collapsed" : ""}`}>
+              {NAV_ORGANIZE.map(it => (
+                <button key={it.id}
+                  data-nav-id={`nav-${it.id}`}
+                  className={`nav-item${view === it.id ? " active" : ""}`}
+                  onClick={() => selectNavItem(it.id, "Organize")}>
+                  <span className="nav-icon">{it.icon}</span>
+                  {it.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
+        {/* ═══ Account + Settings — pinned to bottom ═══ */}
+        <div className="nav-group nav-group-settings">
+          {auth.status === "signedIn" ? (
+            <button
+              className={`nav-item nav-item-account${view === "account" ? " active" : ""}`}
+              onClick={() => setView("account")}
+            >
+              <span className="nav-account-initials">
+                {(auth.profile?.displayName || "?")[0].toUpperCase()}
+              </span>
+              <span className="nav-account-name">{auth.profile?.displayName || "Account"}</span>
+              <span className={`plan-badge plan-badge-${plan}`}>
+                {(plan === "max" || plan === "friends_family") && <span style={{ marginRight: 1 }}>✦</span>}
+                {plan === "friends_family" ? "Max" : plan.charAt(0).toUpperCase() + plan.slice(1)}
+              </span>
+            </button>
+          ) : (
+            <button
+              className="nav-item nav-item-signin"
+              onClick={() => authSignIn()}
+            >
+              <span className="nav-icon">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 2H3a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/><path d="M10 11l4-3-4-3"/><path d="M14 8H6"/>
+                </svg>
+              </span>
+              Sign in
+            </button>
+          )}
+          <button
+            data-nav-id="nav-settings"
+            className={`nav-item${view === "settings" ? " active" : ""}`}
+            onClick={() => setView("settings")}
+          >
+            <span className="nav-icon">&#x2699;</span>
+            Settings
+          </button>
+        </div>
       </nav>
 
       {/* ── Main ── */}
@@ -693,12 +839,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         }} />
 
         {/* ── Topbar ── */}
-        <header className="topbar" onMouseDown={handleDrag}>
+        <header className="topbar" data-tauri-drag-region onMouseDown={handleDrag}>
           <span className="topbar-title">{viewTitle}</span>
 
           {/* Search */}
           <div className="search-wrap">
-            <span className="search-icon">⌕</span>
+            <span className="search-icon">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                <circle cx="7" cy="7" r="5"/>
+                <path d="M11 11l3.5 3.5"/>
+              </svg>
+            </span>
             <input
               className="search-bar"
               type="text"
@@ -721,7 +872,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     {s.items.map(it => (
                       <button key={it.id} className="quick-item"
                         onClick={() => {
-                          if (!String(it.id).startsWith("_")) setView(it.id);
+                          if (it.id === "_settings") setView("settings" as ActiveView);
+                          else if (it.id === "_analyze") { handleStartScan(); }
+                          else if (!String(it.id).startsWith("_")) setView(it.id);
                           setQuickOpen(false);
                         }}>
                         <span className="quick-item-label">{it.label}</span>
@@ -734,22 +887,135 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
           </div>
 
-          {/* Health quick-access */}
+          {/* Health tray — CleanMyMac-style slide-out */}
           <div className="health-quick-wrap" ref={healthMenuRef}>
-            <button className="quick-btn" onClick={() => setHealthOpen(!healthOpen)}>
+            <button className={`quick-btn${scanState.status === "done" ? " health-btn-done" : ""}`} onClick={() => setHealthOpen(!healthOpen)}>
+              {scanState.status === "running" ? (
+                <span className="health-btn-spinner" />
+              ) : scanState.status === "done" ? (
+                <span className="health-btn-dot" />
+              ) : null}
               ◎ Health
             </button>
             {healthOpen && (
-              <div className="quick-drop">
-                {HEALTH_ITEMS.map(it => (
-                  <button key={it.id}
-                    className={`quick-item${view === it.id ? " active" : ""}`}
-                    onClick={() => { setView(it.id); setHealthOpen(false); }}>
-                    <span className="quick-item-icon">{it.icon}</span>
-                    <span className="quick-item-label">{it.label}</span>
-                    {navCounts[it.id] && <span className="quick-count">{navCounts[it.id]}</span>}
-                  </button>
-                ))}
+              <div className="health-tray">
+                {/* ── Idle: prompt to analyze ── */}
+                {scanState.status === "idle" && (
+                  <div className="ht-idle">
+                    <div className="ht-idle-icon">
+                      <svg width="32" height="32" viewBox="0 0 20 20" fill="none" aria-hidden>
+                        <rect x="1"  y="4"  width="3" height="12" rx="1.5" fill="#E8A93E" opacity="0.5"/>
+                        <rect x="6"  y="7"  width="3" height="7"  rx="1.5" fill="#D85C74" opacity="0.5"/>
+                        <rect x="11" y="2"  width="3" height="16" rx="1.5" fill="#C47AAC" opacity="0.5"/>
+                        <rect x="16" y="5"  width="3" height="10" rx="1.5" fill="#6656B2" opacity="0.5"/>
+                      </svg>
+                    </div>
+                    <div className="ht-idle-title">Library Health</div>
+                    <div className="ht-idle-desc">
+                      {totalTracks > 0
+                        ? `${totalTracks.toLocaleString()} tracks ready to analyze`
+                        : "Connect a library to get started"}
+                    </div>
+                    <button className="ht-analyze-btn" onClick={() => { handleStartScan(); }}>
+                      Analyze Library
+                    </button>
+                  </div>
+                )}
+
+                {/* ── Running: progress ── */}
+                {scanState.status === "running" && (() => {
+                  const pct = Math.round(scanState.progress);
+                  const r = 24, circ = 2 * Math.PI * r;
+                  const dashLen = (pct / 100) * circ;
+                  return (
+                  <div className="ht-running">
+                    <div className="ht-progress-wrap">
+                      <div className="ht-progress-ring">
+                        <svg width="56" height="56" viewBox="0 0 56 56">
+                          <circle cx="28" cy="28" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3"/>
+                          <circle cx="28" cy="28" r={r} fill="none"
+                            stroke="url(#htGrad)" strokeWidth="3" strokeLinecap="round"
+                            strokeDasharray={`${dashLen} ${circ - dashLen}`}
+                            transform="rotate(-90 28 28)"
+                            style={{ transition: "stroke-dasharray 0.35s ease" }}
+                          />
+                          <defs>
+                            <linearGradient id="htGrad" x1="0" y1="0" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+                              <stop offset="0%" stopColor="#E8A93E"/>
+                              <stop offset="100%" stopColor="#D85C74"/>
+                            </linearGradient>
+                          </defs>
+                        </svg>
+                        <span className="ht-progress-num">{pct}%</span>
+                      </div>
+                      <div className="ht-progress-info">
+                        <div className="ht-progress-title">Analyzing…</div>
+                        <div className="ht-progress-phase">{scanState.phase}</div>
+                      </div>
+                    </div>
+                  </div>
+                  );
+                })()}
+
+                {/* ── Done: live health stats ── */}
+                {scanState.status === "done" && (() => {
+                  const total = Object.values(healthCounts).reduce((a, b) => a + b, 0);
+                  const score = totalTracks > 0
+                    ? Math.max(0, Math.min(99, Math.round(100 - (total / totalTracks) * 300)))
+                    : 76;
+                  return (
+                    <div className="ht-done">
+                      {/* Score header */}
+                      <div className="ht-score-row">
+                        <div className="ht-score-ring">
+                          <svg width="44" height="44" viewBox="0 0 44 44">
+                            <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3"/>
+                            <circle cx="22" cy="22" r="18" fill="none"
+                              stroke={score >= 80 ? "#4ade80" : score >= 60 ? "#E8A93E" : "#D85C74"}
+                              strokeWidth="3" strokeLinecap="round"
+                              strokeDasharray={`${(score / 100) * 113.1} ${113.1 - (score / 100) * 113.1}`}
+                              transform="rotate(-90 22 22)"
+                            />
+                          </svg>
+                          <span className="ht-score-num">{Math.max(20, score)}</span>
+                        </div>
+                        <div className="ht-score-info">
+                          <div className="ht-score-label">Library Health</div>
+                          <div className="ht-score-status">
+                            {score >= 80 ? "Great shape" : score >= 60 ? "Good — some issues" : "Needs attention"}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Issue rows */}
+                      <div className="ht-issues">
+                        {HEALTH_TRAY_ITEMS.map(item => {
+                          const count = healthCounts[item.key];
+                          return (
+                            <button key={item.id} className="ht-issue-row"
+                              onClick={() => { setView(item.id); setHealthOpen(false); }}>
+                              <span className="ht-issue-icon" style={{ color: item.color }}>{item.icon}</span>
+                              <span className="ht-issue-label">{item.label}</span>
+                              <span className="ht-issue-count" style={count > 0 ? { color: item.color } : undefined}>
+                                {count > 0 ? count : "✓"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Footer actions */}
+                      <div className="ht-footer">
+                        <button className="ht-footer-btn" onClick={() => { setView("health-overview"); setHealthOpen(false); }}>
+                          Full Overview
+                        </button>
+                        <button className="ht-footer-btn ht-footer-rescan" onClick={() => { handleStartScan(); }}>
+                          Re-scan
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -759,7 +1025,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
         {/* ── Content routing ── */}
         {isLibraryView ? (
-          <div className="content-bleed">
+          <div className="content-bleed" key="panel-library">
             <LibraryPanel
               activeView={view}
               search={search}
@@ -771,12 +1037,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               membershipPaths={membershipPaths}
               membershipLoading={membershipLoading}
               preloadedTracks={preloadedTracks}
-              playlistCount={playlists.filter(p => p.kind === "playlist" && (activeLib === "rekordbox" ? p.source === "rekordbox" : p.source === "serato")).length}
+              playlistCount={playlists.filter(p => p.kind === "playlist" && (activeLib === "all" || (activeLib === "rekordbox" ? p.source === "rekordbox" : p.source === "serato"))).length}
               totalLibraryTracks={totalTracks}
             />
           </div>
         ) : isHealthView ? (
-          <div className="content-bleed">
+          <div className="content-bleed" key="panel-health">
             <HealthPanel
               activeView={view}
               onNavigate={setView}
@@ -788,48 +1054,164 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             />
           </div>
         ) : (
-          <div className="content">
+          <div className="content" key={`panel-${view}`}>
             {/* Organize — File Consolidator */}
             {view === "organize" && (
               <OrganizePanel onUnknownArtistsFlagged={(n) => setHealthCounts(prev => ({ ...prev, unknownArtists: prev.unknownArtists + n }))} />
             )}
 
             {/* Music Stores */}
-            {view === "stores" && (
-              <div className="stores-grid">
-                {[
-                  { name: "Beatport", icon: "🎧", color: "#00d4ff" },
-                  { name: "SoundCloud", icon: "☁", color: "#ff5500" },
-                  { name: "Apple Music", icon: "🎵", color: "#fc3c44" },
-                  { name: "Spotify", icon: "🟢", color: "#1db954" },
-                  { name: "BeatSource", icon: "♪", color: "#6656B2" },
-                ].map(s => (
-                  <div key={s.name} className="glass-card store-card">
-                    <div className="store-card-icon" style={{
-                      background: `${s.color}14`, border: `1px solid ${s.color}22`,
-                      color: s.color,
-                    }}>{s.icon}</div>
-                    <div className="store-card-name">{s.name}</div>
-                    <div className="store-card-desc">Search & enrich</div>
+            {view === "stores" && <StoresPanel />}
+
+            {/* Prep */}
+            {["prep-sets", "prep-suggestions"].includes(view) && (
+              <PrepPanel activeView={view as ActiveView} />
+            )}
+
+            {/* Account */}
+            {view === "account" && (
+              <div className="sp-root">
+                {auth.status !== "signedIn" ? (
+                  /* ── Signed out state ── */
+                  <div className="sp-sections">
+                    <div className="sp-section" style={{ textAlign: "center", padding: "48px 24px" }}>
+                      <div style={{ width: 56, height: 56, borderRadius: "50%", background: "linear-gradient(135deg, var(--accent-orange), var(--accent-pink))", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                      </div>
+                      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text-1)", marginBottom: 6 }}>Sign in to Cadence</div>
+                      <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 24, lineHeight: 1.5, maxWidth: 280, margin: "0 auto 24px" }}>Sync your preferences, unlock features, and manage your subscription</div>
+                      <button className="acct-cta-btn" onClick={() => authSignIn()}>
+                        Sign in
+                      </button>
+                    </div>
                   </div>
-                ))}
+                ) : (
+                  /* ── Signed in state ── */
+                  <div className="sp-sections">
+                    {/* Profile card */}
+                    <div className="acct-profile-card">
+                      <div className="acct-avatar">
+                        {auth.profile?.avatarUrl
+                          ? <img src={auth.profile.avatarUrl} alt="" className="acct-avatar-img" />
+                          : <span className="acct-avatar-letter">{(auth.profile?.displayName || "?")[0].toUpperCase()}</span>
+                        }
+                      </div>
+                      <div className="acct-profile-info">
+                        <div className="acct-name">{auth.profile?.displayName || "Cadence User"}</div>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
+                          {entitlements.subscription?.isComp && (
+                            <span style={{ fontSize: 10, fontWeight: 500, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Complimentary</span>
+                          )}
+                          <span className={`plan-badge plan-badge-${plan}`} style={{ fontSize: 10, padding: "2px 8px" }}>
+                            {(plan === "max" || plan === "friends_family") && <span style={{ marginRight: 2 }}>✦</span>}
+                            {plan === "friends_family" ? "Max" : plan.charAt(0).toUpperCase() + plan.slice(1)}
+                          </span>
+                          {entitlements.subscription && !entitlements.subscription.isComp && (
+                            <span style={{ fontSize: 10, color: "var(--text-3)" }}>
+                              · Renews {new Date(entitlements.subscription.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Subscription details */}
+                    <div className="sp-section">
+                      <h3 className="sp-section-title">Subscription</h3>
+                      <div className="acct-detail-grid">
+                        <div className="acct-detail">
+                          <div className="acct-detail-label">Plan</div>
+                          <div className="acct-detail-value">
+                            {plan === "friends_family" ? "Max — Friends & Family" : plan === "free" ? "Free" : plan.charAt(0).toUpperCase() + plan.slice(1)}
+                          </div>
+                        </div>
+                        {entitlements.subscription && (
+                          <>
+                            <div className="acct-detail">
+                              <div className="acct-detail-label">Status</div>
+                              <div className="acct-detail-value" style={{ textTransform: "capitalize" }}>
+                                <span className={`acct-status-dot ${entitlements.subscription.status === "active" ? "active" : ""}`} />
+                                {entitlements.subscription.status}
+                              </div>
+                            </div>
+                            <div className="acct-detail">
+                              <div className="acct-detail-label">Renews</div>
+                              <div className="acct-detail-value">{new Date(entitlements.subscription.currentPeriodEnd).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}</div>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Manage section */}
+                    <div className="sp-section">
+                      <h3 className="sp-section-title">Manage</h3>
+                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: "https://cadencedj.com/account/devices" })}>
+                          Devices & Transfers
+                          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
+                        </button>
+                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: "https://cadencedj.com/account" })}>
+                          Account Settings
+                          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
+                        </button>
+                        {plan === "free" && (
+                          <button className="acct-cta-btn" style={{ marginTop: 4 }} onClick={() => invoke("open_url_fallback", { url: "https://cadencedj.com/pricing" })}>
+                            Upgrade Plan
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Sign out */}
+                    <div className="sp-section">
+                      <button className="acct-signout-btn" onClick={() => { authSignOut(); toast.info("Signed out"); setView("settings"); }}>
+                        Sign Out
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
-            {/* Generic placeholders */}
-            {["prep-sets", "prep-suggestions"].includes(view) && (
-              <div className="glass-card panel-placeholder">
-                <div className="panel-placeholder-icon">
-                  {ALL_NAV_ITEMS.find(i => i.id === view)?.icon}
-                </div>
-                <div className="panel-placeholder-title">{VIEW_TITLES[view]}</div>
-                <div className="panel-placeholder-desc">This panel is ready to be built.</div>
-              </div>
+            {/* Settings */}
+            {view === "settings" && (
+              <SettingsPanel
+                theme={settingsTheme}
+                onThemeChange={handleThemeChange}
+                defaultSource={settingsSource}
+                onDefaultSourceChange={handleDefaultSourceChange}
+              />
             )}
           </div>
         )}
 
-{/* Status bar is rendered inside LibraryPanel / HealthPanel — no duplicate footer */}
+        {/* ── Global status bar — always visible ── */}
+        {!isLibraryView && (
+          <div className="app-statusbar">
+            <span className="app-statusbar-context">
+              {isHealthView && scanState.status === "done" ? (
+                <>
+                  <span style={{ color: "rgba(74,222,128,0.75)" }}>✓ Analysis complete</span>
+                  <div className="app-statusbar-divider"/>
+                  <span>{Object.values(healthCounts).reduce((a, b) => a + b, 0)} issues found</span>
+                </>
+              ) : isHealthView && scanState.status === "running" ? (
+                <>
+                  <span style={{ color: "rgba(232,169,62,0.75)" }}>⟳ Analyzing…</span>
+                  <div className="app-statusbar-divider"/>
+                  <span>{Math.round(scanState.progress)}%</span>
+                </>
+              ) : isHealthView ? (
+                <span>Library Health</span>
+              ) : (
+                <span>{VIEW_TITLES[view] || view}</span>
+              )}
+            </span>
+            <div className="app-statusbar-spacer"/>
+            <span className="app-statusbar-version">Cadence v0.5.3</span>
+          </div>
+        )}
       </div>
 
       {/* Tooltip overlay — shown on first run after scan completes */}

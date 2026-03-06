@@ -15,7 +15,8 @@ const footerColumns = [
     title: "Resources",
     links: [
       { label: "Guides", href: siteConfig.links.blog },
-      { label: "How It Works", href: siteConfig.links.howItWorks },
+      { label: "Support", href: siteConfig.links.support },
+      { label: "Status", href: siteConfig.links.status },
     ],
   },
   {

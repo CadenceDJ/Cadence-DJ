@@ -36,7 +36,7 @@ export default function HowItWorksPage() {
           />
 
           <ol className="space-y-12">
-            {howItWorksSteps.map((step, i) => (
+            {howItWorksSteps.map((step) => (
               <li key={step.step} className="relative flex gap-6 sm:gap-8">
                 {/* Step number */}
                 <div className="relative z-10 flex h-16 w-16 shrink-0 items-center justify-center">

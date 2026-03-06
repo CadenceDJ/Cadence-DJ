@@ -26,6 +26,8 @@ export const siteConfig = {
     blog: "/guides",
     privacy: "/privacy",
     terms: "/terms",
+    support: "/support",
+    status: "/status",
   },
   colors: {
     rb: "#ff9f0a",
@@ -35,8 +37,6 @@ export const siteConfig = {
     gradientEnd: "#783cdc",
   },
 } as const;
-
-export type SiteConfig = typeof siteConfig;
 
 /** Feature list used on Home + Product pages */
 export const features = [

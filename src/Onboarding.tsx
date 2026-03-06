@@ -1,19 +1,10 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, Fragment } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
+import { useEntitlements } from "./auth/useEntitlements.ts";
 import { camelotColor } from "./camelot";
 
-/**
- * Module-level guard: the onboarding 75%-resize must run exactly once per
- * process lifetime.  Without this, React StrictMode double-mounts or an
- * unmount→remount cycle would re-query `currentMonitor()` and re-size the
- * window (possibly to a *different* monitor's 75 %, giving the user the
- * impression the window "auto-resized on display change").
- */
-let _onboardingResized = false;
 
 // ── Types (consumed by App.tsx) ───────────────────────────
 export interface UserPreferences {
@@ -22,10 +13,11 @@ export interface UserPreferences {
   trackDensity:  "compact" | "comfortable" | "spacious";
   topFeatures:   string[];
   dismissedTooltipIds?: TooltipId[];
-  importSource?: "rekordbox" | "serato" | "none" | "unset";
+  importSource?: "all" | "rekordbox" | "serato" | "none" | "unset";
   importPath?:      string;
   libraryLocation?: string;
   collapsedSections?: string[];   // sidebar sections that are collapsed
+  displaySize?: "compact" | "default" | "large";
 }
 
 export interface DetectedLibrary {
@@ -45,13 +37,13 @@ interface OnboardingProps {
 }
 
 // ── Feature cards ─────────────────────────────────────────
-const FEATURES = [
+const FEATURES: { id: string; label: string; sub: string; color: string; minPlan?: "pro" | "max" }[] = [
   { id: "clean", label: "Clean My Library", sub: "Duplicates, orphans, and scattered files consolidated into one folder", color: "#E8A93E" },
   { id: "quality", label: "Check Audio Quality", sub: "Flag low-bitrate and clipping tracks", color: "#28c840" },
   { id: "analyze", label: "Analyze Tracks", sub: "BPM, key, and beatgrid on demand", color: "#00d4ff" },
-  { id: "sets", label: "AI Set Builder", sub: "Smart suggestions for setlists and mixing", color: "#D85C74" },
-  { id: "organize", label: "Organize Files", sub: "Move scattered files into tidy folders", color: "#ff6b6b" },
-  { id: "sync", label: "Sync With DJ Apps", sub: "Push changes back to rekordbox & Serato", color: "#5ac8fa" },
+  { id: "sets", label: "AI Set Builder", sub: "Smart suggestions for setlists and mixing", color: "#D85C74", minPlan: "max" },
+  { id: "organize", label: "Organize Files", sub: "Move scattered files into tidy folders", color: "#ff6b6b", minPlan: "pro" },
+  { id: "sync", label: "Sync With DJ Apps", sub: "Push changes back to rekordbox & Serato", color: "#5ac8fa", minPlan: "pro" },
 ];
 
 const KEY_EXAMPLES = [
@@ -82,33 +74,30 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const [density, setDensity] = useState<"compact" | "comfortable" | "spacious">("comfortable");
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
   const [systemDark, setSystemDark] = useState(true);
-  const [finderDialog, setFinderDialog] = useState<string | null>(null);
+  const [, setFinderDialog] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const titleBarRef = useRef<HTMLDivElement>(null);
-  const { auth, signIn: authSignIn, inFlight: authInFlight } = useAuth();
-  const [previewRan, setPreviewRan] = useState(false);
+  const { auth, signIn: authSignIn, cancelSignIn, inFlight: authInFlight } = useAuth();
+  const { plan } = useEntitlements();
 
-  // ── Resize window to 75% of display for onboarding (once per process) ──
-  // Guarded by _onboardingResized so React StrictMode double-mounts, or an
-  // unmount→remount cycle, cannot re-fire and change the window size.
-  // App.tsx applyLaunchWindowMode handles maximize on completion.
+  // ── Fetch pricing from website (single source of truth) ──
+  interface PricingFeature { label: string; free: boolean; pro: boolean; max: boolean }
+  interface PricingPlan { id: string; name: string; monthly: string; annual: string; period: { monthly: string; annual: string }; savings: string | null; badge: string | null; devices: string }
+  const [remotePlans, setRemotePlans] = useState<PricingPlan[] | null>(null);
+  const [remoteFeatures, setRemoteFeatures] = useState<PricingFeature[] | null>(null);
+  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("annual");
+
   useEffect(() => {
-    if (_onboardingResized) return;          // already ran this process
-    _onboardingResized = true;
-
-    (async () => {
-      const win = getCurrentWindow();
-      const factor = await win.scaleFactor();
-      const monitor = await currentMonitor();
-      if (monitor) {
-        const sw = monitor.size.width  / factor;
-        const sh = monitor.size.height / factor;
-        const newW = Math.round(sw * 0.75);
-        const newH = Math.round(sh * 0.75);
-        await win.setSize(new (await import("@tauri-apps/api/dpi")).LogicalSize(newW, newH));
-        await win.center();
-      }
-    })();
+    let cancelled = false;
+    fetch("https://cadencedj.com/api/pricing")
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
+        if (cancelled) return;
+        if (data.plans) setRemotePlans(data.plans);
+        if (data.comparisonFeatures) setRemoteFeatures(data.comparisonFeatures);
+      })
+      .catch(() => { /* use hardcoded fallback */ });
+    return () => { cancelled = true; };
   }, []);
 
   // Derive library info from detected prop
@@ -187,7 +176,11 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
     setAnimating(true);
     setTimeout(() => { setStep(next); setAnimating(false); }, 350);
   };
-  const handleContinue = () => { if (step < TOTAL_STEPS - 1) go(step + 1); };
+  const handleContinue = () => {
+    // Block advancing past the plans screen (step 1) without signing in
+    if (step === 1 && auth.status !== "signedIn") return;
+    if (step < TOTAL_STEPS - 1) go(step + 1);
+  };
   const handleBack = () => { if (step > 0) go(step - 1); };
   const toggleFeature = (id: string) => {
     if (selectedFeatures.includes(id)) setSelectedFeatures(selectedFeatures.filter(f => f !== id));
@@ -196,12 +189,15 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
   // Complete onboarding
   const handleFinish = () => {
+    // Map track density to CSS zoom display size
+    const displaySize = density === "compact" ? "compact" as const : density === "spacious" ? "large" as const : "default" as const;
     onComplete({
       exportFormat: keyFormat,
       theme,
       trackDensity: density,
       topFeatures: selectedFeatures,
       importSource: importSource as UserPreferences["importSource"],
+      displaySize,
     });
   };
 
@@ -211,6 +207,28 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>{title}</h2>
       <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>{subtitle}</p>
     </div>
+  );
+
+  // Check if a feature's minimum plan is met by the current plan
+  const planRank = { free: 0, pro: 1, max: 2, friends_family: 2 } as const;
+  const isLocked = (minPlan?: "pro" | "max") => {
+    if (!minPlan) return false;
+    return planRank[plan] < planRank[minPlan];
+  };
+
+  // Plan badge for features
+  const PlanBadge = ({ tier }: { tier: "pro" | "max" }) => (
+    <span style={{
+      fontSize: 9, fontWeight: 800, textTransform: "uppercase" as const,
+      letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6,
+      background: tier === "max"
+        ? "linear-gradient(135deg, rgba(102,86,178,0.2), rgba(216,92,116,0.2))"
+        : "linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2))",
+      color: tier === "max" ? "#6656B2" : "#E8A93E",
+      border: `1px solid ${tier === "max" ? "rgba(102,86,178,0.3)" : "rgba(232,169,62,0.3)"}`,
+    }}>
+      {tier === "max" ? "Max" : "Pro"}
+    </span>
   );
 
   // Recommended badge
@@ -236,7 +254,23 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         @keyframes wordmarkShine { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
         @keyframes orangeShine { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
         @keyframes blueShine { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+        @keyframes spin { to { transform: rotate(360deg); } }
       `}</style>
+
+      {/* Dim overlay when sign-in is in flight */}
+      {authInFlight && (
+        <div style={{
+          position: "absolute", inset: 0, zIndex: 15,
+          background: "rgba(0,0,0,0.4)", backdropFilter: "blur(2px)",
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12,
+          transition: "opacity 0.3s", pointerEvents: "all",
+        }}>
+          <div style={{ width: 32, height: 32, border: "3px solid rgba(232,169,62,0.3)", borderTopColor: "#E8A93E", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+          <div style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>Waiting for sign-in…</div>
+          <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)" }}>Complete sign-in in your browser</div>
+          <button onClick={() => cancelSignIn()} style={{ marginTop: 8, background: "none", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, padding: "6px 16px", color: "rgba(255,255,255,0.6)", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
+        </div>
+      )}
 
       {/* Background orbs */}
       <div style={{ position: "absolute", inset: 0, zIndex: 0, pointerEvents: "none", opacity: isDark ? 1 : 0.2, transition: "opacity 0.5s" }} aria-hidden>
@@ -245,31 +279,13 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         <div style={{ position: "absolute", inset: 0, background: isDark ? "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.5) 100%)" : "radial-gradient(ellipse at center, transparent 40%, rgba(255,255,255,0.5) 100%)" }} />
       </div>
 
-      {/* Titlebar drag zone + traffic lights */}
-      <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as any}>
-        <div style={{ position: "absolute", top: 18, left: 18, display: "flex", gap: 8, zIndex: 21, WebkitAppRegion: "no-drag" } as any}>
-          {[
-            { bg: "#ff5f57", hover: "#e0443e", action: () => getCurrentWindow().close() },
-            { bg: "#febc2e", hover: "#d5a019", action: () => getCurrentWindow().minimize() },
-            { bg: "#28c840", hover: "#1aab29", action: () => getCurrentWindow().toggleMaximize() },
-          ].map((btn, i) => (
-            <div
-              key={i}
-              role="button"
-              tabIndex={-1}
-              onClick={btn.action}
-              style={{ width: 12, height: 12, borderRadius: "50%", background: btn.bg, cursor: "pointer", transition: "background 0.15s" }}
-              onMouseEnter={e => (e.currentTarget.style.background = btn.hover)}
-              onMouseLeave={e => (e.currentTarget.style.background = btn.bg)}
-            />
-          ))}
-        </div>
-      </div>
+      {/* Titlebar drag zone (native traffic lights via titleBarStyle: Overlay) */}
+      <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as any} />
 
       {/* Slide container */}
       <div style={{
         flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        padding: "50px 48px 20px", position: "relative", zIndex: 5, overflow: "auto",
+        padding: "40px 48px 20px", position: "relative", zIndex: 5, overflow: "auto",
         opacity: animating ? 0 : 1, transform: animating ? `translateX(${direction * -30}px)` : "translateX(0)",
         transition: "all 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
       }}>
@@ -308,56 +324,67 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
           </div>
         )}
 
-        {/* ═══ STEP 1: CONNECT ═══ */}
-        {step === 1 && (() => {
+        {/* ═══ STEP 2: CONNECT ═══ */}
+        {step === 2 && (() => {
           const bothFound = hasRb && hasSr;
           const sources = [
-            { id: "rekordbox", name: "rekordbox", tracks: rbCount, clr: "#E8A93E", found: hasRb, desc: "BPM, key, beatgrids & hot cues preserved" },
-            { id: "serato", name: "Serato DJ", tracks: srCount, clr: "#00d4ff", found: hasSr, desc: "Crates, BPM, key & beatgrid analysis preserved" },
+            { id: "all", name: "All Libraries", tracks: rbCount + srCount, clr: "#4ade80", found: hasRb && hasSr, desc: "Merge rekordbox & Serato into one unified view", pro: true },
+            { id: "rekordbox", name: "rekordbox", tracks: rbCount, clr: "#E8A93E", found: hasRb, desc: "BPM, key, beatgrids & hot cues preserved", pro: false },
+            { id: "serato", name: "Serato DJ", tracks: srCount, clr: "#00d4ff", found: hasSr, desc: "Crates, BPM, key & beatgrid analysis preserved", pro: false },
           ];
           const selectSource = (id: string) => {
             setImportSource(id);
-            if (id === "import") setFinderDialog("import");
-            else if (id === "none") setFinderDialog("fresh");
-            else setFinderDialog(null);
+            setFinderDialog(null);
           };
           return (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, width: "100%", maxWidth: 640 }}>
             <Head title="Connect Your Library" sub={bothFound ? "Two DJ libraries found on this Mac. Choose one to start with." : "Select a library to get started."} />
             <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
               {sources.map(s => {
-                const off = !s.found;
+                const proLocked = s.pro && isLocked("pro");
+                const off = !s.found || proLocked;
                 return (
-                <div key={s.id} role="button" tabIndex={0} style={{ ...glass, padding: "18px 20px", display: "flex", gap: 16, alignItems: "center", cursor: off ? "not-allowed" : "pointer", opacity: off ? 0.4 : 1, minHeight: 64, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === s.id && !off ? { border: `1px solid ${s.clr}50`, background: `${s.clr}0a` } : {}) }} onClick={(e) => { e.stopPropagation(); if (!off) selectSource(s.id); }}>
+                <div key={s.id} role="button" tabIndex={0} style={{ ...glass, padding: "18px 20px", display: "flex", gap: 16, alignItems: "center", cursor: off ? "not-allowed" : "pointer", opacity: off ? (proLocked ? 0.5 : 0.4) : 1, minHeight: 64, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === s.id && !off ? { border: `1px solid ${s.clr}50`, background: `${s.clr}0a` } : {}) }} onClick={(e) => { e.stopPropagation(); if (!off) selectSource(s.id); }}>
                   <div style={{ width: 44, height: 44, borderRadius: 11, border: `1.5px solid ${s.clr}40`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: s.clr, pointerEvents: "none" }}>
-                    <svg width="22" height="22" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg>
+                    {s.id === "all" ? (
+                      <svg width="22" height="22" viewBox="0 0 20 20" fill="none"><circle cx="7" cy="10" r="5" stroke="#E8A93E" strokeWidth="1.3" opacity="0.7"/><circle cx="13" cy="10" r="5" stroke="#00d4ff" strokeWidth="1.3" opacity="0.7"/></svg>
+                    ) : (
+                      <svg width="22" height="22" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg>
+                    )}
                   </div>
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "none" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span style={{ fontSize: 16, fontWeight: 600 }}>{s.name}</span>
-                      {s.found && <span style={{ fontSize: 11, color: c.muted, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Auto-detected</span>}
+                      {s.pro && <span style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase" as const, letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6, background: "linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2))", color: "#E8A93E", border: "1px solid rgba(232,169,62,0.3)" }}>Pro</span>}
+                      {s.found && !s.pro && <span style={{ fontSize: 11, color: c.muted, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Auto-detected</span>}
                       {!s.found && <span style={{ fontSize: 11, color: c.faint, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Not found</span>}
                       {importSource === s.id && !off && <span style={{ fontSize: 11, color: "#E8A93E", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 4, padding: "2px 7px", fontWeight: 700 }}>✓ Selected</span>}
                     </div>
-                    <div style={{ fontSize: 14, color: c.sub }}>{s.found ? `${s.tracks} tracks found` : "Library not detected"}</div>
+                    <div style={{ fontSize: 14, color: c.sub }}>{s.found ? `${s.tracks.toLocaleString()} tracks found` : "Library not detected"}</div>
                     <div style={{ fontSize: 13, color: c.muted }}>{s.desc}</div>
                   </div>
                 </div>);
               })}
-              <div style={{ textAlign: "center", padding: "4px 0" }}><span style={{ fontSize: 11, color: c.sub, textTransform: "uppercase", letterSpacing: 1.5 }}>or</span></div>
+              <div style={{ textAlign: "center", padding: "8px 0" }}><span style={{ fontSize: 11, color: c.sub, textTransform: "uppercase", letterSpacing: 1.5 }}>or</span></div>
               {/* Import */}
-              <div role="button" tabIndex={0} style={{ ...glass, padding: "14px 16px", display: "flex", gap: 14, alignItems: "center", cursor: "pointer", minHeight: 56, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "import" ? { border: "1px solid rgba(232,169,62,0.3)", background: "rgba(232,169,62,0.04)" } : {}) }} onClick={() => selectSource("import")}>
-                <div style={{ width: 40, height: 40, borderRadius: 10, border: `1.5px solid ${c.faint}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#E8A93E", pointerEvents: "none" }}>
+              <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "import" ? { border: "1px solid rgba(232,169,62,0.3)", background: "rgba(232,169,62,0.04)" } : {}) }} onClick={() => selectSource("import")}>
+                <div style={{ width: 44, height: 44, borderRadius: 11, border: `1.5px solid ${c.faint}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#E8A93E", pointerEvents: "none" }}>
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6a2 2 0 012-2h3l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2V6z"/><path d="M10 9v4M8 11h4"/></svg>
                 </div>
-                <div style={{ flex: 1, pointerEvents: "none" }}><div style={{ fontSize: 14, fontWeight: 600 }}>Import Library</div><div style={{ fontSize: 11, color: c.muted }}>Browse for a rekordbox XML or Serato database file</div></div>
+                <div style={{ flex: 1, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>Import Library</div>
+                  <div style={{ fontSize: 12, color: c.muted }}>Point Cadence to a rekordbox XML or Serato database</div>
+                </div>
               </div>
               {/* Start Fresh */}
-              <div role="button" tabIndex={0} style={{ ...glass, padding: "14px 16px", display: "flex", gap: 14, alignItems: "center", cursor: "pointer", minHeight: 56, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "none" ? { border: "1px solid rgba(40,200,64,0.3)", background: "rgba(40,200,64,0.04)" } : {}) }} onClick={() => selectSource("none")}>
-                <div style={{ width: 40, height: 40, borderRadius: 10, border: "1.5px solid rgba(40,200,64,0.4)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#28c840", pointerEvents: "none" }}>
+              <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "none" ? { border: "1px solid rgba(40,200,64,0.3)", background: "rgba(40,200,64,0.04)" } : {}) }} onClick={() => selectSource("none")}>
+                <div style={{ width: 44, height: 44, borderRadius: 11, border: "1.5px solid rgba(40,200,64,0.4)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#28c840", pointerEvents: "none" }}>
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5"/><path d="M7 10h6M10 7v6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
                 </div>
-                <div style={{ flex: 1, pointerEvents: "none" }}><div style={{ fontSize: 14, fontWeight: 600 }}>Start Fresh</div><div style={{ fontSize: 11, color: c.muted }}>Build your library from scratch · Import any time later</div></div>
+                <div style={{ flex: 1, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}>
+                  <div style={{ fontSize: 15, fontWeight: 600 }}>Start Fresh</div>
+                  <div style={{ fontSize: 12, color: c.muted }}>Build your library from scratch · Import any time later</div>
+                </div>
               </div>
             </div>
             <p style={{ fontSize: 11, color: c.sub, textAlign: "center", marginTop: 8 }}>Your files are never moved or modified without your explicit approval.</p>
@@ -365,34 +392,34 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         })()}
 
         {/* ═══ STEP 2: KEY FORMAT ═══ */}
-        {step === 2 && (
+        {step === 3 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, width: "100%", maxWidth: 640 }}>
             <Head title="Key Format" sub="Choose how musical keys display throughout your library." />
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, marginTop: 12 }}><RecBadge /></div>
-            <div style={{ display: "flex", gap: 16, marginTop: 8 }}>
+            <div style={{ display: "flex", gap: 16, marginTop: 12 }}>
               {([
                 { v: "camelot" as const, l: "Camelot", d: "The DJ standard" },
                 { v: "both" as const, l: "Both", d: "Side by side" },
                 { v: "musical" as const, l: "Musical", d: "Traditional notation" },
               ]).map(o => (
-                <div key={o.v} style={{ ...glass, padding: "20px 22px", display: "flex", flexDirection: "column", alignItems: "center", width: 180, height: 210, cursor: "pointer", ...(keyFormat === o.v ? { border: "1px solid rgba(232,169,62,0.35)", background: "rgba(232,169,62,0.06)" } : {}) }} onClick={() => setKeyFormat(o.v)}>
-                  <div style={{ textAlign: "center", marginBottom: 16 }}><div style={{ fontSize: 16, fontWeight: 700 }}>{o.l}</div><div style={{ fontSize: 12, color: c.muted, marginTop: 2 }}>{o.d}</div></div>
+                <div key={o.v} style={{ ...glass, padding: "28px 28px 32px", display: "flex", flexDirection: "column", alignItems: "center", width: 195, cursor: "pointer", transition: "border-color 0.25s, background 0.25s", ...(keyFormat === o.v ? { border: "1px solid rgba(232,169,62,0.35)", background: "rgba(232,169,62,0.06)" } : {}) }} onClick={() => setKeyFormat(o.v)}>
+                  <div style={{ textAlign: "center", marginBottom: 24 }}><div style={{ fontSize: 17, fontWeight: 700 }}>{o.l}</div><div style={{ fontSize: 12, color: c.muted, marginTop: 6 }}>{o.d}</div></div>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: 1 }}>
                     {o.v === "both" ? (
-                      <div style={{ display: "flex", gap: 14 }}>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-                          <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 0.5 }}>Camelot</div>
-                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: camelotColor(k.camelot), opacity: 1-i*0.12 }}>{k.camelot}</div>)}
+                      <div style={{ display: "flex", gap: 24 }}>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}>
+                          <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 0.5, textTransform: "uppercase" }}>Camelot</div>
+                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 16, fontWeight: 700, color: camelotColor(k.camelot) }}>{k.camelot}</div>)}
                         </div>
                         <div style={{ width: 1, background: c.divider, alignSelf: "stretch" }} />
-                        <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-                          <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 0.5 }}>Musical</div>
-                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: camelotColor(k.camelot), opacity: 1-i*0.12 }}>{k.musical}</div>)}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}>
+                          <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 0.5, textTransform: "uppercase" }}>Musical</div>
+                          {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 16, fontWeight: 700, color: camelotColor(k.camelot) }}>{k.musical}</div>)}
                         </div>
                       </div>
                     ) : (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "center" }}>
-                        {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 15, fontWeight: 700, color: camelotColor(k.camelot), opacity: 1-i*0.12 }}>{o.v === "camelot" ? k.camelot : k.musical}</div>)}
+                      <div style={{ display: "flex", flexDirection: "column", gap: 14, alignItems: "center" }}>
+                        {KEY_EXAMPLES.map((k,i) => <div key={i} style={{ fontSize: 16, fontWeight: 700, color: camelotColor(k.camelot) }}>{o.v === "camelot" ? k.camelot : k.musical}</div>)}
                       </div>
                     )}
                   </div>
@@ -403,7 +430,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         )}
 
         {/* ═══ STEP 3: WHAT MATTERS MOST ═══ */}
-        {step === 3 && (
+        {step === 4 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, width: "100%", maxWidth: 740 }}>
             <div style={{ textAlign: "center" }}>
               <h2 style={{ fontSize: 28, fontWeight: 700, margin: "0 0 4px" }}>What Matters Most?</h2>
@@ -412,16 +439,25 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, width: "100%", maxWidth: 680 }}>
               {FEATURES.map(f => {
+                const locked = isLocked(f.minPlan);
                 const on = selectedFeatures.includes(f.id);
                 const maxed = selectedFeatures.length >= 3 && !on;
+                const disabled = locked || maxed;
                 return (
-                  <div key={f.id} style={{ ...glass, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6, cursor: maxed ? "not-allowed" : "pointer", opacity: maxed ? 0.35 : 1, position: "relative", ...(on ? { borderColor: `${f.color}50`, background: `${f.color}0a` } : {}) }} onClick={() => toggleFeature(f.id)}>
-                    <div style={{ width: 36, height: 36, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: `${f.color}18`, color: f.color }}>
-                      <div style={{ width: 9, height: 9, borderRadius: "50%", background: f.color }} />
+                  <div key={f.id} style={{ ...glass, padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6, cursor: disabled ? "not-allowed" : "pointer", opacity: disabled ? (locked ? 0.5 : 0.35) : 1, position: "relative", ...(on && !locked ? { borderColor: `${f.color}50`, background: `${f.color}0a` } : {}) }} onClick={() => { if (!locked) toggleFeature(f.id); }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <div style={{ width: 36, height: 36, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center", background: `${f.color}18`, color: f.color, filter: locked ? "grayscale(0.6)" : "none" }}>
+                        {locked
+                          ? <svg width="14" height="14" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3"/><path d="M5 7V5a3 3 0 016 0v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
+                          : <div style={{ width: 9, height: 9, borderRadius: "50%", background: f.color }} />
+                        }
+                      </div>
+                      {f.minPlan && <PlanBadge tier={f.minPlan} />}
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 700 }}>{f.label}</div>
                     <div style={{ fontSize: 12, color: c.muted, lineHeight: 1.35 }}>{f.sub}</div>
-                    {on && <div style={{ position: "absolute", top: 10, right: 10, width: 20, height: 20, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: "#fff", fontWeight: 800, background: f.color }}>✓</div>}
+                    {on && !locked && <div style={{ position: "absolute", top: 10, right: 10, width: 20, height: 20, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: "#fff", fontWeight: 800, background: f.color }}>✓</div>}
+                    {locked && <div style={{ position: "absolute", top: 10, right: 10, fontSize: 11, color: c.muted, fontWeight: 600 }}>Upgrade to unlock</div>}
                   </div>
                 );
               })}
@@ -431,7 +467,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         )}
 
         {/* ═══ STEP 4: APPEARANCE ═══ */}
-        {step === 4 && (
+        {step === 5 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, width: "100%", maxWidth: 640 }}>
             <Head title="Appearance" sub="Choose your look. Auto follows your macOS system setting." />
             <div style={{ display: "flex", gap: 18, marginTop: 16 }}>
@@ -466,7 +502,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         )}
 
         {/* ═══ STEP 5: DISPLAY SIZE ═══ */}
-        {step === 5 && (
+        {step === 6 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, width: "100%", maxWidth: 640 }}>
             <Head title="Display Size" sub="Set how dense your track list feels." />
             <div style={{ width: "100%", maxWidth: 520, display: "flex", flexDirection: "column", alignItems: "center", gap: 0, marginTop: 8 }}>
@@ -507,122 +543,172 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
           </div>
         )}
 
-        {/* ═══ STEP 6: SIGN IN ═══ */}
-        {step === 6 && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, width: "100%", maxWidth: 560 }}>
-            <Head title="Sign in to Cadence" sub="Sync your setup, manage subscriptions, and unlock Pro tools." />
-            <div style={{ ...glass, padding: "20px 24px", width: "100%", maxWidth: 480, marginTop: 8 }}>
-              {[
-                { icon: "↻", text: "Sync preferences across devices" },
-                { icon: "⊘", text: "Manage your subscription securely on the Cadence website" },
-                { icon: "◎", text: "Get a Consolidation preview (no changes made)" },
-              ].map((item, i) => (
-                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderBottom: i < 2 ? `1px solid ${c.divider}` : "none" }}>
-                  <span style={{ fontSize: 16, color: c.muted, width: 20, textAlign: "center", flexShrink: 0 }}>{item.icon}</span>
-                  <span style={{ fontSize: 14, fontWeight: 500, lineHeight: 1.4 }}>{item.text}</span>
-                </div>
-              ))}
-            </div>
+        {/* ═══ STEP 1: SIGN IN / PLANS ═══ */}
+        {step === 1 && (() => {
+          const CHECK = "\u2713";
+          const DASH  = "\u2014";
 
-            {auth.status !== "signedIn" ? (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, marginTop: 12, width: "100%", maxWidth: 480 }}>
-                <button
-                  disabled={authInFlight}
-                  onClick={() => authSignIn()}
-                  style={{
-                    width: "100%", padding: "13px 0", borderRadius: 10, border: "none",
-                    fontFamily: "inherit", fontSize: 15, fontWeight: 700, cursor: authInFlight ? "default" : "pointer",
-                    background: authInFlight ? "rgba(232,169,62,0.3)" : "linear-gradient(135deg, #E8A93E, #D85C74)",
-                    color: "#fff", letterSpacing: 0.3, transition: "all 0.3s ease",
-                    opacity: authInFlight ? 0.7 : 1,
-                  }}
-                >
-                  {authInFlight ? "Opening browser…" : "Sign in / Create account"}
-                </button>
-                <button
-                  onClick={handleContinue}
-                  style={{
-                    background: "none", border: "none", fontFamily: "inherit",
-                    fontSize: 13, color: c.muted, cursor: "pointer", padding: "4px 0",
-                    transition: "color 0.2s",
-                  }}
-                  onMouseEnter={e => (e.currentTarget.style.color = c.sub)}
-                  onMouseLeave={e => (e.currentTarget.style.color = c.muted)}
-                >
-                  Skip for now
-                </button>
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, marginTop: 12, width: "100%", maxWidth: 480 }}>
-                {/* Signed-in confirmation */}
-                <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", borderRadius: 10, background: "rgba(40,200,64,0.08)", border: "1px solid rgba(40,200,64,0.2)" }}>
-                  {auth.profile?.avatarUrl ? (
-                    <img src={auth.profile.avatarUrl} alt="" style={{ width: 32, height: 32, borderRadius: "50%", objectFit: "cover" }} />
-                  ) : (
-                    <div style={{ width: 32, height: 32, borderRadius: "50%", background: "linear-gradient(135deg, #E8A93E, #D85C74)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14, fontWeight: 700, color: "#fff" }}>
-                      {(auth.profile?.displayName || "?")[0].toUpperCase()}
-                    </div>
-                  )}
-                  <div>
-                    <div style={{ fontSize: 14, fontWeight: 600 }}>Signed in as {auth.profile?.displayName || "Cadence User"}</div>
+          // Use remote pricing data if available, otherwise hardcoded fallback
+          const fallbackFeatures: [string, boolean, boolean, boolean][] = [
+            ["Automatic backups & undo",             true,  true,  true],
+            ["Browse rekordbox & Serato libraries",  true,  true,  true],
+            ["Edit & manage one library",            true,  true,  true],
+            ["Health scan",                          true,  true,  true],
+            ["Duplicate detection",                  true,  true,  true],
+            ["Playlist & crate viewer",              true,  true,  true],
+            ["Camelot key colors",                   true,  true,  true],
+            ["Edit & manage both libraries",         false, true,  true],
+            ["Fix all health check issues",          false, true,  true],
+            ["Safe duplicate removal",               false, true,  true],
+            ["Cross-library sync",                   false, true,  true],
+            ["Manual metadata editing",              false, true,  true],
+            ["File consolidation",                   false, false, true],
+            ["Automated metadata lookup & cleanup",  false, false, true],
+            ["AI-powered features (coming soon)",     false, false, true],
+            ["Priority support",                     false, false, true],
+          ];
+          const features: [string, boolean, boolean, boolean][] = remoteFeatures
+            ? remoteFeatures.map(f => [f.label, f.free, f.pro, f.max] as [string, boolean, boolean, boolean])
+            : fallbackFeatures;
+
+          const colStyles: Record<string, { color: string; bg: string; border: string }> = {
+            max:  { color: "#D85C74",  bg: "rgba(216,92,116,0.06)",  border: "rgba(216,92,116,0.25)" },
+            pro:  { color: "#E8A93E",  bg: "rgba(232,169,62,0.04)",  border: "rgba(232,169,62,0.2)"  },
+            free: { color: "rgba(255,255,255,0.35)", bg: "transparent", border: c.glassBorder },
+          };
+          const fallbackPlans: PricingPlan[] = [
+            { id: "max",  name: "Max",  monthly: "$14", annual: "$119", period: { monthly: "/mo", annual: "/yr" }, savings: "29%", badge: "Best value",   devices: "2 active Macs" },
+            { id: "pro",  name: "Pro",  monthly: "$8",  annual: "$69",  period: { monthly: "/mo", annual: "/yr" }, savings: "28%", badge: "Most popular", devices: "1 active Mac"  },
+            { id: "free", name: "Free", monthly: "$0",  annual: "$0",   period: { monthly: "", annual: "" },       savings: null,  badge: null,            devices: "1 Mac" },
+          ];
+          const planSource = remotePlans ?? fallbackPlans;
+          const cols = ["max", "pro", "free"].map(id => {
+            const p = planSource.find(pp => pp.id === id) ?? fallbackPlans.find(pp => pp.id === id)!;
+            const price = billingCycle === "annual" ? p.annual : p.monthly;
+            const period = billingCycle === "annual" ? p.period.annual : p.period.monthly;
+            return { ...p, price, period, ...colStyles[id] || colStyles.free };
+          });
+
+          if (auth.status === "signedIn") {
+            return (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, width: "100%", maxWidth: 480 }}>
+                <Head title={`Welcome Back, ${auth.profile?.displayName || "DJ"}!`} sub="You're signed in and ready to go." />
+                <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 18px", borderRadius: 12, background: "rgba(40,200,64,0.08)", border: "1px solid rgba(40,200,64,0.2)", width: "100%" }}>
+                  <div style={{ width: 36, height: 36, borderRadius: "50%", background: "linear-gradient(135deg, #E8A93E, #D85C74)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 15, fontWeight: 700, color: "#fff", flexShrink: 0 }}>
+                    {(auth.profile?.displayName || "?")[0].toUpperCase()}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 15, fontWeight: 600 }}>{auth.profile?.displayName || "Cadence User"}</div>
                     <div style={{ fontSize: 12, color: c.muted }}>Account linked</div>
                   </div>
-                </div>
-
-                {/* Consolidation preview teaser */}
-                <div style={{ ...glass, padding: "18px 22px", width: "100%" }}>
-                  <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 6 }}>Try Consolidation (Preview)</div>
-                  <div style={{ fontSize: 12, color: c.muted, marginBottom: 14, fontStyle: "italic" }}>Preview only — no files moved.</div>
-
-                  {!previewRan ? (
-                    <button
-                      onClick={() => setPreviewRan(true)}
-                      style={{
-                        width: "100%", padding: "10px 0", borderRadius: 8, border: `1px solid ${c.glassBorder}`,
-                        fontFamily: "inherit", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                        background: c.glassBg, color: c.text, transition: "all 0.2s",
-                      }}
-                      onMouseEnter={e => (e.currentTarget.style.background = isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)")}
-                      onMouseLeave={e => (e.currentTarget.style.background = c.glassBg)}
-                    >
-                      Run Preview
-                    </button>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      <div style={{ display: "flex", gap: 16 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}><span style={{ color: "#E8A93E" }}>312</span> files would move</div>
-                        <div style={{ fontSize: 13, fontWeight: 600 }}><span style={{ color: "#D85C74" }}>87</span> artist folders created</div>
-                      </div>
-                      <div style={{ fontSize: 12, color: c.muted, borderTop: `1px solid ${c.divider}`, paddingTop: 8 }}>
-                        {[
-                          "Tiësto/Red Lights.mp3 → Artists/Tiësto/",
-                          "MK/Rhyme Dust.wav → Artists/MK/",
-                          "Gorillaz/New Gold.flac → Artists/Gorillaz/",
-                          "Mark Ronson/Miracle.mp3 → Artists/Mark Ronson/",
-                          "Kylie/Padam Padam.mp3 → Artists/Kylie Minogue/",
-                        ].map((line, i) => (
-                          <div key={i} style={{ padding: "3px 0", fontFamily: "monospace", fontSize: 11, opacity: 1 - i * 0.1 }}>{line}</div>
-                        ))}
-                      </div>
-                      <button
-                        onClick={() => openUrl("https://cadence.app/pricing")}
-                        style={{
-                          background: "none", border: "none", fontFamily: "inherit",
-                          fontSize: 12, fontWeight: 600, color: "#E8A93E", cursor: "pointer",
-                          padding: "4px 0", textAlign: "left", transition: "opacity 0.2s",
-                        }}
-                        onMouseEnter={e => (e.currentTarget.style.opacity = "0.7")}
-                        onMouseLeave={e => (e.currentTarget.style.opacity = "1")}
-                      >
-                        Upgrade to run for real →
-                      </button>
-                    </div>
-                  )}
+                  <span style={{ fontSize: 20, color: "rgba(40,200,64,0.8)" }}>{CHECK}</span>
                 </div>
               </div>
-            )}
-          </div>
-        )}
+            );
+          }
+
+          const cellBase: React.CSSProperties = { textAlign: "center", padding: "4px 0", fontSize: 11 };
+
+          return (
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: "100%", maxWidth: 780, overflow: "auto", flex: 1 }}>
+              <Head title="Choose your plan" sub="Sign in or create an account to get started." />
+
+              {/* ── Billing cycle toggle ── */}
+              <div style={{ display: "flex", alignItems: "center", gap: 0, marginTop: 8, marginBottom: 14, borderRadius: 10, overflow: "hidden", border: `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"}` }}>
+                {(["monthly", "annual"] as const).map(cycle => (
+                  <button key={cycle} onClick={() => setBillingCycle(cycle)} style={{
+                    padding: "7px 20px", fontSize: 12, fontWeight: 600, fontFamily: "inherit", border: "none", cursor: "pointer",
+                    background: billingCycle === cycle ? "linear-gradient(135deg, #E8A93E, #D85C74)" : "transparent",
+                    color: billingCycle === cycle ? "#fff" : c.muted,
+                    transition: "all 0.25s",
+                  }}>
+                    {cycle === "monthly" ? "Monthly" : "Annual"}
+                    {cycle === "annual" && <span style={{ marginLeft: 4, fontSize: 10, opacity: 0.85 }}>Save up to 29%</span>}
+                  </button>
+                ))}
+              </div>
+
+              {/* ── Plan headers ── */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 140px)", width: "100%", gap: 0 }}>
+                <div />
+                {cols.map(p => (
+                  <div key={p.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "12px 8px 8px", borderRadius: "12px 12px 0 0", background: p.bg, borderTop: `2px solid ${p.border}`, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, position: "relative" }}>
+                    {p.badge && (
+                      <div style={{ position: "absolute", top: -10, fontSize: 9, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", background: p.color, color: "#fff", padding: "2px 10px", borderRadius: 6 }}>{p.badge}</div>
+                    )}
+                    <div style={{ fontSize: 16, fontWeight: 800, color: p.color }}>{p.name}</div>
+                    <div style={{ display: "flex", alignItems: "baseline", gap: 1 }}>
+                      <span style={{ fontSize: 22, fontWeight: 800 }}>{p.price}</span>
+                      {p.period && <span style={{ fontSize: 11, color: c.muted }}>{p.period}</span>}
+                    </div>
+                    {billingCycle === "annual" && p.savings && (
+                      <div style={{ fontSize: 9, fontWeight: 700, color: "#28c840", background: "rgba(40,200,64,0.1)", padding: "1px 8px", borderRadius: 4, marginTop: 1 }}>Save {p.savings}</div>
+                    )}
+                    <div style={{ fontSize: 10, color: c.muted }}>{p.devices}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* ── Feature rows ── */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 140px)", width: "100%", gap: 0 }}>
+                {features.map(([label, free, pro, max], i) => {
+                  const vals = [max, pro, free]; // column order: Max, Pro, Free
+                  return (
+                    <Fragment key={i}>
+                      <div style={{ padding: "5px 12px", fontSize: 11, fontWeight: 500, color: "rgba(255,255,255,0.75)", borderBottom: `1px solid ${c.divider}`, display: "flex", alignItems: "center" }}>{label}</div>
+                      {vals.map((v, ci) => (
+                        <div key={ci} style={{
+                          ...cellBase,
+                          borderBottom: `1px solid ${c.divider}`,
+                          borderLeft: `1px solid ${cols[ci].border}`,
+                          borderRight: `1px solid ${cols[ci].border}`,
+                          background: cols[ci].bg,
+                          color: v ? cols[ci].color : "rgba(255,255,255,0.15)",
+                          fontWeight: v ? 600 : 400,
+                          fontSize: v ? 14 : 12,
+                        }}>
+                          {v ? CHECK : DASH}
+                        </div>
+                      ))}
+                    </Fragment>
+                  );
+                })}
+              </div>
+
+              {/* ── CTA buttons row ── */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 140px)", width: "100%", gap: 0 }}>
+                <div />
+                {cols.map(p => (
+                  <div key={p.id} style={{ padding: "8px 8px 12px", display: "flex", justifyContent: "center", background: p.bg, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, borderBottom: `1px solid ${p.border}`, borderRadius: "0 0 12px 12px" }}>
+                    <button
+                      onClick={() => invoke("open_url_fallback", { url: `https://cadencedj.com/login?client=cadence-desktop&plan=${p.id}&billing=${billingCycle}` })}
+                      style={{
+                        width: "100%", padding: "9px 0", borderRadius: 8, border: "none",
+                        fontFamily: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer",
+                        background: p.id !== "free" ? `linear-gradient(135deg, ${p.color}, ${p.id === "max" ? "#6656B2" : "#D85C74"})` : "rgba(255,255,255,0.06)",
+                        color: p.id !== "free" ? "#fff" : "rgba(255,255,255,0.5)",
+                        transition: "all 0.2s", letterSpacing: "0.02em",
+                      }}
+                    >
+                      {p.id === "free" ? "Start Free" : `Get ${p.name}`}
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              {/* ── Sign in link ── */}
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
+                <span style={{ fontSize: 13, color: c.muted }}>Already have an account?</span>
+                <button
+                  onClick={() => authSignIn()}
+                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 13, fontWeight: 600, color: "#E8A93E", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
+                >
+                  Sign in
+                </button>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ═══ STEP 7: READY ═══ */}
         {step === 7 && (
@@ -665,103 +751,33 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       <div style={{ padding: "0 32px 32px", display: "flex", alignItems: "center", justifyContent: "space-between", position: "relative", zIndex: 10 }}>
         <div style={{ display: "flex", gap: 7, alignItems: "center", height: 10 }}>
           {Array.from({ length: TOTAL_STEPS }).map((_, i) => (
-            <div key={i} style={{ width: i === step ? 22 : 7, height: 7, borderRadius: i === step ? 4 : "50%", background: i === step ? "linear-gradient(135deg, #E8A93E, #D85C74)" : i < step ? "rgba(232,169,62,0.35)" : (isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.18)"), cursor: "pointer", transition: "all 0.35s cubic-bezier(0.4,0,0.2,1)" }} onClick={() => go(i)} />
+            <div key={i} style={{ width: i === step ? 22 : 7, height: 7, borderRadius: i === step ? 4 : "50%", background: i === step ? "linear-gradient(135deg, #E8A93E, #D85C74)" : i < step ? "rgba(232,169,62,0.35)" : (isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.18)"), cursor: (i > 1 && auth.status !== "signedIn") ? "not-allowed" : "pointer", transition: "all 0.35s cubic-bezier(0.4,0,0.2,1)" }} onClick={() => { if (i > 1 && auth.status !== "signedIn") return; go(i); }} />
           ))}
         </div>
         <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
           <button style={{ padding: "11px 26px", borderRadius: 10, fontSize: 15, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.1)"}`, background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)", color: isDark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.5)", opacity: step > 0 ? 1 : 0, pointerEvents: step > 0 ? "auto" : "none", transform: step > 0 ? "translateX(0)" : "translateX(-8px)", transition: "all 0.3s cubic-bezier(0.4,0,0.2,1)" }} onClick={handleBack}>Back</button>
-          <button style={{ padding: "11px 36px", borderRadius: 10, border: "none", fontFamily: "inherit", background: "linear-gradient(135deg, #E8A93E, #D85C74)", color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", letterSpacing: 0.3, transition: "all 0.3s cubic-bezier(0.4,0,0.2,1)" }} onClick={step === TOTAL_STEPS - 1 ? handleFinish : handleContinue}>
-            {step === TOTAL_STEPS - 1 ? "Open Cadence" : "Continue"}
-          </button>
+          {(() => {
+            const signInRequired = step === 1 && auth.status !== "signedIn";
+            return (
+              <button
+                disabled={signInRequired}
+                style={{
+                  padding: "11px 36px", borderRadius: 10, border: "none", fontFamily: "inherit",
+                  background: signInRequired ? (isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)") : "linear-gradient(135deg, #E8A93E, #D85C74)",
+                  color: signInRequired ? (isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)") : "#fff",
+                  fontSize: 15, fontWeight: 700, cursor: signInRequired ? "not-allowed" : "pointer",
+                  letterSpacing: 0.3, transition: "all 0.3s cubic-bezier(0.4,0,0.2,1)",
+                }}
+                onClick={step === TOTAL_STEPS - 1 ? handleFinish : handleContinue}
+              >
+                {step === TOTAL_STEPS - 1 ? "Open Cadence" : signInRequired ? "Sign in to continue" : "Continue"}
+              </button>
+            );
+          })()}
         </div>
       </div>
 
-      {/* ── Finder Dialog Overlay ── */}
-      {finderDialog && (
-        <div style={{ position: "absolute", inset: 0, zIndex: 100, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.45)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" }} onClick={() => setFinderDialog(null)}>
-          <div style={{ width: 520, background: isDark ? "#2a2a2e" : "#f6f6f6", borderRadius: 12, overflow: "hidden", boxShadow: "0 20px 60px rgba(0,0,0,0.5), 0 0 0 0.5px rgba(255,255,255,0.1)", fontFamily: "inherit" }} onClick={e => e.stopPropagation()}>
-            {/* Titlebar */}
-            <div style={{ height: 38, display: "flex", alignItems: "center", padding: "0 12px", background: isDark ? "#333338" : "#e8e8e8", borderBottom: `1px solid ${isDark ? "rgba(0,0,0,0.3)" : "rgba(0,0,0,0.1)"}` }}>
-              <div style={{ display: "flex", gap: 6 }}>
-                <div style={{ width: 12, height: 12, borderRadius: "50%", background: "#ff5f57", cursor: "pointer" }} onClick={() => setFinderDialog(null)} />
-                <div style={{ width: 12, height: 12, borderRadius: "50%", background: "#febc2e" }} />
-                <div style={{ width: 12, height: 12, borderRadius: "50%", background: "#28c840" }} />
-              </div>
-              <div style={{ flex: 1, textAlign: "center", fontSize: 13, fontWeight: 600, color: isDark ? "#fff" : "#1c1c1e" }}>
-                {finderDialog === "import" ? "Locate DJ Library" : "Create Library Folder"}
-              </div>
-              <div style={{ width: 54 }} />
-            </div>
-            {/* Body */}
-            <div style={{ display: "flex", height: 300 }}>
-              {/* Sidebar */}
-              <div style={{ width: 160, padding: "12px 8px", borderRight: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)"}`, background: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.02)", display: "flex", flexDirection: "column", gap: 2 }}>
-                <div style={{ fontSize: 10, fontWeight: 600, color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.35)", padding: "4px 8px", letterSpacing: 0.5, textTransform: "uppercase" }}>Favorites</div>
-                {[
-                  { name: "Desktop", icon: "🖥" },
-                  { name: "Documents", icon: "📄" },
-                  { name: "Music", icon: "🎵", active: true },
-                  { name: "Downloads", icon: "⬇" },
-                ].map(f => (
-                  <div key={f.name} style={{ display: "flex", alignItems: "center", gap: 6, padding: "5px 8px", borderRadius: 6, fontSize: 12, color: isDark ? "#fff" : "#1c1c1e", background: (f as any).active ? (isDark ? "rgba(232,169,62,0.15)" : "rgba(232,169,62,0.12)") : "transparent", fontWeight: (f as any).active ? 600 : 400 }}>
-                    <span style={{ fontSize: 13 }}>{f.icon}</span>{f.name}
-                  </div>
-                ))}
-              </div>
-
-              {/* File list */}
-              <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-                <div style={{ padding: "8px 12px", borderBottom: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)"}`, display: "flex", alignItems: "center", gap: 4, fontSize: 12, color: isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.4)" }}>
-                  <span>~</span><span style={{ fontSize: 10 }}>›</span>
-                  <span style={{ color: isDark ? "#fff" : "#1c1c1e", fontWeight: 500 }}>Music</span>
-                  {finderDialog === "fresh" && <><span style={{ fontSize: 10 }}>›</span><span style={{ color: isDark ? "#fff" : "#1c1c1e", fontWeight: 500 }}>Cadence</span></>}
-                </div>
-                <div style={{ flex: 1, padding: 8, display: "flex", flexDirection: "column", gap: 1, overflow: "auto" }}>
-                  {finderDialog === "import" ? (
-                    <>
-                      {[
-                        { name: "_Serato_", icon: "📁", sub: "database V2", dim: false },
-                        { name: "GarageBand", icon: "📁", sub: undefined, dim: true },
-                        { name: "iTunes", icon: "📁", sub: undefined, dim: true },
-                      ].map(f => (
-                        <div key={f.name} style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 6, fontSize: 12, color: f.dim ? (isDark ? "rgba(255,255,255,0.25)" : "rgba(0,0,0,0.25)") : (isDark ? "#fff" : "#1c1c1e"), background: f.sub ? (isDark ? "rgba(0,122,255,0.15)" : "rgba(0,122,255,0.1)") : "transparent" }}>
-                          <span style={{ fontSize: 16 }}>{f.icon}</span>
-                          <span style={{ flex: 1, fontWeight: f.sub ? 600 : 400, fontFamily: f.name.startsWith("_") ? "SF Mono, Menlo, monospace" : "inherit", fontSize: f.name.startsWith("_") ? 11 : 12 }}>{f.name}</span>
-                          {f.sub && <span style={{ fontSize: 10, color: isDark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.35)", fontFamily: "SF Mono, Menlo, monospace" }}>{f.sub}</span>}
-                        </div>
-                      ))}
-                      <div style={{ marginTop: 12, padding: "8px 8px", fontSize: 11, color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", lineHeight: 1.6 }}>
-                        Serato stores its library in <span style={{ fontFamily: "SF Mono, Menlo, monospace", fontSize: 10.5 }}>~/Music/_Serato_/</span><br/>
-                        rekordbox uses <span style={{ fontFamily: "SF Mono, Menlo, monospace", fontSize: 10.5 }}>~/Library/Pioneer/rekordbox/</span><br/>
-                        Cadence reads <span style={{ fontFamily: "SF Mono, Menlo, monospace", fontSize: 10.5 }}>master.db</span> and <span style={{ fontFamily: "SF Mono, Menlo, monospace", fontSize: 10.5 }}>database V2</span> files.
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 8px", borderRadius: 6, fontSize: 12, color: "#28c840", background: isDark ? "rgba(40,200,64,0.1)" : "rgba(40,200,64,0.08)" }}>
-                        <span style={{ fontSize: 16 }}>📁</span>
-                        <span style={{ fontWeight: 600 }}>Fresh</span>
-                        <span style={{ fontSize: 10, color: isDark ? "rgba(255,255,255,0.35)" : "rgba(0,0,0,0.35)", marginLeft: "auto" }}>New folder</span>
-                      </div>
-                      <div style={{ marginTop: 12, padding: "8px 8px", fontSize: 11, color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", lineHeight: 1.5 }}>
-                        A new library will be created at:<br/>
-                        <span style={{ color: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.5)", fontFamily: "SF Mono, Menlo, monospace", fontSize: 10.5 }}>~/Music/Cadence/Fresh/</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-            {/* Footer */}
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, padding: "10px 16px", borderTop: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)"}`, background: isDark ? "#2a2a2e" : "#f6f6f6" }}>
-              <button style={{ padding: "6px 16px", borderRadius: 6, border: `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.15)"}`, background: isDark ? "rgba(255,255,255,0.06)" : "#fff", color: isDark ? "#fff" : "#1c1c1e", fontSize: 12, fontWeight: 500, cursor: "pointer", fontFamily: "inherit" }} onClick={() => setFinderDialog(null)}>Cancel</button>
-              <button style={{ padding: "6px 16px", borderRadius: 6, border: "none", background: "linear-gradient(135deg, #E8A93E, #D85C74)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }} onClick={() => setFinderDialog(null)}>
-                {finderDialog === "import" ? "Open" : "Create"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Fake Finder dialog removed — selection is now direct */}
 
     </div>
   );

@@ -1,23 +1,27 @@
 // ═══════════════════════════════════════════════════════════════
 //  CADENCE AUTH — Centralized auth client (single source of truth)
-//
-//  Chunk 1: deep-link wiring + stub token handling + state mgmt.
-//  Chunk 2/3 will add real POST /oauth/token exchange + keychain.
 // ═══════════════════════════════════════════════════════════════
 
 import { listen } from "@tauri-apps/api/event";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AuthState, AuthListener, TokenPayload, UserProfile } from "./types.ts";
+import { fetchEntitlements, resetEntitlements, initEntitlements } from "./entitlements.ts";
 
 // ── Configuration ────────────────────────────────────────────
-const CADENCE_DOMAIN   = "https://cadence.app";
-const OAUTH_START_URL  = `${CADENCE_DOMAIN}/oauth/start?client=cadence-desktop`;
+const CADENCE_DOMAIN   = "https://cadencedj.com";
+const LOGIN_URL        = `${CADENCE_DOMAIN}/login?client=cadence-desktop`;
+const REFRESH_URL      = `${CADENCE_DOMAIN}/api/auth/refresh`;
 const PROFILE_KEY      = "cadence_auth_profile";
+const REFRESH_KEY      = "cadence_refresh_token";
 
 // ── Module-level state (singleton) ───────────────────────────
 let state: AuthState = { status: "signedOut" };
 const listeners = new Set<AuthListener>();
 let listenerInitialized = false;
+
+// Track whether user explicitly clicked "Sign in" (vs background refresh)
+let browserSignInActive = false;
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -27,79 +31,101 @@ function notify() {
   }
 }
 
-function setState(patch: Partial<AuthState>) {
-  state = { ...state, ...patch };
+function setState(next: AuthState) {
+  state = next;
   notify();
 }
 
-/**
- * Persist non-sensitive profile data in localStorage for quick
- * rendering on next launch. Tokens are NEVER persisted here.
- */
 function persistProfile(profile: UserProfile | undefined) {
   try {
-    if (profile) {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
-    } else {
-      localStorage.removeItem(PROFILE_KEY);
-    }
-  } catch { /* storage errors are non-fatal */ }
+    if (profile) localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+    else localStorage.removeItem(PROFILE_KEY);
+  } catch { /* non-fatal */ }
 }
 
-/**
- * Load cached profile from localStorage (fast first-paint).
- * Does NOT restore tokens — those require refresh flow (Chunk 2/3).
- */
 function loadCachedProfile(): UserProfile | undefined {
   try {
     const raw = localStorage.getItem(PROFILE_KEY);
     if (raw) return JSON.parse(raw) as UserProfile;
-  } catch { /* parse errors are non-fatal */ }
+  } catch { /* non-fatal */ }
   return undefined;
 }
 
-/**
- * Persist refresh token. Currently in-memory only.
- * Chunk 5 will swap this to OS keychain via Tauri plugin.
- */
-function persistRefreshToken(_token: string) {
-  // TODO(Chunk 5): store in OS keychain via tauri-plugin-keychain
-  // For now, token lives only in module-level `state.token`.
+function persistRefreshToken(token: string) {
+  try { localStorage.setItem(REFRESH_KEY, token); } catch { /* non-fatal */ }
 }
 
-/**
- * Load refresh token from secure storage.
- * Returns null until keychain integration is added.
- */
 function loadRefreshToken(): string | null {
-  // TODO(Chunk 5): read from OS keychain
-  return null;
+  try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
+}
+
+function clearRefreshToken() {
+  try { localStorage.removeItem(REFRESH_KEY); } catch { /* non-fatal */ }
+}
+
+// ── Token refresh ────────────────────────────────────────────
+
+async function refreshAccessToken(): Promise<boolean> {
+  const refreshToken = loadRefreshToken();
+  if (!refreshToken) return false;
+
+  try {
+    const res = await fetch(REFRESH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    });
+
+    if (!res.ok) {
+      clearRefreshToken();
+      return false;
+    }
+
+    const data = await res.json();
+    const expiresAt = new Date(Date.now() + (data.expiresIn ?? 3600) * 1000).toISOString();
+
+    const profile: UserProfile | undefined = data.user
+      ? { id: data.user.id, displayName: data.user.name || "Cadence User", avatarUrl: null }
+      : state.profile;
+
+    persistProfile(profile);
+
+    setState({
+      status: "signedIn",
+      token: { accessToken: data.accessToken, refreshToken, expiresAt },
+      profile,
+    });
+
+    fetchEntitlements().catch(() => {});
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 // ── Deep-link callback handler ───────────────────────────────
 
 function handleDeepLink(url: string) {
-  // Only handle Cadence auth callbacks, not Spotify/SoundCloud ones
-  // Accepted: cadence://auth/callback?...  OR  cadence://oauth/callback?...
   if (
     !url.startsWith("cadence://auth/callback") &&
     !url.startsWith("cadence://oauth/callback")
   ) {
-    return; // Not for us — let StoresPanel handle it
+    return; // Not for us
   }
 
+  console.log("[auth] Deep link received:", url);
+
   try {
-    // Parse using a fake base (custom schemes need this)
     const normalized = url.replace("cadence://", "https://cadence.app/");
-    const parsed     = new URL(normalized);
-    const error      = parsed.searchParams.get("error");
+    const parsed = new URL(normalized);
+    const error = parsed.searchParams.get("error");
 
     if (error) {
-      setState({ status: "signedOut", lastError: error, pendingCode: undefined });
+      browserSignInActive = false;
+      setState({ status: "signedOut", lastError: error });
       return;
     }
 
-    // Case 1: website sent tokens directly (implicit/hybrid flow)
     const accessToken  = parsed.searchParams.get("access_token");
     const refreshToken = parsed.searchParams.get("refresh_token");
     const expiresIn    = parsed.searchParams.get("expires_in");
@@ -107,11 +133,10 @@ function handleDeepLink(url: string) {
     if (accessToken && refreshToken) {
       const expiresAt = expiresIn
         ? new Date(Date.now() + Number(expiresIn) * 1000).toISOString()
-        : new Date(Date.now() + 3600 * 1000).toISOString(); // default 1h
+        : new Date(Date.now() + 3600 * 1000).toISOString();
 
-      const tokenPayload: TokenPayload = { accessToken, refreshToken, expiresAt };
+      const token: TokenPayload = { accessToken, refreshToken, expiresAt };
 
-      // Extract profile from params if provided
       const profile: UserProfile | undefined = parsed.searchParams.get("user_id")
         ? {
             id:          parsed.searchParams.get("user_id")!,
@@ -122,32 +147,33 @@ function handleDeepLink(url: string) {
 
       persistRefreshToken(refreshToken);
       persistProfile(profile);
+      browserSignInActive = false;
 
-      setState({
-        status:      "signedIn",
-        token:       tokenPayload,
-        profile,
-        pendingCode: undefined,
-        lastError:   undefined,
+      setState({ status: "signedIn", token, profile });
+      fetchEntitlements().catch((err) => {
+        console.error("[auth] fetchEntitlements after sign-in failed:", err);
       });
+
+      // Close the browser auth tab and bring app to front
+      invoke("close_browser_auth_tab").catch(() => {});
+      getCurrentWindow().setFocus().catch(() => {});
+      getCurrentWindow().unminimize().catch(() => {});
+
+      console.log("[auth] Sign-in complete via deep link");
       return;
     }
 
-    // Case 2: website sent authorization code (standard OAuth flow)
     const code = parsed.searchParams.get("code");
     if (code) {
-      // Store code as pending — real exchange happens in Chunk 2/3
-      setState({
-        status:      "signedOut",
-        pendingCode: code,
-        lastError:   undefined,
-      });
+      browserSignInActive = false;
+      setState({ status: "signedOut", pendingCode: code });
       return;
     }
 
-    // Neither tokens nor code — unexpected
+    browserSignInActive = false;
     setState({ status: "signedOut", lastError: "No code or tokens in callback" });
   } catch {
+    browserSignInActive = false;
     setState({ status: "signedOut", lastError: "Failed to parse auth callback" });
   }
 }
@@ -156,60 +182,93 @@ function handleDeepLink(url: string) {
 
 /**
  * Initialize the deep-link listener. Call once at app startup.
- * Safe to call multiple times — only registers once.
  */
 export function initAuthListener() {
   if (listenerInitialized) return;
   listenerInitialized = true;
 
+  initEntitlements();
+
   // Restore cached profile for fast first-paint
   const cached = loadCachedProfile();
   if (cached) {
-    // Check if we have a stored refresh token to silently restore
     const storedRefresh = loadRefreshToken();
     if (storedRefresh) {
-      // TODO(Chunk 2/3): silently refresh and fetch profile
+      // Show cached profile immediately, refresh in background
+      // Use "signedOut" with profile — NOT "signingIn" (that blocks UI)
       state = { status: "signedOut", profile: cached };
+
+      refreshAccessToken().then((ok) => {
+        if (!ok && state.status !== "signedIn") {
+          setState({ status: "signedOut", profile: cached });
+        }
+      }).catch(() => {
+        setState({ status: "signedOut", profile: cached });
+      });
     } else {
-      // Profile cached but no refresh token — show as signed out
-      // but keep profile for "previously signed in as..." hint
       state = { status: "signedOut", profile: cached };
     }
   }
 
-  // Listen for ALL deep links (same event StoresPanel uses)
   listen<string>("deep-link-oauth", (event) => {
     handleDeepLink(event.payload);
   });
 }
 
 /**
- * Start the sign-in flow by opening the Cadence website.
- * No-ops if already signing in (prevents double browser tabs).
+ * Open the browser to sign in. Uses macOS `open` command via Rust.
  */
 export async function signIn() {
-  if (state.status === "signingIn") return; // double-open guard
+  browserSignInActive = true;
+  setState({ status: "signingIn" });
 
-  setState({ status: "signingIn", lastError: undefined, pendingCode: undefined });
+  console.log("[auth] Opening:", LOGIN_URL);
 
   try {
-    await openUrl(OAUTH_START_URL);
-  } catch {
+    await invoke("open_url_fallback", { url: LOGIN_URL });
+    console.log("[auth] Browser opened");
+  } catch (err) {
+    console.error("[auth] Failed to open browser:", err);
+    browserSignInActive = false;
     setState({ status: "signedOut", lastError: "Failed to open browser" });
+    return;
+  }
+
+  // Auto-reset after 90s if callback never arrives
+  setTimeout(() => {
+    if (browserSignInActive) {
+      console.log("[auth] Sign-in timed out");
+      browserSignInActive = false;
+      if (state.status === "signingIn") {
+        setState({ status: "signedOut" });
+      }
+    }
+  }, 90_000);
+}
+
+/**
+ * Cancel an in-flight sign-in.
+ */
+export function cancelSignIn() {
+  browserSignInActive = false;
+  if (state.status === "signingIn") {
+    setState({ status: "signedOut" });
   }
 }
 
 /**
- * Sign out: clear all auth state and persisted profile.
+ * Sign out: clear everything.
  */
 export function signOut() {
+  browserSignInActive = false;
   persistProfile(undefined);
-  state = { status: "signedOut" };
-  notify();
+  clearRefreshToken();
+  resetEntitlements();
+  setState({ status: "signedOut" });
 }
 
 /**
- * Get current auth state snapshot (read-only).
+ * Get current auth state snapshot.
  */
 export function getAuthState(): Readonly<AuthState> {
   return state;
@@ -224,8 +283,23 @@ export function subscribeAuth(listener: AuthListener): () => void {
 }
 
 /**
- * Check if a sign-in flow is currently in progress.
+ * True only when the user clicked sign-in and browser is open.
  */
 export function isSignInInFlight(): boolean {
-  return state.status === "signingIn";
+  return browserSignInActive;
+}
+
+/**
+ * Get current access token, auto-refreshing if expired.
+ */
+export async function getAccessToken(): Promise<string | null> {
+  if (state.status !== "signedIn" || !state.token) return null;
+
+  const expiresAt = new Date(state.token.expiresAt).getTime();
+  if (Date.now() >= expiresAt - 60_000) {
+    const ok = await refreshAccessToken();
+    if (!ok) return null;
+  }
+
+  return state.token?.accessToken ?? null;
 }

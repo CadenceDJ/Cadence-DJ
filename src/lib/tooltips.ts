@@ -3,11 +3,14 @@
  * Single source of truth — consumed by TooltipSystem, driven by onboarding prefs.
  */
 
+// Anchors match data-nav-id attributes on actual sidebar/toolbar elements
 export type TooltipAnchor =
-  | "sidebar-health"
-  | "sidebar-library"
-  | "sidebar-prep"
-  | "toolbar-publish";
+  | "nav-health-overview"
+  | "nav-health-quality"
+  | "nav-library-all"
+  | "nav-prep-sets"
+  | "nav-organize"
+  | "nav-settings";
 
 export type TooltipId =
   | "clean-library"
@@ -15,14 +18,13 @@ export type TooltipId =
   | "analyze-tracks"
   | "build-sets"
   | "sync-rekordbox"
-  | "organize-playlists";
+  | "organize-files";
 
 export interface Tooltip {
   id:       TooltipId;
   title:    string;
   body:     string;
   anchor:   TooltipAnchor;
-  arrowDir: "right" | "left" | "top" | "bottom";
 }
 
 // ── Maps onboarding feature IDs → tooltip IDs ───────────
@@ -31,7 +33,7 @@ const FEATURE_TO_TOOLTIP: Record<string, TooltipId> = {
   quality:  "audio-quality",
   analyze:  "analyze-tracks",
   sets:     "build-sets",
-  organize: "organize-playlists",
+  organize: "organize-files",
   sync:     "sync-rekordbox",
 };
 
@@ -40,51 +42,45 @@ export const TOOLTIP_REGISTRY: Record<TooltipId, Tooltip> = {
   "clean-library": {
     id: "clean-library",
     title: "Your cleanup cockpit",
-    body: "Health shows every library issue \u2014 duplicates, orphans, missing files \u2014 with counts updated live. Amber badges mean attention needed.",
-    anchor: "sidebar-health",
-    arrowDir: "right",
+    body: "Health Overview shows every library issue — duplicates, orphans, missing files — with live counts and one-click drilldowns.",
+    anchor: "nav-health-overview",
   },
   "audio-quality": {
     id: "audio-quality",
     title: "Quality gate",
-    body: "Low Quality flags tracks below 320kbps or with clipping. Objective signal metrics only \u2014 nothing subjective, no guessing.",
-    anchor: "sidebar-health",
-    arrowDir: "right",
+    body: "Low Quality flags lossy tracks below your kbps threshold (default 320). Adjust in Settings. Lossless is always excluded.",
+    anchor: "nav-health-quality",
   },
   "analyze-tracks": {
     id: "analyze-tracks",
     title: "Analysis on demand",
-    body: "BPM, key, and beatgrid run only when you ask. Nothing silent, nothing automatic. You control when analysis happens.",
-    anchor: "toolbar-publish",
-    arrowDir: "bottom",
+    body: "BPM, key, and beatgrid analysis runs only when you ask. Hit Run Full Analysis from Health Overview.",
+    anchor: "nav-health-overview",
   },
   "build-sets": {
     id: "build-sets",
-    title: "Build better sets",
-    body: "Prep is your gig cockpit. Seed a playlist, get key-compatible suggestions \u2014 all explained, all reversible.",
-    anchor: "sidebar-prep",
-    arrowDir: "right",
+    title: "AI Set Builder",
+    body: "Seed a playlist, get key-compatible suggestions and energy-flow ordering. Your gig prep cockpit.",
+    anchor: "nav-prep-sets",
   },
   "sync-rekordbox": {
     id: "sync-rekordbox",
-    title: "Publish to rekordbox",
-    body: "When ready, Publish sends your library to rekordbox via XML. Always a diff preview first \u2014 never a surprise.",
-    anchor: "toolbar-publish",
-    arrowDir: "bottom",
+    title: "Sync with DJ apps",
+    body: "Push changes back to rekordbox and Serato from Settings. Always a diff preview first — never a surprise.",
+    anchor: "nav-settings",
   },
-  "organize-playlists": {
-    id: "organize-playlists",
-    title: "Playlists & crates",
-    body: "All playlists live in Library. Drag, nest, reorganize \u2014 they sync to rekordbox and Serato on the next Publish.",
-    anchor: "sidebar-library",
-    arrowDir: "right",
+  "organize-files": {
+    id: "organize-files",
+    title: "File Consolidator",
+    body: "Move scattered audio files into a clean folder structure. Preview every change before anything moves.",
+    anchor: "nav-organize",
   },
 };
 
 // Order matters — these fill gaps when user picked fewer than 3 features
 const FALLBACK_ORDER: TooltipId[] = [
-  "organize-playlists",
   "clean-library",
+  "organize-files",
   "sync-rekordbox",
 ];
 
@@ -98,12 +94,10 @@ export function selectTooltips(
 ): Tooltip[] {
   const dismissed = new Set<string>(dismissedIds);
 
-  // Map onboarding feature IDs → tooltip IDs, skip dismissed
   const mapped = topFeatures
     .map(f => FEATURE_TO_TOOLTIP[f])
     .filter((id): id is TooltipId => id != null && !dismissed.has(id));
 
-  // Start from mapped picks, or fall back entirely
   const ids: TooltipId[] = mapped.length > 0
     ? [...mapped]
     : FALLBACK_ORDER.filter(id => !dismissed.has(id));

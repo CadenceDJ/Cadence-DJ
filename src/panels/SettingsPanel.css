@@ -1,0 +1,135 @@
+/* ═══════════════════════════════════════════════════════════
+   CADENCE — SettingsPanel.css
+   ═══════════════════════════════════════════════════════════ */
+
+.sp-root {
+  max-width: 580px; margin: 0 auto; padding: 8px 0 40px;
+  animation: fadeSlideUp 0.25s ease both;
+}
+
+.sp-header { margin-bottom: 28px; }
+.sp-title {
+  font-size: 22px; font-weight: 800; letter-spacing: -0.03em;
+  margin-bottom: 4px;
+}
+.sp-subtitle {
+  font-size: 13px; color: var(--text-3); line-height: 1.5;
+}
+
+.sp-sections {
+  display: flex; flex-direction: column; gap: 24px;
+}
+
+.sp-section {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-lg);
+  padding: 20px;
+}
+
+.sp-section-title {
+  font-size: 11px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.1em; color: var(--text-4);
+  margin-bottom: 16px;
+}
+
+.sp-row {
+  display: flex; align-items: center; gap: 16px;
+  padding: 8px 0;
+}
+.sp-row + .sp-row {
+  border-top: 1px solid rgba(255,255,255,0.04);
+  margin-top: 8px; padding-top: 16px;
+}
+.sp-row-text { flex: 1; min-width: 0; }
+.sp-row-label {
+  font-size: 14px; font-weight: 600; color: var(--text-1);
+  margin-bottom: 2px;
+}
+.sp-row-desc {
+  font-size: 12px; color: var(--text-3); line-height: 1.4;
+}
+
+/* Segmented toggle group */
+.sp-theme-group {
+  display: flex; gap: 0;
+  position: relative;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px; padding: 3px; flex-shrink: 0;
+}
+
+/* Sliding highlight pill */
+.sp-seg-slider {
+  position: absolute;
+  top: 3px; height: calc(100% - 6px);
+  border-radius: 6px;
+  background: rgba(216,92,116,0.12);
+  border: 1px solid rgba(216,92,116,0.2);
+  box-shadow: 0 1px 4px rgba(216,92,116,0.15);
+  pointer-events: none;
+  z-index: 0;
+}
+.sp-seg-slider.sp-seg-animated {
+  transition: left 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+              width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Segment buttons */
+.sp-seg-btn {
+  position: relative; z-index: 1;
+  padding: 6px 14px; border-radius: 6px; border: none;
+  background: transparent; color: var(--text-3);
+  font-family: var(--font); font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: color 0.15s;
+  display: flex; align-items: center; gap: 5px;
+  white-space: nowrap;
+}
+.sp-seg-btn:hover {
+  color: var(--text-2);
+}
+.sp-seg-btn.active {
+  color: var(--text-1);
+}
+.sp-theme-icon { font-size: 14px; }
+
+/* Danger button */
+.sp-danger-btn {
+  padding: 7px 16px; border-radius: 8px;
+  border: 1px solid rgba(239,68,68,0.2);
+  background: rgba(239,68,68,0.08);
+  color: rgba(239,68,68,0.85);
+  font-family: var(--font); font-size: 12px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+  flex-shrink: 0; white-space: nowrap;
+}
+.sp-danger-btn:hover {
+  background: rgba(239,68,68,0.14);
+  border-color: rgba(239,68,68,0.3);
+}
+.sp-danger-btn:disabled {
+  opacity: 0.5; cursor: default;
+}
+
+/* About */
+.sp-about {
+  display: flex; align-items: baseline; gap: 8px;
+}
+.sp-about-name {
+  font-size: 15px; font-weight: 700;
+  background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink), var(--accent-purple));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+.sp-about-version {
+  font-size: 12px; color: var(--text-4); font-weight: 600;
+}
+
+/* Light theme */
+[data-theme="light"] .sp-theme-group {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .sp-seg-slider {
+  background: rgba(216,92,116,0.1);
+  border-color: rgba(216,92,116,0.18);
+}

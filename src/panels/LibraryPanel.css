@@ -11,12 +11,31 @@
   overflow: hidden;
 }
 
-/* ── Deck — always-present beatgrid/waveform viewer ──── */
+/* ── Deck container — resizable ───────────────────────── */
+.lp-deck-container {
+  flex-shrink: 0; overflow: hidden;
+}
+
+/* ── Deck resize handle — between deck and column headers ── */
+.lp-deck-resize {
+  height: 4px; flex-shrink: 0; cursor: row-resize;
+  background: transparent; position: relative; z-index: 5;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  transition: background 0.15s;
+}
+.lp-deck-resize:hover {
+  background: rgba(216,92,116,0.2);
+}
+.lp-deck-resize:active {
+  background: rgba(216,92,116,0.35);
+}
+
+/* ── Deck — beatgrid/waveform viewer ────────────────── */
 .lp-deck {
-  flex-shrink: 0; border-bottom: 1px solid rgba(255,255,255,0.05);
+  flex-shrink: 0;
   transition: background 0.2s, border-color 0.2s;
 }
-.lp-deck-empty { min-height: 48px; }
+.lp-deck-empty { height: 100%; }
 .lp-deck-loaded { background: rgba(255,255,255,0.02); }
 .lp-deck-hover {
   background: rgba(216,92,116,0.04);
@@ -24,7 +43,7 @@
 }
 .lp-deck-dropzone {
   display: flex; align-items: center; justify-content: center;
-  gap: 10px; padding: 12px; min-height: 48px;
+  gap: 10px; padding: 12px; height: 100%;
   color: var(--text-3); font-size: 12px;
 }
 .lp-deck-dropzone svg { opacity: 0.45; }
@@ -134,23 +153,46 @@
   line-height: 12px;
 }
 
+/* ── Column header bar wrapper ────────────────────────── */
+.lp-header-bar {
+  display: flex; align-items: stretch; flex-shrink: 0;
+  height: 28px; background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-glass);
+}
+
 /* ── Column headers ────────────────────────────────────── */
 .lp-header {
   flex-shrink: 0; height: 28px; align-items: center;
   font-size: 10px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: var(--text-3);
-  border-bottom: 1px solid var(--border-glass);
-  background: var(--bg-surface);
   user-select: none; position: relative;
 }
 .lp-header-cell {
   display: flex; align-items: center; gap: 3px;
   padding: 0 8px; height: 100%;
   white-space: nowrap; overflow: hidden;
+  position: relative;
+}
+/* Column separator lines */
+.lp-header-cell + .lp-header-cell {
+  border-left: 1px solid rgba(255,255,255,0.06);
 }
 .lp-header-sortable { cursor: pointer; }
 .lp-header-sortable:hover { color: var(--text-2); }
 .lp-header-sorted { color: var(--text-2); }
+
+/* Column resize handle */
+.lp-resize-handle {
+  position: absolute; top: 0; right: -3px;
+  width: 6px; height: 100%; cursor: col-resize; z-index: 10;
+  background: transparent; transition: background 0.15s;
+}
+.lp-resize-handle:hover, .lp-resize-handle:active {
+  background: rgba(216,92,116,0.3);
+}
+/* Drag feedback for column reorder */
+.lp-header-dragging { opacity: 0.4; }
+.lp-header-drop-target { box-shadow: inset -2px 0 0 var(--accent-pink); }
 
 /* Sort arrows */
 .lp-sort-arrow { flex-shrink: 0; margin-left: 2px; }
@@ -189,6 +231,10 @@
   display: flex; align-items: center;
   padding: 0 8px; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis;
+}
+/* Column separator lines in rows */
+.lp-cell + .lp-cell {
+  border-left: 1px solid rgba(255,255,255,0.03);
 }
 .lp-title { color: var(--text-1); font-weight: 600; }
 .lp-artist { color: var(--text-2); }
@@ -279,7 +325,7 @@
 
 /* Source badges */
 .lp-source-badge {
-  display: inline-block; padding: 1px 5px; border-radius: 3px;
+  display: inline-block; padding: 1px 6px; border-radius: 999px;
   font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
 }
 .lp-source-rb {
@@ -289,6 +335,10 @@
 .lp-source-sr {
   background: rgba(0,212,255,0.10); color: rgba(0,212,255,0.8);
   border: 1px solid rgba(0,212,255,0.15);
+}
+.lp-source-both {
+  background: rgba(74,222,128,0.10); color: rgba(74,222,128,0.8);
+  border: 1px solid rgba(74,222,128,0.15);
 }
 
 /* Quality / format badges */
@@ -431,6 +481,7 @@
 .lp-statusbar-divider {
   width: 1px; height: 12px; background: rgba(255,255,255,0.08);
 }
+.lp-statusbar-all { color: rgba(74,222,128,0.75); }
 .lp-statusbar-rb { color: rgba(232,169,62,0.75); }
 .lp-statusbar-sr { color: rgba(0,212,255,0.75); }
 .lp-statusbar-spacer { flex: 1; }

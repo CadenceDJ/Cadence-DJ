@@ -11,6 +11,7 @@ import {
   subscribeAuth,
   signIn as doSignIn,
   signOut as doSignOut,
+  cancelSignIn as doCancelSignIn,
   isSignInInFlight,
 } from "./authClient.ts";
 import type { AuthState } from "./types.ts";
@@ -22,6 +23,8 @@ export interface UseAuthReturn {
   signIn: () => Promise<void>;
   /** Sign out (clears state + persisted profile) */
   signOut: () => void;
+  /** Cancel an in-flight sign-in */
+  cancelSignIn: () => void;
   /** True if browser is open waiting for callback */
   inFlight: boolean;
 }
@@ -35,13 +38,15 @@ export function useAuth(): UseAuthReturn {
     return subscribeAuth(setAuth);
   }, []);
 
-  const signIn  = useCallback(() => doSignIn(), []);
-  const signOut = useCallback(() => doSignOut(), []);
+  const signIn      = useCallback(() => doSignIn(), []);
+  const signOut     = useCallback(() => doSignOut(), []);
+  const cancelSignIn = useCallback(() => doCancelSignIn(), []);
 
   return useMemo(() => ({
     auth,
     signIn,
     signOut,
+    cancelSignIn,
     inFlight: isSignInInFlight(),
-  }), [auth, signIn, signOut]);
+  }), [auth, signIn, signOut, cancelSignIn]);
 }

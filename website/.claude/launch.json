@@ -6,6 +6,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "animated",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "cd /Users/nadim/Projects/Cadence/website-animated && npx next start -p 3001"],
+      "port": 3001
     }
   ]
 }

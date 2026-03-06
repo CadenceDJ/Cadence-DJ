@@ -1,0 +1,97 @@
+/* ── Overlay mode (blocks a section) ──────────────────── */
+.upgrade-gate-overlay {
+  position: relative;
+}
+
+.upgrade-gate-content {
+  pointer-events: none;
+  user-select: none;
+  filter: blur(1px);
+  opacity: 0.4;
+}
+
+.upgrade-gate-barrier {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.upgrade-gate-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 28px;
+  border-radius: 14px;
+  background: rgba(30, 30, 30, 0.85);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+.upgrade-gate-lock {
+  font-size: 24px;
+  line-height: 1;
+}
+
+.upgrade-gate-label {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+  line-height: 1.4;
+}
+
+.upgrade-gate-label strong {
+  color: rgba(255, 255, 255, 0.95);
+}
+
+.upgrade-gate-btn {
+  margin-top: 4px;
+  padding: 6px 16px;
+  border-radius: 8px;
+  border: none;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2);
+  color: #fff;
+  transition: opacity 0.15s;
+}
+
+.upgrade-gate-btn:hover {
+  opacity: 0.85;
+}
+
+/* ── Inline mode (wraps a single action) ─────────────── */
+.upgrade-gate-inline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.upgrade-gate-disabled {
+  pointer-events: none;
+  opacity: 0.35;
+}
+
+.upgrade-gate-badge {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: none;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  background: linear-gradient(135deg, #E8A93E, #D85C74);
+  color: #fff;
+  white-space: nowrap;
+  transition: opacity 0.15s;
+}
+
+.upgrade-gate-badge:hover {
+  opacity: 0.85;
+}

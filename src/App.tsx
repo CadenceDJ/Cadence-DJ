@@ -8,6 +8,7 @@ import AppShell from "./AppShell";
 import Splash from "./Splash";
 import PermissionsGate from "./PermissionsGate";
 import { initAuthListener } from "./auth/authClient.ts";
+import { ToastProvider } from "./components/Toast";
 
 /**
  * Module-level boot guard — survives React remounts (StrictMode, hide/show, etc.).
@@ -17,46 +18,40 @@ import { initAuthListener } from "./auth/authClient.ts";
  */
 let _hasBooted = false;
 
-/** Tracks which window mode was last applied — prevents duplicate calls. */
-let _launchModeApplied: string | null = null;
+/** Prevents duplicate maximize calls on remount. */
+let _windowMaximized = false;
 
 /**
- * Apply the correct window geometry once per mode transition.
- *  • "onboarding" — center on current monitor (Onboarding.tsx handles 75% resize)
- *  • "main"       — desktop-maximize (zoom), NOT macOS full-screen Space
+ * Always launch maximized (desktop zoom, NOT macOS full-screen Space).
  *
  * Before maximizing, we set the window to 70% of the *current* monitor so
  * that when the user later un-maximizes (or drags to another display, which
  * macOS auto-un-maximizes) the "restore" size is sensible for the display
  * the window is actually on — not some stale size from a different monitor.
  */
-async function applyLaunchWindowMode(mode: "onboarding" | "main") {
-  if (_launchModeApplied === mode) return;
-  _launchModeApplied = mode;
+async function applyLaunchWindowMode(_mode: "onboarding" | "main") {
+  if (_windowMaximized) return;
+  _windowMaximized = true;
 
   const win = getCurrentWindow();
 
-  if (mode === "onboarding") {
-    await win.center();
-  } else {
-    await win.setFullscreen(false);   // ensure not in a macOS Space
+  await win.setFullscreen(false);   // ensure not in a macOS Space
 
-    // Set a sensible "restore" size before maximizing.
-    // This uses the *current* monitor (where the window is right now),
-    // so un-maximize always produces a reasonable window on that display.
-    try {
-      const mon = await currentMonitor();
-      if (mon) {
-        const factor = await win.scaleFactor();
-        const lw = Math.round(mon.size.width  / factor * 0.70);
-        const lh = Math.round(mon.size.height / factor * 0.70);
-        await win.setSize(new LogicalSize(Math.max(lw, 900), Math.max(lh, 580)));
-        await win.center();
-      }
-    } catch { /* non-fatal — maximize will still work with whatever size exists */ }
+  // Set a sensible "restore" size before maximizing.
+  // This uses the *current* monitor (where the window is right now),
+  // so un-maximize always produces a reasonable window on that display.
+  try {
+    const mon = await currentMonitor();
+    if (mon) {
+      const factor = await win.scaleFactor();
+      const lw = Math.round(mon.size.width  / factor * 0.70);
+      const lh = Math.round(mon.size.height / factor * 0.70);
+      await win.setSize(new LogicalSize(Math.max(lw, 900), Math.max(lh, 580)));
+      await win.center();
+    }
+  } catch { /* non-fatal — maximize will still work with whatever size exists */ }
 
-    await win.maximize();             // desktop zoom
-  }
+  await win.maximize();             // desktop zoom — always launch maximized
 }
 
 const DEFAULT_PREFS: UserPreferences = {
@@ -118,12 +113,31 @@ export default function App() {
   // ── Load persisted state (runs once, doesn't affect splash) ──
   useEffect(() => {
     initAuthListener();
+    // Show window and bring to front once React is mounted (starts hidden to avoid blank flash)
+    const win = getCurrentWindow();
+    win.show().then(() => {
+      win.setFocus().catch(() => {});
+      // Native macOS activation — ensures app comes to front even after hidden start
+      invoke("activate_app").catch(() => {});
+      // Retry after a short delay — macOS sometimes needs time after show()
+      setTimeout(() => {
+        win.setFocus().catch(() => {});
+        invoke("activate_app").catch(() => {});
+      }, 300);
+    }).catch(() => {});
     const done = localStorage.getItem("cadence_onboarded");
     if (done) {
       setOnboarded(true);
       try {
         const p = localStorage.getItem("cadence_prefs");
-        if (p) setPrefs(JSON.parse(p));
+        if (p) {
+          const parsed = JSON.parse(p);
+          setPrefs(parsed);
+          // Apply saved display zoom on startup
+          const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
+          const zoom = zoomMap[parsed.displaySize] || 1.0;
+          document.documentElement.style.zoom = String(zoom);
+        }
         const f = localStorage.getItem("cadence_top_features");
         if (f) setTopFeatures(JSON.parse(f));
       } catch {}
@@ -294,6 +308,10 @@ export default function App() {
           localStorage.setItem("cadence_prefs",        JSON.stringify(p));
           localStorage.setItem("cadence_onboarded",    "1");
           localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));
+          // Apply CSS zoom from onboarding display size choice
+          const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
+          const zoom = zoomMap[p.displaySize ?? "default"] || 1.0;
+          document.documentElement.style.zoom = String(zoom);
         }}
       />
       </div>
@@ -302,6 +320,7 @@ export default function App() {
 
   // Step 4: Main app (returning users land here after splash)
   return (
+    <ToastProvider>
     <div className="screen-transition" key="app">
     <AppShell
       prefs={prefs}
@@ -314,5 +333,6 @@ export default function App() {
       preloadedPlaylists={preloadedPlaylists}
     />
     </div>
+    </ToastProvider>
   );
 }

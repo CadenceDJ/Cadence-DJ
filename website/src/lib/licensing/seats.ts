@@ -7,8 +7,26 @@ const ROLLING_WINDOW_DAYS = 365;
 
 /* ── Types ────────────────────────────────────────────── */
 
+export type Plan = "free" | "pro" | "max" | "friends_family";
+
+export interface FeatureFlags {
+  libraryBrowsing: boolean;
+  editLibrary: "one" | "both";
+  healthChecks: boolean;
+  healthFix: boolean;
+  duplicateDetection: boolean;
+  duplicateRemoval: boolean;
+  crossLibrarySync: boolean;
+  metadataEditing: boolean;
+  fileConsolidation: boolean;
+  automatedMetadataLookup: boolean;
+  bulkOperations: boolean;
+  aiFeatures: boolean;
+  maxDevices: number;
+}
+
 export interface SeatInfo {
-  activeDeviceId: string | null;
+  activeDeviceIds: string[];
   isThisDeviceActive: boolean;
   transfersUsed: number;
   transfersRemaining: number;
@@ -21,7 +39,7 @@ export type RegisterResult =
   | {
       ok: false;
       error: "no_active_subscription" | "seat_in_use";
-      activeDeviceSummary?: { id: string; name: string | null; lastSeen: string };
+      activeDevices?: { id: string; name: string | null; lastSeen: string }[];
       transfersRemaining?: number;
       transferEligible?: boolean;
     };
@@ -33,6 +51,75 @@ export type TransferResult =
       error: "no_active_subscription" | "transfer_limit_reached";
       transfersRemaining: number;
     };
+
+/* ── Plan → Feature mapping ──────────────────────────── */
+
+const PLAN_FEATURES: Record<Plan, FeatureFlags> = {
+  free: {
+    libraryBrowsing: true,
+    editLibrary: "one",
+    healthChecks: true,
+    healthFix: false,
+    duplicateDetection: true,
+    duplicateRemoval: false,
+    crossLibrarySync: false,
+    metadataEditing: false,
+    fileConsolidation: false,
+    automatedMetadataLookup: false,
+    bulkOperations: false,
+    aiFeatures: false,
+    maxDevices: 0,
+  },
+  pro: {
+    libraryBrowsing: true,
+    editLibrary: "both",
+    healthChecks: true,
+    healthFix: true,
+    duplicateDetection: true,
+    duplicateRemoval: true,
+    crossLibrarySync: true,
+    metadataEditing: true,
+    fileConsolidation: false,
+    automatedMetadataLookup: false,
+    bulkOperations: true,
+    aiFeatures: false,
+    maxDevices: 1,
+  },
+  max: {
+    libraryBrowsing: true,
+    editLibrary: "both",
+    healthChecks: true,
+    healthFix: true,
+    duplicateDetection: true,
+    duplicateRemoval: true,
+    crossLibrarySync: true,
+    metadataEditing: true,
+    fileConsolidation: true,
+    automatedMetadataLookup: true,
+    bulkOperations: true,
+    aiFeatures: true,
+    maxDevices: 2,
+  },
+  friends_family: {
+    libraryBrowsing: true,
+    editLibrary: "both",
+    healthChecks: true,
+    healthFix: true,
+    duplicateDetection: true,
+    duplicateRemoval: true,
+    crossLibrarySync: true,
+    metadataEditing: true,
+    fileConsolidation: true,
+    automatedMetadataLookup: true,
+    bulkOperations: true,
+    aiFeatures: true,
+    maxDevices: 2,
+  },
+};
+
+export function getFeaturesForPlan(plan: Plan): FeatureFlags {
+  return PLAN_FEATURES[plan] ?? PLAN_FEATURES.free;
+}
 
 /* ── Helpers ──────────────────────────────────────────── */
 
@@ -47,13 +134,54 @@ function genId(): string {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 20);
 }
 
+/** Plan tier ranking — higher number wins when multiple active subs exist. */
+const PLAN_TIER_RANK: Record<string, number> = {
+  free: 0,
+  pro: 1,
+  max: 2,
+  friends_family: 2,
+};
+
 async function getActiveSubscription(userId: string) {
-  const [sub] = await db
+  // Fetch ALL active subscriptions so we always pick the highest-tier one.
+  // This handles the case where an admin grants a comp sub alongside a Stripe sub.
+  const activeSubs = await db
     .select()
     .from(subscriptions)
-    .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")))
-    .limit(1);
-  return sub ?? null;
+    .where(and(eq(subscriptions.userId, userId), eq(subscriptions.status, "active")));
+
+  if (activeSubs.length === 0) {
+    // Debug: check if there are ANY subscriptions for this user
+    const [anySub] = await db
+      .select({ id: subscriptions.id, status: subscriptions.status, plan: subscriptions.plan })
+      .from(subscriptions)
+      .where(eq(subscriptions.userId, userId))
+      .limit(1);
+    if (anySub) {
+      console.warn(`[seats] User ${userId} has subscription ${anySub.id} but status="${anySub.status}" plan="${anySub.plan}" (not active)`);
+    } else {
+      console.warn(`[seats] User ${userId} has no subscriptions at all`);
+    }
+    return null;
+  }
+
+  if (activeSubs.length === 1) return activeSubs[0];
+
+  // Multiple active subs — pick the highest-tier plan
+  console.info(`[seats] User ${userId} has ${activeSubs.length} active subscriptions, picking highest tier`);
+  activeSubs.sort((a, b) => (PLAN_TIER_RANK[b.plan ?? "free"] ?? 0) - (PLAN_TIER_RANK[a.plan ?? "free"] ?? 0));
+  return activeSubs[0];
+}
+
+function maxDevicesForPlan(plan: Plan): number {
+  return PLAN_FEATURES[plan]?.maxDevices ?? 0;
+}
+
+function getActiveDeviceIds(sub: { activeDeviceId: string | null; activeDeviceId2: string | null }): string[] {
+  const ids: string[] = [];
+  if (sub.activeDeviceId) ids.push(sub.activeDeviceId);
+  if (sub.activeDeviceId2) ids.push(sub.activeDeviceId2);
+  return ids;
 }
 
 async function getTransfersInWindow(subscriptionId: string) {
@@ -100,20 +228,26 @@ async function ensureDevice(userId: string, fingerprint: string, name?: string) 
   return device;
 }
 
-async function buildSeatInfo(subscriptionId: string, currentFingerprint: string, activeDeviceId: string | null): Promise<SeatInfo> {
+async function buildSeatInfo(
+  subscriptionId: string,
+  currentFingerprint: string,
+  sub: { activeDeviceId: string | null; activeDeviceId2: string | null }
+): Promise<SeatInfo> {
   const transfersUsed = await getTransfersInWindow(subscriptionId);
   const { windowStart, windowEnd } = windowBounds();
+  const activeDeviceIds = getActiveDeviceIds(sub);
 
   let isThisDeviceActive = false;
-  if (activeDeviceId) {
-    const [activeDevice] = await db.select().from(devices).where(eq(devices.id, activeDeviceId)).limit(1);
-    if (activeDevice) {
-      isThisDeviceActive = activeDevice.deviceFingerprint === currentFingerprint;
+  for (const devId of activeDeviceIds) {
+    const [dev] = await db.select().from(devices).where(eq(devices.id, devId)).limit(1);
+    if (dev && dev.deviceFingerprint === currentFingerprint) {
+      isThisDeviceActive = true;
+      break;
     }
   }
 
   return {
-    activeDeviceId,
+    activeDeviceIds,
     isThisDeviceActive,
     transfersUsed,
     transfersRemaining: Math.max(0, TRANSFER_LIMIT - transfersUsed),
@@ -133,36 +267,42 @@ export async function registerDevice(
   if (!sub) return { ok: false, error: "no_active_subscription" };
 
   const device = await ensureDevice(userId, fingerprint, name);
+  const activeIds = getActiveDeviceIds(sub);
+  const max = maxDevicesForPlan(sub.plan as Plan);
 
-  // Case 1: No active device — claim the seat
-  if (!sub.activeDeviceId) {
+  // Already active on this device — idempotent success
+  if (activeIds.some((id) => id === device.id)) {
+    return {
+      ok: true,
+      deviceId: device.id,
+      seat: await buildSeatInfo(sub.id, fingerprint, sub),
+    };
+  }
+
+  // Open slot available
+  if (activeIds.length < max) {
+    const slotField = !sub.activeDeviceId ? "activeDeviceId" : "activeDeviceId2";
     await db
       .update(subscriptions)
-      .set({ activeDeviceId: device.id, updatedAt: new Date() })
+      .set({ [slotField]: device.id, updatedAt: new Date() })
       .where(eq(subscriptions.id, sub.id));
 
+    const updated = { ...sub, [slotField]: device.id };
     return {
       ok: true,
       deviceId: device.id,
-      seat: await buildSeatInfo(sub.id, fingerprint, device.id),
+      seat: await buildSeatInfo(sub.id, fingerprint, updated),
     };
   }
 
-  // Case 2: This device is already active — idempotent success
-  if (sub.activeDeviceId === device.id) {
-    return {
-      ok: true,
-      deviceId: device.id,
-      seat: await buildSeatInfo(sub.id, fingerprint, device.id),
-    };
+  // All slots full — seat in use
+  const activeDevices: { id: string; name: string | null; lastSeen: string }[] = [];
+  for (const devId of activeIds) {
+    const [dev] = await db.select().from(devices).where(eq(devices.id, devId)).limit(1);
+    if (dev) {
+      activeDevices.push({ id: dev.id, name: dev.deviceName, lastSeen: dev.lastSeenAt.toISOString() });
+    }
   }
-
-  // Case 3: Another device is active — seat in use
-  const [activeDevice] = await db
-    .select()
-    .from(devices)
-    .where(eq(devices.id, sub.activeDeviceId))
-    .limit(1);
 
   const transfersUsed = await getTransfersInWindow(sub.id);
   const transfersRemaining = Math.max(0, TRANSFER_LIMIT - transfersUsed);
@@ -170,9 +310,7 @@ export async function registerDevice(
   return {
     ok: false,
     error: "seat_in_use",
-    activeDeviceSummary: activeDevice
-      ? { id: activeDevice.id, name: activeDevice.deviceName, lastSeen: activeDevice.lastSeenAt.toISOString() }
-      : undefined,
+    activeDevices,
     transfersRemaining,
     transferEligible: transfersRemaining > 0,
   };
@@ -181,6 +319,7 @@ export async function registerDevice(
 export async function transferDevice(
   userId: string,
   fingerprint: string,
+  replaceDeviceId: string,
   name?: string
 ): Promise<TransferResult> {
   const sub = await getActiveSubscription(userId);
@@ -192,74 +331,79 @@ export async function transferDevice(
   }
 
   const device = await ensureDevice(userId, fingerprint, name);
-  const fromDeviceId = sub.activeDeviceId;
   const now = new Date();
 
-  // Atomic: insert transfer event + update active device
   await db.insert(deviceTransfers).values({
     id: genId(),
     subscriptionId: sub.id,
-    fromDeviceId,
+    fromDeviceId: replaceDeviceId,
     toDeviceId: device.id,
     createdAt: now,
   });
 
+  // Replace the correct slot
+  const slotField = sub.activeDeviceId === replaceDeviceId ? "activeDeviceId" : "activeDeviceId2";
   await db
     .update(subscriptions)
-    .set({ activeDeviceId: device.id, updatedAt: now })
+    .set({ [slotField]: device.id, updatedAt: now })
     .where(eq(subscriptions.id, sub.id));
 
+  const updated = { ...sub, [slotField]: device.id };
   return {
     ok: true,
     deviceId: device.id,
-    seat: await buildSeatInfo(sub.id, fingerprint, device.id),
+    seat: await buildSeatInfo(sub.id, fingerprint, updated),
   };
 }
 
-export async function deactivateDevice(userId: string): Promise<{ ok: boolean }> {
+export async function deactivateDevice(userId: string, deviceId?: string): Promise<{ ok: boolean }> {
   const sub = await getActiveSubscription(userId);
   if (!sub) return { ok: false };
 
-  await db
-    .update(subscriptions)
-    .set({ activeDeviceId: null, updatedAt: new Date() })
-    .where(eq(subscriptions.id, sub.id));
+  const updates: Record<string, unknown> = { updatedAt: new Date() };
 
+  if (deviceId) {
+    if (sub.activeDeviceId === deviceId) updates.activeDeviceId = null;
+    else if (sub.activeDeviceId2 === deviceId) updates.activeDeviceId2 = null;
+    else return { ok: false };
+  } else {
+    updates.activeDeviceId = null;
+    updates.activeDeviceId2 = null;
+  }
+
+  await db.update(subscriptions).set(updates).where(eq(subscriptions.id, sub.id));
   return { ok: true };
 }
 
 export async function getEntitlements(userId: string, currentFingerprint?: string) {
   const sub = await getActiveSubscription(userId);
-
-  // Dev mode: all features unlocked
-  const featureFlags = {
-    libraryBrowsing: true,
-    duplicateFinder: true,
-    fileConsolidation: true,
-    healthChecks: true,
-    metadataCleanup: true,
-    bulkOperations: true,
-  };
+  const plan: Plan = (sub?.plan as Plan) ?? "free";
+  const features = getFeaturesForPlan(plan);
 
   if (!sub) {
     return {
+      plan,
       subscription: null,
-      features: featureFlags,
+      features,
       seat: null,
     };
   }
 
   const seat = currentFingerprint
-    ? await buildSeatInfo(sub.id, currentFingerprint, sub.activeDeviceId)
+    ? await buildSeatInfo(sub.id, currentFingerprint, sub)
     : null;
 
+  const isComp = sub.stripeSubscriptionId.startsWith("comp_") || sub.stripeSubscriptionId.startsWith("fnf_");
+
   return {
+    plan,
     subscription: {
       id: sub.id,
       status: sub.status,
       currentPeriodEnd: sub.currentPeriodEnd.toISOString(),
+      isComp,
     },
-    features: featureFlags,
+    features,
     seat,
   };
 }

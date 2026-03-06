@@ -3,6 +3,11 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import Footer from "@/components/Footer";
+import SupportBubble from "@/components/SupportBubble";
+import Providers from "@/components/Providers";
+import ScrollToTop from "@/components/ScrollToTop";
+import { Analytics } from "@vercel/analytics/react";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import { siteConfig } from "@/lib/site-config";
 import { organizationSchema, softwareApplicationSchema, websiteSchema } from "@/lib/schema";
 
@@ -72,9 +77,15 @@ export default function RootLayout({
         />
       </head>
       <body className="antialiased min-h-screen flex flex-col">
-        <Nav />
-        <main className="flex-1">{children}</main>
-        <Footer />
+        <Providers>
+          <ScrollToTop />
+          <Nav />
+          <main className="flex-1">{children}</main>
+          <Footer />
+          <SupportBubble />
+        </Providers>
+        <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );

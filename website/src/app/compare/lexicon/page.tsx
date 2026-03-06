@@ -51,7 +51,7 @@ const comparisonRows = [
   },
   {
     feature: "Pricing",
-    cadence: "Free tier + Pro coming soon",
+    cadence: "Free tier + Pro ($69/yr) + Max ($119/yr)",
     lexicon: "Subscription-based",
   },
   {
@@ -106,7 +106,7 @@ export default function CompareLexiconPage() {
       {/* ───────────────────────────────────────────────────────
           Hero
       ──────────────────────────────────────────────────────── */}
-      <Section className="pt-32 pb-8">
+      <Section className="pt-16 pb-2 [&>div]:mb-4">
         <div className="mx-auto max-w-3xl text-center">
           <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent-pink">
             Comparison
@@ -187,7 +187,7 @@ export default function CompareLexiconPage() {
             },
             {
               heading: "Built by a DJ",
-              body: "Cadence was created by a working DJ who needed a better way to manage libraries across Rekordbox and Serato. Every feature solves a real problem from real sessions.",
+              body: "Cadence was born out of frustration with scattered files, unsynced playlists, and clunky tools that never solved the real problem. Every feature exists because the person who built it needed it first.",
             },
           ].map(({ heading, body }) => (
             <GlassCard key={heading} hover>

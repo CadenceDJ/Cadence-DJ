@@ -86,7 +86,7 @@ export default function DjMetadataCleanup() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 py-32">
+      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home

@@ -21,7 +21,7 @@ export default function ProductPage() {
         eyebrow="Product"
         title="Built for DJs who demand precision."
         subtitle="Cadence brings your Rekordbox and Serato libraries into one native macOS app — so you can find problems, fix them safely, and keep your collection in peak shape."
-        className="pt-32 pb-16"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────

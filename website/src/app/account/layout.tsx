@@ -11,7 +11,7 @@ export default function AccountLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-3xl px-6 pt-32 pb-24">
+    <div className="mx-auto max-w-3xl px-6 pt-16 pb-24">
       <AccountNav />
       {children}
     </div>

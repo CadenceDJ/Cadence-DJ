@@ -4,7 +4,7 @@ export const siteConfig = {
   name: "Cadence",
   tagline: "Your DJ library, perfected.",
   description:
-    "The DJ library manager that actually understands how you work. Organize, enrich, and sync — across every platform.",
+    "The DJ library manager that actually understands how you work. Organize, enrich, and sync your Rekordbox and Serato libraries.",
   url: "https://cadencedj.com",
   ogImage: "/og-default.png",
   creator: "Cadence",
@@ -30,23 +30,25 @@ export const siteConfig = {
     status: "/status",
   },
   colors: {
+    /** DJ app brand colors (for badges/icons, not Cadence branding) */
     rb: "#ff9f0a",
     sr: "#0a84ff",
-    gradientStart: "#ff6b35",
-    gradientMid: "#c850b4",
-    gradientEnd: "#783cdc",
+    /** Cadence brand gradient — matches globals.css tokens */
+    gradientStart: "#E8A93E",
+    gradientMid: "#D85C74",
+    gradientEnd: "#6656B2",
   },
 } as const;
 
 /** Feature list used on Home + Product pages */
 export const features = [
   {
-    slug: "unified-view",
-    icon: "layers",
-    title: "Unified Library View",
-    tagline: "Rekordbox + Serato in one window.",
+    slug: "consolidation",
+    icon: "folder-sync",
+    title: "File Consolidation",
+    tagline: "One folder. Zero broken links.",
     description:
-      "Switch between your Rekordbox and Serato libraries instantly. See playlists, crates, track counts, and metadata side by side without juggling apps.",
+      "Preview which files would move, then execute when ready. Cadence updates all paths in Rekordbox and Serato so your DJ apps never lose track of a file.",
   },
   {
     slug: "duplicates",
@@ -57,14 +59,6 @@ export const features = [
       "Cadence scans for duplicate tracks across your library, groups them into review buckets, and lets you preview before any action. Backups are automatic. Nothing is deleted without your explicit confirmation.",
   },
   {
-    slug: "consolidation",
-    icon: "folder-sync",
-    title: "File Consolidation",
-    tagline: "One folder. Zero broken links.",
-    description:
-      "Preview which files would move, then execute when ready. Cadence updates all paths in Rekordbox and Serato so your DJ apps never lose track of a file.",
-  },
-  {
     slug: "health",
     icon: "heart-pulse",
     title: "Library Health Checks",
@@ -73,20 +67,28 @@ export const features = [
       "Run health scans to surface missing files, incomplete metadata, low-quality audio, and orphaned entries. Fix issues one by one or in bulk — always with preview and undo.",
   },
   {
-    slug: "metadata",
-    icon: "tag",
-    title: "Metadata & Key Colors",
-    tagline: "Camelot colors that actually match.",
+    slug: "unified-view",
+    icon: "layers",
+    title: "Unified Library View",
+    tagline: "Rekordbox + Serato in one window.",
     description:
-      "Clean up genres, artists, and tags. See musical keys in Camelot, Open Key, or both — with color-coded indicators that match the Camelot wheel for instant harmonic mixing reference.",
+      "Switch between your Rekordbox and Serato libraries instantly. See playlists, crates, track counts, and metadata side by side without juggling apps.",
   },
   {
-    slug: "playlists",
-    icon: "list-music",
-    title: "Playlists & Crates",
-    tagline: "Navigate your sets with clarity.",
+    slug: "missing-files",
+    icon: "file-search",
+    title: "Missing File Recovery",
+    tagline: "Broken links? Found and fixed.",
     description:
-      "Browse Rekordbox playlists and Serato crates in a clean tree view. See track counts, spot empty or bloated playlists, and keep your collection organized.",
+      "Scan for tracks your DJ app references but can't find. Relocate moved files, remap renamed folders, or clean up orphaned entries — all with preview and undo.",
+  },
+  {
+    slug: "metadata",
+    icon: "tag",
+    title: "Batch Metadata Editor",
+    tagline: "Fix tags across hundreds of tracks at once.",
+    description:
+      "Edit genres, artists, titles, and other tags in bulk. No more fixing tracks one by one in Rekordbox. Clean up your entire library's metadata from a single screen.",
   },
 ] as const;
 
@@ -136,7 +138,7 @@ export const faqs = [
   },
   {
     q: "Is Cadence free?",
-    a: "Cadence will offer a free tier for core library browsing and health checks. Advanced features like bulk duplicate cleanup and file consolidation may be part of a paid plan. Early access pricing is coming soon.",
+    a: "Cadence offers a free tier for core library browsing and health checks. Advanced features like duplicate removal and file consolidation are available on Pro ($69/yr) and Max ($119/yr) plans. See the pricing page for details.",
   },
   {
     q: "What makes Cadence different from other DJ tools?",

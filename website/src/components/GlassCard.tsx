@@ -28,7 +28,7 @@ export default function GlassCard({
         ${gradientBorder ? "gradient-border" : ""}
         ${
           hover
-            ? "transition-all duration-300 hover:-translate-y-1 hover:shadow-lg hover:shadow-accent-pink/5 hover:border-border-glass-strong"
+            ? "transition-all duration-500 ease-[cubic-bezier(0.23,1,0.32,1)] hover:-translate-y-1.5 hover:scale-[1.02] hover:shadow-xl hover:shadow-accent-pink/8 hover:border-border-glass-strong active:scale-[0.98] active:duration-100"
             : ""
         }
         ${className}

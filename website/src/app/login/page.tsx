@@ -18,6 +18,7 @@ export default function LoginPage() {
 function LoginForm() {
   const searchParams = useSearchParams();
   const isDesktop = searchParams.get("client") === "cadence-desktop";
+  const isDevMode = searchParams.get("dev") === "1";
   const justRegistered = searchParams.get("registered") === "true";
   const callbackUrl = searchParams.get("callbackUrl") || "/account";
 
@@ -40,7 +41,7 @@ function LoginForm() {
         const res = await fetch("/api/auth/desktop-callback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password, turnstileToken }),
+          body: JSON.stringify({ email, password, turnstileToken, ...(isDevMode && { dev: true }) }),
         });
 
         const data = await res.json();
@@ -56,13 +57,12 @@ function LoginForm() {
         const deepLink = data.redirectUrl;
         // Short delay so the success screen renders before the deep link fires
         setTimeout(() => { window.location.href = deepLink; }, 600);
-        // Attempt to close the tab after deep link
+        // Close the tab after 3 seconds
         const tryClose = () => {
           try { window.open("", "_self"); } catch {}
           try { window.close(); } catch {}
         };
-        setTimeout(tryClose, 2500);
-        setTimeout(tryClose, 4000);
+        setTimeout(tryClose, 3000);
         return;
       }
 

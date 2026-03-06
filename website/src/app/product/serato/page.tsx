@@ -55,7 +55,7 @@ export default function SeratoPage() {
         eyebrow="Product &middot; Serato"
         title="Keep your Serato crates clean and organized."
         subtitle="Cadence reads your Serato database directly and gives you tools to find problems, clean up your crates, and fix issues that Serato itself doesn't surface."
-        className="pt-32 pb-16"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────

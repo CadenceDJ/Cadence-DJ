@@ -5,6 +5,8 @@ import Section from "@/components/Section";
 import FAQ from "@/components/FAQ";
 import FeatureCard from "@/components/FeatureCard";
 import HeroEntrance from "@/components/HeroEntrance";
+import AppScreenshot from "@/components/AppScreenshot";
+import ScrollReveal from "@/components/ScrollReveal";
 import { faqSchema } from "@/lib/schema";
 
 export const metadata = {
@@ -58,7 +60,7 @@ export default function Home() {
 
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
             The DJ library manager that actually understands how you work.
-            Organize, enrich, and sync — across every platform.
+            Organize, enrich, and sync your Rekordbox and Serato libraries.
           </p>
 
           <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
@@ -76,7 +78,7 @@ export default function Home() {
           2. Trust Bar
       ──────────────────────────────────────────────────────── */}
       <section className="border-y border-border-glass bg-bg-glass/50 px-6 py-16">
-        <div className="mx-auto max-w-4xl text-center">
+        <ScrollReveal className="mx-auto max-w-4xl text-center">
           <p className="text-lg font-medium text-text-2 sm:text-xl">
             Built for DJs who care about speed and control.
           </p>
@@ -96,7 +98,7 @@ export default function Home() {
               </div>
             ))}
           </div>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* ───────────────────────────────────────────────────────
@@ -105,21 +107,23 @@ export default function Home() {
       <Section
         id="features"
         eyebrow="Features"
-        title="Everything your DJ library needs."
-        subtitle="From duplicate detection to metadata cleanup, Cadence gives you the tools to manage any size collection with confidence."
+        title="Six tools. Zero risk."
+        subtitle="From file consolidation to duplicate cleanup, every action is previewed, backed up, and reversible."
       >
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature) => (
-            <FeatureCard
-              key={feature.slug}
-              icon={feature.icon}
-              title={feature.title}
-              tagline={feature.tagline}
-              description={feature.description}
-              slug={feature.slug}
-            />
-          ))}
-        </div>
+        <ScrollReveal>
+          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+            {features.map((feature) => (
+              <FeatureCard
+                key={feature.slug}
+                icon={feature.icon}
+                title={feature.title}
+                tagline={feature.tagline}
+                description={feature.description}
+                slug={feature.slug}
+              />
+            ))}
+          </div>
+        </ScrollReveal>
       </Section>
 
       {/* ───────────────────────────────────────────────────────
@@ -131,37 +135,39 @@ export default function Home() {
         title="Your library. Your rules."
         subtitle="Every destructive action is gated, backed up, and reversible."
       >
-        <div className="grid gap-6 sm:grid-cols-3">
-          {[
-            {
-              symbol: "\u{1F50D}",
-              heading: "Preview Before Acting",
-              body: "See exactly what will change before anything is modified. Every bulk action starts with a review screen — no surprises.",
-            },
-            {
-              symbol: "\u{1F4BE}",
-              heading: "Automatic Backups",
-              body: "Cadence snapshots your library databases before every mutation. Restore with one click if anything feels off.",
-            },
-            {
-              symbol: "\u{1F5D1}\u{FE0F}",
-              heading: "Trash, Never Delete",
-              body: "Removed files go to your system Trash, not oblivion. You can always recover them from Finder.",
-            },
-          ].map(({ symbol, heading, body }) => (
-            <GlassCard key={heading} hover>
-              <div className="flex flex-col gap-4 p-6">
-                <span className="text-3xl" role="img" aria-hidden="true">
-                  {symbol}
-                </span>
-                <h3 className="text-lg font-semibold text-text-1">
-                  {heading}
-                </h3>
-                <p className="text-sm leading-relaxed text-text-2">{body}</p>
-              </div>
-            </GlassCard>
-          ))}
-        </div>
+        <ScrollReveal>
+          <div className="grid gap-6 sm:grid-cols-3">
+            {[
+              {
+                symbol: "\u{1F50D}",
+                heading: "Preview Before Acting",
+                body: "See exactly what will change before anything is modified. Every bulk action starts with a review screen — no surprises.",
+              },
+              {
+                symbol: "\u{1F4BE}",
+                heading: "Automatic Backups",
+                body: "Cadence snapshots your library databases before every mutation. Restore with one click if anything feels off.",
+              },
+              {
+                symbol: "\u{1F5D1}\u{FE0F}",
+                heading: "Trash, Never Delete",
+                body: "Removed files go to your system Trash, not oblivion. You can always recover them from Finder.",
+              },
+            ].map(({ symbol, heading, body }) => (
+              <GlassCard key={heading} hover>
+                <div className="flex flex-col gap-4 p-6">
+                  <span className="text-3xl" role="img" aria-hidden="true">
+                    {symbol}
+                  </span>
+                  <h3 className="text-lg font-semibold text-text-1">
+                    {heading}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-text-2">{body}</p>
+                </div>
+              </GlassCard>
+            ))}
+          </div>
+        </ScrollReveal>
       </Section>
 
       {/* ───────────────────────────────────────────────────────
@@ -173,18 +179,24 @@ export default function Home() {
         title="Designed like macOS."
         subtitle="Cadence is a true native app — not an Electron wrapper. Expect instant window management, silky transitions, and a glass UI that feels right at home on your Mac."
       >
-        <div className="glass-panel mx-auto flex aspect-video max-w-4xl items-center justify-center">
-          <p className="text-sm font-medium text-text-3">
-            App screenshot coming soon
-          </p>
-        </div>
+        <ScrollReveal>
+          <div className="mx-auto max-w-5xl">
+            <AppScreenshot
+              src="/screenshots/app-health.png"
+              alt="Cadence — Library Health Overview showing health score, duplicate count, low quality audio, missing tags, and missing files analysis"
+              width={3680}
+              height={2224}
+              className="ring-1 ring-white/5"
+            />
+          </div>
+        </ScrollReveal>
       </Section>
 
       {/* ───────────────────────────────────────────────────────
           6. Built by a DJ
       ──────────────────────────────────────────────────────── */}
       <section className="border-y border-border-glass bg-bg-glass/30 px-6 py-24">
-        <div className="mx-auto max-w-2xl text-center">
+        <ScrollReveal className="mx-auto max-w-2xl text-center">
           <p className="text-sm font-semibold uppercase tracking-widest text-accent-pink">
             The Backstory
           </p>
@@ -192,13 +204,13 @@ export default function Home() {
             Built by a DJ who needed it.
           </h2>
           <p className="mt-6 text-base leading-relaxed text-text-2">
-            Cadence started because no existing tool did the job right. After years of
-            wrestling with messy libraries, broken file paths, and scattered
-            duplicates across Rekordbox and Serato, the only option left was to build
-            something better. Cadence is the tool its creator wished existed — designed
-            with the care and obsession only a DJ who lives in their library can bring.
+            Too much music scattered across random folders. Unsynced playlists
+            between Rekordbox and Serato. Files I never use cluttering everything.
+            Existing tools were slow, clunky, and never solved the one thing I
+            wanted most — consolidating my entire library into one organized
+            folder. So I built Cadence: the tool I wish existed years ago.
           </p>
-        </div>
+        </ScrollReveal>
       </section>
 
       {/* ───────────────────────────────────────────────────────
@@ -208,26 +220,30 @@ export default function Home() {
         id="faq"
         title="Questions? Answered."
       >
-        <FAQ items={faqs} />
+        <ScrollReveal>
+          <FAQ items={faqs} />
+        </ScrollReveal>
       </Section>
 
       {/* ───────────────────────────────────────────────────────
           8. Final CTA
       ──────────────────────────────────────────────────────── */}
       <section className="px-6 py-32 text-center">
-        <h2 className="gradient-text text-4xl font-extrabold tracking-tight sm:text-5xl">
-          Ready to perfect your library?
-        </h2>
+        <ScrollReveal>
+          <h2 className="gradient-text text-4xl font-extrabold tracking-tight sm:text-5xl">
+            Ready to perfect your library?
+          </h2>
 
-        <div className="mt-10">
-          <Button href="/waitlist" variant="primary" size="lg">
-            Join the Waitlist
-          </Button>
-        </div>
+          <div className="mt-10">
+            <Button href="/waitlist" variant="primary" size="lg">
+              Join the Waitlist
+            </Button>
+          </div>
 
-        <p className="mt-5 text-sm text-text-3">
-          Free to start. macOS only.
-        </p>
+          <p className="mt-5 text-sm text-text-3">
+            Free to start. macOS only.
+          </p>
+        </ScrollReveal>
       </section>
     </>
   );

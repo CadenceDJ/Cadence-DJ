@@ -21,43 +21,31 @@ export default function HowItWorksPage() {
       <Section
         eyebrow="How It Works"
         title="Five steps to a cleaner library."
-        className="pt-32 pb-8"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────
           Steps
       ──────────────────────────────────────────────────────── */}
       <section className="mx-auto max-w-3xl px-6 py-16">
-        <div className="relative">
-          {/* Vertical connector line */}
-          <div
-            aria-hidden="true"
-            className="absolute left-8 top-0 hidden h-full w-px bg-[var(--border-glass)] sm:block"
-          />
+        <ol className="space-y-14">
+          {howItWorksSteps.map((step) => (
+            <li key={step.step} className="text-center">
+              {/* Step number */}
+              <span className="gradient-text text-5xl font-extrabold leading-none">
+                {step.step}
+              </span>
 
-          <ol className="space-y-12">
-            {howItWorksSteps.map((step) => (
-              <li key={step.step} className="relative flex gap-6 sm:gap-8">
-                {/* Step number */}
-                <div className="relative z-10 flex h-16 w-16 shrink-0 items-center justify-center">
-                  <span className="gradient-text text-5xl font-extrabold leading-none">
-                    {step.step}
-                  </span>
-                </div>
-
-                {/* Content */}
-                <div className="pt-2">
-                  <h3 className="text-xl font-bold text-[var(--text-1)]">
-                    {step.title}
-                  </h3>
-                  <p className="mt-2 max-w-lg text-[var(--text-2)] leading-relaxed">
-                    {step.description}
-                  </p>
-                </div>
-              </li>
-            ))}
-          </ol>
-        </div>
+              {/* Content */}
+              <h3 className="mt-4 text-xl font-bold text-[var(--text-1)]">
+                {step.title}
+              </h3>
+              <p className="mx-auto mt-2 max-w-lg text-[var(--text-2)] leading-relaxed">
+                {step.description}
+              </p>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* ───────────────────────────────────────────────────────

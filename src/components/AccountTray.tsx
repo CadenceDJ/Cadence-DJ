@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { CADENCE_DOMAIN } from "../config.ts";
 import type { AuthState } from "../auth/types";
 import type { Entitlements, Plan } from "../auth/entitlements";
 import "./AccountTray.css";
@@ -150,12 +151,12 @@ export default function AccountTray({
 
             {/* ── Actions ─────────────────────── */}
             <div className="at-actions">
-              <button className="at-action" onClick={() => { openUrl("https://cadencedj.com/account"); onClose(); }}>
+              <button className="at-action" onClick={() => { openUrl(`${CADENCE_DOMAIN}/account`); onClose(); }}>
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="8" cy="6" r="3"/><path d="M2.5 14c0-3 2.5-4.5 5.5-4.5s5.5 1.5 5.5 4.5"/></svg>
                 Manage Account
               </button>
               {plan === "free" && (
-                <button className="at-action at-action-upgrade" onClick={() => { openUrl("https://cadencedj.com/pricing"); onClose(); }}>
+                <button className="at-action at-action-upgrade" onClick={() => { openUrl(`${CADENCE_DOMAIN}/pricing`); onClose(); }}>
                   <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round"><path d="M8 2v12M4 6l4-4 4 4"/></svg>
                   Upgrade Plan
                 </button>

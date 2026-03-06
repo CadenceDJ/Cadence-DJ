@@ -41,13 +41,12 @@ const icons: Record<string, React.ReactNode> = {
       <circle cx="7.5" cy="7.5" r=".5" fill="currentColor" />
     </svg>
   ),
-  "list-music": (
+  "file-search": (
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15V6" />
-      <path d="M18.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z" />
-      <path d="M12 12H3" />
-      <path d="M16 6H3" />
-      <path d="M12 18H3" />
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+      <circle cx="11.5" cy="14.5" r="2.5" />
+      <path d="M13.3 16.3 15 18" />
     </svg>
   ),
 };
@@ -75,10 +74,11 @@ export default function FeatureCard({
       className={`
         group glass-panel gradient-border
         flex flex-col gap-4 rounded-2xl p-6
-        transition-all duration-300
-        hover:-translate-y-1
-        hover:shadow-lg hover:shadow-accent-pink/5
+        transition-all duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]
+        hover:-translate-y-1.5 hover:scale-[1.02]
+        hover:shadow-xl hover:shadow-accent-pink/8
         hover:border-border-glass-strong
+        active:scale-[0.98] active:duration-100
         ${className}
       `}
     >

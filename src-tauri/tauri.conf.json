@@ -4,7 +4,7 @@
   "version": "0.5.3",
   "identifier": "com.nadim.cadence",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "bash scripts/register-deeplink.sh; npm run dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"
@@ -25,7 +25,8 @@
         "center": true,
         "resizable": true,
         "shadow": true,
-        "visible": false
+        "visible": false,
+        "maximized": true
       }
     ],
     "security": {

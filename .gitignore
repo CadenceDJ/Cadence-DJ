@@ -26,3 +26,8 @@ cadence.iconset/
 .env
 .env.*
 website-animated/
+# dev artifacts
+audit_screenshots/
+AUDIT.md
+CURRENT_STATE_AUDIT.md
+brand-kit/

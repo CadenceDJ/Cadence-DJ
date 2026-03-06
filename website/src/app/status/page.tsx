@@ -1,5 +1,7 @@
 import GlassCard from "@/components/GlassCard";
 
+export const dynamic = "force-dynamic";
+
 export const metadata = {
   title: "Status — Cadence",
   description: "Cadence system status and service health.",
@@ -14,7 +16,10 @@ interface HealthCheck {
 
 async function getHealth(): Promise<{ checks: HealthCheck[]; timestamp: string }> {
   const checks: HealthCheck[] = [];
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
+  const baseUrl =
+    process.env.NEXT_PUBLIC_BASE_URL ||
+    (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
+    "https://cadencedj.com";
 
   // Check API
   try {
@@ -90,7 +95,7 @@ export default async function StatusPage() {
   const allOperational = checks.every((c) => c.status === "operational");
 
   return (
-    <div className="mx-auto max-w-2xl px-6 pt-28 pb-24">
+    <div className="mx-auto max-w-2xl px-6 pt-16 pb-24">
       <div className="space-y-8">
         <div className="text-center">
           <h1 className="text-3xl font-bold tracking-tight">System Status</h1>

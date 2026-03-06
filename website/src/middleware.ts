@@ -15,7 +15,11 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 // Origins allowed for CORS (desktop app)
-const ALLOWED_ORIGINS = ["tauri://localhost", "https://tauri.localhost"];
+const ALLOWED_ORIGINS = [
+  "tauri://localhost",
+  "https://tauri.localhost",
+  "http://localhost:1420",  // Vite dev server (tauri dev)
+];
 
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;

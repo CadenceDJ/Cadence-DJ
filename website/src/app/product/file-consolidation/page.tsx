@@ -56,7 +56,7 @@ export default function FileConsolidationPage() {
         eyebrow="Product &middot; File Consolidation"
         title="One folder. Zero broken links."
         subtitle="Move scattered music files into a single organized location. Cadence handles the move and updates every path in Rekordbox and Serato automatically — so your DJ apps never lose track of a file."
-        className="pt-32 pb-16"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────

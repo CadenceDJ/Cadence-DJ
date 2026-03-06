@@ -3,6 +3,32 @@
 version = 4
 
 [[package]]
+name = "Cadence"
+version = "0.5.5"
+dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "cocoa",
+ "hmac",
+ "objc",
+ "rfd",
+ "rusqlite",
+ "rustfft",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-deep-link",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "trash",
+ "walkdir",
+ "window-vibrancy 0.5.3",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -400,32 +426,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e748733b7cbc798e1434b6ac524f0c1ff2ab456fe201501e6497c8417a4fc33"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "cadence"
-version = "0.5.5"
-dependencies = [
- "base64 0.22.1",
- "chrono",
- "cocoa",
- "hmac",
- "objc",
- "rfd",
- "rusqlite",
- "rustfft",
- "serde",
- "serde_json",
- "sha2",
- "symphonia",
- "tauri",
- "tauri-build",
- "tauri-plugin-deep-link",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "trash",
- "walkdir",
- "window-vibrancy 0.5.3",
 ]
 
 [[package]]

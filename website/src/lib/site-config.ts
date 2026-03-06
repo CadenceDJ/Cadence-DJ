@@ -2,7 +2,7 @@
 
 export const siteConfig = {
   name: "Cadence",
-  tagline: "Your DJ library, perfected.",
+  tagline: "Your Music Library, Perfected.",
   description:
     "The DJ library manager that actually understands how you work. Organize, enrich, and sync your Rekordbox and Serato libraries.",
   url: "https://cadencedj.com",

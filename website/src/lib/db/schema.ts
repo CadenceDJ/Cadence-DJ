@@ -1,11 +1,37 @@
-import { sqliteTable, text, integer } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
 
 /* ── Users ────────────────────────────────────────────── */
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(), // nanoid or UUID
   email: text("email").notNull().unique(),
   name: text("name"),
+  phone: text("phone"),
+  avatarUrl: text("avatar_url"),
+  passwordHash: text("password_hash"),
   stripeCustomerId: text("stripe_customer_id").unique(),
+  emailVerified: integer("email_verified", { mode: "boolean" }).default(false),
+  marketingOptIn: integer("marketing_opt_in", { mode: "boolean" }).default(false),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Auth Sessions (NextAuth) ────────────────────────── */
+export const authSessions = sqliteTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  sessionToken: text("session_token").notNull().unique(),
+  expires: integer("expires", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Refresh Tokens (desktop app) ────────────────────── */
+export const refreshTokens = sqliteTable("refresh_tokens", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -16,14 +42,19 @@ export const subscriptions = sqliteTable("subscriptions", {
     .notNull()
     .references(() => users.id),
   stripeSubscriptionId: text("stripe_subscription_id").notNull().unique(),
+  plan: text("plan", { enum: ["free", "pro", "max", "friends_family"] }).notNull().default("pro"),
   status: text("status", {
     enum: ["active", "canceled", "past_due", "incomplete", "trialing", "unpaid"],
   }).notNull(),
   currentPeriodEnd: integer("current_period_end", { mode: "timestamp" }).notNull(),
   activeDeviceId: text("active_device_id").references(() => devices.id),
+  activeDeviceId2: text("active_device_id_2").references(() => devices.id),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
-});
+}, (table) => ({
+  planIdx: index("idx_subscriptions_plan").on(table.plan),
+  statusIdx: index("idx_subscriptions_status").on(table.status),
+}));
 
 /* ── Devices ──────────────────────────────────────────── */
 export const devices = sqliteTable("devices", {
@@ -47,5 +78,147 @@ export const deviceTransfers = sqliteTable("device_transfers", {
   toDeviceId: text("to_device_id")
     .notNull()
     .references(() => devices.id),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Password Reset Tokens ────────────────────────────── */
+export const passwordResetTokens = sqliteTable("password_reset_tokens", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Email Verification Tokens ────────────────────────── */
+export const emailVerificationTokens = sqliteTable("email_verification_tokens", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: integer("expires_at", { mode: "timestamp" }).notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── OAuth Accounts (Apple/Google sign-in) ───────────── */
+export const oauthAccounts = sqliteTable("oauth_accounts", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(), // "google" | "apple"
+  providerAccountId: text("provider_account_id").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Admin Credits (audit log for admin actions) ─────── */
+export const adminCredits = sqliteTable("admin_credits", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  subscriptionId: text("subscription_id").references(() => subscriptions.id),
+  adminEmail: text("admin_email").notNull(),
+  action: text("action", {
+    enum: ["grant", "extension", "plan_change", "revoke"],
+  }).notNull(),
+  plan: text("plan"), // plan at time of action
+  daysGranted: integer("days_granted"), // null for revoke
+  note: text("note"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Admin Notes ─────────────────────────────────────── */
+export const adminNotes = sqliteTable("admin_notes", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  adminEmail: text("admin_email").notNull(),
+  content: text("content").notNull(),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Webhook Events (Stripe) ────────────────────────── */
+export const webhookEvents = sqliteTable("webhook_events", {
+  id: text("id").primaryKey(),
+  stripeEventId: text("stripe_event_id").notNull().unique(),
+  type: text("type").notNull(),
+  status: text("status", { enum: ["processed", "failed", "ignored"] }).notNull(),
+  payload: text("payload"), // JSON string
+  error: text("error"),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Referral Codes ──────────────────────────────────── */
+export const referralCodes = sqliteTable("referral_codes", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  code: text("code").notNull().unique(),
+  redemptions: integer("redemptions").notNull().default(0),
+  maxRedemptions: integer("max_redemptions"), // null = unlimited
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+export const referralRedemptions = sqliteTable("referral_redemptions", {
+  id: text("id").primaryKey(),
+  codeId: text("code_id")
+    .notNull()
+    .references(() => referralCodes.id),
+  referrerId: text("referrer_id")
+    .notNull()
+    .references(() => users.id),
+  referredId: text("referred_id")
+    .notNull()
+    .references(() => users.id),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Conversion Offers (likely-to-convert funnel) ────── */
+export const conversionOffers = sqliteTable("conversion_offers", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  promoCode: text("promo_code").notNull(),
+  stripePromoId: text("stripe_promo_id").notNull(),
+  stripeCouponId: text("stripe_coupon_id").notNull(),
+  emailSentAt: integer("email_sent_at", { mode: "timestamp" }).notNull(),
+  redeemedAt: integer("redeemed_at", { mode: "timestamp" }),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Win-Back Emails ─────────────────────────────────── */
+export const winBackEmails = sqliteTable("win_back_emails", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  type: text("type", { enum: ["day_7", "day_30", "day_90"] }).notNull(),
+  sentAt: integer("sent_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Notification Preferences ────────────────────────── */
+export const notificationPreferences = sqliteTable("notification_preferences", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  marketingEmails: integer("marketing_emails", { mode: "boolean" }).default(true),
+  productUpdates: integer("product_updates", { mode: "boolean" }).default(true),
+  securityAlerts: integer("security_alerts", { mode: "boolean" }).default(true),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+});
+
+/* ── Waitlist ─────────────────────────────────────────── */
+export const waitlistEntries = sqliteTable("waitlist_entries", {
+  id: text("id").primaryKey(),
+  email: text("email").notNull().unique(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });

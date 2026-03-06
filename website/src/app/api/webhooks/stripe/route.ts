@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
         .set({
           status: "canceled",
           activeDeviceId: null,
+          activeDeviceId2: null,
           updatedAt: new Date(),
         })
         .where(eq(subscriptions.stripeSubscriptionId, sub.id));
@@ -77,23 +78,39 @@ async function upsertSubscription(sub: Stripe.Subscription) {
     .where(eq(subscriptions.stripeSubscriptionId, sub.id))
     .limit(1);
 
+  // Derive plan from Stripe price ID
+  const priceId = firstItem?.price?.id ?? "";
+  const plan = mapPriceToPlan(priceId);
+
   if (existing) {
     await db
       .update(subscriptions)
-      .set({ status, currentPeriodEnd: periodEnd, updatedAt: now })
+      .set({ status, plan, currentPeriodEnd: periodEnd, updatedAt: now })
       .where(eq(subscriptions.id, existing.id));
   } else {
     await db.insert(subscriptions).values({
       id: crypto.randomUUID().replace(/-/g, "").slice(0, 20),
       userId: user.id,
       stripeSubscriptionId: sub.id,
+      plan,
       status,
       currentPeriodEnd: periodEnd,
       activeDeviceId: null,
+      activeDeviceId2: null,
       createdAt: now,
       updatedAt: now,
     });
   }
+}
+
+function mapPriceToPlan(priceId: string): "free" | "pro" | "max" {
+  const STRIPE_PRICE_PRO = process.env.STRIPE_PRICE_PRO ?? "";
+  const STRIPE_PRICE_MAX = process.env.STRIPE_PRICE_MAX ?? "";
+
+  if (priceId === STRIPE_PRICE_MAX) return "max";
+  if (priceId === STRIPE_PRICE_PRO) return "pro";
+  // Default to pro for unknown price IDs (safer than free)
+  return "pro";
 }
 
 function mapStripeStatus(

@@ -25,3 +25,4 @@ cadence.iconset/
 # env/secrets
 .env
 .env.*
+website-animated/

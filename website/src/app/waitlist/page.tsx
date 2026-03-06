@@ -1,27 +1,46 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useCallback, type FormEvent } from "react";
 import Link from "next/link";
 import GlassCard from "@/components/GlassCard";
 import Button from "@/components/Button";
+import Turnstile from "@/components/Turnstile";
 
 export default function WaitlistPage() {
   const [email, setEmail] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const handleTurnstile = useCallback((token: string) => setTurnstileToken(token), []);
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!email) return;
 
-    // ──────────────────────────────────────────────────
-    // TODO: Replace with your real backend call.
-    // Examples:
-    //   - POST to a Mailchimp / ConvertKit endpoint
-    //   - Insert into Supabase `waitlist` table
-    //   - Call a Next.js API route (/api/waitlist)
-    // ──────────────────────────────────────────────────
+    setLoading(true);
+    setError("");
 
-    setSubmitted(true);
+    try {
+      const res = await fetch("/api/waitlist", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, turnstileToken }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json();
+        setError(data.error || "Something went wrong");
+        setLoading(false);
+        return;
+      }
+
+      setSubmitted(true);
+    } catch {
+      setError("Something went wrong. Please try again.");
+      setLoading(false);
+    }
   }
 
   return (
@@ -69,13 +88,20 @@ export default function WaitlistPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     className="w-full rounded-xl border border-[var(--border-glass)] bg-[var(--bg-surface)] px-4 py-3 text-[var(--text-1)] placeholder:text-[var(--text-3)] focus:border-accent-pink focus:outline-none focus:ring-1 focus:ring-accent-pink"
                   />
+                  <Turnstile onVerify={handleTurnstile} className="flex justify-center" />
+                  {error && (
+                    <p className="rounded-lg bg-accent-red/10 px-3 py-2 text-sm text-accent-red">
+                      {error}
+                    </p>
+                  )}
                   <Button
                     variant="primary"
                     size="lg"
                     className="w-full"
                     type="submit"
+                    disabled={loading}
                   >
-                    Join the Waitlist
+                    {loading ? "Joining..." : "Join the Waitlist"}
                   </Button>
                 </form>
 

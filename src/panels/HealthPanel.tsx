@@ -1,8 +1,10 @@
 import { ActiveView, HealthCounts, ScanState, TopTrack } from "../AppShell";
+import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import React, { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
+import UpgradeGate from "../components/UpgradeGate";
 
 /* ── Per-cluster action decisions ──────────────────────────── */
 interface RemovalToggles {
@@ -116,48 +118,26 @@ function VinylHero({ containerRef }: { containerRef: React.RefObject<HTMLDivElem
 function ScanRing({ progress }: { progress: number }) {
   const r    = 52;
   const circ = 2 * Math.PI * r;
-  const dash = (progress / 100) * circ;
-  // Smooth the displayed number using a spring-like animation
-  const [displayNum, setDisplayNum] = useState(0);
-  const animRef = useRef<number | null>(null);
-  const targetRef = useRef(0);
-  const currentRef = useRef(0);
-
-  useEffect(() => {
-    targetRef.current = progress;
-    const tick = () => {
-      currentRef.current += (targetRef.current - currentRef.current) * 0.08;
-      if (Math.abs(targetRef.current - currentRef.current) < 0.3) {
-        currentRef.current = targetRef.current;
-      }
-      setDisplayNum(Math.round(currentRef.current));
-      if (Math.abs(targetRef.current - currentRef.current) > 0.1) {
-        animRef.current = requestAnimationFrame(tick);
-      } else {
-        animRef.current = null;
-      }
-    };
-    if (!animRef.current) animRef.current = requestAnimationFrame(tick);
-    return () => { if (animRef.current) cancelAnimationFrame(animRef.current); };
-  }, [progress]);
+  const pct  = Math.round(progress);
+  const displayDash = (pct / 100) * circ;
 
   return (
     <svg width="130" height="130" viewBox="0 0 130 130" fill="none">
       {/* Track ring */}
       <circle cx="65" cy="65" r={r} stroke="rgba(255,255,255,0.06)" strokeWidth="5" fill="none"/>
-      {/* Progress ring */}
+      {/* Progress ring — synced with displayed number */}
       <circle cx="65" cy="65" r={r}
         stroke="url(#scanGrad)" strokeWidth="5" fill="none"
-        strokeDasharray={`${dash} ${circ - dash}`}
+        strokeDasharray={`${displayDash} ${circ - displayDash}`}
         strokeLinecap="round"
-        style={{ transform: "rotate(-90deg)", transformOrigin: "50% 50%", transition: "stroke-dasharray 0.8s cubic-bezier(0.22,1,0.36,1)" }}
+        style={{ transform: "rotate(-90deg)", transformOrigin: "50% 50%", transition: "stroke-dasharray 0.3s ease" }}
       />
       {/* Glow on the leading edge */}
       <circle cx="65" cy="65" r={r}
         stroke="url(#scanGrad)" strokeWidth="5" fill="none"
-        strokeDasharray={`${dash} ${circ - dash}`}
+        strokeDasharray={`${displayDash} ${circ - displayDash}`}
         strokeLinecap="round"
-        style={{ transform: "rotate(-90deg)", transformOrigin: "50% 50%", transition: "stroke-dasharray 0.8s cubic-bezier(0.22,1,0.36,1)", filter: "blur(4px)", opacity: 0.5 }}
+        style={{ transform: "rotate(-90deg)", transformOrigin: "50% 50%", transition: "stroke-dasharray 0.3s ease", filter: "blur(4px)", opacity: 0.5 }}
       />
       <defs>
         <linearGradient id="scanGrad" x1="0" y1="0" x2="130" y2="130" gradientUnits="userSpaceOnUse">
@@ -165,11 +145,11 @@ function ScanRing({ progress }: { progress: number }) {
           <stop offset="100%" stopColor="#D85C74"/>
         </linearGradient>
       </defs>
-      <text x="65" y="60" textAnchor="middle" fill="rgba(255,255,255,0.95)"
+      <text x="65" y="62" textAnchor="middle" dominantBaseline="central" fill="rgba(255,255,255,0.95)"
         style={{ fontSize: 26, fontWeight: 800, fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif", letterSpacing: "-0.03em" }}>
-        {displayNum}%
+        {pct}%
       </text>
-      <text x="65" y="78" textAnchor="middle" fill="rgba(255,255,255,0.35)"
+      <text x="65" y="82" textAnchor="middle" dominantBaseline="central" fill="rgba(255,255,255,0.35)"
         style={{ fontSize: 10, fontWeight: 600, fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase" as const }}>
         complete
       </text>
@@ -252,6 +232,86 @@ function ResultsVinyl() {
   );
 }
 
+// ── Confirmation modal ────────────────────────────────────────
+function ConfirmCleanupModal({ items, onConfirm, onCancel }: {
+  items: BucketItem[];
+  onConfirm: (items: BucketItem[]) => void;
+  onCancel: () => void;
+}) {
+  const [localItems, setLocalItems] = useState(items);
+  const rbCount = localItems.filter(i => i.removeFrom.rekordbox).length;
+  const srCount = localItems.filter(i => i.removeFrom.serato).length;
+  const trashCount = localItems.filter(i => i.trashFile).length;
+
+  const toggleTrashAll = useCallback((checked: boolean) => {
+    setLocalItems(prev => prev.map(i => ({ ...i, trashFile: checked })));
+  }, []);
+
+  return (
+    <div className="hp-modal-backdrop" onClick={onCancel}>
+      <div className="hp-modal" onClick={e => e.stopPropagation()}>
+        <div className="hp-modal-title">Confirm Cleanup</div>
+        <div className="hp-modal-body">
+          <div className="hp-modal-summary">
+            {rbCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{rbCount}</span> tracks removed from Rekordbox</div>}
+            {srCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{srCount}</span> tracks removed from Serato</div>}
+            {trashCount > 0 && <div className="hp-modal-line hp-modal-line-trash"><span className="hp-modal-num">{trashCount}</span> files moved to Trash</div>}
+          </div>
+          <label className="hp-modal-toggle">
+            <input type="checkbox" checked={trashCount > 0} onChange={e => toggleTrashAll(e.target.checked)} />
+            <span>Also move {localItems.length} file{localItems.length !== 1 ? "s" : ""} to Trash</span>
+          </label>
+          <div className="hp-modal-hint">
+            Backups will be created before any changes. You can restore from the Duplicates screen.
+          </div>
+        </div>
+        <div className="hp-modal-footer">
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
+          <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => onConfirm(localItems)}>Apply Changes</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── Auto-clean consent dialog ─────────────────────────────────
+function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
+  mode: AutoCleanMode;
+  clusterCount: number;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const descriptions: Record<AutoCleanMode, string> = {
+    conservative: "Remove library references only — files stay on disk",
+    balanced: "Remove references + trash files when safe",
+    aggressive: "Trash files aggressively — safety checks still apply",
+  };
+  return (
+    <div className="hp-modal-backdrop" onClick={onCancel}>
+      <div className="hp-modal" onClick={e => e.stopPropagation()}>
+        <div className="hp-modal-title">Stage Auto Clean</div>
+        <div className="hp-modal-body">
+          <div className="hp-modal-summary">
+            <div className="hp-modal-line">
+              Auto Clean will stage <span className="hp-modal-num">{clusterCount}</span> duplicate cluster{clusterCount !== 1 ? "s" : ""} for cleanup.
+            </div>
+            <div className="hp-modal-mode">
+              <strong style={{ textTransform: "capitalize" }}>{mode}</strong>: {descriptions[mode]}
+            </div>
+          </div>
+          <div className="hp-modal-hint">
+            This will NOT make changes yet — you'll review the bucket before applying.
+          </div>
+        </div>
+        <div className="hp-modal-footer">
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
+          <button className="hp-drill-btn hp-drill-btn-primary" onClick={onConfirm}>Stage Items</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Results-view health cards config ──────────────────────────
 const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string }[] = [
   { view: "health-duplicates",    label: "Duplicates",    key: "duplicates",    color: "#E8A93E", icon: "⧉" },
@@ -259,58 +319,150 @@ const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; 
   { view: "health-missing-tags",  label: "Missing Tags",  key: "missingTags",   color: "#6656B2", icon: "⊘" },
   { view: "health-missing-files", label: "Missing Files",  key: "missingFiles",  color: "#ef4444", icon: "⚠" },
   { view: "health-orphans",       label: "Orphaned",      key: "orphans",       color: "#00d4ff", icon: "◇" },
+  { view: "health-metadata",     label: "Metadata Fixer", key: "metadata",     color: "#C47AAC", icon: "✎" },
 ];
 
-// ── Issue card config ─────────────────────────────────────────
-const CARDS: {
-  view: ActiveView;
-  label: string;
-  key: keyof HealthCounts;
-  color: string;
-  desc: string;
-  icon: React.ReactNode;
-}[] = [
-  {
-    view:  "health-duplicates",
-    label: "Duplicates",
-    key:   "duplicates",
-    color: "amber",
-    desc:  "Identical tracks across libraries",
-    icon:  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><rect x="1" y="4" width="10" height="11" rx="2" stroke="currentColor" strokeWidth="1.5"/><rect x="7" y="2" width="10" height="11" rx="2" stroke="currentColor" strokeWidth="1.5"/></svg>,
-  },
-  {
-    view:  "health-quality",
-    label: "Low Quality",
-    key:   "quality",
-    color: "green",
-    desc:  "Below 256kbps or clipping",
-    icon:  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M1 11 L4.5 11 L6 7 L8 14 L10.5 9 L12 11.5 L13 10 L17 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>,
-  },
-  {
-    view:  "health-missing-tags",
-    label: "Missing Tags",
-    key:   "missingTags",
-    color: "blue",
-    desc:  "No artist, title, or genre",
-    icon:  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M2 2 L2 10 L10 17 L16 11 L9 4 Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" fill="none"/><circle cx="5.5" cy="5.5" r="1.2" fill="currentColor"/></svg>,
-  },
-  {
-    view:  "health-missing-files",
-    label: "Missing Files",
-    key:   "missingFiles",
-    color: "red",
-    desc:  "Tracks in DB, files gone",
-    icon:  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><path d="M4 2 L12 2 L16 6 L16 16 L4 16 Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" fill="none"/><path d="M12 2 L12 6 L16 6" stroke="currentColor" strokeWidth="1.5"/><path d="M7 10 L11 14 M11 10 L7 14" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>,
-  },
-  {
-    view:  "health-orphans",
-    label: "Orphaned Tracks",
-    key:   "orphans",
-    color: "purple",
-    desc:  "Files exist, not in any library",
-    icon:  <svg width="18" height="18" viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="7" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.5 2"/><path d="M9 5.5 L9 10 M9 12.5 L9 13" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>,
-  },
-];
+// ── Health track type from Rust backend ──────────────────────
+interface HealthTrack {
+  title: string;
+  artist: string;
+  genre: string;
+  bpm: string;
+  key: string;
+  bitrate: number | null;
+  filePath: string;
+  source: string;
+  missingFields: string[];
+}
+
+// ── Drill-down component for quality/tags/files/orphans/metadata ──
+function HealthDrilldown({ activeView, onBack }: {
+  activeView: ActiveView;
+  onBack: () => void;
+}) {
+  const [tracks, setTracks] = useState<HealthTrack[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string }> = {
+    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality Tracks",      icon: "▽", color: "#D85C74", emptyMsg: "All tracks meet quality standards" },
+    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",             icon: "⊘", color: "#6656B2", emptyMsg: "All tracks have complete metadata" },
+    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "⚠", color: "#ef4444", emptyMsg: "All file paths are valid" },
+    "health-orphans":      { command: "get_orphaned_tracks",     title: "Orphaned Files",           icon: "◇", color: "#00d4ff", emptyMsg: "No orphaned audio files found" },
+    "health-metadata":     { command: "get_metadata_issues",     title: "Metadata Inconsistencies", icon: "✎", color: "#C47AAC", emptyMsg: "Rekordbox and Serato metadata match" },
+  };
+
+  const cfg = config[activeView];
+
+  useEffect(() => {
+    if (!cfg) return;
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    // Race the invoke against a 15s timeout
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Request timed out — try again")), 15000)
+    );
+
+    Promise.race([invoke<HealthTrack[]>(cfg.command), timeout])
+      .then((result) => { if (!cancelled) { setTracks(result); setLoading(false); } })
+      .catch((err) => { if (!cancelled) { setError(String(err)); setLoading(false); } });
+
+    return () => { cancelled = true; };
+  }, [activeView, cfg?.command]);
+
+  if (!cfg) return null;
+
+  return (
+    <div className="hp-drill-view">
+      <div className="hp-drill-header">
+        <button className="hp-drill-back" onClick={onBack}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M10 3 L5 8 L10 13"/>
+          </svg>
+          Overview
+        </button>
+        <span className="hp-drill-icon" style={{ color: cfg.color }}>{cfg.icon}</span>
+        <h2 className="hp-drill-title">{cfg.title}</h2>
+        <span className="hp-drill-count">{tracks.length} {tracks.length === 1 ? "track" : "tracks"}</span>
+      </div>
+
+      {loading && (
+        <div className="hp-drill-loading">
+          <div className="hp-drill-spinner" />
+          <span>Loading tracks…</span>
+        </div>
+      )}
+
+      {error && (
+        <div className="hp-drill-error">
+          <span>Failed to load: {error}</span>
+          <button onClick={() => { setLoading(true); invoke<HealthTrack[]>(cfg.command).then(r => { setTracks(r); setLoading(false); }).catch(e => { setError(String(e)); setLoading(false); }); }}>
+            Retry
+          </button>
+        </div>
+      )}
+
+      {!loading && !error && tracks.length === 0 && (
+        <div className="hp-drill-empty">
+          <div className="hp-drill-empty-icon">&#10003;</div>
+          <div className="hp-drill-empty-title">All Clear</div>
+          <div className="hp-drill-empty-msg">{cfg.emptyMsg}</div>
+        </div>
+      )}
+
+      {!loading && !error && tracks.length > 0 && (
+        <div className="hp-drill-list">
+          <div className="hp-drill-list-header">
+            <span className="hp-drill-col hp-drill-col-title">Title</span>
+            <span className="hp-drill-col hp-drill-col-artist">Artist</span>
+            {activeView === "health-quality" && <span className="hp-drill-col hp-drill-col-info">Bitrate</span>}
+            {activeView === "health-missing-tags" && <span className="hp-drill-col hp-drill-col-info">Missing</span>}
+            {activeView === "health-metadata" && <span className="hp-drill-col hp-drill-col-info">Differs</span>}
+            <span className="hp-drill-col hp-drill-col-source">Source</span>
+          </div>
+          <div className="hp-drill-list-body">
+            {tracks.map((t, i) => (
+              <div key={`${t.filePath}-${i}`} className="hp-drill-row">
+                <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>
+                  {t.title || "(untitled)"}
+                </span>
+                <span className="hp-drill-col hp-drill-col-artist">
+                  {t.artist || "—"}
+                </span>
+                {activeView === "health-quality" && (
+                  <span className="hp-drill-col hp-drill-col-info hp-drill-badge-warn">
+                    {t.bitrate ? `${t.bitrate} kbps` : "—"}
+                  </span>
+                )}
+                {activeView === "health-missing-tags" && (
+                  <span className="hp-drill-col hp-drill-col-info">
+                    {t.missingFields.map(f => (
+                      <span key={f} className="hp-drill-pill">{f}</span>
+                    ))}
+                  </span>
+                )}
+                {activeView === "health-metadata" && (
+                  <span className="hp-drill-col hp-drill-col-info">
+                    {t.missingFields.map(f => (
+                      <span key={f} className="hp-drill-pill hp-drill-pill-meta">{f}</span>
+                    ))}
+                  </span>
+                )}
+                <span className="hp-drill-col hp-drill-col-source">
+                  <span className={`hp-drill-source hp-drill-source-${t.source}`}>
+                    {t.source === "rekordbox" ? "RB" : t.source === "serato" ? "SR" : t.source === "orphan" ? "Disk" : t.source}
+                  </span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 // ── Main component ────────────────────────────────────────────
 export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, topTracks }: Props) {
@@ -327,6 +479,32 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   const [dupActions, setDupActions]           = useState<Record<string, ClusterDecision>>({});
   const [dupApply, setDupApply]               = useState<ApplyResult | null>(null);
   const [dupError, setDupError]               = useState<string | null>(null);
+
+  // ── Cluster multi-select state ───────────────────────────
+  const [selectedClusters, setSelectedClusters] = useState<Set<string>>(new Set());
+
+  const toggleClusterSel = useCallback((id: string) => {
+    setSelectedClusters(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }, []);
+  const selectAllClusters = useCallback(() => {
+    setSelectedClusters(new Set(dupClusters.map(c => c.id)));
+  }, [dupClusters]);
+  const selectNoneClusters = useCallback(() => {
+    setSelectedClusters(new Set());
+  }, []);
+
+  // ── Confirmation modal state ───────────────────────────
+  const [confirmModal, setConfirmModal] = useState<{
+    items: BucketItem[];
+    onConfirm: (items: BucketItem[]) => void;
+  } | null>(null);
+
+  // ── Auto-clean consent state ───────────────────────────
+  const [autoCleanConsent, setAutoCleanConsent] = useState<AutoCleanMode | null>(null);
 
   // ── Bucket state ────────────────────────────────────────
   const [bucket, setBucket]                   = useState<BucketItem[]>([]);
@@ -426,6 +604,13 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     }
   }, []);
 
+  // Auto-start dup scan when navigating from completed overview analysis
+  useEffect(() => {
+    if (activeView === "health-duplicates" && scan.status === "done" && dupPhase === "idle" && counts.duplicates > 0) {
+      startDupScan();
+    }
+  }, [activeView, scan.status, dupPhase, counts.duplicates, startDupScan]);
+
   // Change which track is "kept" in a cluster
   const changeKeep = useCallback((clusterId: string, newKeep: number) => {
     setDupActions(prev => {
@@ -516,6 +701,32 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     setShowAutoClean(false);
     setBucketView(true);
   }, [dupClusters, dupActions]);
+
+  // Bulk add selected clusters to bucket
+  const addSelectedToBucket = useCallback(() => {
+    const items: BucketItem[] = [];
+    for (const c of dupClusters) {
+      if (!selectedClusters.has(c.id)) continue;
+      const dec = dupActions[c.id];
+      if (!dec) continue;
+      c.tracks.forEach((t, i) => {
+        if (i === dec.keepIdx) return;
+        if (bucketSet.has(`${c.id}:${i}`)) return; // already in bucket
+        const rem = dec.removals[i];
+        items.push({
+          clusterId: c.id, trackIdx: i, path: t.file_path,
+          sources: [...t.sources],
+          removeFrom: {
+            rekordbox: rem?.removeFromRb ?? t.sources.includes("rb"),
+            serato: rem?.removeFromSr ?? t.sources.includes("sr"),
+          },
+          trashFile: rem?.moveToTrash ?? false,
+        });
+      });
+    }
+    if (items.length > 0) setBucket(prev => [...prev, ...items]);
+    setSelectedClusters(new Set());
+  }, [dupClusters, dupActions, selectedClusters, bucketSet]);
 
   const clearBucket = useCallback(() => {
     setBucket([]);
@@ -689,10 +900,63 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     }
   }, [dupActions, dupClusters, persistLastApply]);
 
+  // ── Confirm-then-apply wrappers ─────────────────────────
+  const confirmBeforeApplyBucket = useCallback(() => {
+    if (bucket.length === 0) return;
+    setConfirmModal({
+      items: [...bucket],
+      onConfirm: (items) => {
+        setBucket(items); // update with user's trash toggle changes
+        setConfirmModal(null);
+        applyBucket();
+      },
+    });
+  }, [bucket, applyBucket]);
+
+  const confirmBeforeApplyDup = useCallback(() => {
+    // Build BucketItem-style list from dupActions for the modal summary
+    const items: BucketItem[] = [];
+    for (const [cid, dec] of Object.entries(dupActions)) {
+      const c = dupClusters.find(cl => cl.id === cid);
+      if (!c) continue;
+      for (const [idx, rem] of Object.entries(dec.removals)) {
+        const t = c.tracks[parseInt(idx)];
+        if (!t) continue;
+        if (!rem.removeFromRb && !rem.removeFromSr && !rem.moveToTrash) continue;
+        items.push({
+          clusterId: cid, trackIdx: parseInt(idx), path: t.file_path,
+          sources: [...t.sources],
+          removeFrom: { rekordbox: rem.removeFromRb, serato: rem.removeFromSr },
+          trashFile: rem.moveToTrash,
+        });
+      }
+    }
+    if (items.length === 0) return;
+    setConfirmModal({
+      items,
+      onConfirm: (confirmedItems) => {
+        // Sync trash changes back to dupActions
+        for (const item of confirmedItems) {
+          const dec = dupActions[item.clusterId];
+          if (dec?.removals[item.trackIdx]) {
+            dec.removals[item.trackIdx].moveToTrash = item.trashFile;
+          }
+        }
+        setConfirmModal(null);
+        applyDupActions();
+      },
+    });
+  }, [dupActions, dupClusters, applyDupActions]);
+
   // Count total removals across all clusters
   const dupRemovalCount = Object.values(dupActions).reduce((sum, dec) => {
     return sum + Object.values(dec.removals).filter(r => r.removeFromRb || r.removeFromSr || r.moveToTrash).length;
   }, 0);
+
+  // ── View transition key — triggers CSS animation on view change ──
+  const viewKey = activeView === "health-duplicates" ? "dup"
+    : activeView === "health-overview" ? `overview-${scan.status}`
+    : activeView;
 
   // ── Duplicates drilldown ────────────────────────────────────
   if (activeView === "health-duplicates") {
@@ -700,12 +964,13 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const action  = cluster ? dupActions[cluster.id] : undefined;
 
     return (
-      <div className="hp-dup-root">
+      <div className="hp-dup-root hp-view-transition" key={viewKey}>
         {/* Header bar */}
         <div className="hp-dup-header">
           <button className="hp-dup-back" onClick={() => onNavigate("health-overview")} title="Back">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
+          <span className="hp-drill-icon" style={{ color: "#E8A93E" }}>⧉</span>
           <div className="hp-dup-header-title">Duplicates</div>
           <div className="hp-dup-header-meta">
             {dupPhase === "review" && `${dupClusters.length} clusters · ${dupTotalScanned.toLocaleString()} scanned`}
@@ -794,7 +1059,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 </label>
               ))}
             </div>
-            <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => autoClean(autoCleanMode)}>
+            <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => setAutoCleanConsent(autoCleanMode)}>
               Fill Bucket
             </button>
           </div>
@@ -807,17 +1072,42 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             <div className="hp-dup-sidebar">
               <div className="hp-dup-sidebar-head">
                 <span className="hp-dup-sidebar-count">{dupClusters.length}</span> clusters
+                <div className="hp-dup-sidebar-sel">
+                  <button className="hp-sel-btn" onClick={selectAllClusters}>All</button>
+                  <button className="hp-sel-btn" onClick={selectNoneClusters}>None</button>
+                </div>
               </div>
+              {/* Bulk action bar */}
+              {selectedClusters.size > 0 && (
+                <div className="hp-dup-bulk-bar">
+                  <span className="hp-dup-bulk-count">{selectedClusters.size} selected</span>
+                  <button className="hp-drill-btn hp-drill-btn-primary hp-drill-btn-sm" onClick={addSelectedToBucket}>
+                    + Add to Bucket
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-secondary hp-drill-btn-sm" onClick={selectNoneClusters}>
+                    Clear
+                  </button>
+                </div>
+              )}
               <div className="hp-dup-sidebar-list">
                 {dupClusters.map((c, i) => (
                   <div
                     key={c.id}
-                    className={`hp-dup-cluster-item${i === selCluster ? " active" : ""}`}
+                    className={`hp-dup-cluster-item${i === selCluster ? " active" : ""}${selectedClusters.has(c.id) ? " selected" : ""}`}
                     onClick={() => setSelCluster(i)}
                   >
-                    <div className="hp-dup-cluster-name">{c.tracks[0]?.title || "Unknown"}</div>
-                    <div className="hp-dup-cluster-meta">
-                      {c.tracks[0]?.artist || "Unknown"} · {c.tracks.length} copies
+                    <input
+                      type="checkbox"
+                      className="hp-dup-cluster-check"
+                      checked={selectedClusters.has(c.id)}
+                      onChange={() => toggleClusterSel(c.id)}
+                      onClick={e => e.stopPropagation()}
+                    />
+                    <div className="hp-dup-cluster-text">
+                      <div className="hp-dup-cluster-name">{c.tracks[0]?.title || "Unknown"}</div>
+                      <div className="hp-dup-cluster-meta">
+                        {c.tracks[0]?.artist || "Unknown"} · {c.tracks.length} copies
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -857,7 +1147,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                           <div className="hp-dup-info">
                             <div className="hp-dup-info-row">
                               <span className="hp-dup-info-bpm">{t.bpm || "—"} BPM</span>
-                              <span className="hp-dup-info-key">{t.key || "—"}</span>
+                              <span className="hp-dup-info-key" style={{ color: camelotColor(t.key), background: `${camelotColor(t.key)}15`, borderColor: `${camelotColor(t.key)}25` }}>{t.key || "—"}</span>
                               <span className="hp-dup-info-dur">{t.duration || "—"}</span>
                               {t.bitrate && <span className="hp-dup-info-br">{t.bitrate}k</span>}
                             </div>
@@ -922,13 +1212,15 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
                     Re-scan
                   </button>
-                  <button
-                    className="hp-drill-btn hp-drill-btn-primary"
-                    disabled={dupRemovalCount === 0}
-                    onClick={applyDupActions}
-                  >
-                    Apply Cleanup
-                  </button>
+                  <UpgradeGate feature="duplicateRemoval" plan="pro">
+                    <button
+                      className="hp-drill-btn hp-drill-btn-primary"
+                      disabled={dupRemovalCount === 0}
+                      onClick={confirmBeforeApplyDup}
+                    >
+                      Apply Cleanup
+                    </button>
+                  </UpgradeGate>
                 </div>
               </div>
             </div>
@@ -1014,9 +1306,11 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={clearBucket}>
                 Clear
               </button>
-              <button className="hp-drill-btn hp-drill-btn-primary" disabled={bucket.length === 0} onClick={applyBucket}>
-                Apply Bucket
-              </button>
+              <UpgradeGate feature="duplicateRemoval" plan="pro">
+                <button className="hp-drill-btn hp-drill-btn-primary" disabled={bucket.length === 0} onClick={confirmBeforeApplyBucket}>
+                  Apply Bucket
+                </button>
+              </UpgradeGate>
             </div>
           </div>
         )}
@@ -1026,30 +1320,33 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           <div className="hp-dup-empty">
             {dupApply ? (
               <>
+                {/* Apply-to-library bar */}
+                {(dupApply.rekordboxExportPath || dupApply.seratoRemoved > 0) && (
+                  <div className="hp-apply-bar">
+                    {dupApply.seratoRemoved > 0 && (
+                      <div className="hp-apply-bar-item hp-apply-bar-done">
+                        <span className="hp-dup-badge hp-dup-badge-sr">SR</span>
+                        <span>{dupApply.seratoRemoved} track{dupApply.seratoRemoved !== 1 ? "s" : ""} removed — applied automatically</span>
+                      </div>
+                    )}
+                    {dupApply.rekordboxExportPath && (
+                      <div className="hp-apply-bar-item hp-apply-bar-action">
+                        <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
+                        <div className="hp-apply-bar-text">
+                          <span>{dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} ready — import cleanup XML in Rekordbox</span>
+                          <code className="hp-apply-bar-path">{dupApply.rekordboxExportPath}</code>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="hp-dup-done-icon">✓</div>
                 <div className="hp-dup-empty-title">Cleanup Complete</div>
                 <div className="hp-dup-results-grid">
-                  {dupApply.seratoRemoved > 0 && (
-                    <div className="hp-dup-result-row">
-                      <span className="hp-dup-badge hp-dup-badge-sr">SR</span>
-                      <span>{dupApply.seratoRemoved} track{dupApply.seratoRemoved !== 1 ? "s" : ""} removed</span>
-                    </div>
-                  )}
-                  {dupApply.rekordboxRemoved > 0 && (
-                    <div className="hp-dup-result-row">
-                      <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
-                      <span>{dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} removed via XML</span>
-                    </div>
-                  )}
-                  {dupApply.rekordboxExportPath && (
-                    <div className="hp-dup-result-row hp-dup-result-path">
-                      Import this XML in Rekordbox:<br/>
-                      <code>{dupApply.rekordboxExportPath}</code>
-                    </div>
-                  )}
                   {dupApply.filesTrashed > 0 && (
                     <div className="hp-dup-result-row">
-                      🗑 {dupApply.filesTrashed} file{dupApply.filesTrashed !== 1 ? "s" : ""} moved to Trash
+                      {dupApply.filesTrashed} file{dupApply.filesTrashed !== 1 ? "s" : ""} moved to Trash
                     </div>
                   )}
                   {dupApply.backupPaths.length > 0 && (
@@ -1150,47 +1447,46 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             </div>
           </div>
         )}
+
+        {/* Confirmation modal */}
+        {confirmModal && (
+          <ConfirmCleanupModal
+            items={confirmModal.items}
+            onConfirm={confirmModal.onConfirm}
+            onCancel={() => setConfirmModal(null)}
+          />
+        )}
+
+        {/* Auto-clean consent dialog */}
+        {autoCleanConsent && (
+          <AutoCleanConsentModal
+            mode={autoCleanConsent}
+            clusterCount={dupClusters.length}
+            onConfirm={() => {
+              autoClean(autoCleanConsent);
+              setAutoCleanConsent(null);
+            }}
+            onCancel={() => setAutoCleanConsent(null)}
+          />
+        )}
       </div>
     );
   }
 
-  // Drill-down placeholder for other sub-views
-  if (activeView !== "health-overview") {
-    const card = CARDS.find(c => c.view === activeView);
-    const resultCard = RESULT_CARDS.find(c => c.view === activeView);
-    const descriptions: Record<string, string> = {
-      "health-quality": `${counts.quality} tracks below 192kbps. Upgrade to lossless or higher bitrate versions.`,
-      "health-missing-tags": `${counts.missingTags} tracks missing artist, title, or genre metadata.`,
-      "health-missing-files": `${counts.missingFiles} tracks in your library point to files that no longer exist on disk.`,
-      "health-orphans": `${counts.orphans} audio files found on disk that aren't in any DJ library database.`,
-    };
+  // ── Health drill-down views (quality, missing tags, missing files, orphans, metadata) ──
+  if (activeView !== "health-overview" && (activeView as string) !== "health-duplicates") {
     return (
-      <div className="hp-drilldown">
-        <div className="glass-card" style={{ padding: 32, textAlign: "center", maxWidth: 480, width: "100%" }}>
-          <div style={{ fontSize: 36, marginBottom: 16, opacity: 0.4 }}>
-            {resultCard?.icon || "◎"}
-          </div>
-          <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>
-            {card?.label || "Details"}
-          </div>
-          <div style={{ fontSize: 13, color: "rgba(255,255,255,0.4)", maxWidth: 360, margin: "0 auto 20px", lineHeight: 1.6 }}>
-            {descriptions[activeView] || "This panel is ready to be built."}
-          </div>
-          <div className="hp-drill-actions">
-            <button className="hp-drill-btn hp-drill-btn-primary">
-              Fix Now
-            </button>
-            <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => onNavigate("health-overview")}>
-              Back to overview
-            </button>
-          </div>
-        </div>
+      <div className="hp-view-transition" key={viewKey}>
+        <HealthDrilldown
+          activeView={activeView}
+          onBack={() => onNavigate("health-overview")}
+        />
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
+    <div className="hp-view-transition" key={viewKey} style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
 
       {/* ── Idle — vinyl hero welcome screen ── */}
       {scan.status === "idle" && (
@@ -1211,9 +1507,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 : "Connect a library to get started"}
             </p>
 
-            {/* What gets checked */}
+            {/* What gets checked — 3x2 balanced grid */}
             <div className="hp-welcome-checks">
-              {["Duplicate tracks", "Low quality audio", "Missing metadata", "Missing files", "Orphaned tracks"].map(label => (
+              {["Duplicate tracks", "Missing metadata", "Low quality audio", "Missing files", "Orphaned files", "Metadata conflicts"].map(label => (
                 <div key={label} className="hp-check-row">
                   <div className="hp-check-dot" />
                   <span>{label}</span>
@@ -1311,8 +1607,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                           <td style={{ fontVariantNumeric: "tabular-nums" }}>{t.bpm}</td>
                           <td><span style={{
                             padding: "2px 8px", borderRadius: 5, fontSize: 11, fontWeight: 700,
-                            background: "rgba(216,92,116,0.1)", color: "rgba(216,92,116,0.8)",
-                            border: "1px solid rgba(216,92,116,0.15)",
+                            background: `${camelotColor(t.key)}15`, color: camelotColor(t.key),
+                            border: `1px solid ${camelotColor(t.key)}25`,
                           }}>{t.key}</span></td>
                         </tr>
                       ))}

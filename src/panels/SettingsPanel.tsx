@@ -1,0 +1,257 @@
+import { useState, useRef, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+// Display size uses CSS zoom on documentElement
+import { useToast } from "../components/Toast";
+import "./SettingsPanel.css";
+
+type DisplaySize = "compact" | "default" | "large";
+const DISPLAY_SIZES: Record<DisplaySize, { zoom: number; label: string }> = {
+  compact:  { zoom: 0.85, label: "Compact" },
+  default:  { zoom: 1.0,  label: "Default" },
+  large:    { zoom: 1.15, label: "Large" },
+};
+
+interface Props {
+  theme: "dark" | "light" | "auto";
+  onThemeChange: (t: "dark" | "light" | "auto") => void;
+  defaultSource: "all" | "rekordbox" | "serato" | "none" | "unset" | undefined;
+  onDefaultSourceChange: (s: "all" | "rekordbox" | "serato") => void;
+}
+
+function SegmentedControl<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string; icon?: string }[];
+  value: T;
+  onChange: (v: T) => void;
+}) {
+  const groupRef = useRef<HTMLDivElement>(null);
+  const btnRefs = useRef<Map<T, HTMLButtonElement>>(new Map());
+  const [slider, setSlider] = useState<{ left: number; width: number } | null>(null);
+  const [animated, setAnimated] = useState(false);
+
+  useEffect(() => {
+    const btn = btnRefs.current.get(value);
+    if (!btn) return;
+    // Use rAF to ensure DOM has painted the button widths
+    requestAnimationFrame(() => {
+      setSlider({ left: btn.offsetLeft, width: btn.offsetWidth });
+      // Enable transition after the first position is set (no animation on mount)
+      requestAnimationFrame(() => setAnimated(true));
+    });
+  }, [value]);
+
+  return (
+    <div className="sp-theme-group" ref={groupRef}>
+      {slider && (
+        <div
+          className={`sp-seg-slider${animated ? " sp-seg-animated" : ""}`}
+          style={{ left: slider.left, width: slider.width }}
+        />
+      )}
+      {options.map(opt => (
+        <button
+          key={opt.value}
+          ref={el => { if (el) btnRefs.current.set(opt.value, el); }}
+          className={`sp-seg-btn${value === opt.value ? " active" : ""}`}
+          onClick={() => onChange(opt.value)}
+        >
+          {opt.icon && <span className="sp-theme-icon">{opt.icon}</span>}
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export default function SettingsPanel({ theme, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
+  const toast = useToast();
+  const [clearing, setClearing] = useState(false);
+  const [qualityThreshold, setQualityThreshold] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      return raw ? (JSON.parse(raw).qualityThreshold ?? 320) : 320;
+    } catch { return 320; }
+  });
+  const [displaySize, setDisplaySize] = useState<DisplaySize>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      return raw ? (JSON.parse(raw).displaySize ?? "default") : "default";
+    } catch { return "default"; }
+  });
+
+  const handleDisplaySize = (s: DisplaySize) => {
+    setDisplaySize(s);
+    const target = DISPLAY_SIZES[s].zoom;
+    const current = parseFloat(document.documentElement.style.zoom || "1");
+    // Animate zoom smoothly over 250ms using rAF
+    const duration = 250;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min((now - start) / duration, 1);
+      // ease-out cubic
+      const ease = 1 - Math.pow(1 - t, 3);
+      document.documentElement.style.zoom = String(current + (target - current) * ease);
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.displaySize = s;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+    } catch {}
+  };
+
+  const handleQualityThreshold = (t: string) => {
+    const val = parseInt(t, 10);
+    if (isNaN(val)) return;
+    const clamped = Math.max(128, Math.min(1024, val));
+    setQualityThreshold(clamped);
+    invoke("set_quality_threshold", { threshold: clamped }).catch(() => {});
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.qualityThreshold = clamped;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+    } catch {}
+  };
+
+  // Set threshold + display zoom on mount
+  useEffect(() => {
+    invoke("set_quality_threshold", { threshold: qualityThreshold }).catch(() => {});
+    const { zoom } = DISPLAY_SIZES[displaySize];
+    document.documentElement.style.zoom = String(zoom);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleClearCache = async () => {
+    setClearing(true);
+    try {
+      await invoke("clear_cache");
+      toast.success("Cache cleared successfully");
+    } catch {
+      // clear_cache may not exist yet — clear localStorage as fallback
+      try {
+        const prefs = localStorage.getItem("cadence_prefs");
+        localStorage.clear();
+        if (prefs) localStorage.setItem("cadence_prefs", prefs); // keep prefs
+        toast.success("Local cache cleared");
+      } catch {
+        toast.error("Failed to clear cache");
+      }
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  return (
+    <div className="sp-root">
+      <div className="sp-header">
+        <h2 className="sp-title">Settings</h2>
+        <p className="sp-subtitle">Customize how Cadence looks and behaves</p>
+      </div>
+
+      <div className="sp-sections">
+        {/* Appearance */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Appearance</h3>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Theme</div>
+              <div className="sp-row-desc">Choose between dark, light, or follow your system setting</div>
+            </div>
+            <SegmentedControl
+              options={[
+                { value: "dark" as const, label: "Dark", icon: "\u25CF" },
+                { value: "light" as const, label: "Light", icon: "\u25CB" },
+                { value: "auto" as const, label: "Auto", icon: "\u25D1" },
+              ]}
+              value={theme}
+              onChange={onThemeChange}
+            />
+          </div>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Display Size</div>
+              <div className="sp-row-desc">Resize the window to a preset size</div>
+            </div>
+            <SegmentedControl
+              options={[
+                { value: "compact" as const, label: "Compact" },
+                { value: "default" as const, label: "Default" },
+                { value: "large" as const, label: "Large" },
+              ]}
+              value={displaySize}
+              onChange={handleDisplaySize}
+            />
+          </div>
+        </div>
+
+        {/* Library */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Library</h3>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Default Source</div>
+              <div className="sp-row-desc">Which library to show on launch</div>
+            </div>
+            <SegmentedControl
+              options={[
+                { value: "all" as const, label: "All" },
+                { value: "rekordbox" as const, label: "rekordbox" },
+                { value: "serato" as const, label: "Serato" },
+              ]}
+              value={(defaultSource === "all" || defaultSource === "rekordbox" || defaultSource === "serato") ? defaultSource : "rekordbox"}
+              onChange={onDefaultSourceChange}
+            />
+          </div>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Quality Threshold</div>
+              <div className="sp-row-desc">Tracks below this bitrate (kbps) are flagged as low quality. Lossless formats are always excluded.</div>
+            </div>
+            <SegmentedControl
+              options={[
+                { value: "128", label: "128" },
+                { value: "192", label: "192" },
+                { value: "256", label: "256" },
+                { value: "320", label: "320" },
+              ]}
+              value={String(qualityThreshold) as "128" | "192" | "256" | "320"}
+              onChange={(v) => handleQualityThreshold(v)}
+            />
+          </div>
+        </div>
+
+        {/* Data */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Data</h3>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Clear Cache</div>
+              <div className="sp-row-desc">Remove cached analysis data and rescan from scratch</div>
+            </div>
+            <button
+              className="sp-danger-btn"
+              onClick={handleClearCache}
+              disabled={clearing}
+            >
+              {clearing ? "Clearing..." : "Clear Cache"}
+            </button>
+          </div>
+        </div>
+
+        {/* About */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">About</h3>
+          <div className="sp-about">
+            <span className="sp-about-name">Cadence</span>
+            <span className="sp-about-version">v0.5.3</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

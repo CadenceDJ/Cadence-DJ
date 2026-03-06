@@ -37,7 +37,7 @@ export default function PrepPanel({ activeView: _ }: Props) {
             strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
       </div>
-      <div className="pp-empty-title">Prep</div>
+      <div className="pp-empty-title"><span style={{ marginRight: 8 }}>◉</span>Prep</div>
       <div className="pp-empty-desc">
         Build sets with confidence — key-compatible suggestions, energy arcs,
         and gig playlists. Coming next session.

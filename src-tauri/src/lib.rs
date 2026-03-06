@@ -1,10 +1,169 @@
 use std::collections::HashMap;
 use std::collections::HashSet;
-use tauri::{Emitter, Manager};
+use std::process::Command;
+use std::sync::Mutex;
+use tauri::{Emitter, Manager, State};
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 
 #[cfg(target_os = "macos")]
 #[macro_use]
 extern crate objc;
+
+// ─────────────────────────────────────────────────────────────
+//  ENTITLEMENT VERIFICATION (Rust-side anti-tamper)
+// ─────────────────────────────────────────────────────────────
+
+/// The ENTITLEMENT_SECRET must match the server's ENTITLEMENT_SECRET env var.
+/// In production, this is baked into the binary at compile time via env var.
+/// Fallback is the dev secret (same as server default).
+const ENTITLEMENT_SECRET: &str = match option_env!("ENTITLEMENT_SECRET") {
+    Some(s) => s,
+    None => "cadence-entitlement-secret-change-in-prod",
+};
+
+type HmacSha256 = Hmac<Sha256>;
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct VerifiedPlan {
+    pub plan: String,       // "free" | "pro" | "max"
+    pub device_active: bool,
+    pub expires_at: u64,    // Unix timestamp
+}
+
+impl Default for VerifiedPlan {
+    fn default() -> Self {
+        VerifiedPlan {
+            plan: "free".to_string(),
+            device_active: true,
+            expires_at: 0,
+        }
+    }
+}
+
+pub struct EntitlementState(Mutex<VerifiedPlan>);
+
+/// Verify a JWT's HMAC-SHA256 signature and extract the payload.
+fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
+    let parts: Vec<&str> = token.split('.').collect();
+    if parts.len() != 3 {
+        return Err("Invalid JWT structure".to_string());
+    }
+
+    let signing_input = format!("{}.{}", parts[0], parts[1]);
+    let signature = URL_SAFE_NO_PAD
+        .decode(parts[2])
+        .map_err(|e| format!("Bad signature encoding: {}", e))?;
+
+    let mut mac = HmacSha256::new_from_slice(ENTITLEMENT_SECRET.as_bytes())
+        .map_err(|e| format!("HMAC init error: {}", e))?;
+    mac.update(signing_input.as_bytes());
+    mac.verify_slice(&signature)
+        .map_err(|_| "Invalid JWT signature — entitlements may be tampered".to_string())?;
+
+    let payload_bytes = URL_SAFE_NO_PAD
+        .decode(parts[1])
+        .map_err(|e| format!("Bad payload encoding: {}", e))?;
+    let payload: serde_json::Value = serde_json::from_slice(&payload_bytes)
+        .map_err(|e| format!("Bad payload JSON: {}", e))?;
+
+    // Check expiration
+    if let Some(exp) = payload.get("exp").and_then(|v| v.as_u64()) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_secs();
+        if now > exp {
+            return Err("Entitlement token expired".to_string());
+        }
+    }
+
+    Ok(payload)
+}
+
+/// Called by the frontend after fetching entitlements. Verifies the JWT
+/// and stores the verified plan in Rust-managed state.
+#[tauri::command]
+fn set_entitlement_token(
+    token: String,
+    expected_fingerprint: String,
+    state: State<'_, EntitlementState>,
+) -> Result<VerifiedPlan, String> {
+    let payload = verify_jwt(&token)?;
+
+    // Verify the fingerprint matches
+    if let Some(fp) = payload.get("fp").and_then(|v| v.as_str()) {
+        if fp != expected_fingerprint {
+            return Err("Entitlement token fingerprint mismatch".to_string());
+        }
+    }
+
+    let plan = payload.get("plan")
+        .and_then(|v| v.as_str())
+        .unwrap_or("free")
+        .to_string();
+
+    let device_active = payload.get("seat")
+        .and_then(|s| s.get("active"))
+        .and_then(|v| v.as_bool())
+        .unwrap_or(plan == "free"); // free tier is always "active"
+
+    let expires_at = payload.get("exp").and_then(|v| v.as_u64()).unwrap_or(0);
+
+    let verified = VerifiedPlan { plan, device_active, expires_at };
+    let mut lock = state.0.lock().map_err(|e| e.to_string())?;
+    *lock = verified.clone();
+
+    Ok(verified)
+}
+
+/// Reset Rust-side entitlements to free (called on sign-out).
+#[tauri::command]
+fn reset_entitlement_state(state: State<'_, EntitlementState>) {
+    if let Ok(mut lock) = state.0.lock() {
+        *lock = VerifiedPlan::default();
+    }
+}
+
+/// Check if the current verified plan allows a given feature tier.
+/// Returns the verified plan for the frontend to read.
+#[tauri::command]
+fn get_verified_plan(state: State<'_, EntitlementState>) -> VerifiedPlan {
+    state.0.lock().map(|l| l.clone()).unwrap_or_default()
+}
+
+/// Guard: check if the user has at least the given plan level.
+/// Used internally before destructive operations.
+fn require_plan(state: &EntitlementState, min_plan: &str) -> Result<(), String> {
+    let lock = state.0.lock().map_err(|e| e.to_string())?;
+    let level = match lock.plan.as_str() {
+        "max" => 3,
+        "pro" => 2,
+        "free" => 1,
+        _ => 0,
+    };
+    let required = match min_plan {
+        "max" => 3,
+        "pro" => 2,
+        "free" => 1,
+        _ => 0,
+    };
+
+    if level < required {
+        return Err(format!(
+            "This feature requires the {} plan. Current plan: {}",
+            min_plan, lock.plan
+        ));
+    }
+
+    if !lock.device_active && lock.plan != "free" {
+        return Err("This device is not the active licensed device".to_string());
+    }
+
+    Ok(())
+}
 
 // ─────────────────────────────────────────────────────────────
 //  TOP TRACKS
@@ -567,8 +726,39 @@ struct HealthCounts {
     unknown_artists: usize,
 }
 
+#[derive(serde::Serialize, Clone)]
+struct ScanProgress {
+    phase: String,
+    progress: f32,
+}
+
+// User-configurable quality threshold (kbps). Default 320.
+static QUALITY_THRESHOLD: Mutex<i64> = Mutex::new(320);
+
+// Active library filter: "all", "rekordbox", or "serato"
+static ACTIVE_LIBRARY_FILTER: Mutex<String> = Mutex::new(String::new());
+
 #[tauri::command]
-fn analyze_libraries() -> HealthCounts {
+fn set_active_library_filter(source: String) {
+    if let Ok(mut s) = ACTIVE_LIBRARY_FILTER.lock() {
+        *s = source;
+    }
+    // Clear cache so drilldowns pick up the new filter
+    clear_health_track_cache();
+}
+
+#[tauri::command]
+fn set_quality_threshold(threshold: i64) {
+    if let Ok(mut t) = QUALITY_THRESHOLD.lock() {
+        *t = threshold.clamp(128, 1024);
+    }
+}
+
+#[tauri::command]
+fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
+    // Clear cached health tracks so drilldowns use fresh data
+    clear_health_track_cache();
+
     let home = std::env::var("HOME").unwrap_or_default();
     let mut counts = HealthCounts {
         duplicates: 0,
@@ -578,6 +768,21 @@ fn analyze_libraries() -> HealthCounts {
         orphans: 0,
         unknown_artists: 0,
     };
+
+    // Progress helper — emits granular per-track progress within each phase.
+    // Each phase occupies a percentage range (e.g., 35–50%).
+    // `phase_emit` sends an update every N tracks to avoid flooding the event bus.
+    let emit = {
+        let app = app.clone();
+        move |phase: &str, progress: f32| {
+            let _ = app.emit("scan-progress", ScanProgress {
+                phase: phase.to_string(),
+                progress,
+            });
+        }
+    };
+
+    emit("Parsing libraries…", 2.0);
 
     // ── Collect all track file paths + metadata from both libraries ──
     struct TrackInfo {
@@ -594,8 +799,10 @@ fn analyze_libraries() -> HealthCounts {
 
     // ── rekordbox (XML export — master.db is encrypted) ──
     if let Some(xml_path) = find_rekordbox_xml(&home) {
+        emit("Parsing Rekordbox XML…", 5.0);
         let result = parse_rekordbox_xml(&xml_path);
-        for t in result.tracks {
+        let rb_total = result.tracks.len();
+        for (i, t) in result.tracks.into_iter().enumerate() {
             all_tracks.push(TrackInfo {
                 file_path: t.file_path,
                 title: t.name,
@@ -606,6 +813,10 @@ fn analyze_libraries() -> HealthCounts {
                 bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
                 source: "rekordbox".into(),
             });
+            if rb_total > 0 && i % 200 == 0 {
+                let pct = 5.0 + (i as f32 / rb_total as f32) * 15.0; // 5–20%
+                emit("Parsing Rekordbox…", pct);
+            }
         }
     } else {
         // Fallback: networkAnalyze6.db only has file paths
@@ -645,11 +856,14 @@ fn analyze_libraries() -> HealthCounts {
         }
     }
 
+    emit("Parsing Serato…", 20.0);
+
     // ── Serato (binary DB) ──
     let serato_db = format!("{}/Music/_Serato_/database V2", home);
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
-        for (fp, t) in &track_map {
+        let sr_total = track_map.len();
+        for (i, (fp, t)) in track_map.iter().enumerate() {
             all_tracks.push(TrackInfo {
                 file_path: fp.clone(),
                 title: t.title.clone(),
@@ -660,10 +874,27 @@ fn analyze_libraries() -> HealthCounts {
                 bitrate: None,
                 source: "serato".into(),
             });
+            if sr_total > 0 && i % 200 == 0 {
+                let pct = 20.0 + (i as f32 / sr_total as f32) * 10.0; // 20–30%
+                emit("Parsing Serato…", pct);
+            }
         }
     }
 
+    // Filter by active library selection
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().map(|s| s.clone()).unwrap_or_default();
+    if lib_filter == "rekordbox" {
+        all_tracks.retain(|t| t.source == "rekordbox");
+    } else if lib_filter == "serato" {
+        all_tracks.retain(|t| t.source == "serato");
+    }
+    // "all" or empty → keep everything
+
+    let track_count = all_tracks.len();
+    let throttle = (track_count / 50).max(1); // emit ~50 updates per phase
+
     // ── Analysis ──
+    emit("Checking duplicates…", 30.0);
 
     // Duplicates: same file path in DIFFERENT locations (normalize path)
     // Per WATERMELON rule: same file shared by rb+serato = fine
@@ -698,17 +929,31 @@ fn analyze_libraries() -> HealthCounts {
         }
     }
 
-    // Quality: bitrate < 256kbps (rekordbox tracks with bitrate info)
-    for t in &all_tracks {
+    emit("Checking audio quality…", 40.0);
+
+    // Quality: bitrate below user threshold (lossy formats only)
+    let q_threshold = QUALITY_THRESHOLD.lock().map(|t| *t).unwrap_or(320);
+    for (i, t) in all_tracks.iter().enumerate() {
         if let Some(br) = t.bitrate {
-            if br > 0 && br < 256 {
+            let lossless = t.file_path.ends_with(".flac")
+                || t.file_path.ends_with(".alac")
+                || t.file_path.ends_with(".wav")
+                || t.file_path.ends_with(".aiff")
+                || t.file_path.ends_with(".aif");
+            if br > 0 && br < q_threshold && !lossless {
                 counts.quality += 1;
             }
         }
+        if i % throttle == 0 {
+            let pct = 40.0 + (i as f32 / track_count as f32) * 10.0; // 40–50%
+            emit("Checking audio quality…", pct);
+        }
     }
 
+    emit("Scanning tags…", 50.0);
+
     // Missing tags: no artist, no title, no genre, no BPM, no key
-    for t in &all_tracks {
+    for (i, t) in all_tracks.iter().enumerate() {
         let missing = t.artist.trim().is_empty()
             || t.title.trim().is_empty()
             || t.genre.trim().is_empty()
@@ -719,23 +964,273 @@ fn analyze_libraries() -> HealthCounts {
         if missing {
             counts.missing_tags += 1;
         }
+        if i % throttle == 0 {
+            let pct = 50.0 + (i as f32 / track_count as f32) * 10.0; // 50–60%
+            emit("Scanning tags…", pct);
+        }
     }
 
+    emit("Verifying files…", 60.0);
+
     // Missing files: file path doesn't exist on disk
-    for t in &all_tracks {
+    // (This is the slowest phase — filesystem stat calls)
+    for (i, t) in all_tracks.iter().enumerate() {
         if !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists() {
             counts.missing_files += 1;
         }
-    }
-
-    // Unknown artists
-    for t in &all_tracks {
-        if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
-            counts.unknown_artists += 1;
+        if i % throttle == 0 {
+            let pct = 60.0 + (i as f32 / track_count as f32) * 25.0; // 60–85%
+            emit("Verifying files…", pct);
         }
     }
 
+    emit("Checking artists…", 85.0);
+
+    // Unknown artists
+    for (i, t) in all_tracks.iter().enumerate() {
+        if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
+            counts.unknown_artists += 1;
+        }
+        if i % throttle == 0 {
+            let pct = 85.0 + (i as f32 / track_count as f32) * 10.0; // 85–95%
+            emit("Checking artists…", pct);
+        }
+    }
+
+    emit("Finalizing…", 95.0);
+
     counts
+}
+
+// ─────────────────────────────────────────────────────────────
+//  HEALTH DRILL-DOWN — shared track struct + collection helper
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, Clone)]
+struct HealthTrack {
+    title: String,
+    artist: String,
+    genre: String,
+    bpm: String,
+    key: String,
+    bitrate: Option<i64>,
+    #[serde(rename = "filePath")]
+    file_path: String,
+    source: String,
+    #[serde(rename = "missingFields")]
+    missing_fields: Vec<String>,
+}
+
+// Cached health tracks — avoids re-parsing XML/DB on every drilldown click
+static HEALTH_TRACK_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
+    std::sync::Mutex::new(None);
+
+/// Clear the cached health tracks (call when starting a new analysis).
+fn clear_health_track_cache() {
+    if let Ok(mut cache) = HEALTH_TRACK_CACHE.lock() {
+        *cache = None;
+    }
+}
+
+/// Collect all tracks from both libraries for drill-down queries.
+/// Results are cached so repeated drilldown clicks are instant.
+fn collect_all_health_tracks() -> Vec<HealthTrack> {
+    if let Ok(cache) = HEALTH_TRACK_CACHE.lock() {
+        if let Some(ref cached) = *cache {
+            return cached.clone();
+        }
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut all: Vec<HealthTrack> = Vec::new();
+
+    // rekordbox
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        let result = parse_rekordbox_xml(&xml_path);
+        for t in result.tracks {
+            all.push(HealthTrack {
+                title: t.name, artist: t.artist, genre: t.genre,
+                bpm: t.bpm, key: t.tonality,
+                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                file_path: t.file_path, source: "rekordbox".into(),
+                missing_fields: Vec::new(),
+            });
+        }
+    }
+
+    // serato
+    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&serato_db).exists() {
+        let track_map = parse_serato_main_db(&serato_db);
+        for (fp, t) in &track_map {
+            all.push(HealthTrack {
+                title: t.title.clone(), artist: t.artist.clone(),
+                genre: String::new(), bpm: t.bpm.clone(), key: t.key.clone(),
+                bitrate: None, file_path: fp.clone(), source: "serato".into(),
+                missing_fields: Vec::new(),
+            });
+        }
+    }
+
+    // Filter by active library selection
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().map(|s| s.clone()).unwrap_or_default();
+    if lib_filter == "rekordbox" {
+        all.retain(|t| t.source == "rekordbox");
+    } else if lib_filter == "serato" {
+        all.retain(|t| t.source == "serato");
+    }
+
+    // Store in cache
+    if let Ok(mut cache) = HEALTH_TRACK_CACHE.lock() {
+        *cache = Some(all.clone());
+    }
+
+    all
+}
+
+#[tauri::command]
+fn get_low_quality_tracks() -> Vec<HealthTrack> {
+    let q_threshold = QUALITY_THRESHOLD.lock().map(|t| *t).unwrap_or(320);
+    collect_all_health_tracks()
+        .into_iter()
+        .filter(|t| {
+            let lossless = t.file_path.ends_with(".flac")
+                || t.file_path.ends_with(".alac")
+                || t.file_path.ends_with(".wav")
+                || t.file_path.ends_with(".aiff")
+                || t.file_path.ends_with(".aif");
+            matches!(t.bitrate, Some(br) if br > 0 && br < q_threshold) && !lossless
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn get_missing_tags_tracks() -> Vec<HealthTrack> {
+    collect_all_health_tracks()
+        .into_iter()
+        .filter_map(|mut t| {
+            let mut missing = Vec::new();
+            if t.artist.trim().is_empty() { missing.push("artist".into()); }
+            if t.title.trim().is_empty() { missing.push("title".into()); }
+            if t.genre.trim().is_empty() { missing.push("genre".into()); }
+            if t.bpm.trim().is_empty() || t.bpm.trim() == "0" || t.bpm.trim() == "0.00" {
+                missing.push("bpm".into());
+            }
+            if t.key.trim().is_empty() { missing.push("key".into()); }
+            if missing.is_empty() { None } else {
+                t.missing_fields = missing;
+                Some(t)
+            }
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn get_missing_files_tracks() -> Vec<HealthTrack> {
+    collect_all_health_tracks()
+        .into_iter()
+        .filter(|t| !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists())
+        .collect()
+}
+
+#[tauri::command]
+fn get_orphaned_tracks() -> Vec<HealthTrack> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tracks = collect_all_health_tracks();
+
+    let known: std::collections::HashSet<String> = tracks.iter()
+        .map(|t| t.file_path.clone())
+        .collect();
+
+    let mut orphans: Vec<HealthTrack> = Vec::new();
+    let music_dirs = vec![
+        format!("{}/Music", home),
+    ];
+    let audio_exts = ["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "wma", "alac"];
+
+    for dir in &music_dirs {
+        if !std::path::Path::new(dir).exists() { continue; }
+        let entries: Vec<walkdir::DirEntry> = walkdir::WalkDir::new(dir)
+            .max_depth(3)
+            .into_iter()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_type().is_file())
+            .filter(|e| {
+                e.path().extension()
+                    .and_then(|ext| ext.to_str())
+                    .map(|ext| audio_exts.contains(&ext.to_lowercase().as_str()))
+                    .unwrap_or(false)
+            })
+            .take(2000)
+            .collect();
+
+        for entry in entries {
+            let path = entry.path().to_string_lossy().to_string();
+            if !known.contains(&path) {
+                let filename = entry.path().file_stem()
+                    .and_then(|s: &std::ffi::OsStr| s.to_str())
+                    .unwrap_or("")
+                    .to_string();
+                orphans.push(HealthTrack {
+                    title: filename, artist: String::new(),
+                    genre: String::new(), bpm: String::new(), key: String::new(),
+                    bitrate: None, file_path: path, source: "orphan".into(),
+                    missing_fields: Vec::new(),
+                });
+            }
+        }
+    }
+
+    orphans
+}
+
+#[tauri::command]
+fn get_metadata_issues() -> Vec<HealthTrack> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_map: std::collections::HashMap<String, HealthTrack> = std::collections::HashMap::new();
+    let mut issues: Vec<HealthTrack> = Vec::new();
+
+    if let Some(xml_path) = find_rekordbox_xml(&home) {
+        let result = parse_rekordbox_xml(&xml_path);
+        for t in result.tracks {
+            rb_map.insert(t.file_path.clone(), HealthTrack {
+                title: t.name, artist: t.artist, genre: t.genre,
+                bpm: t.bpm, key: t.tonality,
+                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                file_path: t.file_path, source: "rekordbox".into(),
+                missing_fields: Vec::new(),
+            });
+        }
+    }
+
+    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    if std::path::Path::new(&serato_db).exists() {
+        let track_map = parse_serato_main_db(&serato_db);
+        for (fp, sr) in &track_map {
+            if let Some(rb) = rb_map.get(fp) {
+                let mut diffs = Vec::new();
+                if !rb.title.is_empty() && !sr.title.is_empty() && rb.title.trim() != sr.title.trim() {
+                    diffs.push("title".into());
+                }
+                if !rb.artist.is_empty() && !sr.artist.is_empty() && rb.artist.trim() != sr.artist.trim() {
+                    diffs.push("artist".into());
+                }
+                if !rb.bpm.is_empty() && !sr.bpm.is_empty() && rb.bpm.trim() != sr.bpm.trim() {
+                    diffs.push("bpm".into());
+                }
+                if !rb.key.is_empty() && !sr.key.is_empty() && rb.key.trim() != sr.key.trim() {
+                    diffs.push("key".into());
+                }
+                if !diffs.is_empty() {
+                    let mut track = rb.clone();
+                    track.missing_fields = diffs;
+                    issues.push(track);
+                }
+            }
+        }
+    }
+
+    issues
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1086,7 +1581,8 @@ struct RekordboxCleanupResult {
 }
 
 #[tauri::command]
-fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest) -> Result<RekordboxCleanupResult, String> {
+fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest, entitlements: State<'_, EntitlementState>) -> Result<RekordboxCleanupResult, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let mut result = RekordboxCleanupResult {
         export_path: String::new(),
@@ -2040,6 +2536,99 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 }
 
 #[tauri::command]
+fn open_url_fallback(url: String) -> Result<(), String> {
+    Command::new("open")
+        .arg(&url)
+        .spawn()
+        .map_err(|e| format!("Failed to open URL: {}", e))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn close_browser_auth_tab() -> Result<(), String> {
+    // No-op for tab closing (requires accessibility perms), but activate the app
+    #[cfg(target_os = "macos")]
+    {
+        use cocoa::appkit::{NSApp, NSApplication};
+        use cocoa::base::YES;
+        unsafe { NSApp().activateIgnoringOtherApps_(YES); }
+    }
+    Ok(())
+}
+
+/// Bring the app to the front and activate it (macOS).
+/// Called by the frontend after window.show() to ensure visibility.
+#[tauri::command]
+fn activate_app() {
+    #[cfg(target_os = "macos")]
+    {
+        use cocoa::appkit::{NSApp, NSApplication};
+        use cocoa::base::YES;
+        unsafe {
+            NSApp().setActivationPolicy_(cocoa::appkit::NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular);
+            NSApp().activateIgnoringOtherApps_(YES);
+        }
+    }
+}
+
+/// Resize the window to exact logical dimensions using native NSWindow APIs.
+/// Handles un-zooming (un-maximizing) first, which Tauri's JS API can miss
+/// on overlay title bar windows.
+#[tauri::command]
+fn set_window_size(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use cocoa::appkit::NSWindow;
+        use cocoa::base::id;
+        use cocoa::foundation::{NSRect, NSPoint, NSSize};
+        unsafe {
+            let ns_window = window.ns_window().map_err(|e| format!("{e}"))? as id;
+
+            // 1. Exit fullscreen if active
+            let is_fullscreen: bool = {
+                let mask: u64 = msg_send![ns_window, styleMask];
+                mask & (1 << 14) != 0  // NSFullScreenWindowMask
+            };
+            if is_fullscreen {
+                let _: () = msg_send![ns_window, toggleFullScreen: cocoa::base::nil];
+                // Wait for animation
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
+
+            // 2. Un-zoom if zoomed (macOS "maximize" = zoom)
+            let is_zoomed: bool = msg_send![ns_window, isZoomed];
+            if is_zoomed {
+                let _: () = msg_send![ns_window, zoom: cocoa::base::nil];
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+
+            // 3. Get current screen for centering
+            let screen: id = msg_send![ns_window, screen];
+            let screen_frame: NSRect = msg_send![screen, visibleFrame];
+
+            // 4. Set the frame (logical coordinates, origin is bottom-left on macOS)
+            let new_w = width;
+            let new_h = height;
+            let x = screen_frame.origin.x + (screen_frame.size.width - new_w) / 2.0;
+            let y = screen_frame.origin.y + (screen_frame.size.height - new_h) / 2.0;
+            let new_frame = NSRect::new(
+                NSPoint::new(x, y),
+                NSSize::new(new_w, new_h),
+            );
+            let _: () = msg_send![ns_window, setFrame: new_frame display: true animate: true];
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        use tauri::LogicalSize;
+        window.set_size(LogicalSize::new(width, height)).map_err(|e| format!("{e}"))?;
+        window.center().map_err(|e| format!("{e}"))?;
+        Ok(())
+    }
+}
+
+#[tauri::command]
 fn start_window_drag(window: tauri::Window) {
     let _ = window.start_dragging();
 }
@@ -2061,6 +2650,52 @@ fn toggle_maximize(window: tauri::Window) {
 #[tauri::command]
 fn do_maximize(window: tauri::Window) {
     let _ = window.maximize();
+}
+
+/// Get a stable device fingerprint using macOS IOPlatformUUID.
+#[tauri::command]
+fn get_device_fingerprint() -> Result<String, String> {
+    #[cfg(target_os = "macos")]
+    {
+        let output = Command::new("ioreg")
+            .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+            .output()
+            .map_err(|e| format!("Failed to run ioreg: {}", e))?;
+
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            if line.contains("IOPlatformUUID") {
+                if let Some(uuid) = line.split('"').nth(3) {
+                    return Ok(uuid.to_string());
+                }
+            }
+        }
+        Err("IOPlatformUUID not found".to_string())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        Err("Device fingerprint not supported on this platform".to_string())
+    }
+}
+
+/// Get the device display name (computer name).
+#[tauri::command]
+fn get_device_name() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        let output = Command::new("scutil")
+            .arg("--get")
+            .arg("ComputerName")
+            .output();
+        if let Ok(out) = output {
+            let name = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            if !name.is_empty() {
+                return name;
+            }
+        }
+    }
+    "Unknown Mac".to_string()
 }
 
 #[tauri::command]
@@ -2393,8 +3028,7 @@ fn collect_rekordbox_paths(home: &str) -> HashSet<String> {
     paths
 }
 
-#[tauri::command]
-fn remove_serato_track_refs(
+fn remove_serato_track_refs_inner(
     paths: Vec<String>,
     crate_ids: Option<Vec<String>>,
 ) -> Result<RemovalResult, String> {
@@ -2675,7 +3309,16 @@ fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str) -> Result<(), 
 }
 
 #[tauri::command]
-fn remove_rekordbox_track_refs(paths: Vec<String>) -> Result<RemovalResult, String> {
+fn remove_serato_track_refs(
+    paths: Vec<String>,
+    crate_ids: Option<Vec<String>>,
+    entitlements: State<'_, EntitlementState>,
+) -> Result<RemovalResult, String> {
+    require_plan(&entitlements, "pro")?;
+    remove_serato_track_refs_inner(paths, crate_ids)
+}
+
+fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut result = RemovalResult {
         serato_backup_dir: None,
@@ -2820,7 +3463,14 @@ fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
 }
 
 #[tauri::command]
-fn trash_audio_files(request: TrashRequest) -> Result<RemovalResult, String> {
+fn remove_rekordbox_track_refs(paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<RemovalResult, String> {
+    require_plan(&entitlements, "pro")?;
+    remove_rekordbox_track_refs_inner(paths)
+}
+
+#[tauri::command]
+fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementState>) -> Result<RemovalResult, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let mut result = RemovalResult {
         serato_backup_dir: None,
@@ -2848,7 +3498,7 @@ fn trash_audio_files(request: TrashRequest) -> Result<RemovalResult, String> {
     // 1. If also_remove_refs, remove DB references first
     if request.also_remove_refs {
         if request.source == "serato" || request.source == "both" {
-            match remove_serato_track_refs(request.paths.clone(), None) {
+            match remove_serato_track_refs_inner(request.paths.clone(), None) {
                 Ok(sr) => {
                     result.serato_backup_dir = sr.serato_backup_dir;
                     result.serato_db_removed = sr.serato_db_removed;
@@ -2859,7 +3509,7 @@ fn trash_audio_files(request: TrashRequest) -> Result<RemovalResult, String> {
             }
         }
         if request.source == "rekordbox" || request.source == "both" {
-            match remove_rekordbox_track_refs(request.paths.clone()) {
+            match remove_rekordbox_track_refs_inner(request.paths.clone()) {
                 Ok(rb) => {
                     result.rekordbox_backup_dir = rb.rekordbox_backup_dir;
                     result.rekordbox_removed = rb.rekordbox_removed;
@@ -3132,7 +3782,8 @@ struct ConsolidationExecuteRequest {
 }
 
 #[tauri::command]
-fn consolidation_execute(request: ConsolidationExecuteRequest) -> Result<ConsolidationResult, String> {
+fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationResult, String> {
+    require_plan(&entitlements, "max")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let dest_root = format!("{}/Music/Cadence/Organized", home);
 
@@ -3536,9 +4187,14 @@ pub fn run() {
                     let _ = win.set_focus();
                 }
             }))
+        .manage(EntitlementState(Mutex::new(VerifiedPlan::default())))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
         .invoke_handler(tauri::generate_handler![
+            open_url_fallback,
+            close_browser_auth_tab,
+            activate_app,
+            set_window_size,
             start_window_drag,
             toggle_maximize,
             do_maximize,
@@ -3549,6 +4205,13 @@ pub fn run() {
             show_tray_panel,
             focus_main_window,
             analyze_libraries,
+            set_quality_threshold,
+            set_active_library_filter,
+            get_low_quality_tracks,
+            get_missing_tags_tracks,
+            get_missing_files_tracks,
+            get_orphaned_tracks,
+            get_metadata_issues,
             list_library_tracks,
             list_library_playlists,
             get_playlist_counts,
@@ -3564,6 +4227,11 @@ pub fn run() {
             consolidation_preview,
             consolidation_execute,
             restore_serato_backup,
+            get_device_fingerprint,
+            get_device_name,
+            set_entitlement_token,
+            reset_entitlement_state,
+            get_verified_plan,
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -3638,13 +4306,20 @@ pub fn run() {
             let window = app.get_webview_window("main").unwrap();
             #[cfg(target_os = "macos")]
             {
-                use cocoa::appkit::{NSApp, NSWindow, NSWindowCollectionBehavior};
-                use cocoa::base::{id, nil};
+                use cocoa::appkit::{NSApp, NSApplication, NSWindow, NSWindowCollectionBehavior};
+                use cocoa::base::{id, nil, YES};
                 use cocoa::foundation::NSString;
                 unsafe {
+                    // Ensure app is a regular GUI app (not accessory) — required when starting hidden
+                    NSApp().setActivationPolicy_(cocoa::appkit::NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular);
+                    // Activate app (bring to front) — needed because window starts hidden
+                    NSApp().activateIgnoringOtherApps_(YES);
+
                     let ns_window = window.ns_window().unwrap() as id;
                     ns_window.setCollectionBehavior_(
-                        NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenPrimary,
+                        NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenPrimary
+                        | NSWindowCollectionBehavior::NSWindowCollectionBehaviorManaged
+                        | NSWindowCollectionBehavior::NSWindowCollectionBehaviorParticipatesInCycle,
                     );
                     // Force "Cadence" (capital C) in menu bar — dev mode uses binary name "cadence"
                     let main_menu: id = msg_send![NSApp(), mainMenu];
@@ -3660,6 +4335,24 @@ pub fn run() {
                     }
                 }
             }
+
+            // Safety-net: show + activate after a delay in case React hasn't loaded yet.
+            // If React already called show(), this is a harmless no-op.
+            let win_clone = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                let _ = win_clone.show();
+                let _ = win_clone.set_focus();
+                #[cfg(target_os = "macos")]
+                {
+                    use cocoa::appkit::{NSApp, NSApplication};
+                    use cocoa::base::YES;
+                    unsafe {
+                        NSApp().setActivationPolicy_(cocoa::appkit::NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular);
+                        NSApp().activateIgnoringOtherApps_(YES);
+                    }
+                }
+            });
 
             // ── Tray panel window (system overlay, right screen edge) ──
             let (panel_w, screen_h, screen_w) =

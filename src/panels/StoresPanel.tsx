@@ -583,7 +583,7 @@ export default function StoresPanel() {
       {/* Header */}
       <div className="stores-header">
         <div>
-          <div className="stores-title">Music Stores</div>
+          <div className="stores-title"><span style={{ marginRight: 8 }}>♪</span>Music Stores</div>
           <div className="stores-subtitle">Search platforms · Fix track metadata · Cross-analyze your library</div>
         </div>
         <div className="stores-header-pills">

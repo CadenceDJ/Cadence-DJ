@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./OrganizePanel.css";
+import UpgradeGate from "../components/UpgradeGate";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -169,7 +170,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {/* Header */}
       <div className="org-header">
         <div>
-          <div className="org-title">File Relocator</div>
+          <div className="org-title"><span style={{ marginRight: 8 }}>⇄</span>File Relocator</div>
           <div className="org-subtitle">Consolidate scattered tracks into one clean library folder</div>
         </div>
         {(stage === "ready" || stage === "conflicts") && (
@@ -360,16 +361,18 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
           {/* CTA */}
           <div className="org-cta-row">
-            <button
-              className="org-primary-btn"
-              onClick={handleOrganize}
-              disabled={!allConflictsResolved}
-              title={!allConflictsResolved ? `Resolve ${unresolvedCount} conflict${unresolvedCount !== 1 ? "s" : ""} above first` : ""}
-            >
-              {!allConflictsResolved
-                ? `Resolve ${unresolvedCount} Conflict${unresolvedCount !== 1 ? "s" : ""} First`
-                : `Organize ${preview.total.toLocaleString()} Files`}
-            </button>
+            <UpgradeGate feature="fileConsolidation" plan="max">
+              <button
+                className="org-primary-btn"
+                onClick={handleOrganize}
+                disabled={!allConflictsResolved}
+                title={!allConflictsResolved ? `Resolve ${unresolvedCount} conflict${unresolvedCount !== 1 ? "s" : ""} above first` : ""}
+              >
+                {!allConflictsResolved
+                  ? `Resolve ${unresolvedCount} Conflict${unresolvedCount !== 1 ? "s" : ""} First`
+                  : `Organize ${preview.total.toLocaleString()} Files`}
+              </button>
+            </UpgradeGate>
             <button className="org-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
               Cancel
             </button>

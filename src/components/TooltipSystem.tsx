@@ -1,5 +1,6 @@
-import { useState, useEffect } from "react";
-import { selectTooltips, type Tooltip, type TooltipAnchor, type TooltipId } from "../lib/tooltips";
+import { useState, useEffect, useCallback } from "react";
+import { selectTooltips, type Tooltip, type TooltipId } from "../lib/tooltips";
+import "./TooltipSystem.css";
 
 interface Props {
   topFeatures:  string[];
@@ -8,32 +9,46 @@ interface Props {
   scanDone:     boolean;
 }
 
-function getPos(anchor: TooltipAnchor) {
-  switch(anchor) {
-    case "sidebar-library":  return { top:130, left:236 };
-    case "sidebar-prep":     return { top:260, left:236 };
-    case "sidebar-health":   return { top:340, left:236 };
-    case "toolbar-publish":  return { top:52,  right:90 };
-  }
-}
-function getSpot(anchor: TooltipAnchor): React.CSSProperties {
-  switch(anchor) {
-    case "sidebar-library":  return { top:112, left:14, width:192, height:30 };
-    case "sidebar-prep":     return { top:240, left:14, width:192, height:30 };
-    case "sidebar-health":   return { top:290, left:14, width:192, height:120 };
-    case "toolbar-publish":  return { top:8,   right:50, width:76, height:28 };
-  }
-}
-
 export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanDone }: Props) {
   const [visible, setVisible] = useState(false);
   const [step,    setStep]    = useState(0);
+  const [rect,    setRect]    = useState<DOMRect | null>(null);
 
   useEffect(() => {
     if (scanDone) { const t = setTimeout(() => setVisible(true), 600); return () => clearTimeout(t); }
   }, [scanDone]);
 
   const tips: Tooltip[] = selectTooltips(topFeatures, dismissedIds);
+  const cur = tips[step];
+
+  // Measure the anchor element position whenever step changes.
+  // If the target is inside a collapsed nav section, expand it first.
+  const measure = useCallback(() => {
+    if (!cur) return;
+    const el = document.querySelector(`[data-nav-id="${cur.anchor}"]`);
+    if (!el) return;
+
+    // Expand collapsed parent section if needed
+    const section = el.closest(".nav-section-body");
+    if (section?.classList.contains("collapsed")) {
+      section.classList.remove("collapsed");
+      // Wait for CSS transition before measuring
+      requestAnimationFrame(() => {
+        setTimeout(() => setRect(el.getBoundingClientRect()), 260);
+      });
+      return;
+    }
+
+    setRect(el.getBoundingClientRect());
+  }, [cur]);
+
+  useEffect(() => {
+    if (visible && cur) {
+      // Small delay to let DOM settle after scan completion
+      const t = setTimeout(measure, 50);
+      return () => clearTimeout(t);
+    }
+  }, [visible, step, cur, measure]);
 
   const dismiss = () => {
     const allIds = tips.map(t => t.id);
@@ -41,19 +56,26 @@ export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanD
     setVisible(false);
   };
 
-  const cur = tips[step];
-  if (!visible || !cur) return null;
+  if (!visible || !cur || !rect) return null;
 
-  const pos  = getPos(cur.anchor);
-  const spot = getSpot(cur.anchor);
   const isFirst = step === 0;
   const isLast  = step === tips.length - 1;
 
+  // Position bubble to the right of the anchor
+  const bubbleTop = rect.top + rect.height / 2 - 60;
+  const bubbleLeft = rect.right + 16;
+
   return (
     <>
-      <div className="tooltip-spotlight" style={spot} aria-hidden/>
-      <div className="tooltip-bubble" style={{ top: pos.top, left:(pos as any).left, right:(pos as any).right }}>
-        <div className={`tooltip-arrow ${cur.arrowDir}`} aria-hidden/>
+      <div className="tooltip-spotlight" style={{
+        position: "fixed",
+        top: rect.top - 4,
+        left: rect.left - 4,
+        width: rect.width + 8,
+        height: rect.height + 8,
+      }} aria-hidden/>
+      <div className="tooltip-bubble" style={{ top: bubbleTop, left: bubbleLeft }}>
+        <div className="tooltip-arrow left" aria-hidden/>
         <div className="tooltip-step">Tip {step+1} of {tips.length}</div>
         <div className="tooltip-title">{cur.title}</div>
         <div className="tooltip-body">{cur.body}</div>

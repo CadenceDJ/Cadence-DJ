@@ -65,11 +65,15 @@ const guides = [
 
 export default function GuidesPage() {
   return (
-    <Section
-      eyebrow="Guides"
-      title="Tips for a cleaner DJ library."
-      subtitle="Practical guides for Rekordbox, Serato, and DJ library management."
-    >
+    <Section eyebrow="Guides">
+      <div className="mx-auto -mt-8 mb-14 max-w-2xl text-center">
+        <h1 className="text-3xl font-bold tracking-tight text-text-1 sm:text-4xl">
+          Tips for a cleaner DJ library.
+        </h1>
+        <p className="mt-4 text-lg leading-relaxed text-text-2">
+          Practical guides for Rekordbox, Serato, and DJ library management.
+        </p>
+      </div>
       {/* ── Video Tutorials (coming soon) ──────── */}
       <div className="mb-16">
         <h2 className="mb-2 text-lg font-bold text-text-1">Video Tutorials</h2>

@@ -1,7 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import { useSession, signOut } from "next-auth/react";
 import { siteConfig } from "@/lib/site-config";
 import CadenceLogo from "@/components/CadenceLogo";
 
@@ -14,6 +16,20 @@ const navLinks = [
 
 export default function Nav() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { data: session, status } = useSession();
+  const isAuth = status === "authenticated";
+  const [isAdminUser, setIsAdminUser] = useState(false);
+
+  useEffect(() => {
+    if (!isAuth) {
+      setIsAdminUser(false);
+      return;
+    }
+    fetch("/api/admin/check")
+      .then((r) => r.json())
+      .then((d) => setIsAdminUser(d.isAdmin === true))
+      .catch(() => setIsAdminUser(false));
+  }, [isAuth]);
 
   return (
     <header
@@ -50,19 +66,66 @@ export default function Nav() {
           ))}
         </ul>
 
-        {/* ── Desktop CTA ──────────────────────────── */}
-        <Link
-          href={siteConfig.links.waitlist}
-          className="
-            hidden rounded-full px-5 py-2 text-sm font-semibold
-            bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
-            text-white shadow-lg shadow-accent-pink/20
-            transition-opacity hover:opacity-90
-            md:inline-flex
-          "
-        >
-          Get Early Access
-        </Link>
+        {/* ── Desktop auth area ──────────────────────── */}
+        <div className="hidden items-center gap-4 md:flex">
+          {isAuth ? (
+            <>
+              {isAdminUser && (
+                <Link
+                  href="/admin"
+                  className="text-sm font-medium text-accent-pink transition-colors hover:text-accent-orange"
+                >
+                  Admin
+                </Link>
+              )}
+              <Link
+                href="/account"
+                className="flex items-center gap-2 text-sm font-medium text-text-2 transition-colors hover:text-text-1"
+              >
+                {session?.user?.image ? (
+                  <Image
+                    src={session.user.image}
+                    alt=""
+                    width={28}
+                    height={28}
+                    className="rounded-full"
+                  />
+                ) : (
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent-orange to-accent-pink text-xs font-bold text-white">
+                    {(session?.user?.name?.[0] ?? session?.user?.email?.[0] ?? "U").toUpperCase()}
+                  </span>
+                )}
+                Account
+              </Link>
+              <button
+                onClick={() => signOut({ callbackUrl: "/" })}
+                className="text-sm font-medium text-text-2 transition-colors hover:text-text-1"
+              >
+                Log out
+              </button>
+            </>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="text-sm font-medium text-text-2 transition-colors hover:text-text-1"
+              >
+                Log in
+              </Link>
+              <Link
+                href="/signup"
+                className="
+                  rounded-full px-5 py-2 text-sm font-semibold
+                  bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
+                  text-white shadow-lg shadow-accent-pink/20
+                  transition-opacity hover:opacity-90
+                "
+              >
+                Sign up
+              </Link>
+            </>
+          )}
+        </div>
 
         {/* ── Mobile hamburger ─────────────────────── */}
         <button
@@ -128,19 +191,113 @@ export default function Nav() {
                 </Link>
               </li>
             ))}
-            <li className="mt-2">
+
+            {/* ── Mobile resource links ────────────── */}
+            <li className="my-1 border-t border-border-glass" />
+            <li>
               <Link
-                href={siteConfig.links.waitlist}
+                href="/support"
                 onClick={() => setMobileOpen(false)}
                 className="
-                  block rounded-full px-5 py-3 text-center text-sm font-semibold
-                  bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
-                  text-white shadow-lg shadow-accent-pink/20
+                  block rounded-lg px-4 py-3 text-sm font-medium
+                  text-text-2 transition-colors
+                  hover:bg-bg-glass-hover hover:text-text-1
                 "
               >
-                Get Early Access
+                Support
               </Link>
             </li>
+            <li>
+              <Link
+                href="/status"
+                onClick={() => setMobileOpen(false)}
+                className="
+                  block rounded-lg px-4 py-3 text-sm font-medium
+                  text-text-2 transition-colors
+                  hover:bg-bg-glass-hover hover:text-text-1
+                "
+              >
+                Status
+              </Link>
+            </li>
+
+            {/* ── Mobile auth links ────────────────── */}
+            {isAuth ? (
+              <>
+                {isAdminUser && (
+                  <li>
+                    <Link
+                      href="/admin"
+                      onClick={() => setMobileOpen(false)}
+                      className="
+                        block rounded-lg px-4 py-3 text-sm font-medium
+                        text-accent-pink transition-colors
+                        hover:bg-bg-glass-hover hover:text-accent-orange
+                      "
+                    >
+                      Admin
+                    </Link>
+                  </li>
+                )}
+                <li>
+                  <Link
+                    href="/account"
+                    onClick={() => setMobileOpen(false)}
+                    className="
+                      block rounded-lg px-4 py-3 text-sm font-medium
+                      text-text-2 transition-colors
+                      hover:bg-bg-glass-hover hover:text-text-1
+                    "
+                  >
+                    Account
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    onClick={() => {
+                      setMobileOpen(false);
+                      signOut({ callbackUrl: "/" });
+                    }}
+                    className="
+                      block w-full rounded-lg px-4 py-3 text-left text-sm font-medium
+                      text-text-2 transition-colors
+                      hover:bg-bg-glass-hover hover:text-text-1
+                    "
+                  >
+                    Log out
+                  </button>
+                </li>
+              </>
+            ) : (
+              <>
+                <li>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className="
+                      block rounded-lg px-4 py-3 text-sm font-medium
+                      text-text-2 transition-colors
+                      hover:bg-bg-glass-hover hover:text-text-1
+                    "
+                  >
+                    Log in
+                  </Link>
+                </li>
+                <li className="mt-2">
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileOpen(false)}
+                    className="
+                      block rounded-full px-5 py-3 text-center text-sm font-semibold
+                      bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
+                      text-white shadow-lg shadow-accent-pink/20
+                    "
+                  >
+                    Sign up
+                  </Link>
+                </li>
+              </>
+            )}
           </ul>
         </div>
       )}

@@ -56,9 +56,36 @@ const CAMELOT_COLORS: Record<number, string> = {
   12: "#FF0055",  // Neon Rose
 };
 
+// Reverse map: Camelot → preferred musical key
+const CAMELOT_TO_KEY: Record<string, string> = {};
+for (const [musical, camelot] of Object.entries(KEY_TO_CAMELOT)) {
+  // First entry wins (avoids enharmonic duplicates like G#m/Abm)
+  if (!CAMELOT_TO_KEY[camelot]) CAMELOT_TO_KEY[camelot] = musical;
+}
+
 export function toCamelot(key: string): string {
   if (!key) return "";
   return KEY_TO_CAMELOT[key] || key;
+}
+
+/** Convert any key format to musical notation. */
+export function toMusical(key: string): string {
+  if (!key) return "";
+  const k = key.trim();
+  // Already musical notation
+  if (KEY_TO_CAMELOT[k]) return k;
+  // Camelot → musical
+  const upper = k.toUpperCase();
+  if (CAMELOT_TO_KEY[upper]) return CAMELOT_TO_KEY[upper];
+  // Open Key → musical (via Camelot intermediate)
+  const okMatch = k.match(/^(\d{1,2})[md]$/i);
+  if (okMatch) {
+    const num = parseInt(okMatch[1]);
+    const isMinor = k.toLowerCase().endsWith("m");
+    const camelot = `${num}${isMinor ? "A" : "B"}`;
+    if (CAMELOT_TO_KEY[camelot]) return CAMELOT_TO_KEY[camelot];
+  }
+  return k;
 }
 
 export function toOpenKey(key: string): string {
@@ -66,21 +93,51 @@ export function toOpenKey(key: string): string {
   return KEY_TO_OPENKEY[key] || key;
 }
 
+// Open Key → Camelot number mapping
+const OPENKEY_TO_NUM: Record<string, number> = {
+  "1m": 1, "2m": 2, "3m": 3, "4m": 4, "5m": 5, "6m": 6,
+  "7m": 7, "8m": 8, "9m": 9, "10m": 10, "11m": 11, "12m": 12,
+  "1d": 1, "2d": 2, "3d": 3, "4d": 4, "5d": 5, "6d": 6,
+  "7d": 7, "8d": 8, "9d": 9, "10d": 10, "11d": 11, "12d": 12,
+};
+
 // Get color from any key format — always resolves to Camelot number
 export function camelotColor(key: string): string {
-  if (!key) return "#ff9f0a";
+  if (!key || key === "—") return "#ff9f0a";
 
-  // If already Camelot format (e.g. "8A", "3B")
-  const camelotMatch = key.match(/^(\d+)[AB]$/i);
+  const k = key.trim();
+
+  // Camelot format (e.g. "8A", "3B", "12a")
+  const camelotMatch = k.match(/^(\d{1,2})[AB]$/i);
   if (camelotMatch) {
     return CAMELOT_COLORS[parseInt(camelotMatch[1])] || "#ff9f0a";
   }
 
-  // If musical notation — convert to Camelot first
-  const camelot = KEY_TO_CAMELOT[key];
+  // Open Key format (e.g. "1m", "5d", "12m")
+  const openKeyMatch = k.match(/^(\d{1,2})[md]$/i);
+  if (openKeyMatch) {
+    const num = OPENKEY_TO_NUM[k.toLowerCase()];
+    if (num) return CAMELOT_COLORS[num];
+  }
+
+  // Musical notation — exact match (e.g. "Am", "C#m", "Bb")
+  const camelot = KEY_TO_CAMELOT[k];
   if (camelot) {
     const m = camelot.match(/^(\d+)/);
     if (m) return CAMELOT_COLORS[parseInt(m[1])] || "#ff9f0a";
+  }
+
+  // Long-form keys: "A minor" → "Am", "C# major" → "C#"
+  const longMatch = k.match(/^([A-G][#b]?)\s*(minor|major|min|maj)$/i);
+  if (longMatch) {
+    const root = longMatch[1];
+    const isMinor = /^min/i.test(longMatch[2]);
+    const normalized = isMinor ? `${root}m` : root;
+    const cam = KEY_TO_CAMELOT[normalized];
+    if (cam) {
+      const m = cam.match(/^(\d+)/);
+      if (m) return CAMELOT_COLORS[parseInt(m[1])] || "#ff9f0a";
+    }
   }
 
   return "#ff9f0a";

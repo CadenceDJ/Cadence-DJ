@@ -4,6 +4,7 @@ import GlassCard from "@/components/GlassCard";
 import Section from "@/components/Section";
 import FAQ from "@/components/FAQ";
 import FeatureCard from "@/components/FeatureCard";
+import HeroEntrance from "@/components/HeroEntrance";
 import { faqSchema } from "@/lib/schema";
 
 export const metadata = {
@@ -29,44 +30,46 @@ export default function Home() {
           1. Hero
       ──────────────────────────────────────────────────────── */}
       <section className="relative flex min-h-[90vh] flex-col items-center justify-center overflow-hidden px-6 py-32 text-center">
-        {/* Decorative background orb */}
+        {/* Decorative background orb — blooms in on load */}
         <div
           aria-hidden="true"
-          className="animate-float pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-15 blur-[120px]"
+          className="hero-orb pointer-events-none absolute left-1/2 top-1/2 -z-10 h-[600px] w-[600px] -translate-x-1/2 -translate-y-1/2 rounded-full opacity-15 blur-[120px]"
           style={{
             background:
               "radial-gradient(circle, #E8A93E, #D85C74, #6656B2)",
           }}
         />
 
-        {/* Coming Soon pill */}
-        <div className="mb-8 inline-flex items-center gap-3 rounded-full border border-border-glass bg-bg-glass/60 px-1.5 py-1.5 pr-5 backdrop-blur-md">
-          <span className="rounded-full bg-gradient-to-r from-accent-orange to-accent-pink px-3 py-1 text-xs font-bold uppercase tracking-wider text-white">
-            Coming Soon
-          </span>
-          <span className="text-sm text-text-2">
-            Built by DJs who were tired of the mess
-          </span>
-        </div>
+        <HeroEntrance>
+          {/* Coming Soon pill */}
+          <div className="mb-8 inline-flex items-center gap-3 rounded-full border border-border-glass bg-bg-glass/60 px-1.5 py-1.5 pr-5 backdrop-blur-md">
+            <span className="rounded-full bg-gradient-to-r from-accent-orange to-accent-pink px-3 py-1 text-xs font-bold uppercase tracking-wider text-white">
+              Coming Soon
+            </span>
+            <span className="text-sm text-text-2">
+              Built by DJs who were tired of the mess
+            </span>
+          </div>
 
-        <h1 className="text-5xl font-extrabold leading-tight tracking-tight sm:text-6xl lg:text-7xl">
-          <span className="block">Your music library,</span>
-          <span className="gradient-text block">perfected.</span>
-        </h1>
+          <h1 className="text-5xl font-extrabold leading-tight tracking-tight sm:text-6xl lg:text-7xl">
+            <span className="block">Your music library,</span>
+            <span className="gradient-text block">perfected.</span>
+          </h1>
 
-        <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
-          The DJ library manager that actually understands how you work.
-          Organize, enrich, and sync — across every platform.
-        </p>
+          <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
+            The DJ library manager that actually understands how you work.
+            Organize, enrich, and sync — across every platform.
+          </p>
 
-        <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
-          <Button href="/waitlist" variant="primary" size="lg">
-            Join the Waitlist
-          </Button>
-          <Button href="#features" variant="secondary" size="lg">
-            See Features
-          </Button>
-        </div>
+          <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
+            <Button href="/waitlist" variant="primary" size="lg">
+              Join the Waitlist
+            </Button>
+            <Button href="#features" variant="secondary" size="lg">
+              See Features
+            </Button>
+          </div>
+        </HeroEntrance>
       </section>
 
       {/* ───────────────────────────────────────────────────────

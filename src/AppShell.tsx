@@ -478,15 +478,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     ? activePlaylist.name
     : VIEW_TITLES[view] || view;
 
-  // Window drag — also brings window to front on click
-  const handleDrag = useCallback((e: React.MouseEvent) => {
-    const t = e.target as HTMLElement;
-    if (t.closest("button,input,a,select")) return;
-    if (e.button !== 0) return;
-    e.preventDefault();
-    getCurrentWindow().setFocus().catch(() => {});
-    invoke("start_window_drag").catch(() => {});
-  }, []);
+  // Window drag handled by CSS -webkit-app-region: drag on .topbar
 
   // Toast
   const toast = useToast();
@@ -840,7 +832,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         }} />
 
         {/* ── Topbar ── */}
-        <header className="topbar" data-tauri-drag-region onMouseDown={handleDrag}>
+        <header className="topbar">
           <span className="topbar-title">{viewTitle}</span>
 
           {/* Search */}

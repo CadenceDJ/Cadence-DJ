@@ -24,6 +24,9 @@ const ENTITLEMENT_SECRET: &str = match option_env!("ENTITLEMENT_SECRET") {
     None => "cadence-entitlement-secret-change-in-prod",
 };
 
+/// Logical width of the tray slide-out panel (points, not pixels).
+const TRAY_PANEL_WIDTH: f64 = 360.0;
+
 type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -2756,9 +2759,8 @@ fn show_tray_panel(app: tauri::AppHandle) {
             let scale = monitor.scale_factor();
             let screen_w = monitor.size().width as f64 / scale;
             let screen_h = monitor.size().height as f64 / scale;
-            let panel_w = 360.0_f64;
-            let _ = tray_win.set_size(tauri::LogicalSize::new(panel_w, screen_h));
-            let _ = tray_win.set_position(tauri::LogicalPosition::new(screen_w - panel_w, 0.0));
+            let _ = tray_win.set_size(tauri::LogicalSize::new(TRAY_PANEL_WIDTH, screen_h));
+            let _ = tray_win.set_position(tauri::LogicalPosition::new(screen_w - TRAY_PANEL_WIDTH, 0.0));
         }
         let _ = tray_win.show();
         let _ = tray_win.set_focus();
@@ -4453,11 +4455,10 @@ pub fn run() {
                                     let scale = monitor.scale_factor();
                                     let screen_w = monitor.size().width as f64 / scale;
                                     let screen_h = monitor.size().height as f64 / scale;
-                                    let pw = 360.0_f64;
                                     let _ =
-                                        tray_win.set_size(tauri::LogicalSize::new(pw, screen_h));
+                                        tray_win.set_size(tauri::LogicalSize::new(TRAY_PANEL_WIDTH, screen_h));
                                     let _ = tray_win.set_position(tauri::LogicalPosition::new(
-                                        screen_w - pw,
+                                        screen_w - TRAY_PANEL_WIDTH,
                                         0.0,
                                     ));
                                 }

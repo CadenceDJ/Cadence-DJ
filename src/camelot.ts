@@ -40,20 +40,20 @@ const KEY_TO_OPENKEY: Record<string, string> = {
   "B":   "10d","F#":  "11d","C#":  "12d",
 };
 
-// Color per Camelot position — NEON vivid for dark UI
+// Color per Camelot position — bright pastels that mesh with dark UI palette
 const CAMELOT_COLORS: Record<number, string> = {
-  1:  "#FF2D2D",  // Neon Red
-  2:  "#FF6600",  // Neon Orange
-  3:  "#FF9900",  // Neon Amber
-  4:  "#FFDD00",  // Neon Yellow
-  5:  "#66FF00",  // Neon Lime
-  6:  "#00FF66",  // Neon Green
-  7:  "#00FFCC",  // Neon Teal
-  8:  "#00AAFF",  // Neon Blue
-  9:  "#4455FF",  // Neon Indigo
-  10: "#9933FF",  // Neon Purple
-  11: "#FF00CC",  // Neon Magenta
-  12: "#FF0055",  // Neon Rose
+  1:  "#c084fc",  // Violet
+  2:  "#818cf8",  // Indigo
+  3:  "#38bdf8",  // Sky Blue
+  4:  "#34d399",  // Emerald
+  5:  "#4ade80",  // Green
+  6:  "#a3e635",  // Lime
+  7:  "#facc15",  // Yellow
+  8:  "#fb923c",  // Orange
+  9:  "#f472b6",  // Pink
+  10: "#e879f9",  // Fuchsia
+  11: "#a78bfa",  // Purple
+  12: "#60a5fa",  // Blue
 };
 
 // Reverse map: Camelot → preferred musical key

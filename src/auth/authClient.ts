@@ -8,10 +8,14 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AuthState, AuthListener, TokenPayload, UserProfile } from "./types.ts";
 import { fetchEntitlements, resetEntitlements, initEntitlements } from "./entitlements.ts";
 
+import { CADENCE_DOMAIN, API_BASE } from "../config.ts";
+
 // ── Configuration ────────────────────────────────────────────
-const CADENCE_DOMAIN   = "https://cadencedj.com";
-const LOGIN_URL        = `${CADENCE_DOMAIN}/login?client=cadence-desktop`;
-const REFRESH_URL      = `${CADENCE_DOMAIN}/api/auth/refresh`;
+const IS_DEV = import.meta.env.DEV;
+const LOGIN_URL        = IS_DEV
+  ? `${CADENCE_DOMAIN}/login?client=cadence-desktop&dev=1`
+  : `${CADENCE_DOMAIN}/login?client=cadence-desktop`;
+const REFRESH_URL      = `${API_BASE}/auth/refresh`;
 const PROFILE_KEY      = "cadence_auth_profile";
 const REFRESH_KEY      = "cadence_refresh_token";
 
@@ -106,14 +110,14 @@ async function refreshAccessToken(): Promise<boolean> {
 // ── Deep-link callback handler ───────────────────────────────
 
 function handleDeepLink(url: string) {
+  console.log("[auth] handleDeepLink called with:", url);
   if (
     !url.startsWith("cadence://auth/callback") &&
     !url.startsWith("cadence://oauth/callback")
   ) {
+    console.log("[auth] URL doesn't match callback patterns, ignoring");
     return; // Not for us
   }
-
-  console.log("[auth] Deep link received:", url);
 
   try {
     const normalized = url.replace("cadence://", "https://cadence.app/");
@@ -150,16 +154,13 @@ function handleDeepLink(url: string) {
       browserSignInActive = false;
 
       setState({ status: "signedIn", token, profile });
-      fetchEntitlements().catch((err) => {
-        console.error("[auth] fetchEntitlements after sign-in failed:", err);
-      });
+      fetchEntitlements().catch(() => {});
 
       // Close the browser auth tab and bring app to front
       invoke("close_browser_auth_tab").catch(() => {});
       getCurrentWindow().setFocus().catch(() => {});
       getCurrentWindow().unminimize().catch(() => {});
 
-      console.log("[auth] Sign-in complete via deep link");
       return;
     }
 
@@ -211,8 +212,10 @@ export function initAuthListener() {
   }
 
   listen<string>("deep-link-oauth", (event) => {
+    console.log("[auth] deep-link-oauth received:", event.payload);
     handleDeepLink(event.payload);
   });
+  console.log("[auth] deep-link-oauth listener registered");
 }
 
 /**
@@ -222,13 +225,9 @@ export async function signIn() {
   browserSignInActive = true;
   setState({ status: "signingIn" });
 
-  console.log("[auth] Opening:", LOGIN_URL);
-
   try {
     await invoke("open_url_fallback", { url: LOGIN_URL });
-    console.log("[auth] Browser opened");
-  } catch (err) {
-    console.error("[auth] Failed to open browser:", err);
+  } catch {
     browserSignInActive = false;
     setState({ status: "signedOut", lastError: "Failed to open browser" });
     return;
@@ -237,7 +236,6 @@ export async function signIn() {
   // Auto-reset after 90s if callback never arrives
   setTimeout(() => {
     if (browserSignInActive) {
-      console.log("[auth] Sign-in timed out");
       browserSignInActive = false;
       if (state.status === "signingIn") {
         setState({ status: "signedOut" });

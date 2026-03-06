@@ -6,7 +6,11 @@
 // Anchors match data-nav-id attributes on actual sidebar/toolbar elements
 export type TooltipAnchor =
   | "nav-health-overview"
+  | "nav-health-duplicates"
   | "nav-health-quality"
+  | "nav-health-missing-tags"
+  | "nav-health-missing-files"
+  | "nav-health-orphans"
   | "nav-library-all"
   | "nav-prep-sets"
   | "nav-organize"
@@ -18,7 +22,11 @@ export type TooltipId =
   | "analyze-tracks"
   | "build-sets"
   | "sync-rekordbox"
-  | "organize-files";
+  | "organize-files"
+  | "find-duplicates"
+  | "missing-tags"
+  | "missing-files"
+  | "orphaned-files";
 
 export interface Tooltip {
   id:       TooltipId;
@@ -29,12 +37,17 @@ export interface Tooltip {
 
 // ── Maps onboarding feature IDs → tooltip IDs ───────────
 const FEATURE_TO_TOOLTIP: Record<string, TooltipId> = {
-  clean:    "clean-library",
-  quality:  "audio-quality",
-  analyze:  "analyze-tracks",
-  sets:     "build-sets",
-  organize: "organize-files",
-  sync:     "sync-rekordbox",
+  duplicates:      "find-duplicates",
+  quality:         "audio-quality",
+  "missing-tags":  "missing-tags",
+  "missing-files": "missing-files",
+  orphans:         "orphaned-files",
+  organize:        "organize-files",
+  sync:            "sync-rekordbox",
+  sets:            "build-sets",
+  // Legacy mappings for older saved prefs
+  clean:           "clean-library",
+  analyze:         "analyze-tracks",
 };
 
 // ── Single source of truth for all tooltip copy + targets ──
@@ -75,13 +88,40 @@ export const TOOLTIP_REGISTRY: Record<TooltipId, Tooltip> = {
     body: "Move scattered audio files into a clean folder structure. Preview every change before anything moves.",
     anchor: "nav-organize",
   },
+  "find-duplicates": {
+    id: "find-duplicates",
+    title: "Duplicate Detection",
+    body: "Scans your library for duplicate tracks by filename, metadata, and audio fingerprint. Review and safely remove duplicates.",
+    anchor: "nav-health-duplicates",
+  },
+  "missing-tags": {
+    id: "missing-tags",
+    title: "Missing Tags",
+    body: "Surfaces tracks with incomplete metadata — missing title, artist, BPM, or key. Fix them inline or in batch.",
+    anchor: "nav-health-missing-tags",
+  },
+  "missing-files": {
+    id: "missing-files",
+    title: "Missing Files",
+    body: "Locates tracks whose audio files have moved or vanished. Relink them or clean up dead references.",
+    anchor: "nav-health-missing-files",
+  },
+  "orphaned-files": {
+    id: "orphaned-files",
+    title: "Orphaned Files",
+    body: "Finds audio files sitting in your music folders that aren't linked to any library entry. Import or clean them up.",
+    anchor: "nav-health-orphans",
+  },
 };
 
 // Order matters — these fill gaps when user picked fewer than 3 features
 const FALLBACK_ORDER: TooltipId[] = [
-  "clean-library",
+  "find-duplicates",
+  "audio-quality",
   "organize-files",
+  "missing-tags",
   "sync-rekordbox",
+  "clean-library",
 ];
 
 /**

@@ -100,7 +100,7 @@ export default function App() {
   const [firstRun,       setFirstRun]       = useState(false);
   const [showSplash,     setShowSplash]     = useState(!_hasBooted);
   const [showPermGate,   setShowPermGate]   = useState(false);
-  const [_permGateReshow, setPermGateReshow] = useState(false);
+  const [, setPermGateReshow] = useState(false);
   const [permState,      setPermState]      = useState<null|"granted"|"skipped">(null);
   const [cameFromSplash, setCameFromSplash] = useState(false);
   const [prefs,          setPrefs]          = useState<UserPreferences>(DEFAULT_PREFS);
@@ -117,13 +117,7 @@ export default function App() {
     const win = getCurrentWindow();
     win.show().then(() => {
       win.setFocus().catch(() => {});
-      // Native macOS activation — ensures app comes to front even after hidden start
       invoke("activate_app").catch(() => {});
-      // Retry after a short delay — macOS sometimes needs time after show()
-      setTimeout(() => {
-        win.setFocus().catch(() => {});
-        invoke("activate_app").catch(() => {});
-      }, 300);
     }).catch(() => {});
     const done = localStorage.getItem("cadence_onboarded");
     if (done) {

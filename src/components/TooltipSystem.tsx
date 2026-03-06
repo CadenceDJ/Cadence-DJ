@@ -7,9 +7,24 @@ interface Props {
   dismissedIds: TooltipId[];
   onDone:       (dismissed: TooltipId[]) => void;
   scanDone:     boolean;
+  onExpandSection?: (sectionName: string) => void;
 }
 
-export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanDone }: Props) {
+/** Map tooltip anchors to sidebar section names */
+const ANCHOR_TO_SECTION: Record<string, string> = {
+  "nav-health-overview":      "Health",
+  "nav-health-quality":       "Health",
+  "nav-health-duplicates":    "Health",
+  "nav-health-missing-tags":  "Health",
+  "nav-health-missing-files": "Health",
+  "nav-health-orphans":       "Health",
+  "nav-library-all":          "Library",
+  "nav-prep-sets":            "Prep",
+  "nav-organize":             "Organize",
+  "nav-settings":             "",         // settings is always visible
+};
+
+export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanDone, onExpandSection }: Props) {
   const [visible, setVisible] = useState(false);
   const [step,    setStep]    = useState(0);
   const [rect,    setRect]    = useState<DOMRect | null>(null);
@@ -25,26 +40,31 @@ export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanD
   // If the target is inside a collapsed nav section, expand it first.
   const measure = useCallback(() => {
     if (!cur) return;
-    const el = document.querySelector(`[data-nav-id="${cur.anchor}"]`);
-    if (!el) return;
 
-    // Expand collapsed parent section if needed
-    const section = el.closest(".nav-section-body");
-    if (section?.classList.contains("collapsed")) {
-      section.classList.remove("collapsed");
-      // Wait for CSS transition before measuring
-      requestAnimationFrame(() => {
-        setTimeout(() => setRect(el.getBoundingClientRect()), 260);
-      });
-      return;
+    // Expand the section via React state if it's collapsed
+    const sectionName = ANCHOR_TO_SECTION[cur.anchor];
+    if (sectionName && onExpandSection) {
+      onExpandSection(sectionName);
     }
 
-    setRect(el.getBoundingClientRect());
-  }, [cur]);
+    // Wait for section expand animation, then measure
+    const doMeasure = () => {
+      const el = document.querySelector(`[data-nav-id="${cur.anchor}"]`);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      // If element is hidden (zero size), retry after a beat
+      if (r.width === 0 && r.height === 0) {
+        setTimeout(doMeasure, 100);
+        return;
+      }
+      setRect(r);
+    };
+
+    setTimeout(doMeasure, 300);
+  }, [cur, onExpandSection]);
 
   useEffect(() => {
     if (visible && cur) {
-      // Small delay to let DOM settle after scan completion
       const t = setTimeout(measure, 50);
       return () => clearTimeout(t);
     }
@@ -61,9 +81,25 @@ export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanD
   const isFirst = step === 0;
   const isLast  = step === tips.length - 1;
 
-  // Position bubble to the right of the anchor
-  const bubbleTop = rect.top + rect.height / 2 - 60;
+  // Position bubble to the right of the anchor, clamped to viewport
+  const BUBBLE_HEIGHT = 180;
+  const BUBBLE_WIDTH = 280;
+  const MARGIN = 12;
+  let bubbleTop = rect.top + rect.height / 2 - 60;
   const bubbleLeft = rect.right + 16;
+
+  // Clamp to viewport bottom
+  if (bubbleTop + BUBBLE_HEIGHT > window.innerHeight - MARGIN) {
+    bubbleTop = window.innerHeight - BUBBLE_HEIGHT - MARGIN;
+  }
+  // Clamp to viewport top
+  if (bubbleTop < MARGIN) {
+    bubbleTop = MARGIN;
+  }
+
+  // If bubble would go off-screen to the right, show it to the left instead
+  const showLeft = bubbleLeft + BUBBLE_WIDTH > window.innerWidth - MARGIN;
+  const finalLeft = showLeft ? rect.left - BUBBLE_WIDTH - 16 : bubbleLeft;
 
   return (
     <>
@@ -74,8 +110,8 @@ export default function TooltipSystem({ topFeatures, dismissedIds, onDone, scanD
         width: rect.width + 8,
         height: rect.height + 8,
       }} aria-hidden/>
-      <div className="tooltip-bubble" style={{ top: bubbleTop, left: bubbleLeft }}>
-        <div className="tooltip-arrow left" aria-hidden/>
+      <div className="tooltip-bubble" style={{ top: bubbleTop, left: finalLeft }}>
+        <div className={`tooltip-arrow ${showLeft ? "right" : "left"}`} aria-hidden/>
         <div className="tooltip-step">Tip {step+1} of {tips.length}</div>
         <div className="tooltip-title">{cur.title}</div>
         <div className="tooltip-body">{cur.body}</div>

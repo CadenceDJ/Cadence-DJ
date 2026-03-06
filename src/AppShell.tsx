@@ -7,6 +7,7 @@ import { UserPreferences, DetectedLibrary } from "./Onboarding";
 import { useAuth } from "./auth/useAuth.ts";
 import { useEntitlements } from "./auth/useEntitlements.ts";
 import { getAccessToken } from "./auth/authClient.ts";
+import { CADENCE_DOMAIN, API_BASE } from "./config.ts";
 import HealthPanel from "./panels/HealthPanel";
 import LibraryPanel from "./panels/LibraryPanel";
 import OrganizePanel from "./panels/OrganizePanel";
@@ -257,14 +258,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // Devices state
   interface DeviceInfo { id: string; name: string | null; fingerprint: string; isActive: boolean; lastSeenAt: string; createdAt: string; }
   interface DevicesData { devices: DeviceInfo[]; activeDeviceIds: string[]; maxDevices: number; transfers: { used: number; limit: number; remaining: number; windowResetDate: string }; }
-  const [devicesData, setDevicesData] = useState<DevicesData | null>(null);
-  const [devicesLoading, setDevicesLoading] = useState(false);
+  const [_devicesData, setDevicesData] = useState<DevicesData | null>(null);
+  const [_devicesLoading, setDevicesLoading] = useState(false);
   const fetchDevices = useCallback(async () => {
     const token = await getAccessToken();
     if (!token) return;
     setDevicesLoading(true);
     try {
-      const res = await fetch("https://cadencedj.com/api/account/devices", { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`${API_BASE}/account/devices`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setDevicesData(await res.json());
     } catch { /* non-fatal */ }
     finally { setDevicesLoading(false); }
@@ -1147,16 +1148,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     <div className="sp-section">
                       <h3 className="sp-section-title">Manage</h3>
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: "https://cadencedj.com/account/devices" })}>
+                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` })}>
                           Devices & Transfers
                           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
                         </button>
-                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: "https://cadencedj.com/account" })}>
+                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` })}>
                           Account Settings
                           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
                         </button>
                         {plan === "free" && (
-                          <button className="acct-cta-btn" style={{ marginTop: 4 }} onClick={() => invoke("open_url_fallback", { url: "https://cadencedj.com/pricing" })}>
+                          <button className="acct-cta-btn" style={{ marginTop: 4 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/pricing` })}>
                             Upgrade Plan
                           </button>
                         )}
@@ -1221,6 +1222,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           dismissedIds={dismissedTooltipIds}
           onDone={handleTooltipsDone}
           scanDone={scanState.status === "done"}
+          onExpandSection={(name) => {
+            setCollapsedSections(prev => {
+              if (!prev.has(name)) return prev;
+              const next = new Set(prev);
+              next.delete(name);
+              return next;
+            });
+          }}
         />
       )}
     </div>

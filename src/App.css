@@ -12,12 +12,10 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-font-smoothing: antialiased;
-  border-radius: 12px;
 }
 
 html {
   background: transparent;
-  border-radius: 12px;
   overflow: hidden;
 }
 

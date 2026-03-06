@@ -1684,6 +1684,16 @@ pub struct LibraryTrack {
     pub bitrate: Option<i64>,
     pub source: String, // "rb" or "sr"
     pub file_path: String,
+    pub album: Option<String>,
+    pub label: Option<String>,
+    pub remixer: Option<String>,
+    pub year: Option<String>,
+    pub comment: Option<String>,
+    pub sample_rate: Option<i64>,
+    pub play_count: Option<u32>,
+    pub rating: Option<u32>,
+    pub date_added: Option<String>,
+    pub file_size: Option<i64>,
 }
 
 #[tauri::command]
@@ -1711,6 +1721,16 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
                 } else {
                     String::new()
                 },
+                album: Some(t.album).filter(|s| !s.is_empty()),
+                label: Some(t.label).filter(|s| !s.is_empty()),
+                remixer: Some(t.remixer).filter(|s| !s.is_empty()),
+                year: Some(t.year).filter(|s| !s.is_empty()),
+                comment: Some(t.comment).filter(|s| !s.is_empty()),
+                sample_rate: if t.sample_rate > 0 { Some(t.sample_rate) } else { None },
+                play_count: if t.play_count > 0 { Some(t.play_count) } else { None },
+                rating: if t.rating > 0 { Some(t.rating) } else { None },
+                date_added: Some(t.date_added).filter(|s| !s.is_empty()),
+                file_size: if t.size > 0 { Some(t.size) } else { None },
             });
         }
     } else {
@@ -1748,6 +1768,10 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
                             } else {
                                 String::new()
                             },
+                            album: None, label: None, remixer: None,
+                            year: None, comment: None, sample_rate: None,
+                            play_count: None, rating: None, date_added: None,
+                            file_size: None,
                         })
                     });
                     if let Ok(rows) = rows {
@@ -1775,6 +1799,10 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
                 bitrate: None,
                 source: "sr".into(),
                 duration: String::new(),
+                album: None, label: None, remixer: None,
+                year: None, comment: None, sample_rate: None,
+                play_count: None, rating: None, date_added: None,
+                file_size: None,
             });
         }
     }
@@ -2585,9 +2613,10 @@ fn set_window_size(window: tauri::Window, width: f64, height: f64) -> Result<(),
             let ns_window = window.ns_window().map_err(|e| format!("{e}"))? as id;
 
             // 1. Exit fullscreen if active
+            const NS_FULLSCREEN_WINDOW_MASK: u64 = 1 << 14;
             let is_fullscreen: bool = {
                 let mask: u64 = msg_send![ns_window, styleMask];
-                mask & (1 << 14) != 0  // NSFullScreenWindowMask
+                mask & NS_FULLSCREEN_WINDOW_MASK != 0
             };
             if is_fullscreen {
                 let _: () = msg_send![ns_window, toggleFullScreen: cocoa::base::nil];
@@ -2633,9 +2662,14 @@ fn start_window_drag(window: tauri::Window) {
     let _ = window.start_dragging();
 }
 
+/// Open a native file picker for rekordbox XML or Serato database files.
 #[tauri::command]
 fn pick_library_file(_window: tauri::Window) -> Option<String> {
-    None
+    let result = rfd::FileDialog::new()
+        .set_title("Select DJ Library File")
+        .add_filter("DJ Library", &["xml", "database"])
+        .pick_file();
+    result.map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
@@ -4336,22 +4370,13 @@ pub fn run() {
                 }
             }
 
-            // Safety-net: show + activate after a delay in case React hasn't loaded yet.
+            // Safety-net: show window after a delay in case React hasn't loaded yet.
             // If React already called show(), this is a harmless no-op.
             let win_clone = window.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
                 let _ = win_clone.show();
                 let _ = win_clone.set_focus();
-                #[cfg(target_os = "macos")]
-                {
-                    use cocoa::appkit::{NSApp, NSApplication};
-                    use cocoa::base::YES;
-                    unsafe {
-                        NSApp().setActivationPolicy_(cocoa::appkit::NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular);
-                        NSApp().activateIgnoringOtherApps_(YES);
-                    }
-                }
             });
 
             // ── Tray panel window (system overlay, right screen edge) ──
@@ -4448,10 +4473,54 @@ pub fn run() {
             // ── Deep link handler (cadence://oauth/callback?...) ──
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
+
                 let app_handle = app.handle().clone();
                 app.deep_link().on_open_url(move |event| {
                     for url in event.urls() {
                         let _ = app_handle.emit("deep-link-oauth", url.to_string());
+                    }
+                });
+            }
+
+            // ── Dev-mode localhost OAuth callback server ──────────
+            // In dev mode, macOS deep links don't reach the raw binary.
+            // Spin up a tiny HTTP server on localhost:8429 that catches
+            // the OAuth callback and forwards it as a Tauri event.
+            #[cfg(debug_assertions)]
+            {
+                let app_handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    use std::io::{Read as _, Write as _};
+                    let listener = match std::net::TcpListener::bind("127.0.0.1:8429") {
+                        Ok(l) => l,
+                        Err(e) => {
+                            eprintln!("[deep-link-dev] Failed to bind :8429: {e}");
+                            return;
+                        }
+                    };
+                    eprintln!("[deep-link-dev] Listening on http://127.0.0.1:8429");
+                    for stream in listener.incoming() {
+                        let Ok(mut stream) = stream else { continue };
+                        let mut buf = [0u8; 4096];
+                        let n = stream.read(&mut buf).unwrap_or(0);
+                        let req = String::from_utf8_lossy(&buf[..n]);
+                        // Parse GET /auth/callback?... HTTP/1.1
+                        if let Some(path) = req.split_whitespace().nth(1) {
+                            // Validate exact path (with optional query string)
+                            if path == "/auth/callback" || path.starts_with("/auth/callback?") {
+                                let deep_url = format!("cadence:/{path}");
+                                eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
+                                let _ = app_handle.emit("deep-link-oauth", &deep_url);
+                                let body = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style='background:#0a0a0a;color:#e0e0e0;font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><div style='width:48px;height:48px;margin:0 auto 16px;border-radius:50%;background:linear-gradient(135deg,#E8A93E,#D85C74);display:flex;align-items:center;justify-content:center'><svg width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg></div><h2 style='margin:0 0 8px;font-size:20px;font-weight:600'>Signed in to Cadence</h2><p style='margin:0;color:#888;font-size:14px'>This tab will close automatically...</p></div><script>setTimeout(function(){try{window.open('','_self')}catch(e){}try{window.close()}catch(e){}},3000)</script></body></html>";
+                                let resp = format!(
+                                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                    body.len(), body
+                                );
+                                let _ = stream.write_all(resp.as_bytes());
+                            } else {
+                                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+                            }
+                        }
                     }
                 });
             }

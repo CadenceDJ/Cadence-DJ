@@ -4226,6 +4226,7 @@ pub fn run() {
         .manage(EntitlementState(Mutex::new(VerifiedPlan::default())))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_window_state::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             open_url_fallback,
             close_browser_auth_tab,

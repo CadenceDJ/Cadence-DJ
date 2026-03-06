@@ -22,36 +22,32 @@ let _hasBooted = false;
 let _windowMaximized = false;
 
 /**
- * Always launch maximized (desktop zoom, NOT macOS full-screen Space).
- *
- * Before maximizing, we set the window to 70% of the *current* monitor so
- * that when the user later un-maximizes (or drags to another display, which
- * macOS auto-un-maximizes) the "restore" size is sensible for the display
- * the window is actually on — not some stale size from a different monitor.
+ * First launch: maximize (desktop zoom, NOT macOS full-screen Space).
+ * Subsequent launches: window-state plugin restores the last position/size.
  */
 async function applyLaunchWindowMode(_mode: "onboarding" | "main") {
   if (_windowMaximized) return;
   _windowMaximized = true;
 
   const win = getCurrentWindow();
-
   await win.setFullscreen(false);   // ensure not in a macOS Space
 
-  // Set a sensible "restore" size before maximizing.
-  // This uses the *current* monitor (where the window is right now),
-  // so un-maximize always produces a reasonable window on that display.
-  try {
-    const mon = await currentMonitor();
-    if (mon) {
-      const factor = await win.scaleFactor();
-      const lw = Math.round(mon.size.width  / factor * 0.70);
-      const lh = Math.round(mon.size.height / factor * 0.70);
-      await win.setSize(new LogicalSize(Math.max(lw, 900), Math.max(lh, 580)));
-      await win.center();
-    }
-  } catch { /* non-fatal — maximize will still work with whatever size exists */ }
-
-  await win.maximize();             // desktop zoom — always launch maximized
+  // Only maximize on first-ever launch (no saved window state yet).
+  // The tauri-plugin-window-state handles restoration on subsequent launches.
+  if (!localStorage.getItem("cadence_window_inited")) {
+    try {
+      const mon = await currentMonitor();
+      if (mon) {
+        const factor = await win.scaleFactor();
+        const lw = Math.round(mon.size.width  / factor * 0.70);
+        const lh = Math.round(mon.size.height / factor * 0.70);
+        await win.setSize(new LogicalSize(Math.max(lw, 900), Math.max(lh, 580)));
+        await win.center();
+      }
+    } catch { /* non-fatal */ }
+    await win.maximize();
+    localStorage.setItem("cadence_window_inited", "1");
+  }
 }
 
 const DEFAULT_PREFS: UserPreferences = {

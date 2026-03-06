@@ -1,6 +1,38 @@
 import { features } from "@/lib/site-config";
 import Button from "@/components/Button";
 import Section from "@/components/Section";
+import AppScreenshot from "@/components/AppScreenshot";
+
+/** Map feature slugs to available app screenshots */
+const featureScreenshots: Record<
+  string,
+  { src: string; alt: string; width: number; height: number }
+> = {
+  consolidation: {
+    src: "/screenshots/app-consolidator.png",
+    alt: "Cadence — File Consolidation view showing files to consolidate with preview",
+    width: 3680,
+    height: 2224,
+  },
+  duplicates: {
+    src: "/screenshots/app-duplicates.png",
+    alt: "Cadence — Duplicate Finder showing grouped duplicate tracks with review options",
+    width: 3456,
+    height: 2234,
+  },
+  health: {
+    src: "/screenshots/app-health.png",
+    alt: "Cadence — Library Health overview showing health score, issues, and diagnostics",
+    width: 3680,
+    height: 2224,
+  },
+  "unified-view": {
+    src: "/screenshots/app-tracks.png",
+    alt: "Cadence — Unified Library View showing tracks from Rekordbox and Serato",
+    width: 3680,
+    height: 2224,
+  },
+};
 
 export const metadata = {
   title: "Product — Cadence",
@@ -53,11 +85,20 @@ export default function ProductPage() {
                 </p>
               </div>
 
-              {/* Screenshot placeholder */}
-              <div className="glass-panel flex aspect-video w-full flex-1 items-center justify-center rounded-2xl">
-                <p className="text-sm font-medium text-[var(--text-3)]">
-                  [Screenshot: {feature.title}]
-                </p>
+              {/* Screenshot */}
+              <div className="w-full flex-1">
+                {featureScreenshots[feature.slug] ? (
+                  <AppScreenshot
+                    {...featureScreenshots[feature.slug]}
+                    className="ring-1 ring-white/5"
+                  />
+                ) : (
+                  <div className="glass-panel flex aspect-video items-center justify-center rounded-2xl">
+                    <p className="text-xs text-[var(--text-4)]">
+                      Screenshot coming soon
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </section>

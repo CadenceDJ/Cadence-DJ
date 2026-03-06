@@ -65,17 +65,34 @@ const guides = [
 
 export default function GuidesPage() {
   return (
-    <Section eyebrow="Guides">
-      <div className="mx-auto -mt-8 mb-14 max-w-2xl text-center">
-        <h1 className="text-3xl font-bold tracking-tight text-text-1 sm:text-4xl">
-          Tips for a cleaner DJ library.
-        </h1>
-        <p className="mt-4 text-lg leading-relaxed text-text-2">
-          Practical guides for Rekordbox, Serato, and DJ library management.
-        </p>
+    <Section
+      eyebrow="Guides"
+      title="Tips for a cleaner DJ library."
+      subtitle="Practical guides for Rekordbox, Serato, and DJ library management."
+      className="pt-16 pb-16"
+    >
+      {/* ── Written Guides ────────────────────── */}
+      <h2 className="mb-6 text-lg font-bold text-text-1">Written Guides</h2>
+      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        {guides.map((guide) => (
+          <Link key={guide.slug} href={`/guides/${guide.slug}`}>
+            <GlassCard hover className="h-full">
+              <div className="flex h-full flex-col gap-4">
+                <h3 className="text-lg font-semibold leading-snug text-text-1">
+                  {guide.title}
+                </h3>
+
+                <p className="mt-auto text-sm leading-relaxed text-text-2">
+                  {guide.description}
+                </p>
+              </div>
+            </GlassCard>
+          </Link>
+        ))}
       </div>
+
       {/* ── Video Tutorials (coming soon) ──────── */}
-      <div className="mb-16">
+      <div className="mt-16">
         <h2 className="mb-2 text-lg font-bold text-text-1">Video Tutorials</h2>
         <p className="mb-6 text-sm text-text-2">
           Walk-throughs, tips, and deep dives — coming to YouTube soon.
@@ -97,26 +114,6 @@ export default function GuidesPage() {
             )
           )}
         </div>
-      </div>
-
-      {/* ── Written Guides ────────────────────── */}
-      <h2 className="mb-6 text-lg font-bold text-text-1">Written Guides</h2>
-      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {guides.map((guide) => (
-          <Link key={guide.slug} href={`/guides/${guide.slug}`}>
-            <GlassCard hover className="h-full">
-              <div className="flex h-full flex-col gap-4">
-                <h3 className="text-lg font-semibold leading-snug text-text-1">
-                  {guide.title}
-                </h3>
-
-                <p className="mt-auto text-sm leading-relaxed text-text-2">
-                  {guide.description}
-                </p>
-              </div>
-            </GlassCard>
-          </Link>
-        ))}
       </div>
     </Section>
   );

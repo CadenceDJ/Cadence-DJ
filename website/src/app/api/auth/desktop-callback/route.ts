@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { email, password, turnstileToken } = await req.json();
+    const { email, password, turnstileToken, dev } = await req.json();
 
     // Verify Turnstile CAPTCHA
     const captcha = await verifyTurnstileToken(turnstileToken, ip);
@@ -90,8 +90,10 @@ export async function POST(req: NextRequest) {
       createdAt: now,
     });
 
-    // Build deep link URL
-    const callbackUrl = new URL("cadence://auth/callback");
+    // Build callback URL — localhost in dev mode, deep link in production
+    const callbackUrl = new URL(
+      dev ? "http://127.0.0.1:8429/auth/callback" : "cadence://auth/callback"
+    );
     callbackUrl.searchParams.set("access_token", accessToken);
     callbackUrl.searchParams.set("refresh_token", refreshToken);
     callbackUrl.searchParams.set("expires_in", "3600");

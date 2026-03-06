@@ -3,6 +3,7 @@ import Link from "next/link";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import Section from "@/components/Section";
+import AppScreenshot from "@/components/AppScreenshot";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
@@ -55,7 +56,7 @@ export default function DuplicatesPage() {
         eyebrow="Product &middot; Duplicate Finder"
         title="Find duplicates. Review first. Undo always."
         subtitle="Cadence scans your entire DJ library for duplicate tracks, groups them for review, and lets you decide what to keep — with automatic backups and zero permanent deletions."
-        className="pt-32 pb-16"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────
@@ -84,10 +85,14 @@ export default function DuplicatesPage() {
             </p>
           </div>
 
-          <div className="glass-panel flex aspect-video w-full flex-1 items-center justify-center rounded-2xl">
-            <p className="text-sm font-medium text-[var(--text-3)]">
-              [Screenshot: Duplicate review interface]
-            </p>
+          <div className="w-full flex-1">
+            <AppScreenshot
+              src="/screenshots/app-duplicates.png"
+              alt="Cadence — Duplicate Finder showing duplicate clusters, track comparison with BPM, key, and file path details"
+              width={3456}
+              height={2234}
+              className="ring-1 ring-white/5"
+            />
           </div>
         </div>
       </section>

@@ -78,8 +78,8 @@ export async function POST(req: NextRequest) {
     const ticketId = randomUUID();
     const categoryLabel = CATEGORY_LABELS[category] ?? category;
 
-    // Send both emails concurrently (non-blocking)
-    Promise.allSettled([
+    // Send both emails concurrently — await to ensure queued before response
+    await Promise.allSettled([
       sendSupportTicketEmail({
         name: name.trim(),
         email: email.trim().toLowerCase(),

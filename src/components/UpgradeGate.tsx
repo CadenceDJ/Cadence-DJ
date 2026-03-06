@@ -7,6 +7,7 @@
  *   </UpgradeGate>
  */
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { CADENCE_DOMAIN } from "../config.ts";
 import type { FeatureFlags, Plan } from "../auth/entitlements";
 import { useEntitlements } from "../auth/useEntitlements";
 import "./UpgradeGate.css";
@@ -52,7 +53,7 @@ export default function UpgradeGate({
             </span>
             <button
               className="upgrade-gate-btn"
-              onClick={() => openUrl("https://cadencedj.com/pricing")}
+              onClick={() => openUrl(`${CADENCE_DOMAIN}/pricing`)}
             >
               View Plans
             </button>
@@ -68,7 +69,7 @@ export default function UpgradeGate({
       <div className="upgrade-gate-disabled">{children}</div>
       <button
         className="upgrade-gate-badge"
-        onClick={() => openUrl("https://cadencedj.com/pricing")}
+        onClick={() => openUrl(`${CADENCE_DOMAIN}/pricing`)}
       >
         {PLAN_LABELS[plan]}
       </button>

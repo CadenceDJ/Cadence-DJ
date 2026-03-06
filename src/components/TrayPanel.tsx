@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke as _invoke } from "@tauri-apps/api/core";
 import { DetectedLibrary } from "../Onboarding";
 import { HealthCounts, Job, ScanState } from "../AppShell";
 

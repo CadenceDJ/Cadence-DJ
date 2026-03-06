@@ -20,7 +20,7 @@ export default function PricingPage() {
         eyebrow="Pricing"
         title="Simple plans for every DJ."
         subtitle="Sign up free. Upgrade when you're ready."
-        className="pt-20 pb-2"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────
@@ -31,7 +31,7 @@ export default function PricingPage() {
       {/* ───────────────────────────────────────────────────────
           Note
       ──────────────────────────────────────────────────────── */}
-      <section className="mx-auto max-w-2xl px-6 pb-16 text-center">
+      <section className="mx-auto max-w-2xl px-6 pb-8 text-center">
         <p className="text-sm leading-relaxed text-[var(--text-3)]">
           All plans require a free account. Includes automatic backups and undo for every action.
         </p>

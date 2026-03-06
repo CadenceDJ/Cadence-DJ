@@ -152,7 +152,7 @@ export default function SupportPage() {
         eyebrow="Support"
         title="How can we help?"
         subtitle="Find answers to common questions, browse topic guides, or send us a message. We usually respond within one business day."
-        className="pt-32 pb-8"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* Quick Help */}

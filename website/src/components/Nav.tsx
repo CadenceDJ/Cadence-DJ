@@ -16,9 +16,17 @@ const navLinks = [
 
 export default function Nav() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const { data: session, status } = useSession();
   const isAuth = status === "authenticated";
   const [isAdminUser, setIsAdminUser] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 20);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   useEffect(() => {
     if (!isAuth) {
@@ -33,12 +41,15 @@ export default function Nav() {
 
   return (
     <header
-      className="
+      className={`
         sticky top-0 z-50
-        border-b border-border-glass
-        bg-[var(--bg-surface)]/80
-        backdrop-blur-xl
-      "
+        transition-all duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]
+        ${
+          scrolled
+            ? "border-b border-border-glass bg-[var(--bg-surface)]/80 backdrop-blur-xl shadow-lg shadow-black/10"
+            : "border-b border-transparent bg-transparent backdrop-blur-none"
+        }
+      `}
     >
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
         {/* ── Logo ──────────────────────────────────── */}
@@ -67,42 +78,42 @@ export default function Nav() {
         </ul>
 
         {/* ── Desktop auth area ──────────────────────── */}
-        <div className="hidden items-center gap-4 md:flex">
+        <div className="hidden items-center gap-3 md:flex">
           {isAuth ? (
             <>
               {isAdminUser && (
                 <Link
                   href="/admin"
-                  className="text-sm font-medium text-accent-pink transition-colors hover:text-accent-orange"
+                  className="text-xs font-medium text-accent-pink/70 transition-colors hover:text-accent-pink"
                 >
                   Admin
                 </Link>
               )}
+              <button
+                onClick={() => signOut({ callbackUrl: "/" })}
+                className="text-sm font-medium text-text-3 transition-colors hover:text-text-1"
+              >
+                Log out
+              </button>
               <Link
                 href="/account"
-                className="flex items-center gap-2 text-sm font-medium text-text-2 transition-colors hover:text-text-1"
+                className="group relative flex items-center"
+                title="Account"
               >
                 {session?.user?.image ? (
                   <Image
                     src={session.user.image}
-                    alt=""
-                    width={28}
-                    height={28}
-                    className="rounded-full"
+                    alt="Account"
+                    width={32}
+                    height={32}
+                    className="rounded-full ring-2 ring-transparent transition-all group-hover:ring-accent-pink/40"
                   />
                 ) : (
-                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-accent-orange to-accent-pink text-xs font-bold text-white">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-accent-orange to-accent-pink text-xs font-bold text-white ring-2 ring-transparent transition-all group-hover:ring-accent-pink/40">
                     {(session?.user?.name?.[0] ?? session?.user?.email?.[0] ?? "U").toUpperCase()}
                   </span>
                 )}
-                Account
               </Link>
-              <button
-                onClick={() => signOut({ callbackUrl: "/" })}
-                className="text-sm font-medium text-text-2 transition-colors hover:text-text-1"
-              >
-                Log out
-              </button>
             </>
           ) : (
             <>

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import GlassCard from "@/components/GlassCard";
 import Button from "@/components/Button";
-import CheckoutButton from "@/components/CheckoutButton";
 import { pricingPlans } from "@/lib/pricing";
 
 type Interval = "monthly" | "annual";
@@ -12,7 +11,7 @@ export default function PricingContent() {
   const [interval, setInterval] = useState<Interval>("annual");
 
   return (
-    <section className="mx-auto max-w-6xl px-6 pb-16">
+    <section className="mx-auto max-w-6xl px-6 pb-8">
       {/* Interval Toggle */}
       <div className="flex items-center justify-center mb-6">
         <div className="inline-flex items-center rounded-full border border-[var(--border-glass)] p-1 bg-[var(--bg-glass)]">
@@ -43,106 +42,153 @@ export default function PricingContent() {
       </div>
 
       {/* Tier Cards */}
-      <div className="grid gap-8 md:grid-cols-3">
+      <div className="grid gap-6 md:grid-cols-3 items-stretch">
         {pricingPlans.map((plan) => {
           const price = interval === "annual" ? plan.annual : plan.monthly;
           const period = plan.period[interval];
-          const isPaid = plan.id !== "free";
-          const isHighlighted = plan.id === "pro";
+          const isFree = plan.id === "free";
+          const isPaid = !isFree;
+          const isPro = plan.id === "pro";
+          const isMax = plan.id === "max";
+
+          // Monthly equivalent for annual pricing
+          const monthlyEquiv =
+            interval === "annual" && isPaid
+              ? `$${(parseInt(plan.annual.replace("$", "")) / 12).toFixed(2)}/mo`
+              : null;
+
+          const ctaLabel = isFree
+            ? "Get Started"
+            : "Coming Soon";
 
           return (
-            <GlassCard
+            <div
               key={plan.id}
-              hover
-              gradientBorder={isHighlighted}
-              className="flex flex-col justify-between"
+              className={`h-full ${isPro ? "md:-mt-2 md:mb-2" : ""}`}
             >
-              <div>
-                {/* Header */}
-                <div className="mb-6">
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-xl font-bold text-[var(--text-1)]">
-                      {plan.name}
-                    </h3>
-                    {isHighlighted && (
-                      <span className="text-[10px] font-semibold uppercase tracking-wide bg-gradient-to-r from-accent-orange to-accent-pink bg-clip-text text-transparent">
-                        Popular
+              <GlassCard
+                hover={!isFree}
+                gradientBorder={isPro || isMax}
+                className={`flex flex-col justify-between h-full ${
+                  isFree ? "opacity-70" : ""
+                } ${isPro ? "ring-1 ring-accent-pink/20" : ""}`}
+              >
+                <div>
+                  {/* Header */}
+                  <div className="mb-5">
+                    <div className="flex items-center gap-2">
+                      <h3
+                        className={`text-xl font-bold ${
+                          isFree
+                            ? "text-[var(--text-3)]"
+                            : "text-[var(--text-1)]"
+                        }`}
+                      >
+                        {plan.name}
+                      </h3>
+                      {plan.badge && (
+                        <span className="text-[10px] font-semibold uppercase tracking-wide bg-gradient-to-r from-accent-orange to-accent-pink bg-clip-text text-transparent">
+                          {plan.badge}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2 flex items-baseline gap-1">
+                      <span
+                        className={`text-3xl font-extrabold tracking-tight ${
+                          isFree
+                            ? "text-[var(--text-3)]"
+                            : "text-[var(--text-1)]"
+                        }`}
+                      >
+                        {price}
                       </span>
-                    )}
+                      <span className="text-sm text-[var(--text-3)]">
+                        {period || "\u00A0"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-xs font-medium h-4">
+                      {monthlyEquiv ? (
+                        <span className="text-accent-pink">
+                          {monthlyEquiv} billed annually
+                        </span>
+                      ) : interval === "annual" && !isFree ? (
+                        <span className="text-[var(--text-3)]">&nbsp;</span>
+                      ) : null}
+                    </p>
                   </div>
-                  <div className="mt-2 flex items-baseline gap-1">
-                    <span
-                      className={`text-3xl font-extrabold tracking-tight ${
-                        isPaid ? "text-[var(--text-1)]" : "gradient-text"
+
+                  {/* Feature list */}
+                  <ul className="space-y-2.5">
+                    {plan.features.map((feature) => (
+                      <li
+                        key={feature}
+                        className={`flex items-start gap-2 text-sm ${
+                          isFree
+                            ? "text-[var(--text-3)]"
+                            : "text-[var(--text-2)]"
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 shrink-0 ${
+                            isFree
+                              ? "text-[var(--text-3)]"
+                              : "text-accent-pink"
+                          }`}
+                          aria-hidden="true"
+                        >
+                          &#10003;
+                        </span>
+                        {feature}
+                      </li>
+                    ))}
+                    <li
+                      className={`flex items-start gap-2 text-sm ${
+                        isFree
+                          ? "text-[var(--text-3)]"
+                          : "text-[var(--text-2)]"
                       }`}
                     >
-                      {price}
-                    </span>
-                    {period && (
-                      <span className="text-sm text-[var(--text-3)]">
-                        {period}
-                      </span>
-                    )}
-                  </div>
-                  {interval === "annual" && plan.savings && (
-                    <p className="mt-1 text-xs text-accent-pink font-medium">
-                      Save {plan.savings}
-                    </p>
-                  )}
-                </div>
-
-                {/* Feature list */}
-                <ul className="space-y-3">
-                  {plan.features.map((feature) => (
-                    <li
-                      key={feature}
-                      className="flex items-start gap-2 text-sm text-[var(--text-2)]"
-                    >
                       <span
-                        className="mt-0.5 shrink-0 text-accent-pink"
+                        className={`mt-0.5 shrink-0 ${
+                          isFree
+                            ? "text-[var(--text-3)]"
+                            : "text-accent-pink"
+                        }`}
                         aria-hidden="true"
                       >
                         &#10003;
                       </span>
-                      {feature}
+                      {plan.devices}
                     </li>
-                  ))}
-                  {/* Device info */}
-                  <li className="flex items-start gap-2 text-sm text-[var(--text-2)]">
-                    <span
-                      className="mt-0.5 shrink-0 text-accent-pink"
-                      aria-hidden="true"
-                    >
-                      &#10003;
-                    </span>
-                    {plan.devices}
-                  </li>
-                </ul>
-              </div>
+                  </ul>
+                </div>
 
-              {/* CTA */}
-              <div className="mt-8">
-                {isPaid ? (
-                  <CheckoutButton
-                    plan={plan.id}
-                    interval={interval}
-                    variant="primary"
-                    className="w-full"
-                  >
-                    Subscribe
-                  </CheckoutButton>
-                ) : (
-                  <Button
-                    href="/signup"
-                    variant="primary"
-                    size="md"
-                    className="w-full"
-                  >
-                    Get Started
-                  </Button>
-                )}
-              </div>
-            </GlassCard>
+                {/* CTA */}
+                <div className="mt-6">
+                  {isPaid ? (
+                    <span
+                      className="
+                        flex w-full items-center justify-center rounded-full
+                        border border-[var(--border-glass)] bg-[var(--bg-glass)]
+                        px-5 py-2.5 text-sm font-semibold text-[var(--text-3)]
+                        cursor-default select-none
+                      "
+                    >
+                      {ctaLabel}
+                    </span>
+                  ) : (
+                    <Button
+                      href="/signup"
+                      variant="ghost"
+                      size="md"
+                      className="w-full"
+                    >
+                      {ctaLabel}
+                    </Button>
+                  )}
+                </div>
+              </GlassCard>
+            </div>
           );
         })}
       </div>

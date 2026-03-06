@@ -21,8 +21,7 @@
  */
 import { getAccessToken } from "./authClient";
 import { invoke } from "@tauri-apps/api/core";
-
-const API_BASE = "https://cadencedj.com/api";
+import { API_BASE } from "../config.ts";
 const CACHE_KEY = "cadence_entitlements";
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 

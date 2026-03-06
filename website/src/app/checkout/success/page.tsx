@@ -25,7 +25,7 @@ function SuccessContent() {
   const planLabel = plan === "max" ? "Max" : plan === "pro" ? "Pro" : null;
 
   return (
-    <div className="mx-auto max-w-lg px-6 pt-32 pb-24">
+    <div className="mx-auto max-w-lg px-6 pt-16 pb-24">
       <GlassCard className="text-center space-y-6">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent-green/10">
           <span className="text-3xl text-accent-green">&#10003;</span>

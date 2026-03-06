@@ -442,10 +442,17 @@ function ColumnPicker({ x, y, visible, onToggle, onClose, onReset }: {
     return () => document.removeEventListener("mousedown", h);
   }, [onClose]);
 
-  // Clamp position to viewport
+  // Clamp position to viewport — measure actual menu size after render
+  const [pos, setPos] = useState({ top: y, left: x });
+  useEffect(() => {
+    if (!ref.current) return;
+    const rect = ref.current.getBoundingClientRect();
+    const clampedLeft = Math.min(x, window.innerWidth - rect.width - 8);
+    const clampedTop = Math.min(y, window.innerHeight - rect.height - 8);
+    setPos({ top: Math.max(8, clampedTop), left: Math.max(8, clampedLeft) });
+  }, [x, y]);
   const style: React.CSSProperties = {
-    position: "fixed", top: Math.min(y, window.innerHeight - 420),
-    left: Math.min(x, window.innerWidth - 220), zIndex: 200,
+    position: "fixed", top: pos.top, left: pos.left, zIndex: 200,
   };
 
   return (

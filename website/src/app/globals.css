@@ -44,6 +44,7 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   overflow-x: hidden;
 }
 
@@ -74,6 +75,10 @@ body {
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
+  padding-bottom: 0.15em;
+  margin-bottom: -0.15em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .gradient-border {
@@ -92,6 +97,18 @@ body {
   pointer-events: none;
 }
 
+/* ── macOS spring easing ──────────────────────────────── */
+/* Overdamped spring: slight overshoot then settle — mimics macOS animations */
+:root {
+  --spring: cubic-bezier(0.23, 1, 0.32, 1);
+  --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ── Smooth scroll ───────────────────────────────────── */
+html {
+  scroll-behavior: smooth;
+}
+
 /* ── Page transitions ─────────────────────────────────── */
 @keyframes pageIn {
   from { opacity: 0; filter: blur(4px); transform: translateY(20px) scale(0.99); }
@@ -99,7 +116,31 @@ body {
 }
 
 .page-transition {
-  animation: pageIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pageIn 0.5s var(--spring) both;
+}
+
+/* ── Scroll reveal ───────────────────────────────────── */
+.scroll-reveal {
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity 0.7s var(--spring), transform 0.7s var(--spring);
+  will-change: opacity, transform;
+}
+.scroll-reveal.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* ── Button press effect — macOS-style scale on active ── */
+.btn-press {
+  transition: transform 0.2s var(--spring), opacity 0.2s var(--spring), box-shadow 0.2s var(--spring);
+}
+.btn-press:hover {
+  transform: scale(1.02);
+}
+.btn-press:active {
+  transform: scale(0.97);
+  transition-duration: 0.1s;
 }
 
 /* ── Hero orb bloom ──────────────────────────────────────── */
@@ -157,5 +198,15 @@ body {
   .hero-stagger > * {
     animation: none;
     opacity: 1;
+  }
+  .scroll-reveal,
+  .scroll-reveal > * {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+  .btn-press:hover,
+  .btn-press:active {
+    transform: none !important;
   }
 }

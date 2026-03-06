@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const ALLOWED_ORIGINS = ["tauri://localhost", "https://tauri.localhost"];
+const ALLOWED_ORIGINS = [
+  "tauri://localhost",
+  "https://tauri.localhost",
+  "http://localhost:1420",  // Vite dev server (tauri dev)
+];
 
 /** Add CORS headers if the request is from the desktop app. */
 export function withCors(res: NextResponse, req: NextRequest): NextResponse {

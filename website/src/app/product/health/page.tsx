@@ -56,7 +56,7 @@ export default function HealthPage() {
         eyebrow="Product &middot; Health Checks"
         title="Find problems before they find you."
         subtitle="Cadence scans your DJ library for missing files, broken metadata, low-quality audio, and orphaned database entries — so you can fix issues on your schedule, not during a set."
-        className="pt-32 pb-16"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────

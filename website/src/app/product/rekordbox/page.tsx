@@ -55,7 +55,7 @@ export default function RekordboxPage() {
         eyebrow="Product &middot; Rekordbox"
         title="Your Rekordbox library, under control."
         subtitle="Cadence reads your Rekordbox database directly — no XML exports, no workarounds. Scan for problems, fix them safely, and keep your collection ready for every gig."
-        className="pt-32 pb-16"
+        className="pt-16 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────

@@ -80,7 +80,7 @@ export default function CamelotWheelExplained() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 py-32">
+      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -169,12 +169,26 @@ export default function CamelotWheelExplained() {
             <div className="grid grid-cols-2 gap-2">
               <span>1A = A-flat minor</span>
               <span>1B = B major</span>
+              <span>2A = E-flat minor</span>
+              <span>2B = F-sharp major</span>
+              <span>3A = B-flat minor</span>
+              <span>3B = D-flat major</span>
               <span>4A = F minor</span>
               <span>4B = A-flat major</span>
+              <span>5A = C minor</span>
+              <span>5B = E-flat major</span>
+              <span>6A = G minor</span>
+              <span>6B = B-flat major</span>
+              <span>7A = D minor</span>
+              <span>7B = F major</span>
               <span>8A = A minor</span>
               <span>8B = C major</span>
+              <span>9A = E minor</span>
+              <span>9B = G major</span>
               <span>10A = B minor</span>
               <span>10B = D major</span>
+              <span>11A = F-sharp minor</span>
+              <span>11B = A major</span>
               <span>12A = D-flat minor</span>
               <span>12B = E major</span>
             </div>

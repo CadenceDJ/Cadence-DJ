@@ -42,7 +42,22 @@ function SuccessContent() {
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
-          <Button href="cadence://open" variant="primary" size="md">
+          <Button
+            href="cadence://open"
+            variant="primary"
+            size="md"
+            onClick={(e: React.MouseEvent) => {
+              e.preventDefault();
+              window.location.href = "cadence://open";
+              // If the app isn't installed, the deep link silently fails —
+              // redirect to account page after a short timeout as fallback
+              setTimeout(() => {
+                if (!document.hidden) {
+                  window.location.href = "/account";
+                }
+              }, 1500);
+            }}
+          >
             Open Cadence
           </Button>
           <Button href="/account" variant="secondary" size="md">

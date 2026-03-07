@@ -26,7 +26,7 @@ function playAllowSound(): Promise<void> {
             gain.gain.value = 0.32;
             src.connect(gain);
             gain.connect(ctx.destination);
-            src.onended = () => resolve();
+            src.onended = () => { ctx.close().catch(() => {}); resolve(); };
             src.start(ctx.currentTime);
           }).catch(() => resolve());
       };

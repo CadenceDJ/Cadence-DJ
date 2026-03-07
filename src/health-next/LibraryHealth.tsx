@@ -6,7 +6,6 @@ import "./LibraryHealth.css";
 /* ── Props ── */
 interface Props {
   onBack: () => void;
-  totalTracks: number;
   counts: HealthCounts;
   scan: ScanState;
   onStartScan: () => void;

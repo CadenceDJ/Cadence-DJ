@@ -266,22 +266,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const { auth, signIn: authSignIn, signOut: authSignOut } = useAuth();
   const { plan, entitlements } = useEntitlements();
 
-  // Devices state
-  interface DeviceInfo { id: string; name: string | null; fingerprint: string; isActive: boolean; lastSeenAt: string; createdAt: string; }
-  interface DevicesData { devices: DeviceInfo[]; activeDeviceIds: string[]; maxDevices: number; transfers: { used: number; limit: number; remaining: number; windowResetDate: string }; }
-  const [_devicesData, setDevicesData] = useState<DevicesData | null>(null);
-  const [_devicesLoading, setDevicesLoading] = useState(false);
+  // Devices — fetch on account view (data consumed by account panel when wired)
   const fetchDevices = useCallback(async () => {
     const token = await getAccessToken();
     if (!token) return;
-    setDevicesLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/account/devices`, { headers: { Authorization: `Bearer ${token}` } });
-      if (res.ok) setDevicesData(await res.json());
+      await fetch(`${API_BASE}/account/devices`, { headers: { Authorization: `Bearer ${token}` } });
     } catch { /* non-fatal */ }
-    finally { setDevicesLoading(false); }
   }, []);
-  // Fetch devices when account view is shown
   useEffect(() => { if (view === "account" && auth.status === "signedIn") fetchDevices(); }, [view, auth.status, fetchDevices]);
 
   // Health state
@@ -309,13 +301,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // "All" count: deduplicated by file path (tracks in both libraries counted once)
   const allTrackCount = useMemo(() => {
     if (!preloadedTracks || preloadedTracks.length === 0) return rbTrackCount + srTrackCount;
+    let count = 0;
     const seen = new Set<string>();
     for (const t of preloadedTracks) {
       const fp = (t.file_path || "").toLowerCase();
-      if (fp) seen.add(fp);
-      else seen.add(`__seed_${Math.random()}`);
+      if (fp) {
+        if (!seen.has(fp)) { seen.add(fp); count++; }
+      } else {
+        count++; // tracks without paths still count
+      }
     }
-    return seen.size;
+    return count;
   }, [preloadedTracks, rbTrackCount, srTrackCount]);
 
   const totalTracks = activeLib === "all" ? allTrackCount
@@ -1041,7 +1037,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           <div className="content-bleed" key="panel-library-health">
             <LibraryHealth
               onBack={() => setView("library-all")}
-              totalTracks={totalTracks}
               counts={healthCounts}
               scan={scanState}
               onStartScan={handleStartScan}

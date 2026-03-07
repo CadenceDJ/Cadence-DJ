@@ -74,6 +74,7 @@ function playSound() {
           gain.gain.value = 0.42;
           src.connect(gain);
           gain.connect(ctx.destination);
+          src.onended = () => ctx.close().catch(() => {});
           src.start(ctx.currentTime);
         }).catch(() => {});
     };

@@ -486,22 +486,22 @@ fn find_rekordbox_xml(home: &str) -> Option<String> {
 /// Decode a `file://localhost/...` URL to a local path.
 fn decode_rb_location(loc: &str) -> String {
     let stripped = loc.strip_prefix("file://localhost").unwrap_or(loc);
-    // Percent-decode
-    let mut out = String::with_capacity(stripped.len());
-    let bytes = stripped.as_bytes();
+    // Percent-decode into raw bytes, then convert to UTF-8
+    let src = stripped.as_bytes();
+    let mut buf: Vec<u8> = Vec::with_capacity(src.len());
     let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
+    while i < src.len() {
+        if src[i] == b'%' && i + 2 < src.len() {
             if let Ok(val) = u8::from_str_radix(&stripped[i + 1..i + 3], 16) {
-                out.push(val as char);
+                buf.push(val);
                 i += 3;
                 continue;
             }
         }
-        out.push(bytes[i] as char);
+        buf.push(src[i]);
         i += 1;
     }
-    out
+    String::from_utf8(buf).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 /// Extract an XML attribute value: `key="value"` → `value`

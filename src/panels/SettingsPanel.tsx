@@ -69,6 +69,7 @@ function SegmentedControl<T extends string>({
 export default function SettingsPanel({ theme: _, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
   const toast = useToast();
   const [clearing, setClearing] = useState(false);
+  // Parse prefs once for both initial values
   const [qualityThreshold, setQualityThreshold] = useState<number>(() => {
     try {
       const raw = localStorage.getItem("cadence_prefs");
@@ -79,7 +80,7 @@ export default function SettingsPanel({ theme: _, onThemeChange, defaultSource, 
     try {
       const raw = localStorage.getItem("cadence_prefs");
       return raw ? (JSON.parse(raw).displaySize ?? "default") : "default";
-    } catch { return "default"; }
+    } catch { return "default" as DisplaySize; }
   });
 
   const handleDisplaySize = (s: DisplaySize) => {

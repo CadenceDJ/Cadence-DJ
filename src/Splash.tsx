@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import "./Splash.css";
 import splashChimeUrl from "./assets/splash-chime.wav?url";
 
@@ -104,8 +104,17 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
     setTimeout(() => onDone(), 200 + EXIT_DURATION);
   }, [exiting, onDone]);
 
+  const glowRef = useRef<HTMLDivElement>(null);
+  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    if (glowRef.current) {
+      glowRef.current.style.left = `${e.clientX}px`;
+      glowRef.current.style.top = `${e.clientY}px`;
+    }
+  }, []);
+
   return (
-    <div className={`splash${exiting ? " splash-out" : ""}${ready ? " splash-ready" : ""}`}>
+    <div className={`splash${exiting ? " splash-out" : ""}${ready ? " splash-ready" : ""}`} onMouseMove={handleMouseMove}>
+      <div className="splash-cursor-glow" ref={glowRef} />
       <div className="splash-orb a" />
       <div className="splash-orb b" />
       {ready && <div className="splash-orb c" />}
@@ -124,6 +133,12 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
         </div>
         <div className="splash-wordmark">Cadence</div>
         <div className="splash-tagline">Your music. Your rules.</div>
+
+        {ready && !exiting && (
+          <button className="splash-enter" onClick={handleEnter}>
+            Let's Go
+          </button>
+        )}
       </div>
 
       {!ready && (
@@ -135,12 +150,6 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
             {LOAD_MESSAGES[msgIndex].text}
           </div>
         </>
-      )}
-
-      {ready && !exiting && (
-        <button className="splash-enter" onClick={handleEnter}>
-          Let's Go
-        </button>
       )}
 
       {glaring && <div className="splash-glare" />}

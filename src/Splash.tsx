@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import "./Splash.css";
 import splashChimeUrl from "./assets/splash-chime.wav?url";
 
 interface SplashProps {
   onDone: () => void;
-  onPreload?: () => Promise<void>;  // async work that must finish before leaving splash
+  onPreload?: () => Promise<void>;
 }
 
-const MIN_SPLASH_MS   = 8000;   // cinematic intro — a few fun messages then go
-const MAX_SPLASH_MS   = 15000;  // hard cap — don't wait forever
+const MIN_SPLASH_MS   = 6000;   // minimum time before "ready" state appears
+const MAX_SPLASH_MS   = 15000;  // hard cap
 const EXIT_DURATION   = 600;
 
 /* Module-level guard — survives React strict-mode double-mount */
@@ -40,59 +40,49 @@ function playSplashChime() {
   } catch (_) {}
 }
 
-// Messages timed to fit within MIN_SPLASH_MS (8s)
 const LOAD_MESSAGES = [
   { text: "Warming up the decks…",                     at: 0    },
   { text: "Crate digging at light speed…",             at: 1500 },
-  { text: "Checking your library taste…",              at: 3000 },
-  { text: "Taste check complete. Solid.",              at: 4200 },
-  { text: "Found that track from that party in 2019.", at: 5400 },
-  { text: "The one that WENT OFF at 3am.",             at: 6200 },
-  { text: "Consulting the Camelot Wheel…",             at: 7000 },
-  { text: "Ready when you are.",                       at: 7600 },
+  { text: "Checking your library taste…",              at: 2800 },
+  { text: "Taste check complete. Solid.",              at: 3800 },
+  { text: "Found that track from that party in 2019.", at: 4800 },
+  { text: "Consulting the Camelot Wheel…",             at: 5500 },
 ];
 
 export default function Splash({ onDone, onPreload }: SplashProps) {
   const [exiting,   setExiting]   = useState(false);
   const [glaring,   setGlaring]   = useState(false);
   const [msgIndex,  setMsgIndex]  = useState(0);
+  const [ready,     setReady]     = useState(false);  // data loaded + min time passed
 
   useEffect(() => {
     let cancelled = false;
-
-    // Track two conditions: minimum animation time + data preload
     let minTimePassed = false;
-    let dataReady     = !onPreload;  // if no preload fn, data is "ready" immediately
+    let dataReady     = !onPreload;
 
-    const doExit = () => {
+    const showReady = () => {
       if (cancelled || !(minTimePassed && dataReady)) return;
-      setGlaring(true);
-      setTimeout(() => {
-        if (cancelled) return;
-        setExiting(true);
-        if (!_splashSoundPlayed) { _splashSoundPlayed = true; playSplashChime(); }
-      }, 200);
-      setTimeout(() => { if (!cancelled) onDone(); }, 200 + EXIT_DURATION);
+      setReady(true);
     };
 
-    // Cycle through fun loading messages
+    // Cycle through loading messages
     const msgTimers = LOAD_MESSAGES.slice(1).map((m, i) =>
       setTimeout(() => { if (!cancelled) setMsgIndex(i + 1); }, m.at)
     );
 
     // Minimum visual time
-    const minTimer = setTimeout(() => { minTimePassed = true; doExit(); }, MIN_SPLASH_MS);
+    const minTimer = setTimeout(() => { minTimePassed = true; showReady(); }, MIN_SPLASH_MS);
 
-    // Hard cap — don't wait longer than MAX_SPLASH_MS no matter what
+    // Hard cap
     const maxTimer = setTimeout(() => {
-      minTimePassed = true; dataReady = true; doExit();
+      minTimePassed = true; dataReady = true; showReady();
     }, MAX_SPLASH_MS);
 
-    // Start preloading data
+    // Preload data
     if (onPreload) {
       onPreload()
-        .then(() => { dataReady = true; doExit(); })
-        .catch(() => { dataReady = true; doExit(); });  // proceed even on error
+        .then(() => { dataReady = true; showReady(); })
+        .catch(() => { dataReady = true; showReady(); });
     }
 
     return () => {
@@ -101,12 +91,24 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
       clearTimeout(minTimer);
       clearTimeout(maxTimer);
     };
-  }, [onDone, onPreload]);
+  }, [onPreload]);
+
+  // User clicks "Let's Go" — play chime, glare, exit
+  const handleEnter = useCallback(() => {
+    if (exiting) return;
+    setGlaring(true);
+    setTimeout(() => {
+      setExiting(true);
+      if (!_splashSoundPlayed) { _splashSoundPlayed = true; playSplashChime(); }
+    }, 200);
+    setTimeout(() => onDone(), 200 + EXIT_DURATION);
+  }, [exiting, onDone]);
 
   return (
-    <div className={`splash${exiting ? " splash-out" : ""}`}>
+    <div className={`splash${exiting ? " splash-out" : ""}${ready ? " splash-ready" : ""}`}>
       <div className="splash-orb a" />
       <div className="splash-orb b" />
+      {ready && <div className="splash-orb c" />}
       <div className="splash-ring" />
       <div className="splash-ring" />
       <div className="splash-ring" />
@@ -124,12 +126,22 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
         <div className="splash-tagline">Your music. Your rules.</div>
       </div>
 
-      <div className="splash-bar-wrap">
-        <div className="splash-bar" />
-      </div>
-      <div className="splash-bar-label" key={msgIndex}>
-        {LOAD_MESSAGES[msgIndex].text}
-      </div>
+      {!ready && (
+        <>
+          <div className="splash-bar-wrap">
+            <div className="splash-bar" />
+          </div>
+          <div className="splash-bar-label" key={msgIndex}>
+            {LOAD_MESSAGES[msgIndex].text}
+          </div>
+        </>
+      )}
+
+      {ready && !exiting && (
+        <button className="splash-enter" onClick={handleEnter}>
+          Let's Go
+        </button>
+      )}
 
       {glaring && <div className="splash-glare" />}
     </div>

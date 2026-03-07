@@ -2631,8 +2631,9 @@ fn activate_app() {
     }
 }
 
-/// Show the window without stealing focus from the current app.
-/// Maximizes into the correct screen, then shows behind the frontmost app.
+/// Show the window and bring it to front.
+/// The window-state plugin has already restored position/size, so we
+/// just make it visible. Only zoom if it isn't already maximized.
 #[tauri::command]
 fn show_window_gentle(window: tauri::Window) {
     #[cfg(target_os = "macos")]
@@ -2641,17 +2642,21 @@ fn show_window_gentle(window: tauri::Window) {
         if let Ok(hwnd) = window.ns_window() {
             unsafe {
                 let ns_win = hwnd as cocoa::base::id;
-                // Maximize into whichever screen window-state placed us on
-                ns_win.zoom_(cocoa::base::nil);
-                // orderWindow:relativeTo: with NSWindowBelow (=-1) to show behind frontmost
-                let _: () = objc::msg_send![ns_win, orderWindow:(-1i64) relativeTo:0i64];
+                // Only zoom if not already maximized (isZoomed == NO)
+                let is_zoomed: bool = objc::msg_send![ns_win, isZoomed];
+                if !is_zoomed {
+                    ns_win.zoom_(cocoa::base::nil);
+                }
+                ns_win.makeKeyAndOrderFront_(cocoa::base::nil);
             }
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = window.show();
-        let _ = window.maximize();
+        if !window.is_maximized().unwrap_or(true) {
+            let _ = window.maximize();
+        }
     }
 }
 

@@ -13,19 +13,18 @@
   -webkit-app-region: no-drag;
 }
 
+/* ── Exit animation ── */
 .splash.splash-out .splash-orb,
 .splash.splash-out .splash-ring,
 .splash.splash-out .splash-mark,
 .splash.splash-out .splash-tagline,
-.splash.splash-out .splash-bar-wrap,
-.splash.splash-out .splash-bar-label {
+.splash.splash-out .splash-enter {
   animation: splashPartExit 600ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 @keyframes splashPartExit {
   to { opacity: 0; transform: scale(0.96); }
 }
 
-/* Wordmark: brief glow bloom → launches upward and fades */
 .splash.splash-out .splash-wordmark {
   animation: splashWordLaunch 500ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
@@ -54,6 +53,13 @@
   background: radial-gradient(ellipse, rgba(102, 86, 178, 0.15) 0%, transparent 70%);
   animation: splashOrbB 4.5s ease-out forwards;
 }
+/* Third orb — only appears in ready state (liquid feel) */
+.splash-orb.c {
+  width: 45vw; height: 45vw;
+  top: 30%; left: 40%;
+  background: radial-gradient(ellipse, rgba(216, 92, 116, 0.14) 0%, transparent 70%);
+  animation: splashOrbC 8s ease-in-out infinite alternate;
+}
 @keyframes splashOrbA {
   from { opacity: 0; transform: translate(-30px, 20px) scale(0.8); }
   to   { opacity: 1; transform: translate(0, 0) scale(1); }
@@ -61,6 +67,29 @@
 @keyframes splashOrbB {
   from { opacity: 0; transform: translate(30px, -20px) scale(0.8); }
   to   { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes splashOrbC {
+  0%   { opacity: 0; transform: translate(-10%, 5%) scale(0.9); }
+  30%  { opacity: 1; }
+  100% { opacity: 0.8; transform: translate(10%, -10%) scale(1.15); }
+}
+
+/* ── Ready state: orbs start flowing like liquid ── */
+.splash.splash-ready .splash-orb.a {
+  animation: splashOrbAFloat 10s ease-in-out infinite alternate;
+}
+.splash.splash-ready .splash-orb.b {
+  animation: splashOrbBFloat 12s ease-in-out infinite alternate;
+}
+@keyframes splashOrbAFloat {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(4%, -3%) scale(1.08); }
+  100% { transform: translate(-2%, 4%) scale(0.95); }
+}
+@keyframes splashOrbBFloat {
+  0%   { transform: translate(0, 0) scale(1); }
+  50%  { transform: translate(-5%, 3%) scale(1.1); }
+  100% { transform: translate(3%, -2%) scale(0.92); }
 }
 
 /* ── Ring pulse behind logo ── */
@@ -71,9 +100,21 @@
   animation: ringPulse 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   pointer-events: none;
 }
-.splash-ring:nth-child(1) { width: 220px; height: 220px; animation-delay: 0.6s; }
-.splash-ring:nth-child(2) { width: 340px; height: 340px; animation-delay: 1.0s; border-color: rgba(216, 92, 116, 0.10); }
-.splash-ring:nth-child(3) { width: 480px; height: 480px; animation-delay: 1.4s; border-color: rgba(102, 86, 178, 0.05); }
+.splash-ring:nth-child(2) { width: 220px; height: 220px; animation-delay: 0.6s; }
+.splash-ring:nth-child(3) { width: 340px; height: 340px; animation-delay: 1.0s; border-color: rgba(216, 92, 116, 0.10); }
+.splash-ring:nth-child(4) { width: 480px; height: 480px; animation-delay: 1.4s; border-color: rgba(102, 86, 178, 0.05); }
+
+/* Ready state: rings keep pulsing gently */
+.splash.splash-ready .splash-ring {
+  animation: ringPulseReady 6s ease-in-out infinite;
+}
+.splash.splash-ready .splash-ring:nth-child(3) { animation-delay: 2s; }
+.splash.splash-ready .splash-ring:nth-child(4) { animation-delay: 4s; }
+@keyframes ringPulseReady {
+  0%   { opacity: 0; transform: scale(0.7); }
+  40%  { opacity: 0.6; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.15); }
+}
 
 @keyframes ringPulse {
   from { opacity: 0; transform: scale(0.6); }
@@ -88,7 +129,7 @@
   position: relative; z-index: 1;
 }
 
-/* ── Logo mark (vinyl record icon) ── */
+/* ── Logo mark ── */
 .splash-mark {
   width: 72px; height: 72px;
   margin-bottom: 20px;
@@ -133,7 +174,6 @@
   to   { opacity: 1; transform: translateY(0);    filter: blur(0); }
 }
 
-/* Seamless shimmer */
 @keyframes splashWordShimmer {
   0%   { background-position: 0%   center; }
   100% { background-position: 200% center; }
@@ -203,33 +243,55 @@
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
 
-/* ── Full-window glare sweep — fires just before transition to onboarding ── */
-.splash-glare {
-  position: absolute; inset: 0; z-index: 100; pointer-events: none;
-  background: linear-gradient(
-    115deg,
-    transparent 0%,
-    rgba(255,255,255,0.02) 20%,
-    rgba(255,255,255,0.60) 50%,
-    rgba(255,255,255,0.02) 80%,
-    transparent 100%
+/* ── "Let's Go" enter button ── */
+.splash-enter {
+  position: absolute;
+  bottom: 48px;
+  z-index: 10;
+  padding: 14px 52px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.15);
+  background: linear-gradient(135deg,
+    rgba(232,169,62,0.25),
+    rgba(216,92,116,0.30),
+    rgba(102,86,178,0.25)
   );
-  animation: splashGlareSweep 520ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  backdrop-filter: blur(20px);
+  color: rgba(255,255,255,0.95);
+  font-family: var(--font, 'Plus Jakarta Sans', system-ui, sans-serif);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.4px;
+  cursor: pointer;
+  box-shadow:
+    0 4px 24px rgba(216,92,116,0.15),
+    0 0 0 1px rgba(255,255,255,0.05) inset;
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: splashEnterReveal 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
-@keyframes splashGlareSweep {
-  from { transform: translateX(-130%); }
-  to   { transform: translateX(130%); }
+.splash-enter:hover {
+  background: linear-gradient(135deg,
+    rgba(232,169,62,0.45),
+    rgba(216,92,116,0.50),
+    rgba(102,86,178,0.45)
+  );
+  border-color: rgba(255,255,255,0.25);
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 32px rgba(216,92,116,0.30),
+    0 0 0 1px rgba(255,255,255,0.08) inset;
+  color: #fff;
+}
+.splash-enter:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 12px rgba(216,92,116,0.20);
+}
+@keyframes splashEnterReveal {
+  from { opacity: 0; transform: translateY(12px); filter: blur(4px); }
+  to   { opacity: 1; transform: translateY(0);    filter: blur(0); }
 }
 
-/* ── Reduced motion — skip everything ── */
-@media (prefers-reduced-motion: reduce) {
-  .splash, .splash-orb, .splash-mark, .splash-mark svg,
-  .splash-wordmark, .splash-tagline, .splash-ring,
-  .splash-bar, .splash-bar-wrap { animation: none !important; }
-  .splash.splash-out { opacity: 0; }
-}
-
-/* ── Full-window glare — Apple-style flash at end of splash ── */
+/* ── Full-window glare — Apple-style radial flash at exit ── */
 .splash-glare {
   position: absolute; inset: 0; z-index: 99; pointer-events: none;
   background: radial-gradient(ellipse at 50% 40%,
@@ -245,6 +307,12 @@
   35%  { opacity: 1; transform: scale(1.05); }
   100% { opacity: 0; transform: scale(1.20); }
 }
+
+/* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
+  .splash, .splash-orb, .splash-mark, .splash-mark svg,
+  .splash-wordmark, .splash-tagline, .splash-ring,
+  .splash-bar, .splash-bar-wrap, .splash-enter { animation: none !important; }
+  .splash.splash-out { opacity: 0; }
   .splash-glare { display: none; }
 }

@@ -9,7 +9,7 @@
   align-items: center; justify-content: center;
   position: relative; overflow: hidden;
   padding: 40px 32px;
-  background: #08080f;
+  background: var(--bg-base);
 }
 
 .hp-welcome-bg {
@@ -162,7 +162,7 @@
   flex: 1; display: flex; flex-direction: column;
   align-items: center; justify-content: center;
   gap: 20px; padding: 40px;
-  background: #08080f;
+  background: var(--bg-base);
   animation: fadeSlideUp 0.3s ease both;
 }
 .hp-scan-label { text-align: center; }
@@ -493,7 +493,7 @@
 .hp-view-transition {
   display: flex; flex-direction: column;
   height: 100%; overflow: hidden;
-  background: #08080f;
+  background: var(--bg-base);
   animation: hpViewEnter 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes hpViewEnter {
@@ -1251,3 +1251,10 @@
   to   { transform: rotate(360deg); }
 }
 @keyframes htSpin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hp *, .hp *::before, .hp *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}

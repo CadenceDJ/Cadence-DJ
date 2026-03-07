@@ -21,6 +21,16 @@ import type { TooltipId } from "./lib/tooltips";
 import type { Playlist, PlaylistTree } from "./types/playlist";
 import type { RawLibraryTrack, PlaylistResultRaw, PlaylistDTO } from "./App";
 
+/* ── Prefs helper — single read-parse-update-write for localStorage ── */
+function updatePrefs(updater: (prefs: Record<string, unknown>) => void) {
+  try {
+    const raw = localStorage.getItem("cadence_prefs");
+    const stored = raw ? JSON.parse(raw) : {};
+    updater(stored);
+    localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+  } catch {}
+}
+
 /* ── Types ───────────────────────────────────────────── */
 export type ActiveView =
   | "library-all" | "library-recent" | "library-playlist"
@@ -73,7 +83,7 @@ const NAV_LIBRARY: NavItem[] = [
 
 const NAV_HEALTH_TOP: NavItem[] = [
   { id: "library-health",        label: "Library Health",  icon: "◉" },
-  { id: "health-overview",      label: "Overview",       icon: "♥" },
+  { id: "health-overview",      label: "Overview",        icon: "♥" },
 ];
 
 const NAV_HEALTH_SUB: NavItem[] = [
@@ -83,7 +93,10 @@ const NAV_HEALTH_SUB: NavItem[] = [
   { id: "health-missing-tags",  label: "Missing Tags",     icon: "⊘" },
   { id: "health-orphans",       label: "Orphaned Tracks",  icon: "◇" },
   { id: "health-metadata",     label: "Beat Grid",         icon: "♫" },
-  { id: "organize",            label: "File Consolidator",  icon: "⇄" },
+];
+
+const NAV_TOOLS: NavItem[] = [
+  { id: "organize",            label: "File Consolidator", icon: "⇄" },
 ];
 
 const NAV_PREP: NavItem[] = [
@@ -206,7 +219,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
     const saved = prefs.collapsedSections;
     if (saved) return new Set(saved);
-    return new Set(["Health", "Prep", "Playlists", "Organize"]);
+    return new Set(["Prep", "Tools", "Playlists"]);
   });
 
   // (Section drag-and-drop removed — nav is now hierarchical under Library)
@@ -238,12 +251,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       document.removeEventListener("mouseup", onUp);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      try {
-        const raw = localStorage.getItem("cadence_prefs");
-        const stored = raw ? JSON.parse(raw) : {};
-        stored.sidebarWidth = finalW;
-        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      } catch {}
+      updatePrefs(p => { p.sidebarWidth = finalW; });
     };
     document.addEventListener("mousemove", onMove);
     document.addEventListener("mouseup", onUp);
@@ -337,12 +345,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     setCollapsedSections(prev => {
       const next = new Set(prev);
       if (next.has(section)) next.delete(section); else next.add(section);
-      try {
-        const raw = localStorage.getItem("cadence_prefs");
-        const stored = raw ? JSON.parse(raw) : {};
-        stored.collapsedSections = [...next];
-        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      } catch {}
+      updatePrefs(p => { p.collapsedSections = [...next]; });
       return next;
     });
   }, []);
@@ -351,21 +354,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const selectNavItem = useCallback((itemId: ActiveView, section: string) => {
     setView(itemId);
     setActivePlaylistId(null);
+    // Only expand the clicked section — don't collapse others (softer UX)
     setCollapsedSections(prev => {
       const next = new Set(prev);
-      const sections = ["Health", "Library", "Prep", "Organize"];
-      for (const sec of sections) {
-        if (sec === section) next.delete(sec);
-        else next.add(sec);
-      }
-      // Keep Playlists open if Library section is being expanded
+      next.delete(section);
       if (section === "Library") next.delete("Playlists");
-      try {
-        const raw = localStorage.getItem("cadence_prefs");
-        const stored = raw ? JSON.parse(raw) : {};
-        stored.collapsedSections = [...next];
-        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      } catch {}
+      updatePrefs(p => { p.collapsedSections = [...next]; });
       return next;
     });
   }, []);
@@ -376,12 +370,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       const libState = { ...(prev[lib] || {}) };
       libState[folderId] = !currentOpen;
       const next = { ...prev, [lib]: libState };
-      try {
-        const raw = localStorage.getItem("cadence_prefs");
-        const stored = raw ? JSON.parse(raw) : {};
-        stored.playlistFolderOpen = next;
-        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      } catch {}
+      updatePrefs(p => { p.playlistFolderOpen = next; });
       return next;
     });
   }, []);
@@ -501,34 +490,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // Settings handlers — persist to localStorage + apply immediately
   const handleThemeChange = useCallback((t: "dark" | "light" | "auto") => {
     setSettingsTheme(t);
-    try {
-      const raw = localStorage.getItem("cadence_prefs");
-      const stored = raw ? JSON.parse(raw) : {};
-      stored.theme = t;
-      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      const resolved = t === "auto"
-        ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
-        : t;
-      document.documentElement.setAttribute("data-theme", resolved);
-    } catch {}
+    updatePrefs(p => { p.theme = t; });
+    const resolved = t === "auto"
+      ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+      : t;
+    document.documentElement.setAttribute("data-theme", resolved);
   }, []);
 
   const handleDefaultSourceChange = useCallback((s: "all" | "rekordbox" | "serato") => {
     setSettingsSource(s);
-    try {
-      const raw = localStorage.getItem("cadence_prefs");
-      const stored = raw ? JSON.parse(raw) : {};
-      stored.importSource = s;
-      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      setActiveLib(s === "all" ? "all" : s);
-      toast.info(`Default source set to ${s === "all" ? "All Libraries" : s === "rekordbox" ? "rekordbox" : "Serato"}`);
-    } catch {}
+    updatePrefs(p => { p.importSource = s; });
+    setActiveLib(s === "all" ? "all" : s);
+    toast.info(`Default source set to ${s === "all" ? "All Libraries" : s === "rekordbox" ? "rekordbox" : "Serato"}`);
   }, [toast]);
 
   // Start scan handler — calls real backend, progress rolls up smoothly
   const handleStartScan = useCallback(async () => {
     scanAbortRef.current = false;
-    const scanStartedAt = Date.now();
     setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
     setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
 
@@ -558,16 +536,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       const finalCounts = { ...baseCounts, duplicates: dupResult.clusters.length };
       setHealthCounts(finalCounts);
 
-      // Ensure the scan stays in "running" state long enough for the UI choreography
-      // to fully engage — the choreography totals ~18.8s across 6 modules (animations
-      // + inter-module pauses). We hold "running" until choreography can finish.
-      const MIN_SCAN_VISUAL_MS = 19500;
-      const elapsed = Date.now() - scanStartedAt;
-      if (elapsed < MIN_SCAN_VISUAL_MS) {
-        setScanState({ status: "running", progress: 100, phase: "Finalizing…" });
-        await new Promise(r => setTimeout(r, MIN_SCAN_VISUAL_MS - elapsed));
-      }
-
       // Pause at 100% so user sees it before switching to done
       setScanState({ status: "running", progress: 100, phase: "Complete" });
       await new Promise(r => setTimeout(r, 800));
@@ -587,13 +555,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const handleTooltipsDone = useCallback((ids: TooltipId[]) => {
     setDismissedTooltipIds(ids);
     onFirstRunDone();
-    // Persist into prefs
-    try {
-      const raw = localStorage.getItem("cadence_prefs");
-      const stored = raw ? JSON.parse(raw) : {};
-      stored.dismissedTooltipIds = ids;
-      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {}
+    updatePrefs(p => { p.dismissedTooltipIds = ids; });
   }, [onFirstRunDone]);
 
   // Check if view is a library/track view
@@ -784,6 +746,25 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   data-nav-id={`nav-${it.id}`}
                   className={`nav-item${view === it.id ? " active" : ""}`}
                   onClick={() => selectNavItem(it.id, "Prep")}>
+                  <span className="nav-icon">{it.icon}</span>
+                  {it.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* ═══ Tools — top-level section ═══ */}
+          <div className="nav-group">
+            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Tools")}>
+              Tools
+              <span className={`nav-caret${collapsedSections.has("Tools") ? " collapsed" : ""}`}>›</span>
+            </button>
+            <div className={`nav-section-body${collapsedSections.has("Tools") ? " collapsed" : ""}`}>
+              {NAV_TOOLS.map(it => (
+                <button key={it.id}
+                  data-nav-id={`nav-${it.id}`}
+                  className={`nav-item${view === it.id ? " active" : ""}`}
+                  onClick={() => selectNavItem(it.id, "Tools")}>
                   <span className="nav-icon">{it.icon}</span>
                   {it.label}
                 </button>

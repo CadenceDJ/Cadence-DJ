@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import type { HealthCounts, ScanState, ActiveView } from "../AppShell";
+import TurntableVinyl from "../components/TurntableVinyl";
 import "./LibraryHealth.css";
 
 /* ── Props ── */
@@ -19,9 +20,8 @@ interface Module {
   icon: string;
   color: string;
   view: ActiveView;
-  scanLabel: string;        // shown while scanning
-  durationMs: number;       // weighted timing
-  resultFn: (count: number) => string;  // completed summary
+  scanLabel: string;
+  resultFn: (count: number) => string;
   action: string;
 }
 
@@ -29,40 +29,43 @@ const MODULES: Module[] = [
   {
     key: "missingFiles", label: "Missing Files", icon: "\u26A0", color: "#ef4444",
     view: "health-missing-files", scanLabel: "Checking file references...",
-    durationMs: 10000, action: "Locate Files",
+action: "Locate Files",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} unresolved` : "All files found",
   },
   {
     key: "duplicates", label: "Duplicates", icon: "\u29C9", color: "#E8A93E",
     view: "health-duplicates", scanLabel: "Comparing track groups...",
-    durationMs: 10000, action: "Clean Up",
+action: "Clean Up",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} duplicate groups` : "No duplicates",
   },
   {
     key: "quality", label: "Low Quality", icon: "\u25BD", color: "#D85C74",
     view: "health-quality", scanLabel: "Evaluating audio quality...",
-    durationMs: 10000, action: "Review",
+action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass",
   },
   {
     key: "missingTags", label: "Missing Tags", icon: "\u2298", color: "#6656B2",
     view: "health-missing-tags", scanLabel: "Scanning metadata fields...",
-    durationMs: 10000, action: "Fix Tags",
+action: "Fix Tags",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged",
   },
   {
     key: "orphans", label: "Orphaned Tracks", icon: "\u25C7", color: "#00d4ff",
     view: "health-orphans", scanLabel: "Checking for orphaned tracks...",
-    durationMs: 10000, action: "Review",
+action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} orphaned` : "No orphans found",
   },
   {
     key: "metadata", label: "Beat Grid", icon: "beatgrid", color: "#E8A93E",
     view: "health-metadata", scanLabel: "Analyzing beat grids...",
-    durationMs: 10000, action: "Review",
+action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need attention` : "All grids valid",
   },
 ];
+
+/* Each module maps to an equal slice of scan.progress (0-100) */
+const MODULE_SLICE = 100 / MODULES.length;
 
 const FINALE_DELAY_MS = 1500;
 
@@ -88,162 +91,52 @@ function ModuleIcon({ icon, size = 16 }: { icon: string; size?: number }) {
   return <>{icon}</>;
 }
 
-/* ── Interactive turntable vinyl ── */
-function ScanVinyl() {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const discRef = useRef<HTMLDivElement>(null);
-  const angle = useRef(0);
-  const targetAngle = useRef(0);
-  const lastCursorAngle = useRef<number | null>(null);
-  const hovering = useRef(false);
-  const rafId = useRef(0);
-
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    const disc = discRef.current;
-    if (!wrap || !disc) return;
-
-    const animate = () => {
-      if (hovering.current) {
-        angle.current += (targetAngle.current - angle.current) * 0.12;
-      } else {
-        angle.current += 0.3;
-        targetAngle.current = angle.current;
-      }
-      disc.style.transform = `rotate(${angle.current}deg)`;
-      rafId.current = requestAnimationFrame(animate);
-    };
-
-    const onMove = (e: MouseEvent) => {
-      const rect = wrap.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const ca = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
-      if (!hovering.current) { hovering.current = true; lastCursorAngle.current = ca; return; }
-      if (lastCursorAngle.current !== null) {
-        let d = ca - lastCursorAngle.current;
-        if (d > 180) d -= 360; if (d < -180) d += 360;
-        targetAngle.current += d;
-      }
-      lastCursorAngle.current = ca;
-    };
-
-    const onLeave = () => { hovering.current = false; lastCursorAngle.current = null; };
-
-    rafId.current = requestAnimationFrame(animate);
-    wrap.addEventListener("mousemove", onMove);
-    wrap.addEventListener("mouseleave", onLeave);
-    return () => {
-      wrap.removeEventListener("mousemove", onMove);
-      wrap.removeEventListener("mouseleave", onLeave);
-      cancelAnimationFrame(rafId.current);
-    };
-  }, []);
-
-  return (
-    <div ref={wrapRef} className="th-vinyl-wrap th-vinyl-wrap--scan">
-      <div className="th-vinyl-glow" />
-      <div ref={discRef} className="th-vinyl-disc th-vinyl-disc--large th-vinyl-disc--js">
-        <div className="th-vinyl-groove" style={{ width: "70%", height: "70%" }} />
-        <div className="th-vinyl-groove" style={{ width: "58%", height: "58%" }} />
-        <div className="th-vinyl-groove" style={{ width: "46%", height: "46%" }} />
-        <div className="th-vinyl-label th-vinyl-label--large">
-          <svg width="28" height="28" viewBox="0 0 20 20" fill="none">
-            <rect x="1" y="4" width="3" height="12" rx="1.5" fill="white" opacity="0.90"/>
-            <rect x="6" y="7" width="3" height="7" rx="1.5" fill="white" opacity="0.55"/>
-            <rect x="11" y="2" width="3" height="16" rx="1.5" fill="white" opacity="1.00"/>
-            <rect x="16" y="5" width="3" height="10" rx="1.5" fill="white" opacity="0.70"/>
-          </svg>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNavigate }: Props) {
   /* ── Raw scan state ── */
   const rawDone = scan.status === "done";
   const rawRunning = scan.status === "running";
 
-  /* ── Choreography state ── */
-  // If scan is already done when we mount, show idle (results are on Overview)
-  const [choreoIdx, setChoreoIdx] = useState(-1);
+  /* ── Choreography driven by real scan.progress ── */
   const [choreoStarted, setChoreoStarted] = useState(false);
-  const [cardProgress, setCardProgress] = useState(0);
-  const [showComplete, setShowComplete] = useState(false);
-  const rafRef = useRef(0);
   const [showStopConfirm, setShowStopConfirm] = useState(false);
 
-  // Start (or restart) choreography when scan begins
+  // Derive active module index + per-card progress from scan.progress
+  const activeIdx = choreoStarted
+    ? Math.min(Math.floor(scan.progress / MODULE_SLICE), MODULES.length - 1)
+    : -1;
+  const cardProgress = choreoStarted
+    ? Math.min(100, ((scan.progress - activeIdx * MODULE_SLICE) / MODULE_SLICE) * 100)
+    : 0;
+
+  // Start choreography when scan begins
   const prevStatus = useRef(scan.status);
   useEffect(() => {
-    // Detect transition INTO running (from idle or done)
     if (rawRunning && prevStatus.current !== "running") {
-      setShowComplete(false);
       setChoreoStarted(true);
-      setChoreoIdx(0);
-      setCardProgress(0);
     }
     prevStatus.current = scan.status;
   }, [scan.status]);
 
-  // Animate progress for the current module, then advance
-  // Uses ease-out curve: starts fast, decelerates smoothly (CleanMyMac feel)
+  // Finale: when scan is done, navigate to overview after a brief pause
   useEffect(() => {
-    if (!choreoStarted || choreoIdx < 0 || choreoIdx >= MODULES.length) return;
-
-    const duration = MODULES[choreoIdx].durationMs;
-    const start = performance.now();
-    setCardProgress(0);
-
-    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
-
-    const tick = (now: number) => {
-      const elapsed = now - start;
-      const linear = Math.min(1, elapsed / duration);
-      const pct = easeOutCubic(linear) * 100;
-      setCardProgress(pct);
-      if (linear < 1) {
-        rafRef.current = requestAnimationFrame(tick);
-      } else {
-        // Module done — advance after a brief pause
-        setTimeout(() => setChoreoIdx(prev => prev + 1), 400);
-      }
-    };
-
-    rafRef.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafRef.current);
-  }, [choreoIdx, choreoStarted]);
-
-  // Finale: wait for both real scan + choreography, then navigate to overview
-  const choreoFinished = choreoIdx >= MODULES.length;
-  useEffect(() => {
-    if (rawDone && choreoFinished && !showComplete) {
+    if (rawDone && choreoStarted) {
       const t = setTimeout(() => {
-        // Navigate to overview to show results there
         onNavigate("health-overview");
       }, FINALE_DELAY_MS);
       return () => clearTimeout(t);
     }
-    if (!rawDone || !choreoFinished) setShowComplete(false);
-  }, [rawDone, choreoFinished, showComplete, onNavigate]);
+  }, [rawDone, choreoStarted, onNavigate]);
 
   // Reset on new scan
   useEffect(() => {
     if (scan.status === "idle") {
       setChoreoStarted(false);
-      setChoreoIdx(-1);
-      setCardProgress(0);
-      setShowComplete(false);
     }
   }, [scan.status]);
 
   /* ── Force-stop: skip choreography and navigate to overview ── */
   const handleConfirmStop = useCallback(() => {
     setShowStopConfirm(false);
-    cancelAnimationFrame(rafRef.current);
-    setChoreoIdx(MODULES.length);
-    setCardProgress(0);
     setChoreoStarted(false);
     onNavigate("health-overview");
   }, [onNavigate]);
@@ -252,14 +145,8 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
   const phase: "idle" | "scanning" =
     choreoStarted ? "scanning" : "idle";
 
-  /* ── Scanning: active index clamped ── */
-  const activeIdx = phase === "scanning" ? Math.min(choreoIdx, MODULES.length - 1) : -1;
-
-  /* ── Overall choreographed progress % ── */
-  const totalDuration = MODULES.reduce((s, m) => s + m.durationMs, 0);
-  const elapsedDuration = MODULES.slice(0, Math.max(0, activeIdx)).reduce((s, m) => s + m.durationMs, 0)
-    + (activeIdx >= 0 ? (cardProgress / 100) * MODULES[activeIdx].durationMs : 0);
-  const overallPct = Math.min(100, Math.round((elapsedDuration / totalDuration) * 100));
+  /* ── Overall progress — directly from backend ── */
+  const overallPct = Math.min(100, Math.round(scan.progress));
 
 
   return (
@@ -323,7 +210,7 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
           {/* ═══ SCANNING ═══ */}
           {phase === "scanning" && (
             <div className="th-scanning">
-              <ScanVinyl />
+              <TurntableVinyl className="th-vinyl-wrap th-vinyl-wrap--scan" />
 
               {/* Active hero card — always at top, full width */}
               {activeIdx >= 0 && activeIdx < MODULES.length && (

@@ -10,10 +10,9 @@
   --bg-sidebar: rgba(12,12,20,0.95);
   --bg-glass: rgba(255,255,255,0.03);
   --bg-glass-hover: rgba(255,255,255,0.05);
-  --border-glass: rgba(255,255,255,0.07);
-  --border-glass-strong: rgba(255,255,255,0.10);
   --accent-orange: #E8A93E;
   --accent-pink: #D85C74;
+  --accent-orchid: #C47AAC;
   --accent-purple: #6656B2;
   --accent-cyan: #00d4ff;
   --accent-red: #ef4444;
@@ -25,10 +24,40 @@
   --text-muted: rgba(255,255,255,0.15);
   --bg-surface: rgba(10,10,20,0.95);
   --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Border tiers (3 levels only) */
+  --border: rgba(255,255,255,0.06);
+  --border-glass: rgba(255,255,255,0.08);
+  --border-glass-strong: rgba(255,255,255,0.12);
+
+  /* Blur tiers */
+  --blur: 20px;
+  --blur-dialog: 40px;
+
+  /* Radius */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
-  --blur: 20px;
+
+  /* Typography scale */
+  --text-xs: 10px;
+  --text-sm: 12px;
+  --text-base: 13px;
+  --text-lg: 14px;
+  --text-xl: 15px;
+  --text-2xl: 17px;
+  --text-3xl: 20px;
+  --text-4xl: 24px;
+  --text-5xl: 28px;
+
+  /* Spacing scale */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 40px;
 }
 
 /* ── Light theme ──────────────────────────────────────── */
@@ -237,7 +266,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* Animated section body — slide open/closed */
 .nav-section-body {
   overflow: hidden;
-  max-height: 800px;
+  max-height: 2000px;
   transition: max-height 0.25s ease-out, opacity 0.2s ease-out;
   opacity: 1;
 }
@@ -461,12 +490,45 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border-color: rgba(255,255,255,0.12);
 }
 
-/* ── Source badges (track row hover) ───────────────────── */
-.source-tooltip {
-  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-  display: flex; gap: 4px;
-  opacity: 0; transition: opacity 0.15s; pointer-events: none; z-index: 3;
+/* ── Shared button styles ──────────────────────────────── */
+.btn-primary {
+  padding: 13px 44px; border-radius: 999px;
+  border: 1px solid rgba(216,92,116,0.25);
+  background: linear-gradient(135deg, rgba(232,169,62,0.15), rgba(216,92,116,0.15), rgba(102,86,178,0.15));
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: var(--text-lg); font-weight: 600;
+  cursor: pointer; letter-spacing: 0.01em;
+  box-shadow: 0 4px 20px rgba(216,92,116,0.12);
+  transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s, color 0.2s;
 }
+.btn-primary:hover {
+  background: linear-gradient(135deg, rgba(232,169,62,0.45), rgba(216,92,116,0.50), rgba(102,86,178,0.45));
+  border-color: rgba(216,92,116,0.55);
+  box-shadow: 0 6px 28px rgba(216,92,116,0.30), 0 0 0 1px rgba(255,255,255,0.06) inset;
+  color: #fff;
+  transform: translateY(-1px);
+}
+.btn-primary:active { transform: translateY(0); box-shadow: 0 2px 12px rgba(216,92,116,0.20); }
+
+.btn-secondary {
+  padding: 10px 28px; border-radius: 999px;
+  border: 1px solid var(--border-glass);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-2);
+  font-family: var(--font);
+  font-size: var(--text-base); font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.btn-secondary:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: var(--border-glass-strong);
+  color: var(--text-1);
+}
+
 .source-badge {
   padding: 2px 6px; border-radius: 4px;
   font-size: 9px; font-weight: 700; letter-spacing: 0.03em; white-space: nowrap;
@@ -548,45 +610,6 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 .mini-track-table tr:hover td { background: rgba(255,255,255,0.02); }
 .mini-track-title { color: var(--text-1) !important; font-weight: 600; }
-
-/* ── Placeholder panel ─────────────────────────────────── */
-.panel-placeholder {
-  padding: 40px; text-align: center;
-}
-.panel-placeholder-icon {
-  font-size: 36px; margin-bottom: 16px; opacity: 0.4;
-}
-.panel-placeholder-title {
-  font-size: 18px; font-weight: 700; margin-bottom: 8px;
-}
-.panel-placeholder-desc {
-  font-size: 13px; color: var(--text-3); max-width: 380px;
-  margin: 0 auto; line-height: 1.6;
-}
-
-/* ── Music Stores grid ─────────────────────────────────── */
-.stores-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 14px;
-  animation: fadeSlideUp 0.5s ease 0.15s both;
-}
-.store-card {
-  padding: 20px; cursor: pointer;
-  transition: all 0.2s;
-}
-.store-card:hover { transform: translateY(-2px); border-color: rgba(255,255,255,0.12) !important; }
-.store-card-icon {
-  width: 34px; height: 34px; border-radius: 10px;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 18px; margin-bottom: 12px;
-}
-.store-card-name {
-  font-size: 15px; font-weight: 700; margin-bottom: 3px;
-  color: rgba(255,255,255,0.85);
-}
-.store-card-desc {
-  font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.35);
-}
 
 /* ── Global status bar (non-library views) ────────────── */
 .app-statusbar {

@@ -40,26 +40,16 @@ function playSplashChime() {
   } catch (_) {}
 }
 
-// 18 messages × ~1.5s each ≈ 28s — every message lands, nothing lingers
+// Messages timed to fit within MIN_SPLASH_MS (8s)
 const LOAD_MESSAGES = [
-  { text: "Warming up the decks…",                                    at: 0     },
-  { text: "Crate digging at light speed…",                            at: 2200  },
-  { text: "Checking if Aphex Twin is in your library…",               at: 4400  },
-  { text: "He's not. That's okay.",                                   at: 6600  },
-  { text: "Neither is Burial. We checked twice.",                     at: 8600  },
-  { text: "Checking for any Kanye albums…",                           at: 10600 },
-  { text: "None found. Library quality: excellent.",                  at: 12600 },
-  { text: "Compiling your life choices in 128 BPM…",                 at: 14800 },
-  { text: "Found it. That track you forgot about.",                   at: 17000 },
-  { text: "The one from that party in 2019.",                         at: 18800 },
-  { text: "The one that WENT OFF at 3am.",                            at: 20600 },
-  { text: "Calculating 127 possible transitions…",                    at: 22600 },
-  { text: "Downloading unreleased IDs…",                              at: 24400 },
-  { text: "Just kidding.",                                            at: 26200 },
-  { text: "Running final quality check on your taste…",              at: 28200 },
-  { text: "Taste check complete. Solid.",                             at: 30200 },
-  { text: "Consulting the Camelot Wheel one last time…",             at: 32200 },
-  { text: "Ready when you are.",                                     at: 34200 },
+  { text: "Warming up the decks…",                     at: 0    },
+  { text: "Crate digging at light speed…",             at: 1500 },
+  { text: "Checking your library taste…",              at: 3000 },
+  { text: "Taste check complete. Solid.",              at: 4200 },
+  { text: "Found that track from that party in 2019.", at: 5400 },
+  { text: "The one that WENT OFF at 3am.",             at: 6200 },
+  { text: "Consulting the Camelot Wheel…",             at: 7000 },
+  { text: "Ready when you are.",                       at: 7600 },
 ];
 
 export default function Splash({ onDone, onPreload }: SplashProps) {

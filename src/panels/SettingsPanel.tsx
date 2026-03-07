@@ -66,7 +66,7 @@ function SegmentedControl<T extends string>({
   );
 }
 
-export default function SettingsPanel({ theme, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
+export default function SettingsPanel({ theme: _, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
   const toast = useToast();
   const [clearing, setClearing] = useState(false);
   const [qualityThreshold, setQualityThreshold] = useState<number>(() => {
@@ -160,16 +160,16 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <div className="sp-row">
             <div className="sp-row-text">
               <div className="sp-row-label">Theme</div>
-              <div className="sp-row-desc">Choose between dark, light, or follow your system setting</div>
+              <div className="sp-row-desc">Dark mode only for now. Light and Auto themes coming soon.</div>
             </div>
             <SegmentedControl
               options={[
                 { value: "dark" as const, label: "Dark", icon: "\u25CF" },
-                { value: "light" as const, label: "Light", icon: "\u25CB" },
-                { value: "auto" as const, label: "Auto", icon: "\u25D1" },
+                { value: "light" as const, label: "Soon" },
+                { value: "auto" as const, label: "Soon" },
               ]}
-              value={theme}
-              onChange={onThemeChange}
+              value="dark"
+              onChange={(v) => { if (v === "dark") onThemeChange(v); }}
             />
           </div>
           <div className="sp-row">

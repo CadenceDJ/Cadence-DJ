@@ -12,7 +12,7 @@
   overflow: hidden;
   font-family: var(--font);
   color: var(--text-1);
-  background: #08080f;
+  background: var(--bg-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -170,15 +170,6 @@
 }
 .th-vinyl-wrap--scan {
   margin-bottom: 20px;
-}
-.th-vinyl-disc--large {
-  width: 200px; height: 200px;
-}
-.th-vinyl-disc--js {
-  animation: none;
-}
-.th-vinyl-label--large {
-  width: 56px; height: 56px;
 }
 
 @keyframes th-vinyl-spin {
@@ -737,21 +728,6 @@
   color: #4ade80;
 }
 
-.th-bottom-zone {
-  display: flex; align-items: center;
-  justify-content: center;
-  gap: 16px;
-  margin-top: 24px;
-  padding-bottom: 8px;
-}
-
-.th-card--enter {
-  animation: th-card-in 0.35s ease both;
-  animation-delay: calc(var(--ci) * 60ms + 100ms);
-}
-.th-score-hero--enter {
-  animation: th-fade-in 0.5s ease both;
-}
 
 
 /* ══════════════════════════════════════════════════════════

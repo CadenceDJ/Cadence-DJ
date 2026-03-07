@@ -977,14 +977,6 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* ── Tracks section ────────────────────────────────────── */
 .tracks-section { animation: fadeSlideUp 0.5s ease 0.3s both; }
 
-/* ── Track count hover tooltip ─────────────────────────── */
-.track-source-hover {
-  display: flex; gap: 6px;
-  opacity: 0; transition: opacity 0.15s;
-  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-  pointer-events: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *, .shell::before { animation: none !important; transition: none !important; }
 }

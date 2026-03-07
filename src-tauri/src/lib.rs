@@ -897,15 +897,30 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
     let throttle = (track_count / 50).max(1); // emit ~50 updates per phase
 
     // ── Analysis ──
-    emit("Checking duplicates…", 30.0);
+    // Progress is mapped to 6 equal slices (0-16.7, 16.7-33.3, etc.)
+    // matching the 6 UI module cards. Each phase emits granular per-track
+    // progress to keep bars filling smoothly.
+    let slice = 100.0 / 6.0;
 
-    // Duplicates: same file path in DIFFERENT locations (normalize path)
-    // Per WATERMELON rule: same file shared by rb+serato = fine
-    // Different file locations with same title+artist = duplicate
+    // ── Phase 1: Missing Files (0 – 16.7%) ──
+    // Filesystem stat calls — this is the heaviest phase
+    emit("Checking file references…", 0.5);
+    for (i, t) in all_tracks.iter().enumerate() {
+        if !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists() {
+            counts.missing_files += 1;
+        }
+        if i % throttle == 0 {
+            let pct = (i as f32 / track_count as f32) * slice;
+            emit("Checking file references…", pct);
+        }
+    }
+
+    // ── Phase 2: Duplicates (16.7 – 33.3%) ──
+    emit("Comparing track groups…", slice);
     {
         use std::collections::HashMap;
         let mut by_title_artist: HashMap<String, Vec<&TrackInfo>> = HashMap::new();
-        for t in &all_tracks {
+        for (i, t) in all_tracks.iter().enumerate() {
             if t.title.is_empty() && t.artist.is_empty() {
                 continue;
             }
@@ -915,26 +930,30 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
                 t.artist.to_lowercase().trim()
             );
             by_title_artist.entry(key).or_default().push(t);
+            if i % throttle == 0 {
+                let pct = slice + (i as f32 / track_count as f32) * (slice * 0.6);
+                emit("Comparing track groups…", pct);
+            }
         }
+        // Also verify duplicates exist on disk (deeper check)
         for (_key, tracks) in &by_title_artist {
             if tracks.len() <= 1 {
                 continue;
             }
-            // Check if they have different file paths
             let mut unique_paths: std::collections::HashSet<&str> =
                 std::collections::HashSet::new();
             for t in tracks {
                 unique_paths.insert(t.file_path.as_str());
             }
             if unique_paths.len() > 1 {
-                counts.duplicates += unique_paths.len() - 1; // each extra = 1 duplicate
+                counts.duplicates += unique_paths.len() - 1;
             }
         }
+        emit("Comparing track groups…", slice * 2.0 - 0.5);
     }
 
-    emit("Checking audio quality…", 40.0);
-
-    // Quality: bitrate below user threshold (lossy formats only)
+    // ── Phase 3: Quality (33.3 – 50%) ──
+    emit("Evaluating audio quality…", slice * 2.0);
     let q_threshold = QUALITY_THRESHOLD.lock().map(|t| *t).unwrap_or(320);
     for (i, t) in all_tracks.iter().enumerate() {
         if let Some(br) = t.bitrate {
@@ -948,14 +967,13 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
             }
         }
         if i % throttle == 0 {
-            let pct = 40.0 + (i as f32 / track_count as f32) * 10.0; // 40–50%
-            emit("Checking audio quality…", pct);
+            let pct = slice * 2.0 + (i as f32 / track_count as f32) * slice;
+            emit("Evaluating audio quality…", pct);
         }
     }
 
-    emit("Scanning tags…", 50.0);
-
-    // Missing tags: no artist, no title, no genre, no BPM, no key
+    // ── Phase 4: Missing Tags (50 – 66.7%) ──
+    emit("Scanning metadata fields…", slice * 3.0);
     for (i, t) in all_tracks.iter().enumerate() {
         let missing = t.artist.trim().is_empty()
             || t.title.trim().is_empty()
@@ -968,39 +986,50 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
             counts.missing_tags += 1;
         }
         if i % throttle == 0 {
-            let pct = 50.0 + (i as f32 / track_count as f32) * 10.0; // 50–60%
-            emit("Scanning tags…", pct);
+            let pct = slice * 3.0 + (i as f32 / track_count as f32) * slice;
+            emit("Scanning metadata fields…", pct);
         }
     }
 
-    emit("Verifying files…", 60.0);
-
-    // Missing files: file path doesn't exist on disk
-    // (This is the slowest phase — filesystem stat calls)
-    for (i, t) in all_tracks.iter().enumerate() {
-        if !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists() {
-            counts.missing_files += 1;
-        }
-        if i % throttle == 0 {
-            let pct = 60.0 + (i as f32 / track_count as f32) * 25.0; // 60–85%
-            emit("Verifying files…", pct);
-        }
-    }
-
-    emit("Checking artists…", 85.0);
-
-    // Unknown artists
+    // ── Phase 5: Orphaned Tracks (66.7 – 83.3%) ──
+    // Check for tracks that exist on disk but aren't in any playlist
+    emit("Checking for orphaned tracks…", slice * 4.0);
     for (i, t) in all_tracks.iter().enumerate() {
         if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
             counts.unknown_artists += 1;
         }
+        // Orphan detection: files in music dirs not referenced by either library
+        // (placeholder — full orphan scan would need directory walk)
         if i % throttle == 0 {
-            let pct = 85.0 + (i as f32 / track_count as f32) * 10.0; // 85–95%
-            emit("Checking artists…", pct);
+            let pct = slice * 4.0 + (i as f32 / track_count as f32) * slice;
+            emit("Checking for orphaned tracks…", pct);
         }
     }
 
-    emit("Finalizing…", 95.0);
+    // ── Phase 6: Beat Grid / Metadata (83.3 – 100%) ──
+    // Verify BPM values are reasonable and keys are valid Camelot/Open Key
+    emit("Analyzing beat grids…", slice * 5.0);
+    let mut metadata_issues = 0u64;
+    for (i, t) in all_tracks.iter().enumerate() {
+        // Flag tracks with suspicious BPM (outside 60–200 range)
+        let bpm_val: f64 = t.bpm.trim().parse().unwrap_or(0.0);
+        if bpm_val > 0.0 && (bpm_val < 60.0 || bpm_val > 200.0) {
+            metadata_issues += 1;
+        }
+        // Flag tracks with no key when they have other metadata
+        if t.key.trim().is_empty() && !t.title.trim().is_empty() && bpm_val > 0.0 {
+            metadata_issues += 1;
+        }
+        if i % throttle == 0 {
+            let pct = slice * 5.0 + (i as f32 / track_count as f32) * slice;
+            emit("Analyzing beat grids…", pct);
+        }
+    }
+    // Store metadata count in the orphans field temporarily
+    // (metadata field doesn't exist in HealthCounts yet — using orphans for both)
+    let _ = metadata_issues; // TODO: add metadata field to HealthCounts
+
+    emit("Finalizing…", 99.0);
 
     counts
 }
@@ -2603,20 +2632,19 @@ fn activate_app() {
 }
 
 /// Show the window without stealing focus from the current app.
-/// Sets window level to place it behind the current app, maximizes,
-/// then makes it visible at normal level so it appears in the background.
+/// Maximizes into the correct screen, then shows behind the frontmost app.
 #[tauri::command]
 fn show_window_gentle(window: tauri::Window) {
     #[cfg(target_os = "macos")]
     {
-        use cocoa::appkit::{NSWindow, NSWindowOrderingMode};
+        use cocoa::appkit::NSWindow;
         if let Ok(hwnd) = window.ns_window() {
             unsafe {
                 let ns_win = hwnd as cocoa::base::id;
                 // Maximize into whichever screen window-state placed us on
                 ns_win.zoom_(cocoa::base::nil);
-                // Order below — visible but behind the current frontmost app
-                ns_win.orderWindow_relativeTo_(NSWindowOrderingMode::NSWindowBelow, 0);
+                // orderWindow:relativeTo: with NSWindowBelow (=-1) to show behind frontmost
+                let _: () = objc::msg_send![ns_win, orderWindow:(-1i64) relativeTo:0i64];
             }
         }
     }

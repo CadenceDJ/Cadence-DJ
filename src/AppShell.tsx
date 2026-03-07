@@ -44,8 +44,7 @@ export type ActiveLibrary = "all" | "rekordbox" | "serato";
 
 export interface HealthCounts {
   duplicates: number; quality: number; missingTags: number;
-  missingFiles: number; orphans: number; unknownArtists: number;
-  metadata: number;
+  missingFiles: number; orphans: number; unknownArtists: number; metadata: number;
 }
 export interface ScanState {
   status: "idle" | "running" | "done";
@@ -524,23 +523,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         await invoke("set_quality_threshold", { threshold: qt });
       } catch { /* non-fatal */ }
 
-      // Phase 1: analyze_libraries (emits events at 5→95%)
-      const baseCounts = await invoke<HealthCounts>("analyze_libraries");
+      // Single-pass analysis — Rust emits granular progress across 6 phases
+      const finalCounts = await invoke<HealthCounts>("analyze_libraries");
       if (scanAbortRef.current) { unlisten(); return; }
-      setHealthCounts(baseCounts);
-
-      // Phase 2: detect duplicates (96→99%)
-      setScanState({ status: "running", progress: 96, phase: "Detecting duplicates…" });
-      const dupResult = await invoke<{ clusters: unknown[]; totalScanned: number }>("detect_duplicates");
-      if (scanAbortRef.current) { unlisten(); return; }
-      const finalCounts = { ...baseCounts, duplicates: dupResult.clusters.length };
       setHealthCounts(finalCounts);
 
       // Pause at 100% so user sees it before switching to done
       setScanState({ status: "running", progress: 100, phase: "Complete" });
       await new Promise(r => setTimeout(r, 800));
       setScanState({ status: "done", progress: 100, phase: "Complete" });
-      const total = Object.values(finalCounts).reduce((a, b) => a + b, 0);
+      const total = Object.values(finalCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
       toast.success(`Analysis complete — ${total} issue${total !== 1 ? "s" : ""} found`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);

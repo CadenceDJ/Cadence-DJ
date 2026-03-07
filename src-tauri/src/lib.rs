@@ -727,6 +727,7 @@ struct HealthCounts {
     orphans: usize,
     #[serde(rename = "unknownArtists")]
     unknown_artists: usize,
+    metadata: usize,
 }
 
 #[derive(serde::Serialize, Clone)]
@@ -770,6 +771,7 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
         missing_files: 0,
         orphans: 0,
         unknown_artists: 0,
+        metadata: 0,
     };
 
     // Progress helper — emits granular per-track progress within each phase.
@@ -992,17 +994,47 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
     }
 
     // ── Phase 5: Orphaned Tracks (66.7 – 83.3%) ──
-    // Check for tracks that exist on disk but aren't in any playlist
+    // Find audio files in ~/Music NOT referenced by any library
     emit("Checking for orphaned tracks…", slice * 4.0);
-    for (i, t) in all_tracks.iter().enumerate() {
+    // Also count unknown artists while iterating
+    for t in all_tracks.iter() {
         if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
             counts.unknown_artists += 1;
         }
-        // Orphan detection: files in music dirs not referenced by either library
-        // (placeholder — full orphan scan would need directory walk)
-        if i % throttle == 0 {
-            let pct = slice * 4.0 + (i as f32 / track_count as f32) * slice;
-            emit("Checking for orphaned tracks…", pct);
+    }
+    // Real orphan detection: walk ~/Music (bounded depth + count)
+    {
+        let known_paths: HashSet<String> = all_tracks.iter()
+            .map(|t| t.file_path.clone())
+            .collect();
+        let music_dir = format!("{}/Music", home);
+        let audio_exts = ["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "wma", "alac"];
+        if std::path::Path::new(&music_dir).exists() {
+            let entries: Vec<walkdir::DirEntry> = walkdir::WalkDir::new(&music_dir)
+                .max_depth(4)
+                .into_iter()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_type().is_file())
+                .filter(|e| {
+                    e.path().extension()
+                        .and_then(|ext| ext.to_str())
+                        .map(|ext| audio_exts.contains(&ext.to_lowercase().as_str()))
+                        .unwrap_or(false)
+                })
+                .take(5000) // bounded to avoid stalling on huge dirs
+                .collect();
+            let total_entries = entries.len();
+            let entry_throttle = (total_entries / 30).max(1);
+            for (i, entry) in entries.iter().enumerate() {
+                let path = entry.path().to_string_lossy().to_string();
+                if !known_paths.contains(&path) {
+                    counts.orphans += 1;
+                }
+                if i % entry_throttle == 0 {
+                    let pct = slice * 4.0 + (i as f32 / total_entries as f32) * slice;
+                    emit("Checking for orphaned tracks…", pct);
+                }
+            }
         }
     }
 
@@ -1025,9 +1057,7 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
             emit("Analyzing beat grids…", pct);
         }
     }
-    // Store metadata count in the orphans field temporarily
-    // (metadata field doesn't exist in HealthCounts yet — using orphans for both)
-    let _ = metadata_issues; // TODO: add metadata field to HealthCounts
+    counts.metadata = metadata_issues as usize;
 
     emit("Finalizing…", 99.0);
 
@@ -2795,13 +2825,13 @@ fn get_device_name() -> String {
 
 #[tauri::command]
 fn play_completion_sound() {
-    let path = "/Users/nadim/Splice/sounds/packs/Smart U.I./Smart_UI/One_Shots/User_Interface/Button/ESM_One_Shot_FX_Interface_Button_Clean_03_Short_Confirmed_Menu_Pressed_Cm.wav";
+    // macOS system sound for completion feedback
     #[cfg(target_os = "macos")]
     {
-        let _ = std::process::Command::new("afplay").arg(path).spawn();
+        let _ = std::process::Command::new("afplay")
+            .arg("/System/Library/Sounds/Glass.aiff")
+            .spawn();
     }
-    #[cfg(not(target_os = "macos"))]
-    let _ = path;
 }
 
 /// Show or toggle the tray panel window, positioning it at the right screen edge.
@@ -2851,9 +2881,13 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
     let entries =
         std::fs::read_dir(src).map_err(|e| format!("readdir {}: {}", src.display(), e))?;
     for entry in entries.flatten() {
-        let ft = entry
-            .file_type()
-            .unwrap_or_else(|_| std::fs::metadata(entry.path()).unwrap().file_type());
+        let ft = match entry.file_type() {
+            Ok(ft) => ft,
+            Err(_) => match std::fs::metadata(entry.path()) {
+                Ok(m) => m.file_type(),
+                Err(_) => continue,
+            },
+        };
         let dest = dst.join(entry.file_name());
         if ft.is_dir() {
             copy_dir_recursive(&entry.path(), &dest)?;
@@ -4399,7 +4433,8 @@ pub fn run() {
             // setting a "restore-from-maximize" size tied to the primary display,
             // which would cause an unexpected size jump when the user later
             // unmaximizes on a different display.
-            let window = app.get_webview_window("main").unwrap();
+            let window = app.get_webview_window("main")
+                .expect("main window must exist at setup");
             #[cfg(target_os = "macos")]
             {
                 use cocoa::appkit::{NSApp, NSApplication, NSWindow, NSWindowCollectionBehavior};
@@ -4411,7 +4446,10 @@ pub fn run() {
                     // Activate app (bring to front) — needed because window starts hidden
                     NSApp().activateIgnoringOtherApps_(YES);
 
-                    let ns_window = window.ns_window().unwrap() as id;
+                    let ns_window = match window.ns_window() {
+                        Ok(w) => w as id,
+                        Err(_) => { return Ok(()); }
+                    };
                     ns_window.setCollectionBehavior_(
                         NSWindowCollectionBehavior::NSWindowCollectionBehaviorFullScreenPrimary
                         | NSWindowCollectionBehavior::NSWindowCollectionBehaviorManaged
@@ -4593,7 +4631,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
-                    window.hide().unwrap();
+                    let _ = window.hide();
                     api.prevent_close();
                 }
             }

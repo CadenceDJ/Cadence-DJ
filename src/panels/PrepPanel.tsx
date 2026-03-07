@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { ActiveView } from "../AppShell";
+import { useToast } from "../components/Toast";
 import "./PrepPanel.css";
 
 interface Props { activeView: ActiveView; onNavigate?: (v: ActiveView) => void; }
@@ -81,6 +82,7 @@ function getUserPlan(): string | null {
 /* ── Component ── */
 
 export default function PrepPanel({ activeView: _ }: Props) {
+  const toast = useToast();
   const [isMax, setIsMax] = useState(false);
 
   useEffect(() => {
@@ -120,7 +122,7 @@ export default function PrepPanel({ activeView: _ }: Props) {
         {/* CTA */}
         <div className="pp-cta-area">
           {isMax ? (
-            <button className="pp-cta" onClick={() => alert("You have been added to the waitlist.")}>
+            <button className="pp-cta" onClick={() => toast.success("You've been added to the waitlist!")}>
               Join Waitlist
             </button>
           ) : (

@@ -110,12 +110,12 @@ async function refreshAccessToken(): Promise<boolean> {
 // ── Deep-link callback handler ───────────────────────────────
 
 function handleDeepLink(url: string) {
-  console.log("[auth] handleDeepLink called with:", url);
+  // [auth] handleDeepLink called with:", url);
   if (
     !url.startsWith("cadence://auth/callback") &&
     !url.startsWith("cadence://oauth/callback")
   ) {
-    console.log("[auth] URL doesn't match callback patterns, ignoring");
+    // [auth] URL doesn't match callback patterns, ignoring");
     return; // Not for us
   }
 
@@ -212,10 +212,10 @@ export function initAuthListener() {
   }
 
   listen<string>("deep-link-oauth", (event) => {
-    console.log("[auth] deep-link-oauth received:", event.payload);
+    // [auth] deep-link-oauth received:", event.payload);
     handleDeepLink(event.payload);
   });
-  console.log("[auth] deep-link-oauth listener registered");
+  // [auth] deep-link-oauth listener registered");
 }
 
 /**

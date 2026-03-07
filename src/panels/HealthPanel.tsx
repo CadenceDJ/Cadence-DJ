@@ -682,15 +682,18 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     }
   }, [bucket, persistLastApply]);
 
-  // Apply all duplicate cleanup actions
+  // Apply duplicate cleanup — scoped to selectedClusters when any are selected
   const applyDupActions = useCallback(async () => {
     setDupPhase("applying");
     setDupError(null);
-    // Collect paths by operation
+    // Collect paths by operation — only from selected clusters (or all if none selected)
     const srPaths: string[] = [];
     const rbPaths: string[] = [];
     const trashPaths: string[] = [];
-    for (const [cid, dec] of Object.entries(dupActions)) {
+    const scopedEntries = selectedClusters.size > 0
+      ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
+      : Object.entries(dupActions);
+    for (const [cid, dec] of scopedEntries) {
       const cluster = dupClusters.find(c => c.id === cid);
       if (!cluster) continue;
       for (const [idx, rem] of Object.entries(dec.removals)) {
@@ -765,7 +768,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setDupError(e?.message || String(e));
       setDupPhase("review");
     }
-  }, [dupActions, dupClusters, persistLastApply]);
+  }, [dupActions, dupClusters, selectedClusters, persistLastApply]);
 
   // ── Confirm-then-apply wrappers ─────────────────────────
   const confirmBeforeApplyBucket = useCallback(() => {
@@ -781,9 +784,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   }, [bucket, applyBucket]);
 
   const confirmBeforeApplyDup = useCallback(() => {
-    // Build BucketItem-style list from dupActions for the modal summary
+    // Build BucketItem-style list — scoped to selected clusters (or all if none selected)
     const items: BucketItem[] = [];
-    for (const [cid, dec] of Object.entries(dupActions)) {
+    const scopedEntries = selectedClusters.size > 0
+      ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
+      : Object.entries(dupActions);
+    for (const [cid, dec] of scopedEntries) {
       const c = dupClusters.find(cl => cl.id === cid);
       if (!c) continue;
       for (const [idx, rem] of Object.entries(dec.removals)) {
@@ -813,12 +819,17 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         applyDupActions();
       },
     });
-  }, [dupActions, dupClusters, applyDupActions]);
+  }, [dupActions, dupClusters, selectedClusters, applyDupActions]);
 
-  // Count total removals across all clusters
-  const dupRemovalCount = Object.values(dupActions).reduce((sum, dec) => {
-    return sum + Object.values(dec.removals).filter(r => r.removeFromRb || r.removeFromSr || r.moveToTrash).length;
-  }, 0);
+  // Count removals — scoped to selected clusters when any are selected
+  const dupRemovalCount = (() => {
+    const entries = selectedClusters.size > 0
+      ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
+      : Object.entries(dupActions);
+    return entries.reduce((sum, [, dec]) => {
+      return sum + Object.values(dec.removals).filter(r => r.removeFromRb || r.removeFromSr || r.moveToTrash).length;
+    }, 0);
+  })();
 
   // ── View transition key — triggers CSS animation on view change ──
   const viewKey = activeView === "health-duplicates" ? "dup"
@@ -1074,6 +1085,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 {dupError && <div className="hp-dup-error">{dupError}</div>}
                 <div className="hp-dup-actionbar-summary">
                   {dupRemovalCount} track{dupRemovalCount !== 1 ? "s" : ""} will be affected
+                  {selectedClusters.size > 0 && ` (${selectedClusters.size} cluster${selectedClusters.size !== 1 ? "s" : ""} selected)`}
                 </div>
                 <div className="hp-dup-actionbar-btns">
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>

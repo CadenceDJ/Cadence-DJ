@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { API_BASE } from "../config";
 
 // ── Types ─────────────────────────────────────────────────────
 interface Profile { display_name: string; avatar_url?: string; plan?: string; followers?: number; }
@@ -26,7 +27,7 @@ interface AnalysisResult {
   service_counts: Record<string,number>; top_results: TrackResult[];
 }
 
-const API = "http://localhost:8000";
+const API = API_BASE;
 
 const PLATFORMS = [
   { id: "apple",      label: "Apple Music", color: "#FC3C44", hasApi: true,  alwaysOn: true  },
@@ -587,7 +588,7 @@ export default function StoresPanel() {
           <div className="stores-subtitle">Search platforms · Fix track metadata · Cross-analyze your library</div>
         </div>
         <div className="stores-header-pills">
-          {PLATFORMS.filter(p => !p.alwaysOn && !p.hasApi === false).slice(0,3).map(p => (
+          {PLATFORMS.filter(p => !p.alwaysOn && p.hasApi !== false).slice(0,3).map(p => (
             isConnected(p.id)
               ? <div key={p.id} className="stores-header-pill connected" style={{"--pill-color": p.color} as any}>
                   <span className="stores-header-pill-dot" style={{ background: p.color }}/>
@@ -625,7 +626,7 @@ export default function StoresPanel() {
             style={tab === p.id ? {"--tab-color": p.color} as any : {}}
             onClick={() => { setTab(p.id); setResults([]); }}>
             {p.label}
-            {!p.alwaysOn && !p.hasApi === false && p.hasApi && (
+            {!p.alwaysOn && p.hasApi && (
               isConnected(p.id)
                 ? <span className="stores-tab-dot" style={{ background: p.color }}/>
                 : polling[p.id]

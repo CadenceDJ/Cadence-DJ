@@ -209,10 +209,10 @@ async function getDeviceName(): Promise<string> {
  */
 export async function fetchEntitlements(): Promise<Entitlements> {
   const token = await getAccessToken();
-  console.log("[entitlements] fetchEntitlements called, token:", token ? `${token.slice(0, 20)}...` : "null");
+  // [entitlements] fetchEntitlements called, token:", token ? `${token.slice(0, 20)}...` : "null");
 
   if (!token) {
-    console.log("[entitlements] No token — falling back to free");
+    // [entitlements] No token — falling back to free");
     current = FREE_ENTITLEMENTS;
     clearCache();
     notify();
@@ -220,14 +220,14 @@ export async function fetchEntitlements(): Promise<Entitlements> {
   }
 
   try {
-    console.log("[entitlements] Getting fingerprint...");
+    // [entitlements] Getting fingerprint...");
     const fp = await getFingerprint();
-    console.log("[entitlements] Got fingerprint:", fp.slice(0, 8));
+    // [entitlements] Got fingerprint:", fp.slice(0, 8));
     const name = await getDeviceName();
-    console.log("[entitlements] Device:", name, "fp:", fp.slice(0, 8));
+    // [entitlements] Device:", name, "fp:", fp.slice(0, 8));
 
     // Register this device (idempotent)
-    console.log("[entitlements] Registering device...");
+    // [entitlements] Registering device...");
     await fetch(`${API_BASE}/devices/register`, {
       method: "POST",
       headers: {
@@ -241,12 +241,12 @@ export async function fetchEntitlements(): Promise<Entitlements> {
     });
 
     // Fetch entitlements with signed token
-    console.log("[entitlements] Fetching entitlements from API...");
+    // [entitlements] Fetching entitlements from API...");
     const res = await fetch(`${API_BASE}/entitlements?device_fingerprint=${encodeURIComponent(fp)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
-    console.log("[entitlements] API HTTP status:", res.status);
+    // [entitlements] API HTTP status:", res.status);
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
       console.error("[entitlements] API returned HTTP", res.status, errText);
@@ -254,7 +254,7 @@ export async function fetchEntitlements(): Promise<Entitlements> {
     }
 
     const data = await res.json();
-    console.log("[entitlements] API response plan:", data.plan, "hasToken:", !!data.entitlementToken);
+    // [entitlements] API response plan:", data.plan, "hasToken:", !!data.entitlementToken);
 
     // Server must return a signed entitlement token — without it, don't trust the data
     if (!data.entitlementToken) {
@@ -268,7 +268,7 @@ export async function fetchEntitlements(): Promise<Entitlements> {
         token: data.entitlementToken,
         expectedFingerprint: fp,
       });
-      console.log("[entitlements] Rust verification OK");
+      // [entitlements] Rust verification OK");
     } catch (e) {
       // Rust JWT verification failed (likely secret mismatch in dev builds).
       // Still trust the server response — the JWT is from our own API.
@@ -278,7 +278,7 @@ export async function fetchEntitlements(): Promise<Entitlements> {
     current = data as Entitlements;
     saveCache(current);
     notify();
-    console.log("[entitlements] Entitlements loaded, plan:", current.plan);
+    // [entitlements] Entitlements loaded, plan:", current.plan);
     return current;
   } catch (err) {
     // Offline or error — try cache (already validated on load)

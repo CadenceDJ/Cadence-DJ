@@ -7,8 +7,8 @@ interface SplashProps {
   onPreload?: () => Promise<void>;
 }
 
-const MIN_SPLASH_MS   = 6000;   // minimum time before "ready" state appears
-const MAX_SPLASH_MS   = 15000;  // hard cap
+const MIN_SPLASH_MS   = 2500;   // minimum time before "ready" state appears
+const MAX_SPLASH_MS   = 10000;  // hard cap
 const EXIT_DURATION   = 600;
 
 /* Module-level guard — survives React strict-mode double-mount */
@@ -41,12 +41,10 @@ function playSplashChime() {
 }
 
 const LOAD_MESSAGES = [
-  { text: "Warming up the decks…",                     at: 0    },
-  { text: "Crate digging at light speed…",             at: 1500 },
-  { text: "Checking your library taste…",              at: 2800 },
-  { text: "Taste check complete. Solid.",              at: 3800 },
-  { text: "Found that track from that party in 2019.", at: 4800 },
-  { text: "Consulting the Camelot Wheel…",             at: 5500 },
+  { text: "Warming up the decks…",             at: 0    },
+  { text: "Crate digging at light speed…",     at: 800  },
+  { text: "Checking your library taste…",      at: 1500 },
+  { text: "Taste check complete. Solid.",      at: 2200 },
 ];
 
 export default function Splash({ onDone, onPreload }: SplashProps) {

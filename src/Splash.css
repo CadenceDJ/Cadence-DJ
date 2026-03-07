@@ -38,8 +38,10 @@
 .splash-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(120px);
+  filter: blur(80px);
   pointer-events: none;
+  will-change: transform, opacity;
+  transform: translateZ(0);
 }
 .splash-orb.a {
   width: 60vw; height: 60vw;
@@ -99,6 +101,8 @@
   border: 1px solid rgba(232, 169, 62, 0.15);
   animation: ringPulse 3.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   pointer-events: none;
+  will-change: transform, opacity;
+  transform: translateZ(0);
 }
 .splash-ring:nth-child(2) { width: 220px; height: 220px; animation-delay: 0.6s; }
 .splash-ring:nth-child(3) { width: 340px; height: 340px; animation-delay: 1.0s; border-color: rgba(216, 92, 116, 0.10); }
@@ -313,14 +317,15 @@
   width: 600px; height: 600px;
   pointer-events: none;
   z-index: 0;
-  transform: translate(-50%, -50%);
+  transform: translate(-50%, -50%) translateZ(0);
   background: radial-gradient(circle,
     rgba(216,92,116,0.07) 0%,
     rgba(232,169,62,0.035) 20%,
     rgba(102,86,178,0.025) 40%,
     transparent 65%
   );
-  filter: blur(30px);
+  filter: blur(20px);
+  will-change: left, top;
   transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), top 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 

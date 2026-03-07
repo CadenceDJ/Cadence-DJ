@@ -1410,7 +1410,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
         {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
         <div className="lp-statusbar-divider"/>
-        <span>Cadence v0.5.3</span>
+        <span>Cadence v0.6.0</span>
       </div>
 
       {/* ══ COLUMN PICKER (right-click overlay) ══ */}

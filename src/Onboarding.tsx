@@ -138,18 +138,18 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
   const isDark = theme === "auto" ? systemDark : theme === "dark";
 
-  // Theme palette
+  // Theme palette — light mode uses warm gray tones (not cool white)
   const c = {
-    bg: isDark ? "#0a0a0f" : "#f2f2f7",
-    text: isDark ? "#fff" : "#1c1c1e",
-    sub: isDark ? "rgba(255,255,255,0.5)" : "rgba(0,0,0,0.55)",
-    muted: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.4)",
-    faint: isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.2)",
-    glassBg: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.05)",
-    glassBorder: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.12)",
-    divider: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.08)",
-    dividerFaint: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.05)",
-    pillBg: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.07)",
+    bg: isDark ? "#0a0a0f" : "#e8e6e1",
+    text: isDark ? "#fff" : "#1a1a1e",
+    sub: isDark ? "rgba(255,255,255,0.5)" : "rgba(30,30,30,0.6)",
+    muted: isDark ? "rgba(255,255,255,0.3)" : "rgba(30,30,30,0.45)",
+    faint: isDark ? "rgba(255,255,255,0.15)" : "rgba(30,30,30,0.2)",
+    glassBg: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.04)",
+    glassBorder: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.10)",
+    divider: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.07)",
+    dividerFaint: isDark ? "rgba(255,255,255,0.02)" : "rgba(0,0,0,0.04)",
+    pillBg: isDark ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.06)",
   };
 
   const glass: React.CSSProperties = {
@@ -276,10 +276,10 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       )}
 
       {/* Background orbs */}
-      <div style={{ position: "absolute", inset: 0, zIndex: 0, pointerEvents: "none", opacity: isDark ? 1 : 0.2, transition: "opacity 0.5s" }} aria-hidden>
+      <div style={{ position: "absolute", inset: 0, zIndex: 0, pointerEvents: "none", opacity: isDark ? 1 : 0.35, transition: "opacity 0.5s" }} aria-hidden>
         <div style={{ position: "absolute", borderRadius: "50%", filter: "blur(80px)", width: 320, height: 320, top: "-10%", left: "10%", background: "radial-gradient(circle, rgba(232,169,62,0.18), transparent 70%)", transform: `translate(${(mousePos.x-50)*0.3}px, ${(mousePos.y-50)*0.3}px)`, transition: "transform 0.3s ease-out" }} />
         <div style={{ position: "absolute", borderRadius: "50%", filter: "blur(80px)", width: 280, height: 280, bottom: "-5%", right: "15%", background: "radial-gradient(circle, rgba(102,86,178,0.15), transparent 70%)", transform: `translate(${(mousePos.x-50)*-0.2}px, ${(mousePos.y-50)*-0.2}px)`, transition: "transform 0.3s ease-out" }} />
-        <div style={{ position: "absolute", inset: 0, background: isDark ? "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.5) 100%)" : "radial-gradient(ellipse at center, transparent 40%, rgba(255,255,255,0.5) 100%)" }} />
+        <div style={{ position: "absolute", inset: 0, background: isDark ? "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.5) 100%)" : "radial-gradient(ellipse at center, transparent 40%, rgba(200,195,185,0.4) 100%)" }} />
       </div>
 
       {/* Titlebar drag zone (native traffic lights via titleBarStyle: Overlay) */}
@@ -434,21 +434,35 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 </div>
               ))}
             </div>
-            {/* Camelot wheel preview */}
-            <div style={{ ...glass, padding: "16px 24px", width: "100%", marginTop: 4 }}>
-              <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 1, textTransform: "uppercase", textAlign: "center", marginBottom: 12 }}>Full Camelot Wheel</div>
-              <div style={{ display: "flex", justifyContent: "center", gap: 6, flexWrap: "wrap" }}>
+            {/* Camelot wheel preview — 3-row layout */}
+            <div style={{ ...glass, padding: "18px 24px 20px", width: "100%", marginTop: 4 }}>
+              <div style={{ fontSize: 10, color: c.muted, fontWeight: 600, letterSpacing: 1, textTransform: "uppercase", textAlign: "center", marginBottom: 14 }}>Full Camelot Wheel</div>
+              {/* Row 1: Camelot A (minor) */}
+              <div style={{ display: "flex", justifyContent: "center", gap: 0 }}>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map(n => {
+                  const clr = camelotColor(`${n}A`);
+                  return <div key={n} style={{ flex: 1, textAlign: "center", fontSize: 14, fontWeight: 800, color: clr, textShadow: `0 0 10px ${clr}44`, padding: "4px 0" }}>{n}A</div>;
+                })}
+              </div>
+              {/* Row 2: Camelot B (major) */}
+              <div style={{ display: "flex", justifyContent: "center", gap: 0, marginTop: 8 }}>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map(n => {
+                  const clr = camelotColor(`${n}B`);
+                  return <div key={n} style={{ flex: 1, textAlign: "center", fontSize: 14, fontWeight: 800, color: clr, textShadow: `0 0 10px ${clr}44`, padding: "4px 0" }}>{n}B</div>;
+                })}
+              </div>
+              {/* Divider */}
+              <div style={{ height: 1, background: c.divider, margin: "10px 0" }} />
+              {/* Row 3: Musical keys in Camelot order */}
+              <div style={{ display: "flex", justifyContent: "center", gap: 0 }}>
                 {Array.from({ length: 12 }, (_, i) => i + 1).map(n => {
                   const clr = camelotColor(`${n}A`);
                   const musA = toMusical(`${n}A`);
                   const musB = toMusical(`${n}B`);
                   return (
-                    <div key={n} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, minWidth: 48 }}>
-                      <div style={{ fontSize: 13, fontWeight: 800, color: clr, textShadow: `0 0 10px ${clr}44` }}>{n}A</div>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: clr, opacity: 0.7 }}>{musA}</div>
-                      <div style={{ width: 16, height: 1, background: c.divider, margin: "2px 0" }} />
-                      <div style={{ fontSize: 13, fontWeight: 800, color: clr, textShadow: `0 0 10px ${clr}44` }}>{n}B</div>
-                      <div style={{ fontSize: 10, fontWeight: 600, color: clr, opacity: 0.7 }}>{musB}</div>
+                    <div key={n} style={{ flex: 1, textAlign: "center", display: "flex", flexDirection: "column", gap: 2 }}>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: clr, opacity: 0.8 }}>{musA}</div>
+                      <div style={{ fontSize: 11, fontWeight: 600, color: clr, opacity: 0.8 }}>{musB}</div>
                     </div>
                   );
                 })}
@@ -459,55 +473,53 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
         {/* ═══ STEP 3: WHAT MATTERS MOST ═══ */}
         {step === 4 && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 16, width: "100%", maxWidth: 820 }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 20, width: "100%", maxWidth: 1000 }}>
             <div style={{ textAlign: "center" }}>
-              <h2 style={{ fontSize: 30, fontWeight: 700, margin: "0 0 6px" }}>What Matters Most?</h2>
-              <p style={{ fontSize: 15, fontWeight: 600, margin: "0 0 4px", color: c.text }}>Pick up to 3 features to prioritize.</p>
-              <p style={{ fontSize: 13, color: c.sub, margin: 0, lineHeight: 1.4 }}>Cadence will highlight these tools when you launch.</p>
+              <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>What Matters Most?</h2>
+              <p style={{ fontSize: 16, fontWeight: 600, margin: "0 0 4px", color: c.text }}>Pick up to 3 features to prioritize.</p>
+              <p style={{ fontSize: 14, color: c.sub, margin: 0, lineHeight: 1.4 }}>Cadence will highlight these tools when you launch.</p>
             </div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, width: "100%" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, width: "100%" }}>
               {FEATURES.map(f => {
                 const locked = isLocked(f.minPlan);
                 const soon = f.comingSoon;
                 const on = selectedFeatures.includes(f.id);
                 const maxed = selectedFeatures.length >= 3 && !on;
-                const disabled = locked || maxed || soon;
+                const disabled = locked || maxed;
+                const soonOnly = soon && !locked;
                 return (
                   <div key={f.id} style={{
-                    ...glass, padding: "18px 14px", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center",
-                    gap: 8, cursor: disabled ? "not-allowed" : "pointer",
-                    opacity: soon ? 0.35 : disabled ? (locked ? 0.45 : 0.3) : 1,
+                    ...glass, padding: "24px 18px", display: "flex", flexDirection: "column", alignItems: "center", textAlign: "center",
+                    gap: 10, cursor: (disabled || soon) ? "not-allowed" : "pointer",
+                    opacity: soon ? 0.55 : disabled ? (locked ? 0.45 : 0.3) : 1,
                     position: "relative", transition: "all 0.25s",
-                    ...(on && !disabled ? { borderColor: `${f.color}60`, background: `${f.color}0c`, boxShadow: `0 0 20px ${f.color}15` } : {}),
-                  }} onClick={() => { if (!disabled) toggleFeature(f.id); }}>
-                    {/* Nav icon from sidebar */}
+                    ...(soonOnly ? { borderStyle: "dashed" } : {}),
+                    ...(on && !disabled && !soon ? { borderColor: `${f.color}60`, background: `${f.color}0c`, boxShadow: `0 0 20px ${f.color}15` } : {}),
+                  }} onClick={() => { if (!disabled && !soon) toggleFeature(f.id); }}>
                     <div style={{
-                      width: 44, height: 44, borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center",
+                      width: 48, height: 48, borderRadius: 14, display: "flex", alignItems: "center", justifyContent: "center",
                       background: on ? `${f.color}20` : `${f.color}10`, color: f.color,
-                      fontSize: 20, transition: "all 0.25s",
-                      filter: (locked || soon) ? "grayscale(0.6)" : "none",
+                      fontSize: 22, transition: "all 0.25s",
+                      filter: locked ? "grayscale(0.6)" : "none",
                       boxShadow: on ? `0 0 16px ${f.color}30` : "none",
                     }}>
                       {locked
-                        ? <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3"/><path d="M5 7V5a3 3 0 016 0v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
+                        ? <svg width="18" height="18" viewBox="0 0 16 16" fill="none"><rect x="3" y="7" width="10" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3"/><path d="M5 7V5a3 3 0 016 0v2" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round"/></svg>
                         : f.icon
                       }
                     </div>
-                    {/* Label + badges */}
-                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                      <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>{f.label}</span>
+                    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
+                      <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.2 }}>{f.label}</span>
                       {f.minPlan && !soon && <PlanBadge tier={f.minPlan} />}
-                      {soon && <span style={{ fontSize: 9, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", padding: "2px 7px", borderRadius: 6, background: "rgba(255,255,255,0.06)", color: c.muted, border: `1px solid ${c.faint}` }}>Coming Soon</span>}
+                      {soon && <span style={{ fontSize: 9, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 6, background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)", color: c.muted, border: `1px dashed ${c.faint}` }}>Coming Soon</span>}
                     </div>
-                    <div style={{ fontSize: 11, color: c.muted, lineHeight: 1.35 }}>{f.sub}</div>
-                    {/* Check mark */}
-                    {on && !disabled && <div style={{ position: "absolute", top: 8, right: 8, width: 20, height: 20, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, color: "#fff", fontWeight: 800, background: f.color, boxShadow: `0 0 8px ${f.color}50` }}>✓</div>}
-                    {locked && !soon && <div style={{ position: "absolute", top: 8, right: 8, fontSize: 9, color: c.muted, fontWeight: 600 }}>Upgrade</div>}
+                    <div style={{ fontSize: 12, color: c.muted, lineHeight: 1.4 }}>{f.sub}</div>
+                    {on && !disabled && !soon && <div style={{ position: "absolute", top: 10, right: 10, width: 22, height: 22, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#fff", fontWeight: 800, background: f.color, boxShadow: `0 0 8px ${f.color}50` }}>✓</div>}
+                    {locked && !soon && <div style={{ position: "absolute", top: 10, right: 10, fontSize: 9, color: c.muted, fontWeight: 600 }}>Upgrade</div>}
                   </div>
                 );
               })}
             </div>
-            {/* Selection counter */}
             <div style={{ fontSize: 14, color: selectedFeatures.length > 0 ? c.sub : c.muted, fontWeight: 600, transition: "color 0.25s" }}>
               {selectedFeatures.length === 0 ? "Select your top features" : `${selectedFeatures.length} of 3 selected`}
             </div>
@@ -578,24 +590,56 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 })}
               </div>
               <div style={{ ...glass, width: "100%", overflow: "hidden" }}>
+                {/* Column headers */}
                 <div style={{ display: "flex", alignItems: "center", padding: "10px 20px", borderBottom: `1px solid ${c.divider}` }}>
                   <div style={{ flex: 3, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase" }}>Title</div>
-                  <div style={{ flex: 3, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase" }}>Artist</div>
-                  <div style={{ flex: 1, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", textAlign: "right" }}>BPM</div>
-                  <div style={{ width: 70, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", textAlign: "right" }}>Key</div>
+                  <div style={{ width: 1, alignSelf: "stretch", background: c.divider }} />
+                  <div style={{ flex: 3, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", paddingLeft: 12 }}>Artist</div>
+                  <div style={{ width: 1, alignSelf: "stretch", background: c.divider }} />
+                  <div style={{ width: 60, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", textAlign: "right" }}>BPM</div>
+                  <div style={{ width: 1, alignSelf: "stretch", background: c.divider, marginLeft: 8 }} />
+                  {keyFormat === "both" ? (
+                    <>
+                      <div style={{ width: 50, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", textAlign: "right" }}>Key</div>
+                      <div style={{ width: 1, alignSelf: "stretch", background: c.divider }} />
+                      <div style={{ width: 50, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", textAlign: "right" }}>M. Key</div>
+                    </>
+                  ) : (
+                    <div style={{ width: 70, fontSize: 11, fontWeight: 600, color: c.muted, letterSpacing: 0.5, textTransform: "uppercase", textAlign: "right" }}>Key</div>
+                  )}
                 </div>
+                {/* Track rows */}
                 {tracks.map((tk, i) => {
                   const h = density === "compact" ? 34 : density === "spacious" ? 52 : 42;
                   const fs = density === "compact" ? 13 : density === "spacious" ? 15 : 14;
                   const isActive = i === 0;
+                  const keyClr = camelotColor(tk.key);
+                  const musKey = toMusical(tk.key);
                   return (
                     <div key={i} style={{ display: "flex", alignItems: "center", padding: "0 20px", height: h, fontSize: fs, opacity: 1 - i * 0.03, borderBottom: i < 4 ? `1px solid ${c.dividerFaint}` : "none", transition: "height 0.5s cubic-bezier(0.22, 1, 0.36, 1)", cursor: "default", position: "relative", ...(isActive ? { background: isDark ? "rgba(216,92,116,0.06)" : "rgba(216,92,116,0.08)", boxShadow: "inset 3px 0 0 #D85C74" } : {}) }}>
                       <div style={{ flex: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 500 }}>{tk.title}</div>
-                      <div style={{ flex: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: c.sub }}>{tk.artist}</div>
-                      <div style={{ flex: 1, textAlign: "right", color: c.sub, fontVariantNumeric: "tabular-nums" }}>{tk.bpm}</div>
-                      <div style={{ width: 70, textAlign: "right", fontWeight: 700 }}>
-                        <span style={{ color: camelotColor(tk.key), fontSize: density === "compact" ? 13 : 14, fontWeight: 800, textShadow: `0 0 10px ${camelotColor(tk.key)}44` }}>{tk.key}</span>
-                      </div>
+                      <div style={{ width: 1, alignSelf: "stretch", background: c.dividerFaint }} />
+                      <div style={{ flex: 3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: c.sub, paddingLeft: 12 }}>{tk.artist}</div>
+                      <div style={{ width: 1, alignSelf: "stretch", background: c.dividerFaint }} />
+                      <div style={{ width: 60, textAlign: "right", color: c.sub, fontVariantNumeric: "tabular-nums" }}>{tk.bpm}</div>
+                      <div style={{ width: 1, alignSelf: "stretch", background: c.dividerFaint, marginLeft: 8 }} />
+                      {keyFormat === "both" ? (
+                        <>
+                          <div style={{ width: 50, textAlign: "right", fontWeight: 700 }}>
+                            <span style={{ color: keyClr, fontSize: density === "compact" ? 12 : 13, fontWeight: 800 }}>{tk.key}</span>
+                          </div>
+                          <div style={{ width: 1, alignSelf: "stretch", background: c.dividerFaint }} />
+                          <div style={{ width: 50, textAlign: "right", fontWeight: 700 }}>
+                            <span style={{ color: keyClr, fontSize: density === "compact" ? 12 : 13, fontWeight: 800 }}>{musKey}</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div style={{ width: 70, textAlign: "right", fontWeight: 700 }}>
+                          <span style={{ color: keyClr, fontSize: density === "compact" ? 13 : 14, fontWeight: 800, textShadow: `0 0 10px ${keyClr}44` }}>
+                            {keyFormat === "camelot" ? tk.key : musKey}
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -638,7 +682,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
           const colStyles: Record<string, { color: string; bg: string; border: string }> = {
             max:  { color: "#D85C74",  bg: "rgba(216,92,116,0.06)",  border: "rgba(216,92,116,0.25)" },
             pro:  { color: "#E8A93E",  bg: "rgba(232,169,62,0.04)",  border: "rgba(232,169,62,0.2)"  },
-            free: { color: "rgba(255,255,255,0.35)", bg: "transparent", border: c.glassBorder },
+            free: { color: isDark ? "rgba(255,255,255,0.35)" : "rgba(30,30,30,0.45)", bg: "transparent", border: c.glassBorder },
           };
           const fallbackPlans: PricingPlan[] = [
             { id: "max",  name: "Max",  monthly: "$14", annual: "$119", period: { monthly: "/mo", annual: "/yr" }, savings: "29%", badge: "Best value",   devices: "2 active Macs" },
@@ -660,52 +704,43 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
               : plan.charAt(0).toUpperCase() + plan.slice(1);
             const isPaid = plan !== "free";
             return (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 28, width: "100%", maxWidth: 480 }}>
-                {/* Cadence waveform logo */}
-                <div style={{ filter: "drop-shadow(0 4px 20px rgba(232,169,62,0.2))" }}>
-                  <svg width="64" height="64" viewBox="0 0 72 72" fill="none">
-                    <defs><linearGradient id="wb" x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#1a1428"/><stop offset="100%" stopColor="#0d0a14"/></linearGradient></defs>
-                    <rect width="72" height="72" rx="16" fill="url(#wb)"/><rect x=".5" y=".5" width="71" height="71" rx="15.5" stroke="rgba(255,255,255,0.08)"/>
-                    <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/><rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/><rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/><rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
-                  </svg>
-                </div>
-                {/* Cadence wordmark */}
-                <h1 style={{ fontSize: 44, fontWeight: 800, background: "linear-gradient(135deg, #E8A93E 0%, #D85C74 40%, #6656B2 60%, #E8A93E 100%)", backgroundSize: "200% 100%", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", margin: "-12px 0 0", letterSpacing: -1, lineHeight: 1, filter: isDark ? "drop-shadow(0 0 20px rgba(232,169,62,0.25))" : "drop-shadow(0 0 15px rgba(232,169,62,0.1))", animation: "wordmarkShine 3s ease-in-out infinite" }}>Cadence</h1>
-                {/* Avatar + greeting */}
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-                  <div style={{ width: 72, height: 72, borderRadius: "50%", background: "linear-gradient(135deg, #E8A93E, #D85C74)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28, fontWeight: 700, color: "#fff", boxShadow: "0 0 40px rgba(216,92,116,0.3)" }}>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "flex-end", width: "100%", maxWidth: 400, flex: 1, paddingBottom: "12vh" }}>
+                {/* Avatar + greeting — the focal point */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+                  <div style={{ width: 64, height: 64, borderRadius: "50%", background: "linear-gradient(135deg, #E8A93E, #D85C74)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 700, color: "#fff", boxShadow: "0 0 30px rgba(216,92,116,0.25)" }}>
                     {displayName[0].toUpperCase()}
                   </div>
-                  <h2 style={{ fontSize: 24, fontWeight: 700, margin: "0", letterSpacing: "-0.02em" }}>
+                  <h2 style={{ fontSize: 22, fontWeight: 700, margin: 0, letterSpacing: "-0.02em" }}>
                     Welcome back, {displayName}
                   </h2>
-                  <p style={{ fontSize: 14, color: c.muted, margin: 0 }}>
+                  <p style={{ fontSize: 13, color: c.muted, margin: 0 }}>
                     {isPaid ? `You're on the ${planName} plan. All features unlocked.` : "Your account is ready to go."}
                   </p>
-                </div>
-                {/* Plan badge */}
-                {isPaid && (
-                  <div style={{
-                    display: "inline-flex", alignItems: "center", gap: 8,
-                    padding: "10px 24px", borderRadius: 100,
-                    background: "linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.12))",
-                    border: "1px solid rgba(232,169,62,0.25)",
-                  }}>
-                    <span style={{ fontSize: 16 }}>✦</span>
-                    <span style={{ fontSize: 14, fontWeight: 600, background: "linear-gradient(135deg, #E8A93E, #D85C74)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-                      {planName}
-                    </span>
+                  {/* Plan badge — inline */}
+                  {isPaid && (
+                    <div style={{
+                      display: "inline-flex", alignItems: "center", gap: 6,
+                      padding: "6px 18px", borderRadius: 100, marginTop: 4,
+                      background: "linear-gradient(135deg, rgba(232,169,62,0.10), rgba(216,92,116,0.10))",
+                      border: "1px solid rgba(232,169,62,0.20)",
+                    }}>
+                      <span style={{ fontSize: 12 }}>✦</span>
+                      <span style={{ fontSize: 13, fontWeight: 600, background: "linear-gradient(135deg, #E8A93E, #D85C74)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+                        {planName}
+                      </span>
+                    </div>
+                  )}
+                  {/* Verified — subtle inline, not a card */}
+                  <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(40,200,64,0.7)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+                    <span style={{ fontSize: 12, color: c.muted }}>Account linked and verified</span>
                   </div>
-                )}
-                {/* Status card */}
-                <div style={{
-                  display: "flex", alignItems: "center", gap: 12,
-                  padding: "14px 20px", borderRadius: 14, width: "100%",
-                  background: "rgba(40,200,64,0.06)",
-                  border: "1px solid rgba(40,200,64,0.15)",
-                }}>
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="rgba(40,200,64,0.8)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-                  <span style={{ fontSize: 13, color: c.muted }}>Account linked and verified</span>
+                </div>
+                {/* Small Cadence branding — anchored lower */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: 48, opacity: 0.4 }}>
+                  <svg width="28" height="28" viewBox="0 0 72 72" fill="none">
+                    <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/><rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/><rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/><rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
+                  </svg>
                 </div>
               </div>
             );
@@ -714,7 +749,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
           const cellBase: React.CSSProperties = { textAlign: "center", padding: "4px 0", fontSize: 11 };
 
           return (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: "100%", maxWidth: 780, overflow: "auto", flex: 1 }}>
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: "100%", maxWidth: 960, overflow: "auto", flex: 1 }}>
               <Head title="Choose your plan" sub="Sign in or create an account to get started." />
 
               {/* ── Billing cycle toggle ── */}
@@ -733,10 +768,10 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
               </div>
 
               {/* ── Plan headers ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 140px)", width: "100%", gap: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 180px)", width: "100%", gap: 0 }}>
                 <div />
                 {cols.map(p => (
-                  <div key={p.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "12px 8px 8px", borderRadius: "12px 12px 0 0", background: p.bg, borderTop: `2px solid ${p.border}`, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, position: "relative" }}>
+                  <div key={p.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "16px 12px 10px", borderRadius: "12px 12px 0 0", background: p.bg, borderTop: `2px solid ${p.border}`, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, position: "relative" }}>
                     {p.badge && (
                       <div style={{ position: "absolute", top: -10, fontSize: 9, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", background: p.color, color: "#fff", padding: "2px 10px", borderRadius: 6 }}>{p.badge}</div>
                     )}
@@ -754,12 +789,12 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
               </div>
 
               {/* ── Feature rows ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 140px)", width: "100%", gap: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 180px)", width: "100%", gap: 0 }}>
                 {features.map(([label, free, pro, max], i) => {
                   const vals = [max, pro, free]; // column order: Max, Pro, Free
                   return (
                     <Fragment key={i}>
-                      <div style={{ padding: "5px 12px", fontSize: 11, fontWeight: 500, color: "rgba(255,255,255,0.75)", borderBottom: `1px solid ${c.divider}`, display: "flex", alignItems: "center" }}>{label}</div>
+                      <div style={{ padding: "6px 16px", fontSize: 12, fontWeight: 500, color: isDark ? "rgba(255,255,255,0.75)" : "rgba(30,30,30,0.75)", borderBottom: `1px solid ${c.divider}`, display: "flex", alignItems: "center" }}>{label}</div>
                       {vals.map((v, ci) => (
                         <div key={ci} style={{
                           ...cellBase,
@@ -767,7 +802,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                           borderLeft: `1px solid ${cols[ci].border}`,
                           borderRight: `1px solid ${cols[ci].border}`,
                           background: cols[ci].bg,
-                          color: v ? cols[ci].color : "rgba(255,255,255,0.15)",
+                          color: v ? cols[ci].color : (isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.15)"),
                           fontWeight: v ? 600 : 400,
                           fontSize: v ? 14 : 12,
                         }}>
@@ -780,17 +815,17 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
               </div>
 
               {/* ── CTA buttons row ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 140px)", width: "100%", gap: 0 }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 180px)", width: "100%", gap: 0 }}>
                 <div />
                 {cols.map(p => (
-                  <div key={p.id} style={{ padding: "8px 8px 12px", display: "flex", justifyContent: "center", background: p.bg, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, borderBottom: `1px solid ${p.border}`, borderRadius: "0 0 12px 12px" }}>
+                  <div key={p.id} style={{ padding: "10px 12px 14px", display: "flex", justifyContent: "center", background: p.bg, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, borderBottom: `1px solid ${p.border}`, borderRadius: "0 0 12px 12px" }}>
                     <button
                       onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/login?client=cadence-desktop&plan=${p.id}&billing=${billingCycle}` })}
                       style={{
                         width: "100%", padding: "9px 0", borderRadius: 8, border: "none",
                         fontFamily: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer",
-                        background: p.id !== "free" ? `linear-gradient(135deg, ${p.color}, ${p.id === "max" ? "#6656B2" : "#D85C74"})` : "rgba(255,255,255,0.06)",
-                        color: p.id !== "free" ? "#fff" : "rgba(255,255,255,0.5)",
+                        background: p.id !== "free" ? `linear-gradient(135deg, ${p.color}, ${p.id === "max" ? "#6656B2" : "#D85C74"})` : (isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)"),
+                        color: p.id !== "free" ? "#fff" : (isDark ? "rgba(255,255,255,0.5)" : "rgba(30,30,30,0.5)"),
                         transition: "all 0.2s", letterSpacing: "0.02em",
                       }}
                     >
@@ -816,8 +851,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
         {/* ═══ STEP 7: READY ═══ */}
         {step === 7 && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: "100%", maxWidth: 580, overflow: "auto", flex: 1 }}>
-            <div style={{ textAlign: "center", marginBottom: 20 }}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0, width: "100%", maxWidth: 580 }}>
+            <div style={{ textAlign: "center", marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
                 <svg width="56" height="56" viewBox="0 0 52 52" fill="none">
                   <defs><linearGradient id="rg" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#E8A93E"/><stop offset="50%" stopColor="#D85C74"/><stop offset="100%" stopColor="#6656B2"/></linearGradient></defs>

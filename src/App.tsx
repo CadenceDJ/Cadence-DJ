@@ -1,7 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { getCurrentWindow, currentMonitor } from "@tauri-apps/api/window";
-import { LogicalSize } from "@tauri-apps/api/dpi";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
 import Onboarding, { UserPreferences, DetectedLibrary } from "./Onboarding";
 import AppShell from "./AppShell";
@@ -18,37 +17,9 @@ import { ToastProvider } from "./components/Toast";
  */
 let _hasBooted = false;
 
-/** Prevents duplicate maximize calls on remount. */
-let _windowMaximized = false;
-
-/**
- * First launch: maximize (desktop zoom, NOT macOS full-screen Space).
- * Subsequent launches: window-state plugin restores the last position/size.
- */
-async function applyLaunchWindowMode(_mode: "onboarding" | "main") {
-  if (_windowMaximized) return;
-  _windowMaximized = true;
-
-  const win = getCurrentWindow();
-  await win.setFullscreen(false);   // ensure not in a macOS Space
-
-  // Only maximize on first-ever launch (no saved window state yet).
-  // The tauri-plugin-window-state handles restoration on subsequent launches.
-  if (!localStorage.getItem("cadence_window_inited")) {
-    try {
-      const mon = await currentMonitor();
-      if (mon) {
-        const factor = await win.scaleFactor();
-        const lw = Math.round(mon.size.width  / factor * 0.70);
-        const lh = Math.round(mon.size.height / factor * 0.70);
-        await win.setSize(new LogicalSize(Math.max(lw, 900), Math.max(lh, 580)));
-        await win.center();
-      }
-    } catch { /* non-fatal */ }
-    await win.maximize();
-    localStorage.setItem("cadence_window_inited", "1");
-  }
-}
+/* Window maximize is handled natively by Tauri config (maximized:true)
+   and tauri-plugin-window-state (restores last position/size).
+   No JS intervention needed — let macOS handle double-click, drag, etc. */
 
 const DEFAULT_PREFS: UserPreferences = {
   exportFormat: "both",
@@ -109,12 +80,17 @@ export default function App() {
   // ── Load persisted state (runs once, doesn't affect splash) ──
   useEffect(() => {
     initAuthListener();
-    // Show window and bring to front once React is mounted (starts hidden to avoid blank flash)
-    const win = getCurrentWindow();
-    win.show().then(() => {
-      win.setFocus().catch(() => {});
-      invoke("activate_app").catch(() => {});
-    }).catch(() => {});
+    // Show window after a brief delay so:
+    // 1. Splash screen content has painted (no blank flash)
+    // 2. window-state plugin has restored position (no wrong-monitor jump)
+    // Uses show_window_gentle (orderFrontRegardless) to avoid stealing focus
+    //   from whatever app the user is currently using.
+    setTimeout(() => {
+      invoke("show_window_gentle").catch(() => {
+        // Fallback to standard show if command not available
+        getCurrentWindow().show().catch(() => {});
+      });
+    }, 200);
     const done = localStorage.getItem("cadence_onboarded");
     if (done) {
       setOnboarded(true);
@@ -150,18 +126,7 @@ export default function App() {
     return () => mq.removeEventListener("change", h);
   }, [prefs.theme]);
 
-  // ── Apply window mode AFTER React commit + browser paint ──
-  useEffect(() => {
-    if (!ready || showSplash) return;          // still in splash or not ready
-
-    const mode = onboarded ? "main" : "onboarding";
-
-    // Defer to next frame so the new screen is already painted
-    const raf = requestAnimationFrame(() => {
-      applyLaunchWindowMode(mode);
-    });
-    return () => cancelAnimationFrame(raf);
-  }, [ready, showSplash, onboarded]);
+  // Window positioning handled natively by Tauri config + window-state plugin
 
   // ── Library detection ─────────────────────────────────
   const runDetect = useCallback(async (): Promise<DetectedLibrary[]> => {

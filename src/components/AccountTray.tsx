@@ -186,7 +186,7 @@ export default function AccountTray({
         {/* ── Footer ──────────────────────── */}
         <div className="at-footer">
           <span className="at-footer-brand">Cadence</span>
-          <span className="at-footer-version">v0.5.3</span>
+          <span className="at-footer-version">v0.6.0</span>
         </div>
       </div>
     </>

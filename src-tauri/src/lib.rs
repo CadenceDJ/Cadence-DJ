@@ -2602,6 +2602,26 @@ fn activate_app() {
     }
 }
 
+/// Show the window without stealing focus from the current app.
+/// Uses orderFrontRegardless instead of makeKeyAndOrderFront.
+#[tauri::command]
+fn show_window_gentle(window: tauri::Window) {
+    #[cfg(target_os = "macos")]
+    {
+        use cocoa::appkit::NSWindow;
+        if let Ok(hwnd) = window.ns_window() {
+            unsafe {
+                let ns_win = hwnd as cocoa::base::id;
+                ns_win.orderFrontRegardless();
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = window.show();
+    }
+}
+
 /// Resize the window to exact logical dimensions using native NSWindow APIs.
 /// Handles un-zooming (un-maximizing) first, which Tauri's JS API can miss
 /// on overlay title bar windows.
@@ -4231,6 +4251,7 @@ pub fn run() {
             open_url_fallback,
             close_browser_auth_tab,
             activate_app,
+            show_window_gentle,
             set_window_size,
             start_window_drag,
             toggle_maximize,

@@ -1,10 +1,9 @@
 import { ActiveView, HealthCounts, ScanState, TopTrack } from "../AppShell";
 import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
-import React, { useRef, useEffect, useState, useCallback, useMemo } from "react";
+import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
-import UpgradeGate from "../components/UpgradeGate";
 
 /* ── Per-cluster action decisions ──────────────────────────── */
 interface RemovalToggles {
@@ -29,90 +28,6 @@ interface Props {
   topTracks:   TopTrack[];
 }
 
-// ── Vinyl record hero ─────────────────────────────────────────
-function VinylHero({ containerRef }: { containerRef: React.RefObject<HTMLDivElement | null> }) {
-  const vinylRef  = useRef<HTMLDivElement>(null);
-  const targetX   = useRef(0);
-  const targetY   = useRef(0);
-  const currentX  = useRef(0);
-  const currentY  = useRef(0);
-  const rafId     = useRef<number | null>(null);
-
-  useEffect(() => {
-    const wrap = containerRef.current;
-    if (!wrap) return;
-
-    function animate() {
-      currentX.current += (targetX.current - currentX.current) * 0.12;
-      currentY.current += (targetY.current - currentY.current) * 0.12;
-      if (vinylRef.current) {
-        vinylRef.current.style.transform =
-          `perspective(600px) rotateX(${currentX.current}deg) rotateY(${currentY.current}deg)`;
-      }
-      if (
-        Math.abs(targetX.current - currentX.current) > 0.01 ||
-        Math.abs(targetY.current - currentY.current) > 0.01
-      ) {
-        rafId.current = requestAnimationFrame(animate);
-      } else {
-        rafId.current = null;
-      }
-    }
-
-    const onMove = (e: MouseEvent) => {
-      const rect = wrap.getBoundingClientRect();
-      const cx = rect.left + rect.width  / 2;
-      const cy = rect.top  + rect.height / 2;
-      targetX.current = ((e.clientY - cy) / (rect.height / 2)) * -7;
-      targetY.current = ((e.clientX - cx) / (rect.width  / 2)) *  7;
-      if (!rafId.current) rafId.current = requestAnimationFrame(animate);
-    };
-
-    const onLeave = () => {
-      targetX.current = 0;
-      targetY.current = 0;
-      if (!rafId.current) rafId.current = requestAnimationFrame(animate);
-    };
-
-    wrap.addEventListener("mousemove", onMove);
-    wrap.addEventListener("mouseleave", onLeave);
-    return () => {
-      wrap.removeEventListener("mousemove", onMove);
-      wrap.removeEventListener("mouseleave", onLeave);
-      if (rafId.current) cancelAnimationFrame(rafId.current);
-    };
-  }, [containerRef]);
-
-  return (
-    <div className="hp-vinyl-scene">
-      {/* Ground glow */}
-      <div className="hp-vinyl-glow" />
-
-      {/* Disc */}
-      <div className="hp-vinyl-disc" ref={vinylRef}>
-        {/* Grooves via repeating radial gradient */}
-        <div className="hp-vinyl-grooves" />
-
-        {/* Spinning iridescent layers */}
-        <div className="hp-vinyl-spin-layer hp-vinyl-spin-1" />
-        <div className="hp-vinyl-spin-layer hp-vinyl-spin-2" />
-
-        {/* Light sheen — static, follows 3D tilt */}
-        <div className="hp-vinyl-sheen" />
-
-        {/* Label — stays still */}
-        <div className="hp-vinyl-label">
-          <svg width="34" height="34" viewBox="0 0 20 20" fill="none" aria-hidden>
-            <rect x="1"  y="4"  width="3" height="12" rx="1.5" fill="white" opacity="0.90"/>
-            <rect x="6"  y="7"  width="3" height="7"  rx="1.5" fill="white" opacity="0.55"/>
-            <rect x="11" y="2"  width="3" height="16" rx="1.5" fill="white" opacity="1.00"/>
-            <rect x="16" y="5"  width="3" height="10" rx="1.5" fill="white" opacity="0.70"/>
-          </svg>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 // ── Scan ring SVG ─────────────────────────────────────────────
 function ScanRing({ progress }: { progress: number }) {
@@ -157,51 +72,111 @@ function ScanRing({ progress }: { progress: number }) {
   );
 }
 
-// ── Health score ring (mockup-style) ──────────────────────────
-function ScoreRing({ score = 76 }: { score?: number }) {
+// ── Health score ring (matches Library Health styling) ─────────
+function ScoreRing({ score = 76, verdictColor }: { score?: number; verdictColor?: string }) {
   const r = 44, c = 2 * Math.PI * r;
   const offset = c - (score / 100) * c;
+  const ringColor = verdictColor || "#4ade80";
   return (
     <div style={{ position: "relative", width: 110, height: 110, flexShrink: 0 }}>
       <svg width="110" height="110" viewBox="0 0 110 110">
         <circle cx="55" cy="55" r={r} fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
         <circle cx="55" cy="55" r={r} fill="none"
-          stroke="url(#scoreGrad)" strokeWidth="8" strokeLinecap="round"
+          stroke={ringColor} strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={offset}
           transform="rotate(-90 55 55)"
           style={{ transition: "stroke-dashoffset 1.2s ease" }}
         />
-        <defs>
-          <linearGradient id="scoreGrad" x1="0" y1="0" x2="110" y2="110" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#E8A93E" />
-            <stop offset="100%" stopColor="#6656B2" />
-          </linearGradient>
-        </defs>
       </svg>
       <div style={{
         position: "absolute", inset: 0,
         display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
       }}>
-        <span style={{ fontSize: 28, fontWeight: 800, color: "#fff", letterSpacing: "-0.03em" }}>{score}</span>
+        <span style={{ fontSize: 28, fontWeight: 800, color: verdictColor || "#fff", letterSpacing: "-0.03em" }}>{score}<small style={{ fontSize: 14, opacity: 0.7 }}>%</small></span>
         <span style={{ fontSize: 9, fontWeight: 600, color: "rgba(255,255,255,0.35)", textTransform: "uppercase", letterSpacing: "0.08em" }}>Score</span>
       </div>
     </div>
   );
 }
 
-// ── Simple spinning vinyl for results view ────────────────────
+// ── Cursor-reactive vinyl for results view ────────────────────
+// Tracks angular cursor position relative to disc center for turntable-style rotation
 function ResultsVinyl() {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const discRef = useRef<HTMLDivElement>(null);
+  const angle = useRef(0);        // current displayed rotation
+  const targetAngle = useRef(0);  // where cursor is driving it
+  const lastCursorAngle = useRef<number | null>(null);
+  const autoSpeed = useRef(0.3);  // auto-spin deg/frame
+  const hovering = useRef(false);
+  const rafId = useRef(0);
+
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    const disc = discRef.current;
+    if (!wrap || !disc) return;
+
+    const animate = () => {
+      if (hovering.current) {
+        // Smoothly follow cursor-driven angle
+        angle.current += (targetAngle.current - angle.current) * 0.12;
+      } else {
+        // Auto-spin when not hovering
+        angle.current += autoSpeed.current;
+        targetAngle.current = angle.current;
+      }
+      disc.style.transform = `rotate(${angle.current}deg)`;
+      rafId.current = requestAnimationFrame(animate);
+    };
+
+    const onMove = (e: MouseEvent) => {
+      const rect = wrap.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const cursorAngle = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+
+      if (!hovering.current) {
+        hovering.current = true;
+        lastCursorAngle.current = cursorAngle;
+        return;
+      }
+
+      if (lastCursorAngle.current !== null) {
+        let delta = cursorAngle - lastCursorAngle.current;
+        // Normalize to avoid jumps at ±180
+        if (delta > 180) delta -= 360;
+        if (delta < -180) delta += 360;
+        targetAngle.current += delta;
+      }
+      lastCursorAngle.current = cursorAngle;
+    };
+
+    const onLeave = () => {
+      hovering.current = false;
+      lastCursorAngle.current = null;
+    };
+
+    rafId.current = requestAnimationFrame(animate);
+    wrap.addEventListener("mousemove", onMove);
+    wrap.addEventListener("mouseleave", onLeave);
+    return () => {
+      wrap.removeEventListener("mousemove", onMove);
+      wrap.removeEventListener("mouseleave", onLeave);
+      cancelAnimationFrame(rafId.current);
+    };
+  }, []);
+
   return (
-    <div style={{
+    <div ref={wrapRef} style={{
       position: "relative", width: 200, height: 200,
       display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
     }}>
-      <div style={{
+      <div ref={discRef} style={{
         width: 180, height: 180, borderRadius: "50%",
         background: "conic-gradient(from 0deg, #1a1a2e 0deg, #0d0d1a 30deg, #1a1a2e 60deg, #0d0d1a 90deg, #1a1a2e 120deg, #0d0d1a 150deg, #1a1a2e 180deg, #0d0d1a 210deg, #1a1a2e 240deg, #0d0d1a 270deg, #1a1a2e 300deg, #0d0d1a 330deg, #1a1a2e 360deg)",
         boxShadow: "0 0 40px rgba(216,92,116,0.15), 0 0 80px rgba(102,86,178,0.08), inset 0 0 30px rgba(0,0,0,0.5)",
-        animation: "vinylSpin 8s linear infinite",
         display: "flex", alignItems: "center", justifyContent: "center",
+        willChange: "transform",
       }}>
         {[70, 58, 46].map((s, i) => (
           <div key={i} style={{
@@ -226,7 +201,7 @@ function ResultsVinyl() {
       <div style={{
         position: "absolute", inset: -10, borderRadius: "50%",
         background: "radial-gradient(circle, rgba(216,92,116,0.08) 60%, transparent 70%)",
-        animation: "glowPulse 3s ease-in-out infinite",
+        pointerEvents: "none",
       }} />
     </div>
   );
@@ -312,14 +287,14 @@ function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
   );
 }
 
-// ── Results-view health cards config ──────────────────────────
+// ── Results-view health cards config (matches Library Health MODULES order) ──
 const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string }[] = [
-  { view: "health-duplicates",    label: "Duplicates",    key: "duplicates",    color: "#E8A93E", icon: "⧉" },
-  { view: "health-quality",       label: "Low Quality",   key: "quality",       color: "#D85C74", icon: "▽" },
-  { view: "health-missing-tags",  label: "Missing Tags",  key: "missingTags",   color: "#6656B2", icon: "⊘" },
-  { view: "health-missing-files", label: "Missing Files",  key: "missingFiles",  color: "#ef4444", icon: "⚠" },
-  { view: "health-orphans",       label: "Orphaned",      key: "orphans",       color: "#00d4ff", icon: "◇" },
-  { view: "health-metadata",     label: "Metadata Fixer", key: "metadata",     color: "#C47AAC", icon: "✎" },
+  { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠" },
+  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉" },
+  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽" },
+  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘" },
+  { view: "health-orphans",       label: "Orphaned Tracks",  key: "orphans",       color: "#00d4ff", icon: "◇" },
+  { view: "health-metadata",     label: "Beat Grid",         key: "metadata",     color: "#E8A93E", icon: "♫" },
 ];
 
 // ── Health track type from Rust backend ──────────────────────
@@ -467,7 +442,6 @@ function HealthDrilldown({ activeView, onBack }: {
 // ── Main component ────────────────────────────────────────────
 export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, topTracks }: Props) {
   const isDone     = scan.status === "done";
-  const total      = Object.values(counts).reduce((a, b) => a + b, 0);
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
 
@@ -1212,15 +1186,13 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
                     Re-scan
                   </button>
-                  <UpgradeGate feature="duplicateRemoval" plan="pro">
-                    <button
+                  <button
                       className="hp-drill-btn hp-drill-btn-primary"
                       disabled={dupRemovalCount === 0}
                       onClick={confirmBeforeApplyDup}
                     >
                       Apply Cleanup
                     </button>
-                  </UpgradeGate>
                 </div>
               </div>
             </div>
@@ -1306,11 +1278,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={clearBucket}>
                 Clear
               </button>
-              <UpgradeGate feature="duplicateRemoval" plan="pro">
-                <button className="hp-drill-btn hp-drill-btn-primary" disabled={bucket.length === 0} onClick={confirmBeforeApplyBucket}>
-                  Apply Bucket
-                </button>
-              </UpgradeGate>
+              <button className="hp-drill-btn hp-drill-btn-primary" disabled={bucket.length === 0} onClick={confirmBeforeApplyBucket}>
+                Apply Bucket
+              </button>
             </div>
           </div>
         )}
@@ -1494,8 +1464,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           {/* Rich background */}
           <div className="hp-welcome-bg" />
 
-          {/* Vinyl with parallax */}
-          <VinylHero containerRef={welcomeRef} />
+          {/* Vinyl */}
+          <ResultsVinyl />
 
           {/* Text block */}
           <div className="hp-welcome-body">
@@ -1509,7 +1479,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
             {/* What gets checked — 3x2 balanced grid */}
             <div className="hp-welcome-checks">
-              {["Duplicate tracks", "Missing metadata", "Low quality audio", "Missing files", "Orphaned files", "Metadata conflicts"].map(label => (
+              {["Missing Files", "Duplicates", "Low Quality", "Missing Tags", "Orphaned Tracks", "Beat Grid"].map(label => (
                 <div key={label} className="hp-check-row">
                   <div className="hp-check-dot" />
                   <span>{label}</span>
@@ -1541,9 +1511,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
       {/* ── Results — mockup-style layout ── */}
       {isDone && (() => {
+        // Weighted score: each category gets equal weight (100/6 pts)
+        const catKeys = RESULT_CARDS.map(c => c.key);
+        const catWeight = 100 / catKeys.length;
         const healthScore = totalTracks > 0
-          ? Math.max(0, Math.round(100 - (total / totalTracks) * 300))
-          : 76;
+          ? Math.round(catKeys.reduce((sum, k) => {
+              const affected = counts[k] ?? 0;
+              const ratio = Math.min(affected / totalTracks, 1);
+              return sum + catWeight * (1 - ratio);
+            }, 0))
+          : 100;
+        const totalIssues = catKeys.reduce((sum, k) => sum + (counts[k] ?? 0), 0);
+        const issueAreas = RESULT_CARDS.filter(c => (counts[c.key] ?? 0) > 0).length;
+        const verdictColor = healthScore >= 50 ? "#4ade80" : healthScore > 25 ? "#E8A93E" : "#ef4444";
+        const verdict = healthScore >= 50 ? "Great!" : healthScore > 25 ? "Warning" : "Critical";
         return (
           <div style={{ flex: 1, overflowY: "auto", padding: 28, position: "relative", zIndex: 1 }}>
             {/* Hero: Vinyl + ScoreRing + text */}
@@ -1552,17 +1533,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 <ResultsVinyl />
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 20, marginBottom: 8 }}>
-                    <ScoreRing score={Math.max(20, Math.min(99, healthScore))} />
+                    <ScoreRing score={healthScore} verdictColor={verdictColor} />
                     <div>
                       <div className="health-hero-title">Library Health</div>
                       <div className="health-hero-sub">
-                        Your library is in {healthScore >= 80 ? "great" : healthScore >= 60 ? "good" : "fair"} shape.
-                        {" "}{total.toLocaleString()} items need attention — mostly
-                        missing tags and a handful of duplicate files.
+                        {totalIssues === 0
+                          ? "Your library is in perfect shape."
+                          : `${totalIssues.toLocaleString()} issue${totalIssues !== 1 ? "s" : ""} across ${issueAreas} area${issueAreas !== 1 ? "s" : ""} need attention.`}
+                      </div>
+                      <div className="health-hero-verdict" style={{ color: verdictColor, fontWeight: 700, fontSize: 13, marginTop: 2 }}>
+                        {verdict}
                       </div>
                     </div>
                   </div>
-                  <button className="health-btn" onClick={onStartScan}>Run Full Analysis</button>
+                  <button className="health-btn" onClick={() => onNavigate("library-health")}>Re-scan Library</button>
                 </div>
               </div>
             </div>

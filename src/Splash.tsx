@@ -7,7 +7,7 @@ interface SplashProps {
   onPreload?: () => Promise<void>;  // async work that must finish before leaving splash
 }
 
-const MIN_SPLASH_MS   = 2800;   // minimum visual time
+const MIN_SPLASH_MS   = 8000;   // cinematic intro — a few fun messages then go
 const MAX_SPLASH_MS   = 15000;  // hard cap — don't wait forever
 const EXIT_DURATION   = 600;
 
@@ -43,23 +43,23 @@ function playSplashChime() {
 // 18 messages × ~1.5s each ≈ 28s — every message lands, nothing lingers
 const LOAD_MESSAGES = [
   { text: "Warming up the decks…",                                    at: 0     },
-  { text: "Crate digging at light speed…",                            at: 1600  },
-  { text: "Checking if Aphex Twin is in your library…",               at: 3200  },
-  { text: "He's not. That's okay.",                                   at: 4900  },
-  { text: "Neither is Burial. We checked twice.",                     at: 6400  },
-  { text: "Checking for any Kanye albums…",                           at: 7900  },
-  { text: "None found. Library quality: excellent.",                  at: 9400  },
-  { text: "Compiling your life choices in 128 BPM…",                 at: 11000 },
-  { text: "Found it. That track you forgot about.",                   at: 12600 },
-  { text: "The one from that party in 2019.",                         at: 14000 },
-  { text: "The one that WENT OFF at 3am.",                            at: 15400 },
-  { text: "Calculating 127 possible transitions…",                    at: 16800 },
-  { text: "Downloading unreleased IDs…",                              at: 18100 },
-  { text: "Just kidding.",                                            at: 19400 },
-  { text: "Running final quality check on your taste…",              at: 20800 },
-  { text: "Taste check complete. Solid.",                             at: 22200 },
-  { text: "Consulting the Camelot Wheel one last time…",             at: 23800 },
-  { text: "Ready when you are.",                                     at: 25400 },
+  { text: "Crate digging at light speed…",                            at: 2200  },
+  { text: "Checking if Aphex Twin is in your library…",               at: 4400  },
+  { text: "He's not. That's okay.",                                   at: 6600  },
+  { text: "Neither is Burial. We checked twice.",                     at: 8600  },
+  { text: "Checking for any Kanye albums…",                           at: 10600 },
+  { text: "None found. Library quality: excellent.",                  at: 12600 },
+  { text: "Compiling your life choices in 128 BPM…",                 at: 14800 },
+  { text: "Found it. That track you forgot about.",                   at: 17000 },
+  { text: "The one from that party in 2019.",                         at: 18800 },
+  { text: "The one that WENT OFF at 3am.",                            at: 20600 },
+  { text: "Calculating 127 possible transitions…",                    at: 22600 },
+  { text: "Downloading unreleased IDs…",                              at: 24400 },
+  { text: "Just kidding.",                                            at: 26200 },
+  { text: "Running final quality check on your taste…",              at: 28200 },
+  { text: "Taste check complete. Solid.",                             at: 30200 },
+  { text: "Consulting the Camelot Wheel one last time…",             at: 32200 },
+  { text: "Ready when you are.",                                     at: 34200 },
 ];
 
 export default function Splash({ onDone, onPreload }: SplashProps) {

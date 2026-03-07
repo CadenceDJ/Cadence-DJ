@@ -11,6 +11,29 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Retina / HiDPI / 144hz optimizations ──────────────── */
+
+/* Crisp SVG rendering on retina displays */
+svg {
+  shape-rendering: geometricPrecision;
+}
+
+/* GPU-composite animated elements only — NEVER target drag-region elements
+   (nav-item, playlist-item, toolbar children) as translateZ(0) breaks
+   -webkit-app-region: drag on macOS WebKit */
+.screen-transition,
+[class*="vinyl"],
+[class*="spin"],
+[class*="ring"],
+[class*="progress"],
+[class*="bar-fill"] {
+  will-change: transform, opacity;
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0);
 }
 
 html {

@@ -1,0 +1,802 @@
+/* ═══════════════════════════════════════════════════════
+   LIBRARY HEALTH — Flagship diagnostic surface
+   Visual reset: zero inheritance from prior attempts.
+   Composition reference: CleanMyMac Smart Care
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Root surface ─────────────────────────────────────── */
+.th {
+  position: relative;
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column;
+  overflow: hidden;
+  font-family: var(--font);
+  color: var(--text-1);
+  background: #08080f;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Deep ambient background ──────────────────────────── */
+.th-bg {
+  position: absolute; inset: 0;
+  pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(ellipse 900px 500px at 50% 0%, rgba(102,86,178,0.09) 0%, transparent 70%),
+    radial-gradient(ellipse 600px 400px at 15% 80%, rgba(232,169,62,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 600px 400px at 85% 70%, rgba(216,92,116,0.04) 0%, transparent 60%);
+}
+
+/* ── Content well — the framed container (CleanMyMac-style) ── */
+.th-well {
+  position: relative; z-index: 1;
+  flex: 1;
+  margin: 0 16px 16px;
+  border-radius: 16px;
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.07);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  display: flex; flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Minimal header inside well ───────────────────────── */
+.th-topbar {
+  display: flex; align-items: center;
+  padding: 16px 24px 0;
+  flex-shrink: 0;
+  gap: 12px;
+}
+.th-back {
+  display: flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 8px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: var(--text-3); cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+  flex-shrink: 0;
+}
+.th-back:hover { background: rgba(255,255,255,0.10); color: var(--text-1); }
+.th-topbar-title {
+  font-size: 13px; font-weight: 600;
+  color: var(--text-3); letter-spacing: -0.01em;
+}
+.th-topbar-right { margin-left: auto; }
+
+/* ── Scrollable body inside well ──────────────────────── */
+.th-body {
+  flex: 1;
+  overflow-y: auto; overflow-x: hidden;
+  padding: 24px;
+  display: flex; flex-direction: column;
+}
+.th-body::-webkit-scrollbar { width: 4px; }
+.th-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 2px; }
+
+
+/* ══════════════════════════════════════════════════════════
+   IDLE STATE
+   ══════════════════════════════════════════════════════════ */
+.th-idle {
+  flex: 1;
+  display: flex; flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  animation: th-fade-in 0.4s ease both;
+}
+
+/* Welcome banner */
+.th-welcome-banner {
+  display: flex; align-items: center; gap: 14px;
+  margin-bottom: 8px;
+  opacity: 0.55;
+}
+.th-welcome-logo {
+  display: flex; gap: 3px; align-items: flex-end;
+}
+.th-welcome-logo-bar {
+  border-radius: 3px;
+}
+.th-welcome-text {
+  font-size: 13px; font-weight: 600;
+  letter-spacing: 0.04em;
+  color: rgba(255,255,255,0.7);
+}
+
+/* Vinyl scene for idle state */
+.th-vinyl-wrap {
+  position: relative;
+  display: flex; flex-direction: column;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.th-vinyl-disc {
+  width: 140px; height: 140px;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg,
+    #1a1a2e 0deg, #0d0d1a 30deg, #1a1a2e 60deg, #0d0d1a 90deg,
+    #1a1a2e 120deg, #0d0d1a 150deg, #1a1a2e 180deg, #0d0d1a 210deg,
+    #1a1a2e 240deg, #0d0d1a 270deg, #1a1a2e 300deg, #0d0d1a 330deg, #1a1a2e 360deg);
+  box-shadow:
+    0 0 30px rgba(216,92,116,0.12),
+    0 0 60px rgba(102,86,178,0.06),
+    inset 0 0 20px rgba(0,0,0,0.5);
+  display: flex; align-items: center; justify-content: center;
+  will-change: transform;
+  animation: th-vinyl-spin 20s linear infinite;
+  cursor: default;
+  transition: animation-duration 0.5s;
+}
+.th-vinyl-disc:hover {
+  animation-duration: 60s;
+}
+.th-vinyl-groove {
+  position: absolute; border-radius: 50%;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+.th-vinyl-label {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1a1428, #0d0a14);
+  border: 1px solid rgba(255,255,255,0.1);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 1;
+}
+.th-vinyl-glow {
+  position: absolute; inset: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(216,92,116,0.08) 60%, transparent 70%);
+  pointer-events: none;
+}
+.th-vinyl-hint {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 10px;
+  font-size: 11px; font-weight: 500;
+  color: rgba(255,255,255,0.25);
+  letter-spacing: 0.02em;
+  transition: opacity 0.3s;
+}
+.th-vinyl-wrap:hover .th-vinyl-hint {
+  opacity: 0;
+}
+.th-vinyl-hint svg {
+  animation: th-hint-bounce 1.5s ease-in-out infinite;
+}
+@keyframes th-hint-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.th-vinyl-wrap--scan {
+  margin-bottom: 20px;
+}
+.th-vinyl-disc--large {
+  width: 200px; height: 200px;
+}
+.th-vinyl-disc--js {
+  animation: none;
+}
+.th-vinyl-label--large {
+  width: 56px; height: 56px;
+}
+
+@keyframes th-vinyl-spin {
+  to { transform: rotate(360deg); }
+}
+
+.th-hero {
+  display: flex; flex-direction: column;
+  align-items: center;
+  padding: 0 24px 20px;
+  width: 100%;
+  max-width: 520px;
+}
+.th-hero-icon {
+  width: 72px; height: 72px;
+  border-radius: 20px;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  display: flex; align-items: center; justify-content: center;
+  margin-bottom: 16px;
+}
+.th-hero-icon svg { opacity: 0.8; transform: scale(1.3); }
+.th-hero-title {
+  font-size: 26px; font-weight: 800;
+  letter-spacing: -0.03em;
+  margin-bottom: 8px;
+  text-align: center;
+  color: rgba(255,255,255,0.92);
+}
+.th-hero-desc {
+  font-size: 14px; color: rgba(255,255,255,0.4);
+  text-align: center; line-height: 1.6;
+  max-width: 380px; margin-bottom: 24px;
+}
+.th-cta {
+  padding: 13px 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(216,92,116,0.25);
+  background: linear-gradient(135deg, rgba(232,169,62,0.15), rgba(216,92,116,0.15), rgba(102,86,178,0.15));
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: rgba(255,255,255,0.9);
+  font-family: var(--font);
+  font-size: 14px; font-weight: 600;
+  cursor: pointer; letter-spacing: 0.01em;
+  box-shadow: 0 4px 20px rgba(216,92,116,0.12);
+  transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+}
+.th-cta:hover {
+  background: linear-gradient(135deg, rgba(232,169,62,0.45), rgba(216,92,116,0.50), rgba(102,86,178,0.45));
+  border-color: rgba(216,92,116,0.55);
+  box-shadow: 0 6px 28px rgba(216,92,116,0.30), 0 0 0 1px rgba(255,255,255,0.06) inset;
+  color: #fff;
+  transform: translateY(-1px);
+}
+.th-cta:active { transform: translateY(0); box-shadow: 0 2px 12px rgba(216,92,116,0.20); }
+.th-cta--secondary {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.5);
+  padding: 10px 28px;
+  font-size: 13px;
+}
+.th-cta--secondary:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.14);
+  transform: none;
+}
+
+/* Module grid — 3x2 */
+.th-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 720px;
+  align-self: center;
+  margin-top: 4px;
+}
+
+/* ── Module card (shared across all states) ───────────── */
+.th-card {
+  position: relative;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.07);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 16px;
+  display: flex; flex-direction: column;
+  gap: 10px;
+  min-height: 80px;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  cursor: default;
+  overflow: hidden;
+}
+.th-card:hover {
+  background: rgba(255,255,255,0.045);
+  border-color: rgba(255,255,255,0.10);
+}
+.th-card-head {
+  display: flex; align-items: center; gap: 10px;
+}
+.th-card-icon {
+  width: 34px; height: 34px;
+  border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.4);
+  flex-shrink: 0;
+  transition: background 0.3s, color 0.3s;
+}
+.th-card-label {
+  font-size: 13px; font-weight: 600;
+  color: rgba(255,255,255,0.55);
+  transition: color 0.3s;
+}
+.th-card-body {
+  flex: 1;
+  display: flex; flex-direction: column;
+  justify-content: flex-end;
+}
+.th-card-count {
+  font-size: 13px; font-weight: 500;
+  color: var(--text-4);
+  transition: all 0.3s;
+}
+.th-card-desc {
+  font-size: 11.5px; color: var(--text-4);
+  line-height: 1.4; margin-top: 4px;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.th-card--muted {
+  opacity: 0.5;
+}
+.th-card--muted .th-card-count { display: none; }
+
+
+/* ══════════════════════════════════════════════════════════
+   SCANNING STATE — two-zone: hero on top, compact grid below
+   ══════════════════════════════════════════════════════════ */
+.th-scanning {
+  flex: 1;
+  display: flex; flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  animation: th-fade-in 0.3s ease both;
+  max-width: 640px;
+  width: 100%;
+  align-self: center;
+}
+
+/* ── Scan hero card (active module) ── */
+.th-scan-hero {
+  width: 100%;
+  border-radius: 16px;
+  padding: 24px 28px 20px;
+  background:
+    linear-gradient(145deg,
+      color-mix(in srgb, var(--cc) 10%, rgba(255,255,255,0.03)),
+      color-mix(in srgb, var(--cc) 3%, rgba(255,255,255,0.01)));
+  border: 1px solid color-mix(in srgb, var(--cc) 20%, transparent);
+  box-shadow:
+    0 0 60px color-mix(in srgb, var(--cc) 6%, transparent),
+    0 4px 24px rgba(0,0,0,0.25);
+  animation: th-hero-enter 0.6s cubic-bezier(0.16, 1, 0.3, 1) both;
+  position: relative;
+  overflow: hidden;
+}
+.th-scan-hero::after {
+  content: '';
+  position: absolute; inset: -1px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--cc) 15%, transparent);
+  animation: th-pulse 2.5s ease-in-out infinite;
+  pointer-events: none;
+}
+.th-scan-hero-head {
+  display: flex; align-items: center; gap: 14px;
+  margin-bottom: 18px;
+}
+.th-scan-hero-icon {
+  width: 44px; height: 44px;
+  border-radius: 13px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 20px;
+  background: color-mix(in srgb, var(--cc) 16%, transparent);
+  color: var(--cc);
+  flex-shrink: 0;
+}
+.th-scan-hero-info {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.th-scan-hero-label {
+  font-size: 18px; font-weight: 800;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+}
+.th-scan-hero-sublabel {
+  font-size: 12px; font-weight: 500;
+  color: var(--text-3);
+}
+.th-scan-hero-pct {
+  font-size: 28px; font-weight: 800;
+  color: var(--cc);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* Progress bar */
+.th-scan-bar-track {
+  width: 100%; height: 6px;
+  border-radius: 3px;
+  background: rgba(255,255,255,0.08);
+  overflow: hidden;
+  margin-top: 4px;
+}
+.th-scan-bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--cc);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--cc) 25%, transparent);
+  /* No CSS transition — rAF updates provide smooth 60/120/144Hz progress */
+}
+
+/* Overall progress line */
+.th-scan-overall {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%;
+  padding: 0 4px;
+}
+.th-scan-overall-label {
+  font-size: 11px; font-weight: 600;
+  color: var(--text-4);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.th-scan-overall-bar {
+  flex: 1; height: 2px;
+  border-radius: 1px;
+  background: rgba(255,255,255,0.06);
+  overflow: hidden;
+}
+.th-scan-overall-fill {
+  height: 100%;
+  border-radius: 1px;
+  background: #4ade80;
+  box-shadow: 0 0 8px rgba(74,222,128,0.35), 0 0 2px rgba(74,222,128,0.5);
+  transition: width 0.3s ease-out;
+}
+.th-scan-overall-pct {
+  font-size: 11px; font-weight: 700;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+/* ── Compact module cards (below hero) ── */
+.th-scan-modules {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+
+.th-scard {
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.05);
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.th-scard-icon {
+  width: 28px; height: 28px;
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px;
+  background: rgba(255,255,255,0.04);
+  color: var(--text-4);
+  flex-shrink: 0;
+}
+.th-scard-text {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.th-scard-label {
+  font-size: 12px; font-weight: 600;
+  color: var(--text-3);
+}
+.th-scard-result {
+  font-size: 11px; font-weight: 500;
+  color: var(--cc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Done state — colored accent */
+.th-scard--done {
+  border-color: color-mix(in srgb, var(--cc) 12%, transparent);
+  background: color-mix(in srgb, var(--cc) 3%, rgba(255,255,255,0.02));
+  animation: th-card-in 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.th-scard--done .th-scard-icon {
+  background: color-mix(in srgb, var(--cc) 14%, transparent);
+  color: var(--cc);
+}
+.th-scard--done .th-scard-label { color: var(--text-2); }
+
+/* Active state — subtle highlight matching hero */
+.th-scard--active {
+  border-color: color-mix(in srgb, var(--cc) 18%, transparent);
+  background: color-mix(in srgb, var(--cc) 5%, rgba(255,255,255,0.02));
+  flex-wrap: wrap;
+}
+.th-scard--active .th-scard-icon {
+  background: color-mix(in srgb, var(--cc) 12%, transparent);
+  color: var(--cc);
+}
+.th-scard--active .th-scard-label { color: var(--text-2); }
+.th-scard-scanning {
+  font-size: 11px; font-weight: 500;
+  color: var(--cc);
+  opacity: 0.8;
+}
+
+/* Waiting state — muted */
+.th-scard--waiting {
+  opacity: 0.3;
+}
+
+/* Stop button */
+.th-stop {
+  margin-top: 8px;
+  padding: 10px 32px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06);
+  color: var(--text-2); font-family: var(--font);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.th-stop:hover { background: rgba(255,255,255,0.12); }
+
+/* Stop confirmation modal */
+.th-stop-overlay {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(0,0,0,0.5);
+  backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+  animation: th-fade-in 0.2s ease both;
+}
+.th-stop-modal {
+  width: 340px; padding: 28px;
+  border-radius: 16px;
+  background: rgba(18,18,28,0.95);
+  border: 1px solid rgba(255,255,255,0.10);
+  box-shadow: 0 24px 64px rgba(0,0,0,0.5),
+              0 0 0 0.5px rgba(255,255,255,0.04) inset;
+  backdrop-filter: blur(40px);
+  text-align: center;
+}
+.th-stop-modal-title {
+  font-size: 17px; font-weight: 700;
+  color: var(--text-1); margin-bottom: 8px;
+}
+.th-stop-modal-desc {
+  font-size: 13px; color: var(--text-3);
+  line-height: 1.5; margin-bottom: 24px;
+}
+.th-stop-modal-actions {
+  display: flex; gap: 10px;
+  justify-content: center;
+}
+.th-stop-modal-cancel {
+  padding: 9px 20px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.06);
+  color: var(--text-2); font-family: var(--font);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+}
+.th-stop-modal-cancel:hover {
+  background: rgba(255,255,255,0.10);
+}
+.th-stop-modal-confirm {
+  padding: 9px 20px; border-radius: 999px;
+  border: none;
+  background: rgba(239,68,68,0.15);
+  color: #f87171; font-family: var(--font);
+  font-size: 13px; font-weight: 700;
+  cursor: pointer; transition: all 0.15s;
+}
+.th-stop-modal-confirm:hover {
+  background: rgba(239,68,68,0.25);
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   COMPLETE STATE
+   ══════════════════════════════════════════════════════════ */
+.th-complete {
+  flex: 1;
+  display: flex; flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  animation: th-fade-in 0.4s ease both;
+}
+
+.th-score-hero {
+  display: flex; align-items: center;
+  gap: 28px;
+  padding: 32px 32px 28px;
+  width: 100%;
+  max-width: 640px;
+  align-self: center;
+  border-radius: 16px;
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.07);
+  margin-bottom: 16px;
+  position: relative;
+  overflow: hidden;
+}
+.th-score-hero::before {
+  content: '';
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse 400px 250px at 30% 50%,
+    color-mix(in srgb, var(--vc) 6%, transparent) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.th-score-ring {
+  position: relative;
+  width: 120px; height: 120px;
+  flex-shrink: 0;
+}
+.th-score-ring svg {
+  width: 100%; height: 100%;
+  transform: rotate(-90deg);
+}
+.th-score-ring-bg {
+  fill: none;
+  stroke: rgba(255,255,255,0.05);
+  stroke-width: 6;
+}
+.th-score-ring-fill {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 1.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.th-score-value {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 36px; font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.th-score-value small {
+  font-size: 18px; font-weight: 600;
+  opacity: 0.5; margin-left: 1px;
+}
+
+.th-score-info { position: relative; z-index: 1; }
+.th-score-verdict {
+  font-size: 24px; font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.th-score-summary {
+  font-size: 13px; color: var(--text-3);
+  margin-top: 6px; line-height: 1.5;
+}
+.th-score-tracks {
+  font-size: 11px; color: var(--text-4);
+  margin-top: 8px; font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.th-result-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  width: 100%;
+  max-width: 640px;
+  align-self: center;
+}
+
+.th-card--flagged {
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--cc) 15%, transparent);
+  background: color-mix(in srgb, var(--cc) 3%, rgba(255,255,255,0.025));
+  min-height: 140px;
+}
+.th-card--flagged .th-card-icon {
+  background: color-mix(in srgb, var(--cc) 15%, transparent);
+  color: var(--cc);
+}
+.th-card--flagged .th-card-label { color: var(--text-1); }
+.th-card--flagged .th-card-count {
+  font-size: 28px; font-weight: 800;
+  color: var(--cc);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.th-card--flagged .th-card-desc {
+  opacity: 1;
+  color: var(--text-4);
+}
+.th-card--flagged:hover {
+  border-color: color-mix(in srgb, var(--cc) 30%, transparent);
+  background: color-mix(in srgb, var(--cc) 6%, rgba(255,255,255,0.03));
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 32px rgba(0,0,0,0.25),
+    0 0 20px color-mix(in srgb, var(--cc) 8%, transparent);
+}
+
+.th-card-action {
+  display: inline-flex;
+  align-items: center; gap: 4px;
+  font-size: 11.5px; font-weight: 700;
+  color: var(--cc);
+  margin-top: 4px;
+  opacity: 0.8;
+  transition: opacity 0.15s;
+}
+.th-card--flagged:hover .th-card-action { opacity: 1; }
+.th-card-action svg { width: 12px; height: 12px; }
+
+.th-card--clean {
+  min-height: 90px;
+  padding: 16px;
+  opacity: 0.6;
+}
+.th-card--clean .th-card-icon {
+  background: rgba(74,222,128,0.10);
+  color: #4ade80;
+}
+.th-card--clean .th-card-label { color: var(--text-2); }
+.th-card--clean .th-card-count {
+  font-size: 12px; font-weight: 600;
+  color: #4ade80;
+}
+
+.th-bottom-zone {
+  display: flex; align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 24px;
+  padding-bottom: 8px;
+}
+
+.th-card--enter {
+  animation: th-card-in 0.35s ease both;
+  animation-delay: calc(var(--ci) * 60ms + 100ms);
+}
+.th-score-hero--enter {
+  animation: th-fade-in 0.5s ease both;
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   ANIMATIONS
+   ══════════════════════════════════════════════════════════ */
+@keyframes th-fade-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes th-card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes th-pulse {
+  0%, 100% { opacity: 0.6; }
+  50%      { opacity: 1; }
+}
+
+@keyframes th-hero-enter {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+
+/* ══════════════════════════════════════════════════════════
+   RESPONSIVE
+   ══════════════════════════════════════════════════════════ */
+@media (max-width: 580px) {
+  .th-grid,
+  .th-scan-modules,
+  .th-result-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .th-score-hero {
+    flex-direction: column;
+    text-align: center;
+    gap: 16px;
+    padding: 24px;
+  }
+  .th-well { margin: 0 8px 8px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .th *, .th *::before, .th *::after {
+    animation-duration: 0s !important;
+    transition-duration: 0s !important;
+  }
+}

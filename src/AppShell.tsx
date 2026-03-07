@@ -9,6 +9,7 @@ import { useEntitlements } from "./auth/useEntitlements.ts";
 import { getAccessToken } from "./auth/authClient.ts";
 import { CADENCE_DOMAIN, API_BASE } from "./config.ts";
 import HealthPanel from "./panels/HealthPanel";
+import LibraryHealth from "./health-next/LibraryHealth";
 import LibraryPanel from "./panels/LibraryPanel";
 import OrganizePanel from "./panels/OrganizePanel";
 import StoresPanel from "./panels/StoresPanel";
@@ -23,10 +24,10 @@ import type { RawLibraryTrack, PlaylistResultRaw, PlaylistDTO } from "./App";
 /* ── Types ───────────────────────────────────────────── */
 export type ActiveView =
   | "library-all" | "library-recent" | "library-playlist"
-  | "prep-sets" | "prep-suggestions"
+  | "prep-sets" | "prep-suggestions" | "prep-setlist"
   | "health-overview" | "health-duplicates" | "health-quality"
   | "health-missing-tags" | "health-missing-files" | "health-orphans"
-  | "health-metadata"
+  | "health-metadata" | "library-health"
   | "organize" | "stores" | "account" | "settings";
 
 export type ActiveLibrary = "all" | "rekordbox" | "serato";
@@ -70,24 +71,25 @@ const NAV_LIBRARY: NavItem[] = [
   { id: "library-all",      label: "All Tracks",      icon: "♫" },
 ];
 
-const NAV_HEALTH: NavItem[] = [
+const NAV_HEALTH_TOP: NavItem[] = [
+  { id: "library-health",        label: "Library Health",  icon: "◉" },
   { id: "health-overview",      label: "Overview",       icon: "♥" },
-  { id: "health-duplicates",    label: "Duplicates",     icon: "⧉" },
-  { id: "health-quality",       label: "Low Quality",    icon: "▽" },
-  { id: "health-missing-tags",  label: "Missing Tags",   icon: "⊘" },
-  { id: "health-missing-files", label: "Missing Files",  icon: "⚠" },
-  { id: "health-orphans",       label: "Orphaned",       icon: "◇" },
-  { id: "health-metadata",     label: "Metadata Fixer", icon: "✎" },
+];
+
+const NAV_HEALTH_SUB: NavItem[] = [
+  { id: "health-missing-files", label: "Missing Files",    icon: "⚠" },
+  { id: "health-duplicates",    label: "Duplicates",       icon: "⧉" },
+  { id: "health-quality",       label: "Low Quality",      icon: "▽" },
+  { id: "health-missing-tags",  label: "Missing Tags",     icon: "⊘" },
+  { id: "health-orphans",       label: "Orphaned Tracks",  icon: "◇" },
+  { id: "health-metadata",     label: "Beat Grid",         icon: "♫" },
+  { id: "organize",            label: "File Consolidator",  icon: "⇄" },
 ];
 
 const NAV_PREP: NavItem[] = [
   { id: "prep-sets",        label: "AI Set Builder",    icon: "◉" },
   { id: "prep-suggestions", label: "AI Suggestions",   icon: "✦" },
-];
-
-const NAV_ORGANIZE: NavItem[] = [
-  { id: "organize",          label: "File Consolidator", icon: "⇄" },
-  { id: "stores",            label: "Music Stores",      icon: "♪" },
+  { id: "prep-setlist",     label: "Gig Prep",          icon: "☰" },
 ];
 
 // Flat lookup for icon/label by view id
@@ -98,15 +100,17 @@ const VIEW_TITLES: Record<string, string> = {
   "library-playlist": "Playlist",
   "prep-sets": "AI Set Builder",
   "prep-suggestions": "AI Suggestions",
+  "prep-setlist": "Gig Prep",
   "organize": "File Consolidator",
   "stores": "Music Stores",
+  "library-health": "Library Health",
   "health-overview": "Health Overview",
   "health-duplicates": "Duplicates",
   "health-quality": "Low Quality",
   "health-missing-tags": "Missing Tags",
   "health-missing-files": "Missing Files",
   "health-orphans": "Orphaned Tracks",
-  "health-metadata": "Metadata Fixer",
+  "health-metadata": "Beat Grid",
   "account": "Account",
   "settings": "Settings",
 };
@@ -115,7 +119,7 @@ const VIEW_TITLES: Record<string, string> = {
 const QUICK_MENU = [
   { section: "Go To", items: [
     { label: "All Tracks",       id: "library-all" as ActiveView,    shortcut: "⌘1" },
-    { label: "Health Overview",  id: "health-overview" as ActiveView, shortcut: "⌘H" },
+    { label: "Library Health",   id: "library-health" as ActiveView,  shortcut: "⌘H" },
     { label: "Duplicates",       id: "health-duplicates" as ActiveView, shortcut: "⌘D" },
     { label: "File Consolidator",id: "organize" as ActiveView,       shortcut: "⌘F" },
     { label: "Music Stores",     id: "stores" as ActiveView,         shortcut: "⌘M" },
@@ -154,7 +158,7 @@ function BarsLogo({ size = 26 }: { size?: number }) {
 
 /* ── Main Component ──────────────────────────────────── */
 export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onFirstRunDone, topTracks = [], preloadedTracks, preloadedPlaylists }: Props) {
-  const [view, setView]             = useState<ActiveView>(isFirstRun ? "health-overview" : "library-all");
+  const [view, setView]             = useState<ActiveView>("library-health");
   const [search, setSearch]         = useState("");
   const [quickOpen, setQuickOpen]   = useState(false);
   const [dismissedTooltipIds, setDismissedTooltipIds] = useState<TooltipId[]>(prefs.dismissedTooltipIds ?? []);
@@ -524,6 +528,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // Start scan handler — calls real backend, progress rolls up smoothly
   const handleStartScan = useCallback(async () => {
     scanAbortRef.current = false;
+    const scanStartedAt = Date.now();
     setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
     setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
 
@@ -552,6 +557,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       if (scanAbortRef.current) { unlisten(); return; }
       const finalCounts = { ...baseCounts, duplicates: dupResult.clusters.length };
       setHealthCounts(finalCounts);
+
+      // Ensure the scan stays in "running" state long enough for the UI choreography
+      // to fully engage — the choreography totals ~18.8s across 6 modules (animations
+      // + inter-module pauses). We hold "running" until choreography can finish.
+      const MIN_SCAN_VISUAL_MS = 19500;
+      const elapsed = Date.now() - scanStartedAt;
+      if (elapsed < MIN_SCAN_VISUAL_MS) {
+        setScanState({ status: "running", progress: 100, phase: "Finalizing…" });
+        await new Promise(r => setTimeout(r, MIN_SCAN_VISUAL_MS - elapsed));
+      }
 
       // Pause at 100% so user sees it before switching to done
       setScanState({ status: "running", progress: 100, phase: "Complete" });
@@ -627,17 +642,27 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         </div>
 
         <div className="sidebar-nav">
-          {/* ═══ Health — top-level section (above Library) ═══ */}
+          {/* ═══ Health — always open, not collapsible ═══ */}
           <div className="nav-group">
-            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Health")}>
+            <div className="nav-label">
               Health
-              <span className={`nav-caret${collapsedSections.has("Health") ? " collapsed" : ""}`}>›</span>
-            </button>
-            <div className={`nav-section-body${collapsedSections.has("Health") ? " collapsed" : ""}`}>
-              {NAV_HEALTH.map(it => (
+            </div>
+            <div className="nav-section-body">
+              {NAV_HEALTH_TOP.map(it => (
                 <button key={it.id}
                   data-nav-id={`nav-${it.id}`}
                   className={`nav-item${view === it.id ? " active" : ""}`}
+                  onClick={() => selectNavItem(it.id, "Health")}>
+                  <span className="nav-icon">{it.icon}</span>
+                  {it.label}
+                  {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
+                </button>
+              ))}
+              {/* Sub-items under Overview — always visible */}
+              {NAV_HEALTH_SUB.map(it => (
+                <button key={it.id}
+                  data-nav-id={`nav-${it.id}`}
+                  className={`nav-item nav-item-sub${view === it.id ? " active" : ""}`}
                   onClick={() => selectNavItem(it.id, "Health")}>
                   <span className="nav-icon">{it.icon}</span>
                   {it.label}
@@ -735,6 +760,15 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   );
                 })()}
 
+                {/* Music Stores — after playlists */}
+                <button
+                  data-nav-id="nav-stores"
+                  className={`nav-item${view === "stores" ? " active" : ""}`}
+                  onClick={() => selectNavItem("stores", "Library")}>
+                  <span className="nav-icon">♪</span>
+                  Music Stores
+                </button>
+
             </div>
           </div>
 
@@ -757,24 +791,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </div>
           </div>
 
-          {/* ═══ Organize — separate top-level section ═══ */}
-          <div className="nav-group">
-            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Organize")}>
-              Organize
-              <span className={`nav-caret${collapsedSections.has("Organize") ? " collapsed" : ""}`}>›</span>
-            </button>
-            <div className={`nav-section-body${collapsedSections.has("Organize") ? " collapsed" : ""}`}>
-              {NAV_ORGANIZE.map(it => (
-                <button key={it.id}
-                  data-nav-id={`nav-${it.id}`}
-                  className={`nav-item${view === it.id ? " active" : ""}`}
-                  onClick={() => selectNavItem(it.id, "Organize")}>
-                  <span className="nav-icon">{it.icon}</span>
-                  {it.label}
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
 
         {/* ═══ Account + Settings — pinned to bottom ═══ */}
@@ -832,7 +848,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         }} />
 
         {/* ── Topbar ── */}
-        <header className="topbar">
+        <header className="topbar" data-tauri-drag-region onDoubleClick={(e) => {
+          const t = e.target as HTMLElement;
+          if (t.closest("input,button,select,a")) return;
+          invoke("toggle_maximize").catch(() => {});
+        }}>
           <span className="topbar-title">{viewTitle}</span>
 
           {/* Search */}
@@ -999,7 +1019,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
                       {/* Footer actions */}
                       <div className="ht-footer">
-                        <button className="ht-footer-btn" onClick={() => { setView("health-overview"); setHealthOpen(false); }}>
+                        <button className="ht-footer-btn" onClick={() => { setView("library-health"); setHealthOpen(false); }}>
                           Full Overview
                         </button>
                         <button className="ht-footer-btn ht-footer-rescan" onClick={() => { handleStartScan(); }}>
@@ -1034,6 +1054,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               totalLibraryTracks={totalTracks}
             />
           </div>
+        ) : view === "library-health" ? (
+          <div className="content-bleed" key="panel-library-health">
+            <LibraryHealth
+              onBack={() => setView("library-all")}
+              totalTracks={totalTracks}
+              counts={healthCounts}
+              scan={scanState}
+              onStartScan={handleStartScan}
+              onNavigate={setView}
+            />
+          </div>
         ) : isHealthView ? (
           <div className="content-bleed" key="panel-health">
             <HealthPanel
@@ -1057,7 +1088,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             {view === "stores" && <StoresPanel />}
 
             {/* Prep */}
-            {["prep-sets", "prep-suggestions"].includes(view) && (
+            {["prep-sets", "prep-suggestions", "prep-setlist"].includes(view) && (
               <PrepPanel activeView={view as ActiveView} />
             )}
 
@@ -1202,7 +1233,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v0.5.3</span>
+            <span className="app-statusbar-version">Cadence v0.6.0</span>
           </div>
         )}
       </div>

@@ -562,8 +562,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const isLibraryView = view === "library-all" || view === "library-recent" || view === "library-playlist";
   const isHealthView = view.startsWith("health-");
 
+  // Cursor glow — subtle ambient light that follows the mouse
+  const glowRef = useRef<HTMLDivElement>(null);
+  const handleMouseMove = useCallback((e: React.MouseEvent) => {
+    if (glowRef.current) {
+      glowRef.current.style.left = `${e.clientX}px`;
+      glowRef.current.style.top = `${e.clientY}px`;
+    }
+  }, []);
+
   return (
-    <div className="shell" onMouseDown={() => getCurrentWindow().setFocus().catch(() => {})}>
+    <div className="shell" onMouseDown={() => getCurrentWindow().setFocus().catch(() => {})} onMouseMove={handleMouseMove}>
+      <div className="cursor-glow" ref={glowRef} />
 
       {/* ── Sidebar ── */}
       <nav className="sidebar" style={{ width: sidebarWidth }}>

@@ -96,48 +96,103 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
   const rawDone = scan.status === "done";
   const rawRunning = scan.status === "running";
 
-  /* ── Choreography driven by real scan.progress ── */
+  /* ── Choreography driven by smoothed progress ── */
   const [choreoStarted, setChoreoStarted] = useState(false);
   const [showStopConfirm, setShowStopConfirm] = useState(false);
 
-  // Derive active module index + per-card progress from scan.progress
-  // Round to avoid floating-point issues (100/6*6 !== 100 in IEEE 754)
+  // Smoothed visual progress — chases scan.progress with easing so each
+  // module gets visible fill time even when the backend jumps quickly.
+  // MIN_MODULE_MS ensures each module's bar takes at least this long to fill.
+  const MIN_MODULE_MS = 1500;
+  const [visualProgress, setVisualProgress] = useState(0);
+  const rafRef = useRef(0);
+  const visualRef = useRef(0);       // current smoothed value (avoids stale closure)
+  const targetRef = useRef(0);       // where we're chasing to
+  const lastFrameRef = useRef(0);
+
+  // Update target whenever real progress changes
+  useEffect(() => {
+    targetRef.current = scan.progress;
+  }, [scan.progress]);
+
+  // rAF loop: smoothly chase target with speed limit
+  useEffect(() => {
+    if (!choreoStarted) return;
+
+    // Max speed: we can cross one full module slice in MIN_MODULE_MS
+    const maxPerMs = MODULE_SLICE / MIN_MODULE_MS;
+
+    const tick = (now: number) => {
+      const dt = lastFrameRef.current ? now - lastFrameRef.current : 16;
+      lastFrameRef.current = now;
+      const target = targetRef.current;
+      const current = visualRef.current;
+
+      if (current < target) {
+        // Move toward target, capped at max speed
+        const maxStep = maxPerMs * dt;
+        // Also allow faster catch-up if we're far behind (ease-out feel)
+        const gap = target - current;
+        const easeStep = gap * 0.08;  // 8% of remaining gap per frame
+        const step = Math.max(maxStep, easeStep);
+        const next = Math.min(target, current + step);
+        visualRef.current = next;
+        setVisualProgress(next);
+      } else if (current < 100 || target < 100) {
+        // At target but not done — keep ticking
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    lastFrameRef.current = 0;
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [choreoStarted]);
+
+  // Derive active module index + per-card progress from smoothed progress
   const activeIdx = choreoStarted
-    ? Math.min(Math.floor(scan.progress / MODULE_SLICE), MODULES.length - 1)
+    ? Math.min(Math.floor(visualProgress / MODULE_SLICE), MODULES.length - 1)
     : -1;
   const cardProgress = choreoStarted
-    ? Math.min(100, Math.round(((scan.progress - activeIdx * MODULE_SLICE) / MODULE_SLICE) * 100))
+    ? Math.min(100, Math.round(((visualProgress - activeIdx * MODULE_SLICE) / MODULE_SLICE) * 100))
     : 0;
 
   // Start choreography when scan begins
   const prevStatus = useRef(scan.status);
   useEffect(() => {
     if (rawRunning && prevStatus.current !== "running") {
+      visualRef.current = 0;
+      targetRef.current = 0;
+      setVisualProgress(0);
       setChoreoStarted(true);
     }
     prevStatus.current = scan.status;
   }, [scan.status]);
 
-  // Finale: when scan is done, navigate to overview after a brief pause
+  // Finale: when scan is done AND visual has caught up, navigate to overview
   useEffect(() => {
-    if (rawDone && choreoStarted) {
+    if (rawDone && choreoStarted && visualProgress >= 99.5) {
       const t = setTimeout(() => {
         onNavigate("health-overview");
       }, FINALE_DELAY_MS);
       return () => clearTimeout(t);
     }
-  }, [rawDone, choreoStarted, onNavigate]);
+  }, [rawDone, choreoStarted, visualProgress, onNavigate]);
 
   // Reset on new scan
   useEffect(() => {
     if (scan.status === "idle") {
       setChoreoStarted(false);
+      visualRef.current = 0;
+      setVisualProgress(0);
     }
   }, [scan.status]);
 
   /* ── Force-stop: skip choreography and navigate to overview ── */
   const handleConfirmStop = useCallback(() => {
     setShowStopConfirm(false);
+    cancelAnimationFrame(rafRef.current);
     setChoreoStarted(false);
     onNavigate("health-overview");
   }, [onNavigate]);
@@ -146,8 +201,8 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
   const phase: "idle" | "scanning" =
     choreoStarted ? "scanning" : "idle";
 
-  /* ── Overall progress — directly from backend ── */
-  const overallPct = Math.min(100, Math.round(scan.progress));
+  /* ── Overall progress — from smoothed value ── */
+  const overallPct = Math.min(100, Math.round(visualProgress));
 
 
   return (

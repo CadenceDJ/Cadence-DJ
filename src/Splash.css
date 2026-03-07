@@ -310,16 +310,18 @@
 /* ── Cursor glow on splash ── */
 .splash-cursor-glow {
   position: fixed;
-  width: 500px; height: 500px;
+  width: 600px; height: 600px;
   pointer-events: none;
   z-index: 0;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle,
-    rgba(216,92,116,0.06) 0%,
-    rgba(232,169,62,0.03) 25%,
+    rgba(216,92,116,0.07) 0%,
+    rgba(232,169,62,0.035) 20%,
+    rgba(102,86,178,0.025) 40%,
     transparent 65%
   );
-  will-change: left, top;
+  filter: blur(30px);
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), top 0.35s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* ── Reduced motion ── */

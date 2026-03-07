@@ -121,20 +121,21 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   position: relative;
 }
 
-/* ── Cursor glow — subtle ambient light following mouse ── */
+/* ── Cursor glow — soft ambient light following mouse ── */
 .cursor-glow {
   position: fixed;
-  width: 600px; height: 600px;
+  width: 700px; height: 700px;
   pointer-events: none;
   z-index: 0;
   transform: translate(-50%, -50%);
   background: radial-gradient(circle,
-    rgba(216,92,116,0.04) 0%,
-    rgba(102,86,178,0.02) 30%,
-    transparent 70%
+    rgba(216,92,116,0.05) 0%,
+    rgba(232,169,62,0.025) 20%,
+    rgba(102,86,178,0.02) 40%,
+    transparent 65%
   );
-  transition: opacity 0.3s;
-  will-change: left, top;
+  filter: blur(40px);
+  transition: left 0.4s cubic-bezier(0.22, 1, 0.36, 1), top 0.4s cubic-bezier(0.22, 1, 0.36, 1);
 }
 @media (prefers-reduced-motion: reduce) {
   .cursor-glow { display: none; }

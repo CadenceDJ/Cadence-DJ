@@ -85,12 +85,13 @@ export default function App() {
     // 2. window-state plugin has restored position (no wrong-monitor jump)
     // Uses show_window_gentle (orderFrontRegardless) to avoid stealing focus
     //   from whatever app the user is currently using.
+    // Wait for window-state plugin to restore position before showing.
+    // 500ms gives the plugin time to move the window to the correct monitor.
     setTimeout(() => {
       invoke("show_window_gentle").catch(() => {
-        // Fallback to standard show if command not available
         getCurrentWindow().show().catch(() => {});
       });
-    }, 200);
+    }, 500);
     const done = localStorage.getItem("cadence_onboarded");
     if (done) {
       setOnboarded(true);

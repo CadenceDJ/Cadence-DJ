@@ -101,11 +101,12 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
   const [showStopConfirm, setShowStopConfirm] = useState(false);
 
   // Derive active module index + per-card progress from scan.progress
+  // Round to avoid floating-point issues (100/6*6 !== 100 in IEEE 754)
   const activeIdx = choreoStarted
     ? Math.min(Math.floor(scan.progress / MODULE_SLICE), MODULES.length - 1)
     : -1;
   const cardProgress = choreoStarted
-    ? Math.min(100, ((scan.progress - activeIdx * MODULE_SLICE) / MODULE_SLICE) * 100)
+    ? Math.min(100, Math.round(((scan.progress - activeIdx * MODULE_SLICE) / MODULE_SLICE) * 100))
     : 0;
 
   // Start choreography when scan begins

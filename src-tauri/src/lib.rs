@@ -2603,22 +2603,27 @@ fn activate_app() {
 }
 
 /// Show the window without stealing focus from the current app.
-/// Uses orderFrontRegardless instead of makeKeyAndOrderFront.
+/// Sets window level to place it behind the current app, maximizes,
+/// then makes it visible at normal level so it appears in the background.
 #[tauri::command]
 fn show_window_gentle(window: tauri::Window) {
     #[cfg(target_os = "macos")]
     {
-        use cocoa::appkit::NSWindow;
+        use cocoa::appkit::{NSWindow, NSWindowOrderingMode};
         if let Ok(hwnd) = window.ns_window() {
             unsafe {
                 let ns_win = hwnd as cocoa::base::id;
-                ns_win.orderFrontRegardless();
+                // Maximize into whichever screen window-state placed us on
+                ns_win.zoom_(cocoa::base::nil);
+                // Order below — visible but behind the current frontmost app
+                ns_win.orderWindow_relativeTo_(NSWindowOrderingMode::NSWindowBelow, 0);
             }
         }
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = window.show();
+        let _ = window.maximize();
     }
 }
 

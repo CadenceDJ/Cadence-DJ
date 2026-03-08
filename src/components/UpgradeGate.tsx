@@ -1,5 +1,9 @@
 /**
- * UpgradeGate — wraps feature UI to show an upgrade prompt when locked.
+ * UpgradeGate — wraps feature UI to show sign-in or upgrade prompt when locked.
+ *
+ * - Not signed in → "Sign in to use this feature"
+ * - Signed in but wrong plan → "Upgrade to Pro/Max"
+ * - Signed in + correct plan → render children
  *
  * Usage:
  *   <UpgradeGate feature="duplicateRemoval" plan="pro">
@@ -10,6 +14,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { CADENCE_DOMAIN } from "../config.ts";
 import type { FeatureFlags, Plan } from "../auth/entitlements";
 import { useEntitlements } from "../auth/useEntitlements";
+import { useAuth } from "../auth/useAuth";
 import "./UpgradeGate.css";
 
 interface UpgradeGateProps {
@@ -37,10 +42,43 @@ export default function UpgradeGate({
   mode = "inline",
 }: UpgradeGateProps) {
   const { has } = useEntitlements();
-  const unlocked = has(feature);
+  const { auth, signIn } = useAuth();
+  const isSignedIn = auth.status === "signedIn";
+  const unlocked = isSignedIn && has(feature);
 
   if (unlocked) return <>{children}</>;
 
+  // Not signed in — prompt to sign in
+  if (!isSignedIn) {
+    if (mode === "overlay") {
+      return (
+        <div className="upgrade-gate-overlay">
+          <div className="upgrade-gate-content">{children}</div>
+          <div className="upgrade-gate-barrier">
+            <div className="upgrade-gate-prompt">
+              <span className="upgrade-gate-lock">&#x1F512;</span>
+              <span className="upgrade-gate-label">
+                Sign in to use this feature
+              </span>
+              <button className="upgrade-gate-btn" onClick={signIn}>
+                Sign In
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="upgrade-gate-inline" title="Sign in required">
+        <div className="upgrade-gate-disabled">{children}</div>
+        <button className="upgrade-gate-badge" onClick={signIn}>
+          Sign In
+        </button>
+      </div>
+    );
+  }
+
+  // Signed in but plan too low — prompt to upgrade
   if (mode === "overlay") {
     return (
       <div className="upgrade-gate-overlay">

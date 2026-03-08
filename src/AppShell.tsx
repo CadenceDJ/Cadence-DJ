@@ -89,8 +89,8 @@ const NAV_HEALTH_SUB: NavItem[] = [
   { id: "health-duplicates",    label: "Duplicates",       icon: "⧉" },
   { id: "health-quality",       label: "Low Quality",      icon: "▽" },
   { id: "health-missing-tags",  label: "Missing Tags",     icon: "⊘" },
-  { id: "health-orphans",       label: "Orphaned Tracks",  icon: "◇" },
-  { id: "health-metadata",     label: "Beat Grid",         icon: "♫" },
+  { id: "health-orphans",       label: "Stale Tracks",     icon: "◇" },
+  { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄" },
 ];
 
 const NAV_TOOLS: NavItem[] = [
@@ -120,8 +120,8 @@ const VIEW_TITLES: Record<string, string> = {
   "health-quality": "Low Quality",
   "health-missing-tags": "Missing Tags",
   "health-missing-files": "Missing Files",
-  "health-orphans": "Orphaned Tracks",
-  "health-metadata": "Beat Grid",
+  "health-orphans": "Stale Tracks",
+  "health-metadata": "Sync Conflicts",
   "account": "Account",
   "settings": "Settings",
 };
@@ -147,8 +147,8 @@ const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: key
   { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "#D85C74" },
   { label: "Missing Tags",  id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
   { label: "Missing Files", id: "health-missing-files", icon: "⚠", key: "missingFiles",  color: "#ef4444" },
-  { label: "Orphaned",      id: "health-orphans",       icon: "◇", key: "orphans",       color: "#00d4ff" },
-  { label: "Metadata",      id: "health-metadata",      icon: "✎", key: "metadata",      color: "#C47AAC" },
+  { label: "Stale",         id: "health-orphans",       icon: "◇", key: "orphans",       color: "#00d4ff" },
+  { label: "Sync",          id: "health-metadata",      icon: "⇄", key: "metadata",      color: "#C47AAC" },
 ];
 
 /* ── System playlist names to exclude from counts ───── */
@@ -563,6 +563,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       const meta = e.metaKey || e.ctrlKey;
       const target = e.target as HTMLElement;
       const inInput = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
+
+      // Let standard edit shortcuts pass through to native/WebView handling
+      if (meta && inInput && ["a", "c", "v", "x", "z"].includes(e.key)) return;
 
       // Cmd+K — Quick Jump (always)
       if (meta && e.key === "k") {

@@ -166,9 +166,9 @@ export default function Commander({
       action: () => { onNavigate("health-missing-files"); onClose(); },
     },
     {
-      id: "nav-orphans",   label: "Orphaned Tracks",  subtitle: "Tracks not in any playlist",
+      id: "nav-orphans",   label: "Stale Tracks",  subtitle: "Tracks never played or unused",
       icon: <IconCircle />, iconColor: "neutral", category: "Navigate",
-      keywords: ["orphans","orphaned","unused","unplayed"],
+      keywords: ["stale","unplayed","unused","neglected"],
       action: () => { onNavigate("health-orphans"); onClose(); },
     },
     // Actions

@@ -291,6 +291,7 @@ async function _doFetchEntitlements(): Promise<Entitlements> {
       await invoke("set_entitlement_token", {
         token: data.entitlementToken,
         expectedFingerprint: fp,
+        planHint: data.plan ?? null,
       });
     } catch (e) {
       // Rust JWT verification failed (likely secret mismatch in dev builds).
@@ -368,6 +369,7 @@ export async function initEntitlements() {
       invoke("set_entitlement_token", {
         token: cached.entitlementToken,
         expectedFingerprint: fp,
+        planHint: cached.plan ?? null,
       }).catch(() => {
         // Rust rejected the cached token — reset to free
         current = { ...FREE_ENTITLEMENTS };

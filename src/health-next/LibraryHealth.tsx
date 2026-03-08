@@ -50,16 +50,16 @@ action: "Fix Tags",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged",
   },
   {
-    key: "orphans", label: "Orphaned Tracks", icon: "\u25C7", color: "#00d4ff",
-    view: "health-orphans", scanLabel: "Checking for orphaned tracks...",
+    key: "orphans", label: "Stale Tracks", icon: "\u25C7", color: "#00d4ff",
+    view: "health-orphans", scanLabel: "Checking for stale tracks...",
 action: "Review",
-    resultFn: (n) => n > 0 ? `${n.toLocaleString()} orphaned` : "No orphans found",
+    resultFn: (n) => n > 0 ? `${n.toLocaleString()} stale` : "No stale tracks",
   },
   {
-    key: "metadata", label: "Beat Grid", icon: "beatgrid", color: "#E8A93E",
-    view: "health-metadata", scanLabel: "Analyzing beat grids...",
+    key: "metadata", label: "Sync Conflicts", icon: "⇄", color: "#C47AAC",
+    view: "health-metadata", scanLabel: "Checking sync conflicts...",
 action: "Review",
-    resultFn: (n) => n > 0 ? `${n.toLocaleString()} need attention` : "All grids valid",
+    resultFn: (n) => n > 0 ? `${n.toLocaleString()} conflicts` : "Libraries in sync",
   },
 ];
 

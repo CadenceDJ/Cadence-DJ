@@ -5,6 +5,7 @@ import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
+import UpgradeGate from "../components/UpgradeGate";
 
 /* ── Per-cluster action decisions ──────────────────────────── */
 interface RemovalToggles {
@@ -186,8 +187,8 @@ const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; 
   { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", resultFn: (n) => n > 0 ? `${n.toLocaleString()} groups` : "No duplicates" },
   { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass" },
   { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged" },
-  { view: "health-orphans",       label: "Orphaned Tracks",  key: "orphans",       color: "#00d4ff", icon: "◇", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} orphaned` : "No orphans" },
-  { view: "health-metadata",     label: "Beat Grid",         key: "metadata",     color: "#E8A93E", icon: "♫", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} need attention` : "All grids valid" },
+  { view: "health-orphans",       label: "Stale Tracks",     key: "orphans",       color: "#00d4ff", icon: "◇", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} stale` : "No stale tracks" },
+  { view: "health-metadata",     label: "Sync Conflicts",   key: "metadata",     color: "#C47AAC", icon: "⇄", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} conflicts` : "Libraries in sync" },
 ];
 
 // ── Health track type from Rust backend ──────────────────────
@@ -201,6 +202,8 @@ interface HealthTrack {
   filePath: string;
   source: string;
   missingFields: string[];
+  playCount?: number | null;
+  dateAdded?: string | null;
 }
 
 // ── Drilldown cache — persists across navigations within the same session ──
@@ -253,7 +256,11 @@ function VirtualDrillList({ filtered, activeView, sourceLabel }: {
                 {t.artist || "\u2014"}
               </span>
               {activeView === "health-quality" && (
-                <span className="hp-drill-col hp-drill-col-info hp-drill-badge-warn">
+                <span className={`hp-drill-col hp-drill-col-info ${
+                  t.bitrate && t.bitrate <= 128 ? "hp-drill-badge-critical" :
+                  t.bitrate && t.bitrate <= 192 ? "hp-drill-badge-warn" :
+                  "hp-drill-badge-mild"
+                }`}>
                   {t.bitrate ? `${t.bitrate} kbps` : "\u2014"}
                 </span>
               )}
@@ -271,9 +278,14 @@ function VirtualDrillList({ filtered, activeView, sourceLabel }: {
                   ))}
                 </span>
               )}
-              {activeView === "health-orphans" && (
+              {activeView === "health-missing-files" && (
                 <span className="hp-drill-col hp-drill-col-info hp-drill-path-info" title={t.filePath}>
-                  {t.filePath.split("/").slice(-2).join("/")}
+                  {t.filePath.split("/").slice(-3).join("/")}
+                </span>
+              )}
+              {activeView === "health-orphans" && (
+                <span className="hp-drill-col hp-drill-col-info hp-drill-stale-info">
+                  {t.dateAdded ? t.dateAdded.slice(0, 10) : "\u2014"}
                 </span>
               )}
               <span className="hp-drill-col hp-drill-col-source">
@@ -297,15 +309,19 @@ function HealthDrilldown({ activeView, onBack }: {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [sortCol, setSortCol] = useState<"title" | "artist" | "source" | "info">("title");
+  const [sortCol, setSortCol] = useState<"title" | "artist" | "source" | "info">(
+    activeView === "health-orphans" ? "info" : "title"
+  );
   const [sortAsc, setSortAsc] = useState(true);
+  const [sourceFilter, setSourceFilter] = useState<string>("all");
+  const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyMsg: "All tracks meet quality standards", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
     "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",             icon: "\u2298", color: "#6656B2", emptyMsg: "All tracks have complete metadata", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
     "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyMsg: "All file references are valid", description: "Tracks in your library that point to files no longer on disk." },
-    "health-orphans":      { command: "get_orphaned_tracks",     title: "Orphaned Files",           icon: "\u25C7", color: "#00d4ff", emptyMsg: "No orphaned audio files found", description: "Audio files in ~/Music not referenced by any DJ library." },
-    "health-metadata":     { command: "get_metadata_issues",     title: "Metadata Mismatches",      icon: "\u270E", color: "#C47AAC", emptyMsg: "rekordbox and Serato metadata match", description: "Tracks where rekordbox and Serato have different metadata values." },
+    "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u25C7", color: "#00d4ff", emptyMsg: "All tracks have been played", description: "Tracks in your library that have never been played." },
+    "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyMsg: "rekordbox and Serato metadata match", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
 
   const cfg = config[activeView];
@@ -339,9 +355,43 @@ function HealthDrilldown({ activeView, onBack }: {
     return () => { cancelled = true; };
   }, [activeView, cfg?.command]);
 
+  // Per-field counts for missing tags filter
+  const fieldCounts = useMemo(() => {
+    const m: Record<string, number> = {};
+    if (activeView === "health-missing-tags") {
+      tracks.forEach(t => t.missingFields.forEach(f => { m[f] = (m[f] || 0) + 1; }));
+    }
+    return m;
+  }, [tracks, activeView]);
+
+  // Bitrate distribution for quality view
+  const bitrateDistribution = useMemo(() => {
+    if (activeView !== "health-quality") return null;
+    const m: Record<number, number> = {};
+    tracks.forEach(t => { if (t.bitrate) { m[t.bitrate] = (m[t.bitrate] || 0) + 1; } });
+    return Object.entries(m).sort(([a], [b]) => Number(a) - Number(b))
+      .map(([br, count]) => ({ bitrate: Number(br), count }));
+  }, [tracks, activeView]);
+
+  // Source counts
+  const sourceCounts = useMemo(() => {
+    const m: Record<string, number> = {};
+    tracks.forEach(t => { m[t.source] = (m[t.source] || 0) + 1; });
+    return m;
+  }, [tracks]);
+
   // Filter + sort
   const filtered = useMemo(() => {
     let list = tracks;
+    // Source filter
+    if (sourceFilter !== "all") {
+      list = list.filter(t => t.source === sourceFilter);
+    }
+    // Tag field filter (missing tags view)
+    if (tagFilters.size > 0 && activeView === "health-missing-tags") {
+      list = list.filter(t => t.missingFields.some(f => tagFilters.has(f)));
+    }
+    // Search
     if (search.trim()) {
       const q = search.toLowerCase();
       list = list.filter(t =>
@@ -356,13 +406,14 @@ function HealthDrilldown({ activeView, onBack }: {
       else if (sortCol === "artist") { av = a.artist; bv = b.artist; }
       else if (sortCol === "source") { av = a.source; bv = b.source; }
       else if (sortCol === "info") {
-        if (activeView === "health-quality") { av = String(a.bitrate || 0); bv = String(b.bitrate || 0); return sortAsc ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0); }
-        av = (a.missingFields || []).join(","); bv = (b.missingFields || []).join(",");
+        if (activeView === "health-quality") { return sortAsc ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0); }
+        if (activeView === "health-orphans") { av = a.dateAdded || "9999"; bv = b.dateAdded || "9999"; }
+        else { av = (a.missingFields || []).join(","); bv = (b.missingFields || []).join(","); }
       }
       const cmp = av.localeCompare(bv, undefined, { sensitivity: "base" });
       return sortAsc ? cmp : -cmp;
     });
-  }, [tracks, search, sortCol, sortAsc, activeView]);
+  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters]);
 
   const handleSort = (col: typeof sortCol) => {
     if (sortCol === col) setSortAsc(p => !p);
@@ -401,6 +452,72 @@ function HealthDrilldown({ activeView, onBack }: {
       {/* Description bar */}
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-desc">{cfg.description}</div>
+      )}
+
+      {/* Filters bar */}
+      {!loading && !error && tracks.length > 0 && (
+        <div className="hp-drill-filters">
+          {/* Source filter chips */}
+          {Object.keys(sourceCounts).length > 1 && (
+            <div className="hp-drill-chip-group">
+              {["all", ...Object.keys(sourceCounts)].map(s => (
+                <button
+                  key={s}
+                  className={`hp-drill-chip ${sourceFilter === s ? "hp-drill-chip--active" : ""}`}
+                  onClick={() => setSourceFilter(s)}
+                >
+                  {s === "all" ? "All" : s === "rekordbox" ? "rekordbox" : s === "serato" ? "Serato" : s}
+                  <span className="hp-drill-chip-count">
+                    {s === "all" ? tracks.length : sourceCounts[s] || 0}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Tag field filter pills (missing tags view only) */}
+          {activeView === "health-missing-tags" && Object.keys(fieldCounts).length > 0 && (
+            <div className="hp-drill-chip-group hp-drill-chip-group--tags">
+              {Object.entries(fieldCounts).sort(([,a],[,b]) => b - a).map(([field, count]) => (
+                <button
+                  key={field}
+                  className={`hp-drill-chip hp-drill-chip--tag ${tagFilters.has(field) ? "hp-drill-chip--active" : ""}`}
+                  onClick={() => setTagFilters(prev => {
+                    const next = new Set(prev);
+                    if (next.has(field)) next.delete(field); else next.add(field);
+                    return next;
+                  })}
+                >
+                  {field}
+                  <span className="hp-drill-chip-count">{count}</span>
+                </button>
+              ))}
+              {tagFilters.size > 0 && (
+                <button className="hp-drill-chip hp-drill-chip--clear" onClick={() => setTagFilters(new Set())}>
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Bitrate distribution (quality view only) */}
+          {activeView === "health-quality" && bitrateDistribution && bitrateDistribution.length > 0 && (
+            <div className="hp-drill-bitrate-bar">
+              {bitrateDistribution.map(({ bitrate, count }) => {
+                const pct = (count / tracks.length) * 100;
+                const cls = bitrate <= 128 ? "critical" : bitrate <= 192 ? "warn" : "mild";
+                return (
+                  <div key={bitrate} className={`hp-drill-bitrate-seg hp-drill-bitrate-seg--${cls}`}
+                    style={{ flex: pct }}
+                    title={`${bitrate} kbps — ${count} track${count !== 1 ? "s" : ""}`}
+                  >
+                    <span className="hp-drill-bitrate-label">{bitrate}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       )}
 
       {loading && (
@@ -447,7 +564,8 @@ function HealthDrilldown({ activeView, onBack }: {
             {activeView === "health-quality" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Bitrate {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}
             {activeView === "health-missing-tags" && <span className="hp-drill-col hp-drill-col-info">Missing</span>}
             {activeView === "health-metadata" && <span className="hp-drill-col hp-drill-col-info">Differs</span>}
-            {activeView === "health-orphans" && <span className="hp-drill-col hp-drill-col-info">Location</span>}
+            {activeView === "health-missing-files" && <span className="hp-drill-col hp-drill-col-info">Location</span>}
+            {activeView === "health-orphans" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Added {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}
             <span className="hp-drill-col hp-drill-col-source hp-drill-sortable" onClick={() => handleSort("source")}>
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
@@ -575,8 +693,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   const startDupScan = useCallback(async () => {
     setDupPhase("scanning");
     setDupError(null);
+    console.log("[dup-scan] starting invoke...");
     try {
       const r = await invoke<DuplicateResult>("detect_duplicates");
+      console.log("[dup-scan] got result:", r.clusters.length, "clusters,", r.totalScanned, "scanned");
       setDupClusters(r.clusters);
       setDupTotalScanned(r.totalScanned);
       // Initialize actions with recommended defaults
@@ -598,6 +718,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setSelCluster(0);
       setDupPhase(r.clusters.length > 0 ? "review" : "done");
     } catch (e: unknown) {
+      console.error("[dup-scan] error:", e);
       setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("idle");
     }
@@ -814,18 +935,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     }
   }, [bucket, persistLastApply]);
 
-  // Apply duplicate cleanup — scoped to selectedClusters when any are selected
+  // Apply duplicate cleanup — scoped to selectedClusters, or current cluster if none selected
   const applyDupActions = useCallback(async (actionsOverride?: typeof dupActions) => {
     const actions = actionsOverride || dupActions;
     setDupPhase("applying");
     setDupError(null);
-    // Collect paths by operation — only from selected clusters (or all if none selected)
+    const currentCluster = dupClusters[selCluster];
     const srPaths: string[] = [];
     const rbPaths: string[] = [];
     const trashPaths: string[] = [];
     const scopedEntries = selectedClusters.size > 0
       ? Object.entries(actions).filter(([cid]) => selectedClusters.has(cid))
-      : Object.entries(actions);
+      : currentCluster
+        ? Object.entries(actions).filter(([cid]) => cid === currentCluster.id)
+        : Object.entries(actions);
     for (const [cid, dec] of scopedEntries) {
       const cluster = dupClusters.find(c => c.id === cid);
       if (!cluster) continue;
@@ -901,7 +1024,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("review");
     }
-  }, [dupActions, dupClusters, selectedClusters, persistLastApply]);
+  }, [dupActions, dupClusters, selCluster, selectedClusters, persistLastApply]);
 
   // ── Confirm-then-apply wrappers ─────────────────────────
   const confirmBeforeApplyBucket = useCallback(() => {
@@ -917,11 +1040,14 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   }, [bucket, applyBucket]);
 
   const confirmBeforeApplyDup = useCallback(() => {
-    // Build BucketItem-style list — scoped to selected clusters (or all if none selected)
+    // Build BucketItem-style list — scoped to selected clusters, or current cluster if none selected
     const items: BucketItem[] = [];
+    const currentCluster = dupClusters[selCluster];
     const scopedEntries = selectedClusters.size > 0
       ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
-      : Object.entries(dupActions);
+      : currentCluster
+        ? Object.entries(dupActions).filter(([cid]) => cid === currentCluster.id)
+        : Object.entries(dupActions);
     for (const [cid, dec] of scopedEntries) {
       const c = dupClusters.find(cl => cl.id === cid);
       if (!c) continue;
@@ -957,17 +1083,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         applyDupActions(updated);
       },
     });
-  }, [dupActions, dupClusters, selectedClusters, applyDupActions]);
+  }, [dupActions, dupClusters, selCluster, selectedClusters, applyDupActions]);
 
-  // Count removals — scoped to selected clusters when any are selected
+  // Count removals — scoped to selected clusters, or current cluster if none selected
   const dupRemovalCount = useMemo(() => {
+    const currentCluster = dupClusters[selCluster];
     const entries = selectedClusters.size > 0
       ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
-      : Object.entries(dupActions);
+      : currentCluster
+        ? Object.entries(dupActions).filter(([cid]) => cid === currentCluster.id)
+        : Object.entries(dupActions);
     return entries.reduce((sum, [, dec]) => {
       return sum + Object.values(dec.removals).filter(r => r.removeFromRb || r.removeFromSr || r.moveToTrash).length;
     }, 0);
-  }, [dupActions, selectedClusters]);
+  }, [dupActions, dupClusters, selCluster, selectedClusters]);
 
   // ── View transition key — triggers CSS animation on view change ──
   const viewKey = activeView === "health-duplicates" ? "dup"
@@ -1013,19 +1142,29 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           )}
         </div>
 
-        {/* Idle — prompt to scan */}
+        {/* Idle — prompt to scan (or auto-starting after health scan) */}
         {dupPhase === "idle" && (
-          <div className="hp-dup-empty">
-            <div className="hp-dup-empty-icon">❏</div>
-            <div className="hp-dup-empty-title">Find Duplicate Tracks</div>
-            <div className="hp-dup-empty-desc">
-              Scan your rekordbox and Serato libraries for identical tracks across different file paths.
+          scan.status === "done" && counts.duplicates > 0 ? (
+            <div className="hp-dup-empty">
+              <div className="hp-dup-spinner" />
+              <div className="hp-dup-empty-title">Scanning Libraries…</div>
+              <div className="hp-dup-empty-desc">
+                Comparing tracks across rekordbox and Serato by title, artist, BPM, key, and duration.
+              </div>
             </div>
-            {dupError && <div className="hp-dup-error">{dupError}</div>}
-            <button className="hp-drill-btn hp-drill-btn-primary" onClick={startDupScan}>
-              Scan for Duplicates
-            </button>
-          </div>
+          ) : (
+            <div className="hp-dup-empty">
+              <div className="hp-dup-empty-icon">❏</div>
+              <div className="hp-dup-empty-title">Find Duplicate Tracks</div>
+              <div className="hp-dup-empty-desc">
+                Scan your rekordbox and Serato libraries for identical tracks across different file paths.
+              </div>
+              {dupError && <div className="hp-dup-error">{dupError}</div>}
+              <button className="hp-drill-btn hp-drill-btn-primary" onClick={startDupScan}>
+                Scan for Duplicates
+              </button>
+            </div>
+          )
         )}
 
         {/* Scanning */}
@@ -1229,13 +1368,15 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
                     Re-scan
                   </button>
-                  <button
-                      className="hp-drill-btn hp-drill-btn-primary"
-                      disabled={dupRemovalCount === 0}
-                      onClick={confirmBeforeApplyDup}
-                    >
-                      Apply Cleanup
-                    </button>
+                  <UpgradeGate feature="duplicateRemoval" plan="pro">
+                    <button
+                        className="hp-drill-btn hp-drill-btn-primary"
+                        disabled={dupRemovalCount === 0}
+                        onClick={confirmBeforeApplyDup}
+                      >
+                        Apply Cleanup
+                      </button>
+                  </UpgradeGate>
                 </div>
               </div>
             </div>
@@ -1321,9 +1462,11 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={clearBucket}>
                 Clear
               </button>
-              <button className="hp-drill-btn hp-drill-btn-primary" disabled={bucket.length === 0} onClick={confirmBeforeApplyBucket}>
-                Apply Bucket
-              </button>
+              <UpgradeGate feature="duplicateRemoval" plan="pro">
+                <button className="hp-drill-btn hp-drill-btn-primary" disabled={bucket.length === 0} onClick={confirmBeforeApplyBucket}>
+                  Apply Bucket
+                </button>
+              </UpgradeGate>
             </div>
           </div>
         )}
@@ -1333,47 +1476,56 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           <div className="hp-dup-empty">
             {dupApply ? (
               <>
-                {/* Apply-to-library bar */}
-                {(dupApply.rekordboxExportPath || dupApply.seratoRemoved > 0) && (
-                  <div className="hp-apply-bar">
-                    {dupApply.seratoRemoved > 0 && (
-                      <div className="hp-apply-bar-item hp-apply-bar-done">
-                        <span className="hp-dup-badge hp-dup-badge-sr">SR</span>
-                        <span>{dupApply.seratoRemoved} track{dupApply.seratoRemoved !== 1 ? "s" : ""} removed — applied automatically</span>
-                      </div>
-                    )}
-                    {dupApply.rekordboxExportPath && (
-                      <div className="hp-apply-bar-item hp-apply-bar-action">
-                        <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
-                        <div className="hp-apply-bar-text">
-                          <span>{dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} ready — import cleanup XML in rekordbox</span>
-                          <code className="hp-apply-bar-path">{dupApply.rekordboxExportPath}</code>
-                        </div>
-                      </div>
-                    )}
+                <div className="hp-done-hero">
+                  <div className="hp-done-check">
+                    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                      <circle cx="16" cy="16" r="15" stroke="#28c840" strokeWidth="2" opacity="0.3"/>
+                      <path d="M10 16.5L14 20.5L22 12.5" stroke="#28c840" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+                    </svg>
                   </div>
-                )}
+                  <div className="hp-done-title">Cleanup Complete</div>
+                </div>
 
-                <div className="hp-dup-done-icon">✓</div>
-                <div className="hp-dup-empty-title">Cleanup Complete</div>
-                <div className="hp-dup-results-grid">
+                <div className="hp-done-summary">
+                  {dupApply.seratoRemoved > 0 && (
+                    <div className="hp-done-item">
+                      <span className="hp-dup-badge hp-dup-badge-sr">SR</span>
+                      <span className="hp-done-item-text">
+                        {dupApply.seratoRemoved} track{dupApply.seratoRemoved !== 1 ? "s" : ""} removed
+                      </span>
+                      <span className="hp-done-item-note">Applied</span>
+                    </div>
+                  )}
+                  {dupApply.rekordboxExportPath && (
+                    <div className="hp-done-item hp-done-item--action">
+                      <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
+                      <div className="hp-done-item-text">
+                        {dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} removed
+                        <code className="hp-done-item-path">{dupApply.rekordboxExportPath}</code>
+                      </div>
+                      <span className="hp-done-item-note hp-done-item-note--pending">Import XML</span>
+                    </div>
+                  )}
                   {dupApply.filesTrashed > 0 && (
-                    <div className="hp-dup-result-row">
-                      {dupApply.filesTrashed} file{dupApply.filesTrashed !== 1 ? "s" : ""} moved to Trash
-                    </div>
-                  )}
-                  {dupApply.backupPaths.length > 0 && (
-                    <div className="hp-dup-result-row hp-dup-result-path">
-                      Backups: {dupApply.backupPaths.length} saved
-                    </div>
-                  )}
-                  {dupApply.errors.length > 0 && (
-                    <div className="hp-dup-result-row hp-dup-result-errors">
-                      {dupApply.errors.length} warning{dupApply.errors.length !== 1 ? "s" : ""}:
-                      {dupApply.errors.slice(0, 3).map((e, i) => <div key={i} className="hp-dup-error-line">{e}</div>)}
+                    <div className="hp-done-item">
+                      <span className="hp-done-item-icon">&#x1F5D1;</span>
+                      <span className="hp-done-item-text">
+                        {dupApply.filesTrashed} file{dupApply.filesTrashed !== 1 ? "s" : ""} moved to Trash
+                      </span>
                     </div>
                   )}
                 </div>
+
+                {dupApply.errors.length > 0 && (
+                  <div className="hp-done-errors">
+                    {dupApply.errors.slice(0, 3).map((e, i) => <div key={i} className="hp-done-error-line">{e}</div>)}
+                  </div>
+                )}
+
+                {dupApply.backupPaths.length > 0 && (
+                  <div className="hp-done-backup">Backup saved — restore anytime from this screen</div>
+                )}
+
                 <div className="hp-drill-actions">
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => { setDupPhase("idle"); setDupApply(null); setDupClusters([]); }}>
                     Done
@@ -1522,7 +1674,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
             {/* What gets checked — 3x2 balanced grid */}
             <div className="hp-welcome-checks">
-              {["Missing Files", "Duplicates", "Low Quality", "Missing Tags", "Orphaned Tracks", "Beat Grid"].map(label => (
+              {["Missing Files", "Duplicates", "Low Quality", "Missing Tags", "Stale Tracks", "Sync Conflicts"].map(label => (
                 <div key={label} className="hp-check-row">
                   <div className="hp-check-dot" />
                   <span>{label}</span>

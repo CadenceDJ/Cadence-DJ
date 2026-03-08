@@ -44,7 +44,7 @@ const FEATURES: { id: string; label: string; sub: string; color: string; icon: s
   { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#4ade80", icon: "▽" },
   { id: "missing-tags",  label: "Missing Tags",         sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
   { id: "missing-files", label: "Missing Files",        sub: "Locate tracks whose audio files have moved or vanished",   color: "#fb923c", icon: "⚠" },
-  { id: "orphans",       label: "Orphaned Files",       sub: "Find audio files not linked to any library entry",         color: "#c084fc", icon: "◇" },
+  { id: "orphans",       label: "Stale Tracks",         sub: "Find tracks that have never been played",                  color: "#c084fc", icon: "◇" },
   { id: "organize",      label: "File Consolidator",    sub: "Move scattered audio files into a clean folder structure", color: "#ff6b6b", icon: "⇄", minPlan: "pro" },
   { id: "sync",          label: "Sync With DJ Apps",    sub: "Push changes back to rekordbox & Serato",                  color: "#5ac8fa", icon: "⚙", minPlan: "pro" },
   { id: "sets",          label: "AI Set Builder",       sub: "Smart suggestions for setlists and mixing — coming soon",  color: "#D85C74", icon: "◉", comingSoon: true },

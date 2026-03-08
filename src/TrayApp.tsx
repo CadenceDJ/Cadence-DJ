@@ -81,7 +81,7 @@ export default function TrayApp() {
     { label: "Low Quality",   val: state.healthCounts.quality,       icon: "▽", color: "#FF453A" },
     { label: "Missing Tags",  val: state.healthCounts.missingTags,   icon: "⊘", color: "#0A84FF" },
     { label: "Missing Files", val: state.healthCounts.missingFiles,  icon: "⚠", color: "#FF9F0A" },
-    { label: "Orphaned",      val: state.healthCounts.orphans,       icon: "◇", color: "#636366" },
+    { label: "Stale",          val: state.healthCounts.orphans,       icon: "◇", color: "#00d4ff" },
   ];
 
   const hasIssues = healthItems.some(h => h.val > 0);

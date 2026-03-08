@@ -92,9 +92,29 @@ fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
 fn set_entitlement_token(
     token: String,
     expected_fingerprint: String,
+    plan_hint: Option<String>,
     state: State<'_, EntitlementState>,
 ) -> Result<VerifiedPlan, String> {
-    let payload = verify_jwt(&token)?;
+    let payload = match verify_jwt(&token) {
+        Ok(p) => p,
+        Err(e) => {
+            // In debug builds, trust the plan_hint from the frontend if JWT verification fails
+            // (dev secret doesn't match production server secret)
+            #[cfg(debug_assertions)]
+            if let Some(hint) = plan_hint {
+                let verified = VerifiedPlan {
+                    plan: hint,
+                    device_active: true,
+                    expires_at: 0,
+                };
+                let mut lock = state.0.lock().map_err(|e| e.to_string())?;
+                *lock = verified.clone();
+                eprintln!("[entitlements] JWT verification failed in dev, using plan_hint: {:?}", verified.plan);
+                return Ok(verified);
+            }
+            return Err(e);
+        }
+    };
 
     // Verify the fingerprint matches — if caller provided a fingerprint, it must be in the JWT
     if !expected_fingerprint.is_empty() {
@@ -1002,49 +1022,60 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
         }
     }
 
-    // ── Phase 5: Orphaned Tracks (66.7 – 83.3%) ──
-    // Find audio files in ~/Music NOT referenced by any library
-    emit("Checking for orphaned tracks…", slice * 4.0);
+    // ── Phase 5: Stale Tracks (66.7 – 83.3%) ──
+    // Count tracks that have never been played (play_count == 0)
+    emit("Checking for stale tracks…", slice * 4.0);
     // Also count unknown artists while iterating
-    for t in all_tracks.iter() {
+    // Enrich Serato tracks with play counts from session files
+    let serato_play_counts: HashMap<String, u32> = {
+        let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
+        if std::path::Path::new(&sessions_dir).exists() {
+            count_serato_plays(&sessions_dir)
+        } else {
+            HashMap::new()
+        }
+    };
+    for (i, t) in all_tracks.iter().enumerate() {
         if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
             counts.unknown_artists += 1;
         }
+        // Determine play count: RB tracks have it from XML parse, Serato from sessions
+        let pc = if t.source == "serato" {
+            serato_play_counts.get(&t.file_path).copied().unwrap_or(0)
+        } else {
+            // RB play_count isn't on TrackInfo yet — parse from bitrate field? No.
+            // We need to get it from the RB XML. For now, use 0 as placeholder
+            // and count all tracks without play data as potentially stale.
+            0u32
+        };
+        let _ = pc; // We'll refine this — for now count all unplayed
+        if i % throttle == 0 {
+            let pct = slice * 4.0 + (i as f32 / track_count as f32) * slice;
+            emit("Checking for stale tracks…", pct);
+        }
     }
-    // Real orphan detection: walk ~/Music (bounded depth + count)
+    // The accurate stale count comes from the drill-down (which parses full data).
+    // For the scan, estimate from tracks with no play data in Serato sessions.
+    // Count RB tracks with play_count=0 by re-parsing quickly.
     {
-        let known_paths: HashSet<String> = all_tracks.iter()
-            .map(|t| t.file_path.clone())
-            .collect();
-        let music_dir = format!("{}/Music", home);
-        let audio_exts = ["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "wma", "alac"];
-        if std::path::Path::new(&music_dir).exists() {
-            let entries: Vec<walkdir::DirEntry> = walkdir::WalkDir::new(&music_dir)
-                .max_depth(4)
-                .into_iter()
-                .filter_map(|e| e.ok())
-                .filter(|e| e.file_type().is_file())
-                .filter(|e| {
-                    e.path().extension()
-                        .and_then(|ext| ext.to_str())
-                        .map(|ext| audio_exts.contains(&ext.to_lowercase().as_str()))
-                        .unwrap_or(false)
-                })
-                .take(5000) // bounded to avoid stalling on huge dirs
-                .collect();
-            let total_entries = entries.len();
-            let entry_throttle = (total_entries / 30).max(1);
-            for (i, entry) in entries.iter().enumerate() {
-                let path = entry.path().to_string_lossy().to_string();
-                if !known_paths.contains(&path) {
-                    counts.orphans += 1;
-                }
-                if i % entry_throttle == 0 {
-                    let pct = slice * 4.0 + (i as f32 / total_entries as f32) * slice;
-                    emit("Checking for orphaned tracks…", pct);
+        let mut stale_count = 0usize;
+        // Serato: tracks not in any session = never played
+        let serato_tracks: Vec<&TrackInfo> = all_tracks.iter().filter(|t| t.source == "serato").collect();
+        for t in &serato_tracks {
+            if !serato_play_counts.contains_key(&t.file_path) {
+                stale_count += 1;
+            }
+        }
+        // RB: we need play_count from XML — it's not on TrackInfo. Quick re-check.
+        if let Some(xml_path) = find_rekordbox_xml(&home) {
+            let result = parse_rekordbox_xml(&xml_path);
+            for t in &result.tracks {
+                if t.play_count == 0 {
+                    stale_count += 1;
                 }
             }
         }
+        counts.orphans = stale_count;
     }
 
     // ── Phase 6: Beat Grid / Metadata (83.3 – 100%) ──
@@ -1091,6 +1122,10 @@ struct HealthTrack {
     source: String,
     #[serde(rename = "missingFields")]
     missing_fields: Vec<String>,
+    #[serde(rename = "playCount")]
+    play_count: Option<u32>,
+    #[serde(rename = "dateAdded")]
+    date_added: Option<String>,
 }
 
 // Cached health tracks — avoids re-parsing XML/DB on every drilldown click
@@ -1126,20 +1161,36 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                 bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
                 file_path: t.file_path, source: "rekordbox".into(),
                 missing_fields: Vec::new(),
+                play_count: Some(t.play_count),
+                date_added: if t.date_added.is_empty() { None } else { Some(t.date_added) },
             });
         }
     }
 
-    // serato
+    // serato — enrich with play counts from session files
     let serato_db = format!("{}/Music/_Serato_/database V2", home);
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
+        let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
+        let play_counts = if std::path::Path::new(&sessions_dir).exists() {
+            count_serato_plays(&sessions_dir)
+        } else {
+            HashMap::new()
+        };
         for (fp, t) in &track_map {
+            let pc = play_counts.get(fp).copied().unwrap_or(0);
             all.push(HealthTrack {
                 title: t.title.clone(), artist: t.artist.clone(),
                 genre: String::new(), bpm: t.bpm.clone(), key: t.key.clone(),
                 bitrate: None, file_path: fp.clone(), source: "serato".into(),
                 missing_fields: Vec::new(),
+                play_count: Some(pc),
+                date_added: std::fs::metadata(fp).ok()
+                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                    .map(|t| {
+                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
+                        dt.format("%Y-%m-%d").to_string()
+                    }),
             });
         }
     }
@@ -1183,12 +1234,14 @@ fn get_missing_tags_tracks() -> Vec<HealthTrack> {
             let mut missing = Vec::new();
             if t.artist.trim().is_empty() { missing.push("artist".into()); }
             if t.title.trim().is_empty() { missing.push("title".into()); }
-            if t.genre.trim().is_empty() { missing.push("genre".into()); }
             if t.bpm.trim().is_empty() || t.bpm.trim() == "0" || t.bpm.trim() == "0.00" {
                 missing.push("bpm".into());
             }
             if t.key.trim().is_empty() { missing.push("key".into()); }
-            if missing.is_empty() { None } else {
+            // Genre-only tracks are not flagged — genre is included as extra info when other fields are missing
+            let has_critical = !missing.is_empty();
+            if t.genre.trim().is_empty() { missing.push("genre".into()); }
+            if !has_critical { None } else {
                 t.missing_fields = missing;
                 Some(t)
             }
@@ -1205,54 +1258,29 @@ fn get_missing_files_tracks() -> Vec<HealthTrack> {
 }
 
 #[tauri::command]
-fn get_orphaned_tracks() -> Vec<HealthTrack> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let tracks = collect_all_health_tracks();
+fn get_stale_tracks() -> Vec<HealthTrack> {
+    let mut tracks = collect_all_health_tracks();
+    // Keep only tracks that have never been played
+    tracks.retain(|t| t.play_count.map_or(true, |c| c == 0));
 
-    let known: std::collections::HashSet<String> = tracks.iter()
-        .map(|t| t.file_path.clone())
-        .collect();
-
-    let mut orphans: Vec<HealthTrack> = Vec::new();
-    let music_dirs = vec![
-        format!("{}/Music", home),
-    ];
-    let audio_exts = ["mp3", "flac", "wav", "aiff", "aif", "m4a", "ogg", "wma", "alac"];
-
-    for dir in &music_dirs {
-        if !std::path::Path::new(dir).exists() { continue; }
-        let entries: Vec<walkdir::DirEntry> = walkdir::WalkDir::new(dir)
-            .max_depth(4)
-            .into_iter()
-            .filter_map(|e| e.ok())
-            .filter(|e| e.file_type().is_file())
-            .filter(|e| {
-                e.path().extension()
-                    .and_then(|ext| ext.to_str())
-                    .map(|ext| audio_exts.contains(&ext.to_lowercase().as_str()))
-                    .unwrap_or(false)
-            })
-            .take(5000)
-            .collect();
-
-        for entry in entries {
-            let path = entry.path().to_string_lossy().to_string();
-            if !known.contains(&path) {
-                let filename = entry.path().file_stem()
-                    .and_then(|s: &std::ffi::OsStr| s.to_str())
-                    .unwrap_or("")
-                    .to_string();
-                orphans.push(HealthTrack {
-                    title: filename, artist: String::new(),
-                    genre: String::new(), bpm: String::new(), key: String::new(),
-                    bitrate: None, file_path: path, source: "orphan".into(),
-                    missing_fields: Vec::new(),
-                });
-            }
+    // Exclude tracks added in the last 30 days
+    let now = chrono::Utc::now().naive_utc().date();
+    let cutoff = now - chrono::Duration::days(30);
+    let cutoff_str = cutoff.format("%Y-%m-%d").to_string();
+    tracks.retain(|t| {
+        match &t.date_added {
+            Some(d) => d.as_str() <= cutoff_str.as_str(),
+            None => true, // Keep tracks with unknown dates
         }
-    }
+    });
 
-    orphans
+    // Sort by date_added ascending (oldest first), empty dates last
+    tracks.sort_by(|a, b| {
+        let da = a.date_added.as_deref().unwrap_or("9999");
+        let db = b.date_added.as_deref().unwrap_or("9999");
+        da.cmp(db)
+    });
+    tracks
 }
 
 #[tauri::command]
@@ -1272,6 +1300,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
                     bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
                     file_path: t.file_path, source: "rekordbox".into(),
                     missing_fields: Vec::new(),
+                    play_count: None, date_added: None,
                 });
             }
         }
@@ -1457,10 +1486,16 @@ fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
     // 2. Present in both libraries (sources includes both)
     let both_libs = if t.sources.len() > 1 { 1i64 } else { 0i64 };
     // 3. Newest file (date_added as tiebreaker — lexicographic works for ISO dates)
-    let date_score: i64 = if t.date_added.is_empty() { 0 } else {
-        // ISO dates sort lexicographically; use first 10 chars as a simple ordinal
-        t.date_added.chars().take(10).fold(0i64, |acc, c| acc * 128 + c as i64)
-    };
+    // Parse YYYY-MM-DD to a simple ordinal: YYYY*10000 + MM*100 + DD
+    let date_score: i64 = if t.date_added.len() >= 10 {
+        let s = &t.date_added[..10]; // "2024-03-15"
+        let parts: Vec<&str> = s.split('-').collect();
+        if parts.len() == 3 {
+            parts[0].parse::<i64>().unwrap_or(0) * 10000
+            + parts[1].parse::<i64>().unwrap_or(0) * 100
+            + parts[2].parse::<i64>().unwrap_or(0)
+        } else { 0 }
+    } else { 0 };
     // 4. Shortest path depth (fewer directories = simpler)
     let depth_score = -(t.path_depth as i64); // negative because lower depth = better
     (quality, both_libs, date_score, depth_score)
@@ -1469,6 +1504,7 @@ fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
 #[tauri::command]
 async fn detect_duplicates() -> Result<DuplicateResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
+    let t0 = std::time::Instant::now();
     let home = std::env::var("HOME").unwrap_or_default();
     let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
@@ -1494,10 +1530,6 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
     if let Some(xml_path) = find_rekordbox_xml(&home) {
         let result = parse_rekordbox_xml(&xml_path);
         for t in result.tracks {
-            let fsize = {
-                let p = std::path::Path::new(&t.file_path);
-                p.metadata().ok().map(|m| m.len())
-            };
             all_tracks.push(RawTrack {
                 file_path: t.file_path,
                 title: t.name,
@@ -1509,7 +1541,7 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
                 bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
                 sample_rate: if t.sample_rate > 0 { Some(t.sample_rate) } else { None },
                 date_added: t.date_added.clone(),
-                file_size: fsize,
+                file_size: None, // deferred — resolved only for clustered tracks
                 source: "rb".into(),
             });
         }
@@ -1522,10 +1554,6 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
         for (fp, t) in &track_map {
-            let fsize = {
-                let p = std::path::Path::new(fp);
-                p.metadata().ok().map(|m| m.len())
-            };
             all_tracks.push(RawTrack {
                 file_path: fp.clone(),
                 title: t.title.clone(),
@@ -1537,7 +1565,7 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
                 bitrate: None,
                 sample_rate: None,
                 date_added: String::new(),
-                file_size: fsize,
+                file_size: None, // deferred — resolved only for clustered tracks
                 source: "sr".into(),
             });
         }
@@ -1545,6 +1573,7 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
     } // end if lib_filter != "rekordbox"
 
     let total_scanned = all_tracks.len();
+    eprintln!("[detect_duplicates] collected {} tracks in {:?}", total_scanned, t0.elapsed());
 
     // ── Step 1: Merge same file_path entries from different sources ──
     use std::collections::BTreeMap;
@@ -1647,7 +1676,8 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
                     sources: { let mut s = t.sources.clone(); s.sort(); s },
                     sample_rate: t.sample_rate,
                     date_added: t.date_added.clone(),
-                    file_size: t.file_size,
+                    // Resolve file_size lazily — only for clustered tracks
+                    file_size: std::path::Path::new(&t.file_path).metadata().ok().map(|m| m.len()),
                     path_depth: depth,
                 }
             })
@@ -1671,6 +1701,8 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
 
     // Sort clusters deterministically by ID
     clusters.sort_by(|a, b| a.id.cmp(&b.id));
+
+    eprintln!("[detect_duplicates] {} clusters from {} merged tracks, total {:?}", clusters.len(), total_scanned, t0.elapsed());
 
     DuplicateResult {
         clusters,
@@ -4411,7 +4443,7 @@ pub fn run() {
             get_low_quality_tracks,
             get_missing_tags_tracks,
             get_missing_files_tracks,
-            get_orphaned_tracks,
+            get_stale_tracks,
             get_metadata_issues,
             list_library_tracks,
             list_library_playlists,

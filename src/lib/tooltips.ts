@@ -108,8 +108,8 @@ export const TOOLTIP_REGISTRY: Record<TooltipId, Tooltip> = {
   },
   "orphaned-files": {
     id: "orphaned-files",
-    title: "Orphaned Files",
-    body: "Finds audio files sitting in your music folders that aren't linked to any library entry. Import or clean them up.",
+    title: "Stale Tracks",
+    body: "Finds tracks in your library that have never been played. Review them to decide whether to keep or remove.",
     anchor: "nav-health-orphans",
   },
 };

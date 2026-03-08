@@ -1475,10 +1475,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             <div className="lp-dialog-body">
               {removeDialog.action === "both" ? (
                 <p>This will remove {removeDialog.tracks.length === 1 ? "this track" : `these ${removeDialog.tracks.length} tracks`} from
-                  {" "}{activeLibrary === "all" ? "All Libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"} and move the audio {removeDialog.tracks.length === 1 ? "file" : "files"} to Trash.</p>
+                  {" "}{activeLibrary === "all" ? "all libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"} and move the audio {removeDialog.tracks.length === 1 ? "file" : "files"} to Trash.
+                  {" "}The {activeLibrary === "serato" ? "Serato" : "rekordbox"} database will be updated automatically.</p>
               ) : (
                 <p>This will remove {removeDialog.tracks.length === 1 ? "this track" : `these ${removeDialog.tracks.length} tracks`} from
-                  {" "}{activeLibrary === "all" ? "All Libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}. Audio files will not be deleted.</p>
+                  {" "}{activeLibrary === "all" ? "all libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}. Audio files will not be deleted.
+                  {" "}The {activeLibrary === "all" ? "rekordbox and Serato databases" : activeLibrary === "serato" ? "Serato database" : "rekordbox database"} will be updated automatically.</p>
               )}
               <div className="lp-dialog-tracklist">
                 {removeDialog.tracks.slice(0, 8).map((t, i) => (

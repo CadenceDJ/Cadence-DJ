@@ -59,6 +59,11 @@
   --space-xl: 24px;
   --space-2xl: 32px;
   --space-3xl: 40px;
+
+  /* Legacy compat — referenced in App.css track/playlist styles */
+  --hover-bg: rgba(255,255,255,0.04);
+  --accent-dim: rgba(216,92,116,0.12);
+  --row-height: 28px;
 }
 
 /* ── Light theme ──────────────────────────────────────── */

@@ -1283,7 +1283,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                       const rem    = action.removals[i];
                       const inBucket = !isKeep && bucketSet.has(`${cluster.id}:${i}`);
                       return (
-                        <div key={i} className={`hp-dup-candidate${isKeep ? " keep" : ""}${inBucket ? " bucketed" : ""}`}>
+                        <div key={`${cluster.id}:${i}`} className={`hp-dup-candidate${isKeep ? " keep" : ""}${inBucket ? " bucketed" : ""}`}>
                           {/* Keep radio */}
                           <div className="hp-dup-keep-col">
                             <label className="hp-dup-radio" title="Keep this copy">

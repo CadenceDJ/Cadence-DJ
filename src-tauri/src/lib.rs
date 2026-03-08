@@ -530,6 +530,16 @@ fn clear_rb_cache() {
     *cache = None;
 }
 
+/// Clear all in-memory caches. Called from Settings → Clear Cache.
+#[tauri::command]
+fn clear_cache() {
+    clear_rb_cache();
+    // Clear membership cache if it exists
+    if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() {
+        *guard = None;
+    }
+}
+
 /// Get rekordbox data: try master.db via sqlcipher first, fall back to XML.
 /// Results are cached in memory — call `clear_rb_cache()` after writes.
 fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
@@ -3313,6 +3323,177 @@ fn backup_cadence_snapshot(
 }
 
 // ─────────────────────────────────────────────────────────────
+//  BACKUP MANAGEMENT — list, inspect, restore, delete
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize)]
+struct BackupEntry {
+    id: String,           // unique key (directory/file name)
+    path: String,         // full path
+    kind: String,         // "serato", "rekordbox", or "snapshot"
+    date: String,         // ISO 8601 timestamp
+    label: String,        // human-readable label
+    size_bytes: u64,      // total size
+    detail: Option<String>, // context from snapshot JSON
+}
+
+fn dir_size(path: &std::path::Path) -> u64 {
+    walkdir::WalkDir::new(path)
+        .into_iter()
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().is_file())
+        .filter_map(|e| e.metadata().ok())
+        .map(|m| m.len())
+        .sum()
+}
+
+#[tauri::command]
+fn list_backups() -> Vec<BackupEntry> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let backup_dir = format!("{}/Music/Cadence/Backups", home);
+    let dir = std::path::Path::new(&backup_dir);
+    if !dir.exists() {
+        return vec![];
+    }
+
+    let mut entries: Vec<BackupEntry> = Vec::new();
+    let items = match std::fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(_) => return vec![],
+    };
+
+    for entry in items.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let path = entry.path();
+        let full_path = path.to_string_lossy().to_string();
+
+        // Parse timestamp from name: "type-YYYY-MM-DD-HHMMSS" or "cadence-backup-YYYY-MM-DD-HHMMSS.json"
+        let parse_ts = |s: &str| -> String {
+            // Extract YYYY-MM-DD-HHMMSS pattern
+            let parts: Vec<&str> = s.rsplitn(4, '-').collect();
+            if parts.len() >= 3 {
+                // Try to parse the last portion as timestamp
+                let ts_str = s.chars().rev().take(17).collect::<String>().chars().rev().collect::<String>();
+                if ts_str.len() == 17 && ts_str.chars().nth(4) == Some('-') {
+                    // YYYY-MM-DD-HHMMSS → YYYY-MM-DDTHH:MM:SS
+                    let date = &ts_str[..10];
+                    let time = &ts_str[11..];
+                    if time.len() == 6 {
+                        return format!("{}T{}:{}:{}", date, &time[..2], &time[2..4], &time[4..6]);
+                    }
+                }
+            }
+            chrono::Local::now().to_rfc3339()
+        };
+
+        if path.is_dir() {
+            if name.starts_with("serato-") {
+                let ts_part = name.strip_prefix("serato-").unwrap_or(&name);
+                entries.push(BackupEntry {
+                    id: name.clone(),
+                    path: full_path.clone(),
+                    kind: "serato".into(),
+                    date: parse_ts(ts_part),
+                    label: "Serato Library Backup".into(),
+                    size_bytes: dir_size(&path),
+                    detail: None,
+                });
+            } else if name.starts_with("rekordbox-") {
+                let ts_part = name.strip_prefix("rekordbox-").unwrap_or(&name);
+                entries.push(BackupEntry {
+                    id: name.clone(),
+                    path: full_path.clone(),
+                    kind: "rekordbox".into(),
+                    date: parse_ts(ts_part),
+                    label: "rekordbox Library Backup".into(),
+                    size_bytes: dir_size(&path),
+                    detail: None,
+                });
+            }
+            // Skip .tmp-rb-read and other internal dirs
+        } else if name.starts_with("cadence-backup-") && name.ends_with(".json") {
+            let ts_part = name.strip_prefix("cadence-backup-")
+                .and_then(|s| s.strip_suffix(".json"))
+                .unwrap_or(&name);
+            let detail = std::fs::read_to_string(&path).ok()
+                .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+                .and_then(|v| {
+                    let ctx = v.get("context").and_then(|c| c.as_str()).unwrap_or("unknown");
+                    let count = v.get("affected_tracks").and_then(|a| a.as_array()).map(|a| a.len()).unwrap_or(0);
+                    Some(format!("{} — {} track{}", ctx.replace('_', " "), count, if count != 1 { "s" } else { "" }))
+                });
+            let label = detail.clone().unwrap_or_else(|| "Cadence Snapshot".into());
+            entries.push(BackupEntry {
+                id: name.clone(),
+                path: full_path.clone(),
+                kind: "snapshot".into(),
+                date: parse_ts(ts_part),
+                label,
+                size_bytes: entry.metadata().map(|m| m.len()).unwrap_or(0),
+                detail,
+            });
+        }
+    }
+
+    // Sort newest first
+    entries.sort_by(|a, b| b.date.cmp(&a.date));
+    entries
+}
+
+#[tauri::command]
+fn get_backup_log(path: String) -> Result<String, String> {
+    std::fs::read_to_string(&path).map_err(|e| format!("Read backup log: {}", e))
+}
+
+#[tauri::command]
+fn delete_backup(path: String) -> Result<(), String> {
+    let p = std::path::Path::new(&path);
+    if !p.exists() {
+        return Err("Backup not found".into());
+    }
+    // Safety: only delete from the Backups directory
+    let home = std::env::var("HOME").unwrap_or_default();
+    let expected_prefix = format!("{}/Music/Cadence/Backups/", home);
+    if !path.starts_with(&expected_prefix) {
+        return Err("Cannot delete files outside Backups directory".into());
+    }
+    if p.is_dir() {
+        std::fs::remove_dir_all(p).map_err(|e| format!("Delete backup: {}", e))
+    } else {
+        std::fs::remove_file(p).map_err(|e| format!("Delete backup: {}", e))
+    }
+}
+
+#[tauri::command]
+fn restore_rekordbox_backup(backup_dir: String) -> Result<serde_json::Value, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_root = format!("{}/Library/Pioneer/rekordbox", home);
+    let backup_path = std::path::Path::new(&backup_dir);
+    if !backup_path.exists() {
+        return Err(format!("Backup dir not found: {}", backup_dir));
+    }
+    let mut restored: Vec<String> = vec![];
+    let mut errors: Vec<String> = vec![];
+
+    for fname in &["master.db", "networkAnalyze6.db"] {
+        let bak = backup_path.join(fname);
+        if bak.exists() {
+            let dest = format!("{}/{}", rb_root, fname);
+            match std::fs::copy(&bak, &dest) {
+                Ok(_) => restored.push(fname.to_string()),
+                Err(e) => errors.push(format!("Restore {}: {}", fname, e)),
+            }
+        }
+    }
+
+    clear_rb_cache(); // Invalidate after restoring
+    Ok(serde_json::json!({
+        "restored": restored,
+        "errors": errors,
+    }))
+}
+
+// ─────────────────────────────────────────────────────────────
 //  SERATO TRACK REMOVAL — remove otrk blocks from binary files
 // ─────────────────────────────────────────────────────────────
 
@@ -3934,6 +4115,8 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
     let serato_paths = collect_serato_paths(&home);
     let rb_paths = collect_rekordbox_paths(&home);
 
+    // Collect paths safe to trash (not still referenced, file exists)
+    let mut to_trash: Vec<String> = Vec::new();
     for p in &request.paths {
         let normalized = normalize_path(p);
         let still_in_serato = serato_paths.contains(&normalized);
@@ -3955,19 +4138,36 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
             continue; // DO NOT trash
         }
 
-        // 3. Move to Trash (not delete)
         if std::path::Path::new(p).exists() {
-            match trash::delete(p) {
-                Ok(()) => result.files_trashed.push(p.clone()),
-                Err(e) => {
-                    result.files_trash_failed.push(p.clone());
-                    result.errors.push(format!("Trash {}: {}", p, e));
-                }
-            }
+            to_trash.push(p.clone());
         } else {
             result
                 .errors
                 .push(format!("File not found (already removed?): {}", p));
+        }
+    }
+
+    // 3. Batch move to Trash (single operation = single system sound)
+    if !to_trash.is_empty() {
+        match trash::delete_all(&to_trash) {
+            Ok(()) => {
+                result.files_trashed = to_trash;
+            }
+            Err(e) => {
+                // Batch failed — fall back to individual deletes
+                for p in &to_trash {
+                    match trash::delete(p) {
+                        Ok(()) => result.files_trashed.push(p.clone()),
+                        Err(e2) => {
+                            result.files_trash_failed.push(p.clone());
+                            result.errors.push(format!("Trash {}: {}", p, e2));
+                        }
+                    }
+                }
+                if result.files_trashed.is_empty() {
+                    result.errors.push(format!("Batch trash failed: {}", e));
+                }
+            }
         }
     }
 
@@ -4632,6 +4832,7 @@ pub fn run() {
             detect_libraries,
             pick_library_file,
             play_completion_sound,
+            clear_cache,
             get_top_tracks,
             show_tray_panel,
             focus_main_window,
@@ -4658,6 +4859,10 @@ pub fn run() {
             consolidation_preview,
             consolidation_execute,
             restore_serato_backup,
+            restore_rekordbox_backup,
+            list_backups,
+            get_backup_log,
+            delete_backup,
             get_device_fingerprint,
             get_device_name,
             set_entitlement_token,

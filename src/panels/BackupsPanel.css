@@ -1,0 +1,142 @@
+/* ═══════════════════════════════════════════════════════════
+   BackupsPanel — ~/Music/Cadence/Backups browser
+   ═══════════════════════════════════════════════════════════ */
+
+.bp-root {
+  padding: 32px 40px;
+  max-width: 800px;
+  margin: 0 auto;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.bp-header { margin-bottom: 28px; }
+.bp-title {
+  font-size: 22px; font-weight: 700;
+  color: var(--text-1);
+  margin: 0 0 6px;
+}
+.bp-subtitle {
+  font-size: 13px; color: var(--text-3);
+  margin: 0; line-height: 1.5;
+}
+
+/* Loading / Empty */
+.bp-loading {
+  text-align: center; padding: 60px 0;
+  color: var(--text-3); font-size: 13px;
+}
+
+.bp-empty {
+  text-align: center; padding: 80px 20px;
+  color: var(--text-3);
+}
+.bp-empty-icon { font-size: 36px; margin-bottom: 12px; opacity: 0.5; }
+.bp-empty-title {
+  font-size: 16px; font-weight: 600;
+  color: var(--text-2); margin-bottom: 6px;
+}
+.bp-empty-desc { font-size: 13px; max-width: 360px; margin: 0 auto; line-height: 1.5; }
+
+/* Sections */
+.bp-section { margin-bottom: 28px; }
+.bp-section-title {
+  font-size: 11px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--text-4); margin: 0 0 10px;
+}
+
+/* List */
+.bp-list {
+  display: flex; flex-direction: column; gap: 2px;
+}
+
+.bp-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid var(--border);
+  transition: background 0.15s;
+  flex-wrap: wrap;
+}
+.bp-row:hover { background: rgba(255,255,255,0.04); }
+
+.bp-row-icon {
+  font-size: 14px; flex-shrink: 0;
+  width: 24px; text-align: center;
+}
+
+.bp-row-info { flex: 1; min-width: 0; }
+.bp-row-label {
+  font-size: 13px; font-weight: 500;
+  color: var(--text-1);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.bp-row-meta {
+  font-size: 11px; color: var(--text-4); margin-top: 2px;
+}
+
+.bp-row-actions {
+  display: flex; gap: 6px; flex-shrink: 0;
+}
+
+/* Buttons */
+.bp-btn {
+  padding: 5px 12px; font-size: 11px; font-weight: 600;
+  border-radius: 6px; border: 1px solid var(--border);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-2); cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.bp-btn:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.2);
+}
+
+.bp-btn--restore {
+  color: #28c840;
+  border-color: rgba(40,200,64,0.25);
+}
+.bp-btn--restore:hover {
+  background: rgba(40,200,64,0.1);
+  border-color: rgba(40,200,64,0.4);
+}
+
+.bp-btn--delete {
+  color: var(--text-4);
+  border-color: transparent;
+  background: transparent;
+}
+.bp-btn--delete:hover {
+  color: #ef4444;
+  background: rgba(239,68,68,0.08);
+}
+
+.bp-btn--danger {
+  color: #ef4444;
+  border-color: rgba(239,68,68,0.3);
+}
+.bp-btn--danger:hover {
+  background: rgba(239,68,68,0.12);
+}
+
+/* Expanded log */
+.bp-row--snapshot { flex-direction: row; }
+.bp-row--expanded { flex-wrap: wrap; }
+
+.bp-log {
+  width: 100%; margin: 8px 0 0;
+  padding: 12px 14px;
+  font-size: 11px; line-height: 1.5;
+  font-family: "SF Mono", "Fira Code", monospace;
+  color: var(--text-3);
+  background: rgba(0,0,0,0.3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 300px;
+  overflow-y: auto;
+}

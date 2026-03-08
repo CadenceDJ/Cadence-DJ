@@ -13,6 +13,7 @@ import LibraryPanel from "./panels/LibraryPanel";
 import OrganizePanel from "./panels/OrganizePanel";
 import StoresPanel from "./panels/StoresPanel";
 import PrepPanel from "./panels/PrepPanel";
+import BackupsPanel from "./panels/BackupsPanel";
 import SettingsPanel from "./panels/SettingsPanel";
 import { useToast } from "./components/Toast";
 import TooltipSystem from "./components/TooltipSystem";
@@ -37,7 +38,7 @@ export type ActiveView =
   | "health-overview" | "health-duplicates" | "health-quality"
   | "health-missing-tags" | "health-missing-files" | "health-orphans"
   | "health-metadata" | "library-health"
-  | "organize" | "stores" | "account" | "settings";
+  | "organize" | "backups" | "stores" | "account" | "settings";
 
 export type ActiveLibrary = "all" | "rekordbox" | "serato";
 
@@ -95,13 +96,15 @@ const NAV_HEALTH_SUB: NavItem[] = [
 
 const NAV_TOOLS: NavItem[] = [
   { id: "organize",            label: "File Consolidator", icon: "⇄" },
+  { id: "backups",             label: "Backups",           icon: "🛡" },
 ];
 
-const NAV_PREP: NavItem[] = [
-  { id: "prep-sets",        label: "AI Set Builder",    icon: "◉" },
-  { id: "prep-suggestions", label: "AI Suggestions",   icon: "✦" },
-  { id: "prep-setlist",     label: "Gig Prep",          icon: "☰" },
-];
+// Hidden for beta — all Prep features are Coming Soon
+// const NAV_PREP: NavItem[] = [
+//   { id: "prep-sets",        label: "AI Set Builder",    icon: "◉" },
+//   { id: "prep-suggestions", label: "AI Suggestions",   icon: "✦" },
+//   { id: "prep-setlist",     label: "Gig Prep",          icon: "☰" },
+// ];
 
 // Flat lookup for icon/label by view id
 /* ── View titles ─────────────────────────────────────── */
@@ -113,6 +116,7 @@ const VIEW_TITLES: Record<string, string> = {
   "prep-suggestions": "AI Suggestions",
   "prep-setlist": "Gig Prep",
   "organize": "File Consolidator",
+  "backups": "Backups",
   "stores": "Music Stores",
   "library-health": "Library Health",
   "health-overview": "Health Overview",
@@ -798,24 +802,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </div>
           </div>
 
-          {/* ═══ Prep — top-level section ═══ */}
-          <div className="nav-group">
-            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Prep")}>
-              Prep
-              <span className={`nav-caret${collapsedSections.has("Prep") ? " collapsed" : ""}`}>›</span>
-            </button>
-            <div className={`nav-section-body${collapsedSections.has("Prep") ? " collapsed" : ""}`}>
-              {NAV_PREP.map(it => (
-                <button key={it.id}
-                  data-nav-id={`nav-${it.id}`}
-                  className={`nav-item${view === it.id ? " active" : ""}`}
-                  onClick={() => selectNavItem(it.id, "Prep")}>
-                  <span className="nav-icon">{it.icon}</span>
-                  {it.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          {/* ═══ Prep — hidden for beta (all features are Coming Soon) ═══ */}
 
           {/* ═══ Tools — top-level section ═══ */}
           <div className="nav-group">
@@ -1129,6 +1116,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             {view === "organize" && (
               <OrganizePanel onUnknownArtistsFlagged={(n) => setHealthCounts(prev => ({ ...prev, unknownArtists: prev.unknownArtists + n }))} />
             )}
+
+            {/* Backups */}
+            {view === "backups" && <BackupsPanel />}
 
             {/* Music Stores */}
             {view === "stores" && <StoresPanel />}

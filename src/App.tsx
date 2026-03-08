@@ -179,16 +179,15 @@ export default function App() {
 
   // ── Splash done → route to perm gate or app ───────────
   const handleSplashDone = useCallback(() => {
-    setShowSplash(false);
     setCameFromSplash(true);
     if (!onboarded) {
-      // First run: show perm gate after splash
       setShowPermGate(true);
     } else {
-      // Returning user — splash is done, mark process as booted
       _hasBooted = true;
     }
-    // Data already preloaded during splash — no need to re-fetch
+    // Keep splash mounted briefly as backdrop while next screen fades in,
+    // preventing the desktop from flashing through the transparent window.
+    setTimeout(() => setShowSplash(false), 600);
   }, [onboarded]);
 
   // ── Permissions: Allow ────────────────────────────────
@@ -225,66 +224,79 @@ export default function App() {
   // Nothing until localStorage is read (prevents flash)
   if (!ready) return null;
 
-  // Step 1: Splash — always on every launch
-  if (showSplash) {
+  // Determine which screen to show (splash can overlap during crossfade)
+  const splashOnly = showSplash && !cameFromSplash;
+
+  // Step 1: Splash — always on every launch (exclusive until "Let's Go")
+  if (splashOnly) {
     return <Splash onDone={handleSplashDone} onPreload={preloadAll} />;
   }
 
-  // Step 2: Permissions gate — first run, after splash
-  if (showPermGate) {
-    return <div className="screen-transition" key="perm"><PermissionsGate onAllow={async () => { await handlePermAllow(); }} onSkip={handlePermSkip} /></div>;
-  }
+  // After "Let's Go": splash stays mounted as backdrop while next screen fades in
+  const nextScreen = (() => {
+    // Step 2: Permissions gate — first run, after splash
+    if (showPermGate) {
+      return <div className="screen-transition" key="perm"><PermissionsGate onAllow={async () => { await handlePermAllow(); }} onSkip={handlePermSkip} /></div>;
+    }
 
-  // Step 3: Onboarding — starts at track count (identity) screen
-  if (!onboarded) {
+    // Step 3: Onboarding — starts at track count (identity) screen
+    if (!onboarded) {
+      return (
+        <div className="screen-transition" key="onboard">
+        <Onboarding
+          detected={detected}
+          fromSplash={cameFromSplash}
+          permissionsDenied={permState === "skipped"}
+          onRequestPermissions={handleRequestPermFromOnboarding}
+          onShowPermGate={handleReshowPermGate}
+          sampleTracks={sampleTracks.map(t => ({
+            title:  t.title,
+            artist: t.artist,
+            bpm:    t.bpm,
+            key:    t.key,
+          }))}
+          onComplete={(p) => {
+            setPrefs(p);
+            setTopFeatures(p.topFeatures ?? []);
+            setOnboarded(true);
+            setFirstRun(true);
+            _hasBooted = true;
+            localStorage.setItem("cadence_prefs",        JSON.stringify(p));
+            localStorage.setItem("cadence_onboarded",    "1");
+            localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));
+            const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
+            const zoom = zoomMap[p.displaySize ?? "default"] || 1.0;
+            document.documentElement.style.zoom = String(zoom);
+          }}
+        />
+        </div>
+      );
+    }
+
+    // Step 4: Main app (returning users land here after splash)
     return (
-      <div className="screen-transition" key="onboard">
-      <Onboarding
+      <ToastProvider>
+      <div className="screen-transition" key="app">
+      <AppShell
+        prefs={prefs}
+        topFeatures={topFeatures}
+        isFirstRun={firstRun}
         detected={detected}
-        fromSplash={cameFromSplash}
-        permissionsDenied={permState === "skipped"}
-        onRequestPermissions={handleRequestPermFromOnboarding}
-        onShowPermGate={handleReshowPermGate}
-        sampleTracks={sampleTracks.map(t => ({
-          title:  t.title,
-          artist: t.artist,
-          bpm:    t.bpm,
-          key:    t.key,
-        }))}
-        onComplete={(p) => {
-          setPrefs(p);
-          setTopFeatures(p.topFeatures ?? []);
-          setOnboarded(true);
-          setFirstRun(true);
-          _hasBooted = true;
-          localStorage.setItem("cadence_prefs",        JSON.stringify(p));
-          localStorage.setItem("cadence_onboarded",    "1");
-          localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));
-          // Apply CSS zoom from onboarding display size choice
-          const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
-          const zoom = zoomMap[p.displaySize ?? "default"] || 1.0;
-          document.documentElement.style.zoom = String(zoom);
-        }}
+        topTracks={sampleTracks}
+        onFirstRunDone={() => setFirstRun(false)}
+        preloadedTracks={preloadedTracks}
+        preloadedPlaylists={preloadedPlaylists}
       />
       </div>
+      </ToastProvider>
     );
-  }
+  })();
 
-  // Step 4: Main app (returning users land here after splash)
   return (
-    <ToastProvider>
-    <div className="screen-transition" key="app">
-    <AppShell
-      prefs={prefs}
-      topFeatures={topFeatures}
-      isFirstRun={firstRun}
-      detected={detected}
-      topTracks={sampleTracks}
-      onFirstRunDone={() => setFirstRun(false)}
-      preloadedTracks={preloadedTracks}
-      preloadedPlaylists={preloadedPlaylists}
-    />
-    </div>
-    </ToastProvider>
+    <>
+      {/* Splash stays as solid dark backdrop during crossfade, then unmounts */}
+      {showSplash && <div style={{ position: "fixed", inset: 0, background: "#07070d", zIndex: 999 }} />}
+      {nextScreen}
+    </>
   );
 }

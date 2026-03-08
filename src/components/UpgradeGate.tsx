@@ -42,43 +42,16 @@ export default function UpgradeGate({
   mode = "inline",
 }: UpgradeGateProps) {
   const { has } = useEntitlements();
-  const { auth, signIn } = useAuth();
+  const { auth } = useAuth();
   const isSignedIn = auth.status === "signedIn";
   const unlocked = isSignedIn && has(feature);
 
   if (unlocked) return <>{children}</>;
 
-  // Not signed in — prompt to sign in
-  if (!isSignedIn) {
-    if (mode === "overlay") {
-      return (
-        <div className="upgrade-gate-overlay">
-          <div className="upgrade-gate-content">{children}</div>
-          <div className="upgrade-gate-barrier">
-            <div className="upgrade-gate-prompt">
-              <span className="upgrade-gate-lock">&#x1F512;</span>
-              <span className="upgrade-gate-label">
-                Sign in to use this feature
-              </span>
-              <button className="upgrade-gate-btn" onClick={signIn}>
-                Sign In
-              </button>
-            </div>
-          </div>
-        </div>
-      );
-    }
-    return (
-      <div className="upgrade-gate-inline" title="Sign in required">
-        <div className="upgrade-gate-disabled">{children}</div>
-        <button className="upgrade-gate-badge" onClick={signIn}>
-          Sign In
-        </button>
-      </div>
-    );
-  }
+  // Locked — show plan requirement (whether signed in or not).
+  // Users sign in via sidebar; gated buttons just show which plan is needed.
+  const label = `${PLAN_LABELS[plan]} Feature`;
 
-  // Signed in but plan too low — prompt to upgrade
   if (mode === "overlay") {
     return (
       <div className="upgrade-gate-overlay">
@@ -87,7 +60,9 @@ export default function UpgradeGate({
           <div className="upgrade-gate-prompt">
             <span className="upgrade-gate-lock">&#x1F512;</span>
             <span className="upgrade-gate-label">
-              Upgrade to <strong>{PLAN_LABELS[plan]}</strong> to unlock this feature
+              {isSignedIn
+                ? <>Upgrade to <strong>{PLAN_LABELS[plan]}</strong> to unlock this feature</>
+                : <>Sign in with a <strong>{PLAN_LABELS[plan]}</strong> plan to use this feature</>}
             </span>
             <button
               className="upgrade-gate-btn"
@@ -101,7 +76,7 @@ export default function UpgradeGate({
     );
   }
 
-  // Inline mode — disabled button with tooltip
+  // Inline mode — show plan badge instead of sign-in button
   return (
     <div className="upgrade-gate-inline" title={`Requires ${PLAN_LABELS[plan]} plan`}>
       <div className="upgrade-gate-disabled">{children}</div>
@@ -109,7 +84,7 @@ export default function UpgradeGate({
         className="upgrade-gate-badge"
         onClick={() => openUrl(`${CADENCE_DOMAIN}/pricing`)}
       >
-        {PLAN_LABELS[plan]}
+        {label}
       </button>
     </div>
   );

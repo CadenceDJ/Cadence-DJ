@@ -1039,6 +1039,32 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* ── Tracks section ────────────────────────────────────── */
 .tracks-section { animation: fadeSlideUp 0.5s ease 0.3s both; }
 
+/* ── Playlist sidebar context menu ── */
+.pl-ctx-menu {
+  position: fixed; z-index: 9000;
+  min-width: 180px; padding: 4px 0;
+  background: rgba(30,30,40,0.96); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px; backdrop-filter: blur(20px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+.pl-ctx-header {
+  padding: 6px 14px; font-size: 11px; font-weight: 600;
+  color: rgba(255,255,255,0.5);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  max-width: 220px;
+}
+.pl-ctx-item {
+  display: block; width: 100%; padding: 6px 14px;
+  font-size: 12px; color: var(--text-2); background: none; border: none;
+  text-align: left; cursor: pointer; font-family: inherit;
+  transition: background 0.1s;
+}
+.pl-ctx-item:hover { background: rgba(255,255,255,0.06); color: var(--text-1); }
+.pl-ctx-divider { height: 1px; margin: 4px 10px; background: rgba(255,255,255,0.06); }
+.pl-ctx-meta {
+  padding: 4px 14px 6px; font-size: 10px; color: rgba(255,255,255,0.3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .orb, .splash-ring, .shell::before {
     animation: none !important;

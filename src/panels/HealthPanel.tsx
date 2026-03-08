@@ -1154,7 +1154,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             </div>
           ) : (
             <div className="hp-dup-empty">
-              <div className="hp-dup-empty-icon">❏</div>
+              <div className="hp-dup-empty-icon">⧉</div>
               <div className="hp-dup-empty-title">Find Duplicate Tracks</div>
               <div className="hp-dup-empty-desc">
                 Scan your rekordbox and Serato libraries for identical tracks across different file paths.

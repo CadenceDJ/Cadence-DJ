@@ -260,6 +260,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     document.body.style.userSelect = "none";
   }, [sidebarWidth]);
 
+  // Playlist sidebar context menu
+  const [plCtxMenu, setPlCtxMenu] = useState<{x:number,y:number,node:import("./types/playlist").PlaylistNode,trackCount:number}|null>(null);
+
   // Topbar Health dropdown
   const [healthOpen, setHealthOpen] = useState(false);
   const healthMenuRef = useRef<HTMLDivElement>(null);
@@ -382,6 +385,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
   }, []);
+
+  // Close playlist context menu on any click
+  useEffect(() => {
+    if (!plCtxMenu) return;
+    const close = () => setPlCtxMenu(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [plCtxMenu]);
 
   // Clean up scan listener on unmount
   useEffect(() => {
@@ -768,6 +779,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                                 onClick={() => {
                                   if (isFolder) { toggleFolder(node.source || activeLib, node.id, open); }
                                   else { setView("library-playlist"); setActivePlaylistId(node.id); }
+                                }}
+                                onContextMenu={(e) => {
+                                  e.preventDefault();
+                                  setPlCtxMenu({ x: e.clientX, y: e.clientY, node, trackCount });
                                 }}
                               >
                                 <span className="nav-icon">{isFolder ? (open ? "\u25BE" : "\u25B8") : "\u25B6"}</span>
@@ -1289,6 +1304,76 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </div>
         )}
       </div>
+
+      {/* ── Playlist sidebar context menu ── */}
+      {plCtxMenu && (
+        <div className="pl-ctx-menu" style={{ top: plCtxMenu.y, left: plCtxMenu.x }}
+          onClick={e => e.stopPropagation()}>
+          <div className="pl-ctx-header">{plCtxMenu.node.name}</div>
+          {plCtxMenu.node.kind === "playlist" && (
+            <button className="pl-ctx-item" onClick={() => {
+              setView("library-playlist"); setActivePlaylistId(plCtxMenu.node.id); setPlCtxMenu(null);
+            }}>
+              Show in Library
+            </button>
+          )}
+          {plCtxMenu.node.kind === "folder" && (
+            <>
+              <button className="pl-ctx-item" onClick={() => {
+                const lib = plCtxMenu.node.source;
+                const treeNodes = lib === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
+                // Find all child folders under this folder
+                const toExpand: string[] = [plCtxMenu.node.id];
+                const parentStack = [plCtxMenu.node.id];
+                for (const n of treeNodes) {
+                  if (n.kind === "folder" && n.depth > plCtxMenu.node.depth && n.parent_id && parentStack.includes(n.parent_id)) {
+                    toExpand.push(n.id);
+                    parentStack.push(n.id);
+                  }
+                }
+                setFolderOpen(prev => {
+                  const libState = { ...(prev[lib] || {}) };
+                  for (const id of toExpand) libState[id] = true;
+                  const next = { ...prev, [lib]: libState };
+                  updatePrefs(p => { p.playlistFolderOpen = next; });
+                  return next;
+                });
+                setPlCtxMenu(null);
+              }}>
+                Expand All
+              </button>
+              <button className="pl-ctx-item" onClick={() => {
+                const lib = plCtxMenu.node.source;
+                const treeNodes = lib === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
+                const toCollapse: string[] = [plCtxMenu.node.id];
+                const parentStack = [plCtxMenu.node.id];
+                for (const n of treeNodes) {
+                  if (n.kind === "folder" && n.depth > plCtxMenu.node.depth && n.parent_id && parentStack.includes(n.parent_id)) {
+                    toCollapse.push(n.id);
+                    parentStack.push(n.id);
+                  }
+                }
+                setFolderOpen(prev => {
+                  const libState = { ...(prev[lib] || {}) };
+                  for (const id of toCollapse) libState[id] = false;
+                  const next = { ...prev, [lib]: libState };
+                  updatePrefs(p => { p.playlistFolderOpen = next; });
+                  return next;
+                });
+                setPlCtxMenu(null);
+              }}>
+                Collapse All
+              </button>
+            </>
+          )}
+          {plCtxMenu.node.kind === "playlist" && plCtxMenu.trackCount > 0 && (
+            <>
+              <div className="pl-ctx-divider"/>
+              <div className="pl-ctx-meta">{plCtxMenu.trackCount} track{plCtxMenu.trackCount !== 1 ? "s" : ""} · {plCtxMenu.node.source}</div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* Tooltip overlay — shown on first run after scan completes */}
       {isFirstRun && (

@@ -6,6 +6,7 @@ import { UserPreferences } from "../Onboarding";
 import type { RawLibraryTrack } from "../App";
 import { camelotColor, toCamelot, toMusical } from "../camelot";
 import { normalizePath } from "../lib/normalizePath";
+import { useToast } from "../components/Toast";
 import "./LibraryPanel.css";
 
 // ═══════════════════════════════════════════════════════════════
@@ -511,6 +512,7 @@ function SortArrow({ col, sortCol, sortDir }: { col: string; sortCol: string; so
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
 export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading }: Props) {
+  const toast = useToast();
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
@@ -1145,17 +1147,41 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     if (paths.length === 0) return;
     setRemoving(true);
     try {
-      await invoke("trash_audio_files", {
+      const res = await invoke<{
+        files_trashed: string[];
+        files_trash_failed: string[];
+        errors: string[];
+        cross_ref_warnings: string[];
+        rekordbox_removed: number;
+        serato_db_removed: number;
+      }>("trash_audio_files", {
         request: { paths, source: activeLibrary === "all" ? "both" : activeLibrary, also_remove_refs: true }
       });
+      if (import.meta.env.DEV) {
+        console.log("[trash] result:", {
+          trashed: res.files_trashed.length,
+          failed: res.files_trash_failed,
+          errors: res.errors,
+          crossRefs: res.cross_ref_warnings,
+          rbRemoved: res.rekordbox_removed,
+          srRemoved: res.serato_db_removed,
+        });
+      }
+      if (res.cross_ref_warnings.length > 0) {
+        toast.error(`${res.cross_ref_warnings.length} track${res.cross_ref_warnings.length !== 1 ? "s" : ""} still referenced — not trashed`);
+      } else if (res.files_trash_failed.length > 0) {
+        toast.error(`Failed to trash ${res.files_trash_failed.length} file${res.files_trash_failed.length !== 1 ? "s" : ""}`);
+      } else if (res.files_trashed.length > 0) {
+        toast.success(`${res.files_trashed.length} file${res.files_trashed.length !== 1 ? "s" : ""} moved to Trash`);
+      }
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectedIdxs(new Set());
     } catch (e: unknown) {
-      if (import.meta.env.DEV) console.error("Trash failed:", e);
+      toast.error(`Trash failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
       setRemoving(false); setRemoveDialog(null); setCrossRefDialog(null);
     }
-  }, [activeLibrary]);
+  }, [activeLibrary, toast]);
 
   // Close context menu on outside click
   useEffect(() => {

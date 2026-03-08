@@ -1440,19 +1440,19 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <div className="lp-ctx-header">
             {selectedIdxs.size > 1 ? `${selectedIdxs.size} tracks selected` : ctxMenu.track.title}
           </div>
-          <button className="lp-ctx-item" onClick={() => {
-            const tracks = getSelectedTracks();
-            setRemoveDialog({ tracks, action: "refs" });
-            setCtxMenu(null);
-          }}>
-            Remove from {activeLibrary === "all" ? "All Libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}
-          </button>
           <button className="lp-ctx-item lp-ctx-danger" onClick={() => {
             const tracks = getSelectedTracks();
             setRemoveDialog({ tracks, action: "both" });
             setCtxMenu(null);
           }}>
-            Move to Trash
+            Remove & Trash
+          </button>
+          <button className="lp-ctx-item" onClick={() => {
+            const tracks = getSelectedTracks();
+            setRemoveDialog({ tracks, action: "refs" });
+            setCtxMenu(null);
+          }}>
+            Remove from Library
           </button>
           <div className="lp-ctx-divider"/>
           <button className="lp-ctx-item" onClick={() => { loadTrackIntoDeck(ctxMenu.track); setCtxMenu(null); }}>

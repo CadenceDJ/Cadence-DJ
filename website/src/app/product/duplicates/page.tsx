@@ -80,7 +80,7 @@ export default function DuplicatesPage() {
             </p>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
               Most file-level dedup tools don&apos;t understand DJ libraries.
-              They can&apos;t tell you which copy is referenced in a Rekordbox
+              They can&apos;t tell you which copy is referenced in a rekordbox
               playlist or a Serato crate. Cadence can.
             </p>
           </div>
@@ -190,7 +190,7 @@ export default function DuplicatesPage() {
               step: "1",
               title: "Scan your library",
               description:
-                "Cadence analyzes every track in your Rekordbox or Serato library and groups potential duplicates by filename, metadata, and file characteristics.",
+                "Cadence analyzes every track in your rekordbox or Serato library and groups potential duplicates by filename, metadata, and file characteristics.",
             },
             {
               step: "2",
@@ -236,11 +236,11 @@ export default function DuplicatesPage() {
               className="block space-y-2"
             >
               <h3 className="text-lg font-semibold text-[var(--text-1)]">
-                Clean Duplicates in Rekordbox Guide &rarr;
+                Clean Duplicates in rekordbox Guide &rarr;
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-2)]">
                 A step-by-step walkthrough for finding and removing duplicate
-                tracks from your Rekordbox collection.
+                tracks from your rekordbox collection.
               </p>
             </Link>
           </GlassCard>
@@ -248,10 +248,10 @@ export default function DuplicatesPage() {
           <GlassCard hover>
             <Link href="/product/rekordbox" className="block space-y-2">
               <h3 className="text-lg font-semibold text-[var(--text-1)]">
-                Rekordbox Library Manager &rarr;
+                rekordbox Library Manager &rarr;
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-2)]">
-                Manage your entire Rekordbox library from Cadence — duplicates,
+                Manage your entire rekordbox library from Cadence — duplicates,
                 health checks, consolidation, and more.
               </p>
             </Link>

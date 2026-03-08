@@ -41,7 +41,7 @@ interface OnboardingProps {
 // "Clean My Library" is the overall service — these are individual sub-features
 const FEATURES: { id: string; label: string; sub: string; color: string; icon: string; minPlan?: "pro" | "max"; comingSoon?: boolean }[] = [
   { id: "duplicates",    label: "Duplicate Detection",  sub: "Find and safely remove duplicate tracks",                  color: "#E8A93E", icon: "⧉" },
-  { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#28c840", icon: "▽" },
+  { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#4ade80", icon: "▽" },
   { id: "missing-tags",  label: "Missing Tags",         sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
   { id: "missing-files", label: "Missing Files",        sub: "Locate tracks whose audio files have moved or vanished",   color: "#fb923c", icon: "⚠" },
   { id: "orphans",       label: "Orphaned Files",       sub: "Find audio files not linked to any library entry",         color: "#c084fc", icon: "◇" },
@@ -385,8 +385,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 </div>
               </div>
               {/* Start Fresh */}
-              <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "none" ? { border: "1px solid rgba(40,200,64,0.3)", background: "rgba(40,200,64,0.04)" } : {}) }} onClick={() => selectSource("none")}>
-                <div style={{ width: 44, height: 44, borderRadius: 11, border: "1.5px solid rgba(40,200,64,0.4)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#28c840", pointerEvents: "none" }}>
+              <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "none" ? { border: "1px solid rgba(74,222,128,0.3)", background: "rgba(74,222,128,0.04)" } : {}) }} onClick={() => selectSource("none")}>
+                <div style={{ width: 44, height: 44, borderRadius: 11, border: "1.5px solid rgba(74,222,128,0.4)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#4ade80", pointerEvents: "none" }}>
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5"/><path d="M7 10h6M10 7v6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
                 </div>
                 <div style={{ flex: 1, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}>
@@ -541,7 +541,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 const miniApp = (dark: boolean, clipLeft?: boolean, clipRight?: boolean) => (
                   <div style={{ width: clipLeft || clipRight ? "50%" : "100%", height: "100%", overflow: "hidden", display: "flex", flexDirection: "column", background: dark ? "#1a1a2e" : "#f0f0f4", ...(clipLeft ? { borderRadius: "10px 0 0 10px" } : clipRight ? { borderRadius: "0 10px 10px 0" } : { borderRadius: 10 }) }}>
                     <div style={{ height: 20, display: "flex", alignItems: "center", padding: "0 8px", background: dark ? "#0d0d18" : "#e0e0e6", flexShrink: 0 }}>
-                      <div style={{ display: "flex", gap: 3 }}>{["#ff5f57","#febc2e","#28c840"].map((bg,i) => <div key={i} style={{ width: 5, height: 5, borderRadius: "50%", background: bg }}/>)}</div>
+                      <div style={{ display: "flex", gap: 3 }}>{["#ff5f57","#febc2e","#4ade80"].map((bg,i) => <div key={i} style={{ width: 5, height: 5, borderRadius: "50%", background: bg }}/>)}</div>
                     </div>
                     <div style={{ display: "flex", flex: 1, gap: 4, padding: 5 }}>
                       <div style={{ width: "30%", borderRadius: 4, padding: 5, display: "flex", flexDirection: "column", gap: 4, background: dark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.04)" }}>
@@ -732,7 +732,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                   )}
                   {/* Verified — subtle inline, not a card */}
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(40,200,64,0.7)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(74,222,128,0.7)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
                     <span style={{ fontSize: 12, color: c.muted }}>Account linked and verified</span>
                   </div>
                 </div>
@@ -781,7 +781,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                       {p.period && <span style={{ fontSize: 11, color: c.muted }}>{p.period}</span>}
                     </div>
                     {billingCycle === "annual" && p.savings && (
-                      <div style={{ fontSize: 9, fontWeight: 700, color: "#28c840", background: "rgba(40,200,64,0.1)", padding: "1px 8px", borderRadius: 4, marginTop: 1 }}>Save {p.savings}</div>
+                      <div style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.1)", padding: "1px 8px", borderRadius: 4, marginTop: 1 }}>Save {p.savings}</div>
                     )}
                     <div style={{ fontSize: 10, color: c.muted }}>{p.devices}</div>
                   </div>
@@ -865,7 +865,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
             <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "fit-content", margin: "0 auto" }}>
               {[
                 { text: `${importSource === "rekordbox" ? "rekordbox" : importSource === "serato" ? "Serato DJ" : importSource === "import" ? "Imported" : "Fresh"} library ${importSource === "none" ? "— starting from scratch" : "connected"}`, detail: importSource === "none" ? "Add tracks manually or import a library any time" : importSource === "import" ? "Your imported library will be scanned and organized" : "Playlists, cue points, and all metadata preserved", color: "#E8A93E" },
-                { text: "Library health scan starts on first launch", detail: "Duplicates, missing files, and quality issues surfaced automatically", color: "#28c840" },
+                { text: "Library health scan starts on first launch", detail: "Duplicates, missing files, and quality issues surfaced automatically", color: "#4ade80" },
                 { text: `Keys displayed in ${keyFormat === "camelot" ? "Camelot notation" : keyFormat === "musical" ? "Musical notation" : "Camelot & Musical side by side"}`, detail: "Applied consistently across your entire track list", color: "#00d4ff" },
                 ...selectedFeatures.map(fId => { const f = FEATURES.find(x => x.id === fId); return f ? { text: `${f.label} prioritized`, detail: f.sub, color: f.color } : null; }).filter((x): x is { text: string; detail: string; color: string } => x !== null),
                 { text: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Auto"} appearance${theme === "auto" ? " — follows macOS" : ""}`, detail: theme === "auto" ? "Switches automatically with your system" : `Locked to ${theme} mode regardless of system preference`, color: "#D85C74" },

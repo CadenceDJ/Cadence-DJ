@@ -60,7 +60,7 @@ export default function Home() {
 
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-relaxed text-text-2 sm:text-xl">
             The DJ library manager that actually understands how you work.
-            Organize, enrich, and sync your Rekordbox and Serato libraries.
+            Organize, enrich, and sync your rekordbox and Serato libraries.
           </p>
 
           <div className="mt-10 flex flex-col items-center gap-4 sm:flex-row">
@@ -85,7 +85,7 @@ export default function Home() {
 
           <div className="mt-8 flex flex-col items-center justify-center gap-6 sm:flex-row sm:gap-12">
             {[
-              { label: "Rekordbox + Serato" },
+              { label: "rekordbox + Serato" },
               { label: "macOS Native" },
               { label: "Safety First" },
             ].map(({ label }) => (
@@ -205,7 +205,7 @@ export default function Home() {
           </h2>
           <p className="mt-6 text-base leading-relaxed text-text-2">
             Too much music scattered across random folders. Unsynced playlists
-            between Rekordbox and Serato. Files I never use cluttering everything.
+            between rekordbox and Serato. Files I never use cluttering everything.
             Existing tools were slow, clunky, and never solved the one thing I
             wanted most — consolidating my entire library into one organized
             folder. So I built Cadence: the tool I wish existed years ago.

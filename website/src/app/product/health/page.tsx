@@ -79,7 +79,7 @@ export default function HealthPage() {
               that reference files you deleted months ago.
             </p>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
-              None of these show up in Rekordbox or Serato until they cause a
+              None of these show up in rekordbox or Serato until they cause a
               problem — usually at the worst possible time. Cadence&apos;s
               health checks surface these issues proactively so you can resolve
               them when it&apos;s convenient, not urgent.
@@ -185,7 +185,7 @@ export default function HealthPage() {
               step: "1",
               title: "Run a health scan",
               description:
-                "Select your Rekordbox or Serato library and start a scan. Cadence checks every track, every path, and every metadata field.",
+                "Select your rekordbox or Serato library and start a scan. Cadence checks every track, every path, and every metadata field.",
             },
             {
               step: "2",
@@ -231,11 +231,11 @@ export default function HealthPage() {
               className="block space-y-2"
             >
               <h3 className="text-lg font-semibold text-[var(--text-1)]">
-                Fix Missing Files in Rekordbox &rarr;
+                Fix Missing Files in rekordbox &rarr;
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-2)]">
                 A practical guide to diagnosing and fixing missing-file errors
-                in Rekordbox — with or without Cadence.
+                in rekordbox — with or without Cadence.
               </p>
             </Link>
           </GlassCard>

@@ -5,9 +5,9 @@ import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
 
 export const metadata: Metadata = {
-  title: "Rekordbox vs Serato: Managing Your Library Across Both Platforms",
+  title: "rekordbox vs Serato: Managing Your Library Across Both Platforms",
   description:
-    "Strategies for DJs who use both Rekordbox and Serato. Keep playlists, metadata, and files in sync without duplication or broken paths.",
+    "Strategies for DJs who use both rekordbox and Serato. Keep playlists, metadata, and files in sync without duplication or broken paths.",
   alternates: {
     canonical:
       "https://cadencedj.com/guides/rekordbox-vs-serato-library-management",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 
 const faqItems = [
   {
-    q: "Can I sync playlists between Rekordbox and Serato?",
+    q: "Can I sync playlists between rekordbox and Serato?",
     a: "Not natively. They use different database formats. Tools like Cadence can show both side by side but conversion requires careful handling of cue points and grids.",
   },
   {
@@ -25,11 +25,11 @@ const faqItems = [
   },
   {
     q: "Which DJ software is better for library management?",
-    a: "Neither is objectively better. Rekordbox has more analysis features. Serato has simpler crate organization. The best approach is to manage at the file level and let each app read the same files.",
+    a: "Neither is objectively better. rekordbox has more analysis features. Serato has simpler crate organization. The best approach is to manage at the file level and let each app read the same files.",
   },
   {
-    q: "Does Cadence replace Rekordbox or Serato?",
-    a: "No. Cadence is a companion tool that sits alongside your DJ software. It reads their databases to help you manage, clean, and maintain your library. You still use Rekordbox and Serato for actual DJing.",
+    q: "Does Cadence replace rekordbox or Serato?",
+    a: "No. Cadence is a companion tool that sits alongside your DJ software. It reads their databases to help you manage, clean, and maintain your library. You still use rekordbox and Serato for actual DJing.",
   },
 ];
 
@@ -59,7 +59,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
                 {
                   "@type": "ListItem",
                   position: 3,
-                  name: "Rekordbox vs Serato Library Management",
+                  name: "rekordbox vs Serato Library Management",
                   item: "https://cadencedj.com/guides/rekordbox-vs-serato-library-management",
                 },
               ],
@@ -68,9 +68,9 @@ export default function RekordboxVsSeratoLibraryManagement() {
               "@context": "https://schema.org",
               "@type": "Article",
               headline:
-                "Rekordbox vs Serato: Managing Your Library Across Both Platforms",
+                "rekordbox vs Serato: Managing Your Library Across Both Platforms",
               description:
-                "Strategies for DJs who use both Rekordbox and Serato. Keep playlists, metadata, and files in sync without duplication or broken paths.",
+                "Strategies for DJs who use both rekordbox and Serato. Keep playlists, metadata, and files in sync without duplication or broken paths.",
               author: { "@type": "Organization", name: "Cadence" },
               publisher: { "@type": "Organization", name: "Cadence" },
               datePublished: "2026-03-04",
@@ -92,15 +92,15 @@ export default function RekordboxVsSeratoLibraryManagement() {
           </Link>
           <span className="mx-2">/</span>
           <span className="text-text-2">
-            Rekordbox vs Serato Library Management
+            rekordbox vs Serato Library Management
           </span>
         </nav>
 
         <h1 className="text-4xl font-extrabold tracking-tight text-text-1 sm:text-5xl">
-          Rekordbox vs Serato: Managing Your Library Across Both Platforms
+          rekordbox vs Serato: Managing Your Library Across Both Platforms
         </h1>
         <p className="mt-4 text-lg text-text-2">
-          If you play clubs with CDJs, you probably use Rekordbox. If you do
+          If you play clubs with CDJs, you probably use rekordbox. If you do
           mobile gigs, weddings, or open-format sets on a controller, you
           probably use Serato. And if you do both &mdash; like a growing number
           of working DJs &mdash; you know how painful it is to keep two
@@ -118,7 +118,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
                 both apps at the same folder
               </li>
               <li>
-                ✦ Rekordbox and Serato store metadata in completely different
+                ✦ rekordbox and Serato store metadata in completely different
                 formats &mdash; they do not share cue points, grids, or
                 playlists natively
               </li>
@@ -142,24 +142,24 @@ export default function RekordboxVsSeratoLibraryManagement() {
           <p className="text-text-2 leading-relaxed">
             It used to be that most DJs picked one piece of software and stuck
             with it. That&rsquo;s no longer realistic. Club residencies often
-            require Rekordbox because the booth has CDJs and you need to export
+            require rekordbox because the booth has CDJs and you need to export
             to USB. Mobile gigs, private events, and open-format sets are
             easier on a Serato-connected controller. If you play both types of
             gigs &mdash; or even if you just prefer Serato for prep but need
-            Rekordbox for performance &mdash; you end up maintaining two
+            rekordbox for performance &mdash; you end up maintaining two
             separate libraries.
           </p>
           <p className="text-text-2 leading-relaxed">
             The pain points are predictable. You add a batch of new tracks in
             Serato, build crates, and set cue points. Then you need those same
-            tracks in Rekordbox for a club set, so you import them again.
+            tracks in rekordbox for a club set, so you import them again.
             Now you have two database entries for every track, potentially with
             different metadata, different cue points, and different beat grids.
             Over time, the two libraries drift apart, and you lose confidence
             in both.
           </p>
           <p className="text-text-2 leading-relaxed">
-            The goal is not to make Rekordbox and Serato talk to each other
+            The goal is not to make rekordbox and Serato talk to each other
             &mdash; they were never designed to. The goal is to create a
             workflow where your files, tags, and folder structure remain the
             single source of truth, and both applications simply read from that
@@ -173,7 +173,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             Step 1: Use One Canonical File Location
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Both Rekordbox and Serato can reference audio files from any
+            Both rekordbox and Serato can reference audio files from any
             location on your drive. The critical rule is: do not let either
             application copy or move your files into its own managed folder.
             Instead, organize your music in a single, well-structured directory
@@ -181,7 +181,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               ~/Music/DJ Library/
             </code>{" "}
-            &mdash; and point both Rekordbox and Serato at that same location.
+            &mdash; and point both rekordbox and Serato at that same location.
           </p>
           <p className="text-text-2 leading-relaxed">
             When you add new tracks, add them to your canonical folder first.
@@ -211,12 +211,12 @@ export default function RekordboxVsSeratoLibraryManagement() {
             Step 2: Understand What Each App Stores Differently
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Rekordbox and Serato both maintain their own databases, but they
+            rekordbox and Serato both maintain their own databases, but they
             store information in fundamentally different ways. Understanding
             these differences is key to avoiding surprises.
           </p>
           <p className="text-text-2 leading-relaxed">
-            <strong className="text-text-1">Rekordbox</strong> uses a SQLite
+            <strong className="text-text-1">rekordbox</strong> uses a SQLite
             database (
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               master.db
@@ -228,7 +228,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             . This database contains your playlists, cue points, beat grids,
             waveform analysis, and all track metadata. It also stores file
             paths as references. The audio files themselves are not modified by
-            Rekordbox &mdash; everything lives in the database.
+            rekordbox &mdash; everything lives in the database.
           </p>
           <p className="text-text-2 leading-relaxed">
             <strong className="text-text-1">Serato</strong> takes a hybrid
@@ -247,10 +247,10 @@ export default function RekordboxVsSeratoLibraryManagement() {
             (the metadata portion, not the audio data).
           </p>
           <p className="text-text-2 leading-relaxed">
-            The practical implication: Rekordbox cue points and Serato cue
+            The practical implication: rekordbox cue points and Serato cue
             points are stored in completely different places and formats. There
             is no native mechanism for one to read the other&rsquo;s data. If
-            you set 8 hot cues in Rekordbox, Serato will not see them, and
+            you set 8 hot cues in rekordbox, Serato will not see them, and
             vice versa. This is not a bug &mdash; it is a fundamental
             architectural difference.
           </p>
@@ -262,7 +262,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             Step 3: Keep Metadata Consistent at the File Level
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Since Rekordbox and Serato cannot share their proprietary data
+            Since rekordbox and Serato cannot share their proprietary data
             (cue points, grids, analysis), focus on what they <em>can</em>{" "}
             share: standard file-level metadata. Both apps read ID3 tags from
             MP3 files and Vorbis comments from FLAC/OGG files. This includes
@@ -270,8 +270,8 @@ export default function RekordboxVsSeratoLibraryManagement() {
           </p>
           <p className="text-text-2 leading-relaxed">
             The mistake many DJs make is editing metadata inside their DJ
-            software. If you fix a misspelled artist name in Rekordbox, that
-            change is written to the Rekordbox database &mdash; not necessarily
+            software. If you fix a misspelled artist name in rekordbox, that
+            change is written to the rekordbox database &mdash; not necessarily
             back to the file&rsquo;s ID3 tags. Serato will still show the
             original, misspelled version because it reads from the file. The
             fix is to edit tags at the file level using a dedicated tag editor,
@@ -291,10 +291,10 @@ export default function RekordboxVsSeratoLibraryManagement() {
             will be visible in the other.
           </p>
           <p className="text-text-2 leading-relaxed">
-            One nuance worth mentioning: Rekordbox can be configured to write
+            One nuance worth mentioning: rekordbox can be configured to write
             certain tag changes back to the file (Preferences &gt; Advanced
             &gt; Browse &gt; &ldquo;Write the value to the file&rdquo;). If
-            you enable this, changes made in Rekordbox will propagate to
+            you enable this, changes made in rekordbox will propagate to
             Serato on the next library rescan. But be cautious &mdash; not all
             fields support this, and enabling it can occasionally cause tag
             conflicts if both apps try to write simultaneously.
@@ -314,7 +314,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
               href="/product/rekordbox"
               className="text-accent-pink hover:underline"
             >
-              Cadence&rsquo;s Rekordbox integration
+              Cadence&rsquo;s rekordbox integration
             </Link>{" "}
             and{" "}
             <Link
@@ -326,10 +326,10 @@ export default function RekordboxVsSeratoLibraryManagement() {
             come in.
           </p>
           <p className="text-text-2 leading-relaxed">
-            Cadence reads both the Rekordbox SQLite database and Serato&rsquo;s
+            Cadence reads both the rekordbox SQLite database and Serato&rsquo;s
             crate files and embedded tags. It presents your entire collection
             in a single, unified view &mdash; regardless of which app imported
-            each track. You can see which tracks exist in Rekordbox only, which
+            each track. You can see which tracks exist in rekordbox only, which
             exist in Serato only, and which are in both. This makes it trivial
             to spot gaps, duplicates, and inconsistencies.
           </p>
@@ -344,7 +344,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             &mdash; cases where the same file is imported into both apps but
             with different metadata or where two copies of the same track
             exist on disk because you imported from different locations. This
-            kind of cross-library analysis is something neither Rekordbox nor
+            kind of cross-library analysis is something neither rekordbox nor
             Serato can do on their own.
           </p>
           <p className="text-text-2 leading-relaxed">
@@ -377,7 +377,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
               <strong className="text-text-1">
                 Editing metadata inside the DJ software only.
               </strong>{" "}
-              Changes made inside Rekordbox may not write back to the file
+              Changes made inside rekordbox may not write back to the file
               tags. Serato will still show the old values. Edit at the file
               level or enable tag write-back explicitly.
             </li>
@@ -385,7 +385,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
               <strong className="text-text-1">
                 Expecting cue points to transfer automatically.
               </strong>{" "}
-              Rekordbox stores cues in its database. Serato embeds them in the
+              rekordbox stores cues in its database. Serato embeds them in the
               file. They are not interchangeable. If you need cues in both
               apps, you need to set them in both apps.
             </li>
@@ -393,8 +393,8 @@ export default function RekordboxVsSeratoLibraryManagement() {
               <strong className="text-text-1">
                 Relying on playlists as your only organization.
               </strong>{" "}
-              Playlists are app-specific. A Rekordbox playlist does not exist
-              in Serato, and a Serato crate does not exist in Rekordbox. Your
+              Playlists are app-specific. A rekordbox playlist does not exist
+              in Serato, and a Serato crate does not exist in rekordbox. Your
               folder structure on disk is the only organization that both apps
               can see.
             </li>
@@ -402,7 +402,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
               <strong className="text-text-1">
                 Forgetting to re-import after adding new files.
               </strong>{" "}
-              Neither app auto-watches your folder for new files (Rekordbox
+              Neither app auto-watches your folder for new files (rekordbox
               has an auto-import option, but it is off by default). When you
               add new tracks to your canonical folder, you need to import them
               into each app separately.
@@ -456,7 +456,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             Ready to unify your library?
           </p>
           <p className="mt-2 text-sm text-text-2">
-            Cadence bridges Rekordbox and Serato so you can manage everything
+            Cadence bridges rekordbox and Serato so you can manage everything
             from one place &mdash; no duplicates, no drift.
           </p>
           <div className="mt-4">

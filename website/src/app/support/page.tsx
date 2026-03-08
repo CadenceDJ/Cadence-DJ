@@ -89,8 +89,8 @@ const supportFaqs = [
     a: "Cadence requires macOS 13 (Ventura) or later. It runs natively on both Apple Silicon and Intel Macs.",
   },
   {
-    q: "How do I connect my Rekordbox or Serato library?",
-    a: "On first launch, Cadence will prompt you to locate your library files. For Rekordbox, this is the database in ~/Library/Pioneer. For Serato, it's the '_Serato_' folder inside your music directory.",
+    q: "How do I connect my rekordbox or Serato library?",
+    a: "On first launch, Cadence will prompt you to locate your library files. For rekordbox, this is the database in ~/Library/Pioneer. For Serato, it's the '_Serato_' folder inside your music directory.",
   },
   {
     q: "Will Cadence delete or modify my files without asking?",
@@ -98,7 +98,7 @@ const supportFaqs = [
   },
   {
     q: "My library shows missing files — what should I do?",
-    a: "This usually means audio files have been moved, renamed, or are on an external drive that isn't connected. Run a Health Scan, then use the 'Relink' feature to point Cadence (and Rekordbox/Serato) to their new locations.",
+    a: "This usually means audio files have been moved, renamed, or are on an external drive that isn't connected. Run a Health Scan, then use the 'Relink' feature to point Cadence (and rekordbox/Serato) to their new locations.",
   },
   {
     q: "Is it safe to remove duplicates?",
@@ -126,7 +126,7 @@ const supportFaqs = [
   },
   {
     q: "Does Cadence touch my cue points or beat grids?",
-    a: "No. Cadence focuses on library structure, file management, and metadata. It does not modify cue points, beat grids, loops, or any performance data stored by Rekordbox or Serato.",
+    a: "No. Cadence focuses on library structure, file management, and metadata. It does not modify cue points, beat grids, loops, or any performance data stored by rekordbox or Serato.",
   },
   {
     q: "Is my data sent to the cloud?",

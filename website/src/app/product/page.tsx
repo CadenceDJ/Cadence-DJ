@@ -28,7 +28,7 @@ const featureScreenshots: Record<
   },
   "unified-view": {
     src: "/screenshots/app-tracks.png",
-    alt: "Cadence — Unified Library View showing tracks from Rekordbox and Serato",
+    alt: "Cadence — Unified Library View showing tracks from rekordbox and Serato",
     width: 3680,
     height: 2224,
   },
@@ -52,7 +52,7 @@ export default function ProductPage() {
       <Section
         eyebrow="Product"
         title="Built for DJs who demand precision."
-        subtitle="Cadence brings your Rekordbox and Serato libraries into one native macOS app — so you can find problems, fix them safely, and keep your collection in peak shape."
+        subtitle="Cadence brings your rekordbox and Serato libraries into one native macOS app — so you can find problems, fix them safely, and keep your collection in peak shape."
         className="pt-16 pb-2 [&>div]:mb-4"
       />
 

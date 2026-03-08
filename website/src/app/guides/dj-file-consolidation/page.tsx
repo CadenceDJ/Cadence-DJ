@@ -8,7 +8,7 @@ export const metadata: Metadata = {
   title:
     "DJ File Consolidation: How to Move Your Music Without Losing Paths",
   description:
-    "Learn how to consolidate scattered music files into one folder without breaking Rekordbox or Serato links. A safe, step-by-step approach.",
+    "Learn how to consolidate scattered music files into one folder without breaking rekordbox or Serato links. A safe, step-by-step approach.",
   alternates: {
     canonical: "https://cadencedj.com/guides/dj-file-consolidation",
   },
@@ -20,8 +20,8 @@ const faqItems = [
     a: "File consolidation means gathering all the audio files your DJ software references into a single, organized folder structure. Instead of tracks scattered across Downloads, Desktop, multiple drives, and random folders, everything lives in one canonical location.",
   },
   {
-    q: "Will consolidating files break my Rekordbox playlists?",
-    a: "If you simply move files in Finder without updating Rekordbox, yes — playlists will show missing files. The safe approach is to either use Rekordbox's built-in relocate feature after moving files, or use a tool like Cadence that updates paths automatically during the move.",
+    q: "Will consolidating files break my rekordbox playlists?",
+    a: "If you simply move files in Finder without updating rekordbox, yes — playlists will show missing files. The safe approach is to either use rekordbox's built-in relocate feature after moving files, or use a tool like Cadence that updates paths automatically during the move.",
   },
   {
     q: "Can I consolidate files across multiple external drives?",
@@ -29,7 +29,7 @@ const faqItems = [
   },
   {
     q: "How much disk space do I need for consolidation?",
-    a: "You need enough free space on the target drive to hold all your music files. Check your current library size in Rekordbox (Preferences > Advanced > Database) or by summing up the sizes of all referenced folders. Add 10-15% headroom for future growth.",
+    a: "You need enough free space on the target drive to hold all your music files. Check your current library size in rekordbox (Preferences > Advanced > Database) or by summing up the sizes of all referenced folders. Add 10-15% headroom for future growth.",
   },
 ];
 
@@ -70,7 +70,7 @@ export default function DjFileConsolidation() {
               headline:
                 "DJ File Consolidation: How to Move Your Music Without Losing Paths",
               description:
-                "Learn how to consolidate scattered music files into one folder without breaking Rekordbox or Serato links. A safe, step-by-step approach.",
+                "Learn how to consolidate scattered music files into one folder without breaking rekordbox or Serato links. A safe, step-by-step approach.",
               author: { "@type": "Organization", name: "Cadence" },
               publisher: { "@type": "Organization", name: "Cadence" },
               datePublished: "2026-03-04",
@@ -101,7 +101,7 @@ export default function DjFileConsolidation() {
           If your music files are scattered across multiple folders, drives, and
           download directories, consolidation is the single most impactful thing
           you can do for your DJ workflow. This guide covers how to do it
-          safely — without breaking Rekordbox or Serato links.
+          safely — without breaking rekordbox or Serato links.
         </p>
 
         <GlassCard className="mt-8">
@@ -121,7 +121,7 @@ export default function DjFileConsolidation() {
               </li>
               <li>
                 ✦ Cadence can consolidate files while automatically updating
-                paths in Rekordbox and Serato
+                paths in rekordbox and Serato
               </li>
             </ul>
           </div>
@@ -133,7 +133,7 @@ export default function DjFileConsolidation() {
             Why Scattered Files Are a Problem
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Every track in your Rekordbox or Serato library is stored as an
+            Every track in your rekordbox or Serato library is stored as an
             absolute file path. When you import a track from{" "}
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               ~/Downloads/new-track.mp3
@@ -159,7 +159,7 @@ export default function DjFileConsolidation() {
           </h2>
           <p className="text-text-2 leading-relaxed">
             Before moving anything, you need to understand the current state. In
-            Rekordbox, enable the &ldquo;File Path&rdquo; column in your
+            rekordbox, enable the &ldquo;File Path&rdquo; column in your
             collection view (right-click any column header to toggle it). Sort by
             file path to see every unique folder your library references.
           </p>
@@ -221,7 +221,7 @@ export default function DjFileConsolidation() {
           <p className="text-text-2 leading-relaxed">
             <strong className="text-text-1">Manual approach:</strong> Copy
             (don&rsquo;t move) files to the new location first. Then use
-            Rekordbox&rsquo;s &ldquo;Relocate&rdquo; feature (right-click a
+            rekordbox&rsquo;s &ldquo;Relocate&rdquo; feature (right-click a
             missing track &gt; Relocate) to point each track to its new path.
             For Serato, re-add the new folder location in the Files panel. This
             works but is tedious for large libraries.
@@ -240,7 +240,7 @@ export default function DjFileConsolidation() {
               href="/product/rekordbox"
               className="text-accent-pink hover:underline"
             >
-              Rekordbox
+              rekordbox
             </Link>{" "}
             or Serato database in one operation. Every move is previewed before
             execution, and automatic backups ensure you can roll back if needed.
@@ -254,7 +254,7 @@ export default function DjFileConsolidation() {
           </h2>
           <p className="text-text-2 leading-relaxed">
             After consolidation, open your DJ software and check for missing
-            files. In Rekordbox, missing tracks show an exclamation mark icon. In
+            files. In rekordbox, missing tracks show an exclamation mark icon. In
             Serato, they appear grayed out with a &ldquo;file not found&rdquo;
             indicator.
           </p>
@@ -336,7 +336,7 @@ export default function DjFileConsolidation() {
               href="/guides/fix-missing-files-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Fix Missing Files in Rekordbox
+              Fix Missing Files in rekordbox
             </Link>
             <Link
               href="/guides/best-dj-library-folder-structure"
@@ -348,7 +348,7 @@ export default function DjFileConsolidation() {
               href="/guides/clean-duplicate-tracks-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Clean Duplicate Tracks in Rekordbox
+              Clean Duplicate Tracks in rekordbox
             </Link>
           </div>
         </section>
@@ -359,7 +359,7 @@ export default function DjFileConsolidation() {
             Ready to consolidate your library?
           </p>
           <p className="mt-2 text-sm text-text-2">
-            Cadence moves your files and updates paths in Rekordbox and Serato
+            Cadence moves your files and updates paths in rekordbox and Serato
             automatically — with full preview and undo.
           </p>
           <div className="mt-4">

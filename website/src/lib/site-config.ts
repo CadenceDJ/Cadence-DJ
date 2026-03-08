@@ -4,13 +4,13 @@ export const siteConfig = {
   name: "Cadence",
   tagline: "Your Music Library, Perfected.",
   description:
-    "The DJ library manager that actually understands how you work. Organize, enrich, and sync your Rekordbox and Serato libraries.",
+    "The DJ library manager that actually understands how you work. Organize, enrich, and sync your rekordbox and Serato libraries.",
   url: "https://cadencedj.com",
   ogImage: "/og-default.png",
   creator: "Cadence",
   keywords: [
     "DJ library management",
-    "Rekordbox library cleaner",
+    "rekordbox library cleaner",
     "Serato crate organizer",
     "DJ duplicate finder",
     "DJ file consolidation",
@@ -48,7 +48,7 @@ export const features = [
     title: "File Consolidation",
     tagline: "One folder. Zero broken links.",
     description:
-      "Preview which files would move, then execute when ready. Cadence updates all paths in Rekordbox and Serato so your DJ apps never lose track of a file.",
+      "Preview which files would move, then execute when ready. Cadence updates all paths in rekordbox and Serato so your DJ apps never lose track of a file.",
   },
   {
     slug: "duplicates",
@@ -70,9 +70,9 @@ export const features = [
     slug: "unified-view",
     icon: "layers",
     title: "Unified Library View",
-    tagline: "Rekordbox + Serato in one window.",
+    tagline: "rekordbox + Serato in one window.",
     description:
-      "Switch between your Rekordbox and Serato libraries instantly. See playlists, crates, track counts, and metadata side by side without juggling apps.",
+      "Switch between your rekordbox and Serato libraries instantly. See playlists, crates, track counts, and metadata side by side without juggling apps.",
   },
   {
     slug: "missing-files",
@@ -88,7 +88,7 @@ export const features = [
     title: "Batch Metadata Editor",
     tagline: "Fix tags across hundreds of tracks at once.",
     description:
-      "Edit genres, artists, titles, and other tags in bulk. No more fixing tracks one by one in Rekordbox. Clean up your entire library's metadata from a single screen.",
+      "Edit genres, artists, titles, and other tags in bulk. No more fixing tracks one by one in rekordbox. Clean up your entire library's metadata from a single screen.",
   },
 ] as const;
 
@@ -98,7 +98,7 @@ export const howItWorksSteps = [
     step: 1,
     title: "Connect Your Libraries",
     description:
-      "Point Cadence at your Rekordbox and Serato library files. It reads them directly — no import, no sync, no cloud.",
+      "Point Cadence at your rekordbox and Serato library files. It reads them directly — no import, no sync, no cloud.",
   },
   {
     step: 2,
@@ -129,12 +129,12 @@ export const howItWorksSteps = [
 /** FAQ items */
 export const faqs = [
   {
-    q: "Does Cadence modify my Rekordbox or Serato library directly?",
+    q: "Does Cadence modify my rekordbox or Serato library directly?",
     a: "Cadence reads your library databases to display and analyze your collection. Any modifications (like removing duplicates) are done safely with automatic backups, and files are sent to Trash — never permanently deleted.",
   },
   {
-    q: "Do I need both Rekordbox and Serato?",
-    a: "No. Cadence works with either library individually, or both. If you only use Rekordbox or only Serato, it works great for single-library management too.",
+    q: "Do I need both rekordbox and Serato?",
+    a: "No. Cadence works with either library individually, or both. If you only use rekordbox or only Serato, it works great for single-library management too.",
   },
   {
     q: "Is Cadence free?",

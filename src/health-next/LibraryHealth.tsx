@@ -102,7 +102,7 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
   // Smoothed visual progress — chases scan.progress with easing so each
   // module gets visible fill time even when the backend jumps quickly.
   // MIN_MODULE_MS ensures each module's bar takes at least this long to fill.
-  const MIN_MODULE_MS = 1500;
+  const MIN_MODULE_MS = 2500;
   const [visualProgress, setVisualProgress] = useState(0);
   const rafRef = useRef(0);
   const visualRef = useRef(0);       // current smoothed value (avoids stale closure)
@@ -130,10 +130,10 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
       if (current < target) {
         // Move toward target, capped at max speed
         const maxStep = maxPerMs * dt;
-        // Also allow faster catch-up if we're far behind (ease-out feel)
+        // Gentle ease-out — never exceeds 2x the speed limit
         const gap = target - current;
-        const easeStep = gap * 0.08;  // 8% of remaining gap per frame
-        const step = Math.max(maxStep, easeStep);
+        const easeStep = gap * 0.03;  // 3% of remaining gap per frame
+        const step = Math.min(maxStep * 2, Math.max(maxStep, easeStep));
         const next = Math.min(target, current + step);
         visualRef.current = next;
         setVisualProgress(next);

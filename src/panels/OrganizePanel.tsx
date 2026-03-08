@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./OrganizePanel.css";
 import UpgradeGate from "../components/UpgradeGate";
@@ -92,6 +92,12 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // "Apply same to all remaining conflicts"
   const [applyAll,    setApplyAll]    = useState<ConflictResolution | null>(null);
 
+  // Timer ref for progress interval — cleared on unmount to prevent leaks
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, []);
+
   // ── Helpers ──────────────────────────────────────────────────────────────
 
   function setResolution(trackId: number, res: ConflictResolution) {
@@ -107,14 +113,20 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
     setApplyAll(res);
   }
 
-  const conflictMoves = (preview?.moves ?? []).filter(m => m.has_conflict);
-  const unresolvedCount = conflictMoves.filter(m => !resolutions[String(m.track_id)]).length;
+  const conflictMoves = useMemo(
+    () => (preview?.moves ?? []).filter(m => m.has_conflict),
+    [preview?.moves]
+  );
+  const unresolvedCount = useMemo(
+    () => conflictMoves.filter(m => !resolutions[String(m.track_id)]).length,
+    [conflictMoves, resolutions]
+  );
   const allConflictsResolved = conflictMoves.length === 0 || unresolvedCount === 0;
 
   // ── Scan ─────────────────────────────────────────────────────────────────
 
   async function handleScan() {
-    setStage("loading"); setErrMsg(null);
+    setStage("loading"); setErrMsg(null); setProgress(0);
     try {
       const data = await invoke<Preview>("consolidation_preview", { source });
       setPreview(data);
@@ -132,7 +144,8 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   async function handleOrganize() {
     if (!preview) return;
     setStage("moving"); setProgress(0);
-    const timer = setInterval(() => setProgress(p => Math.min(p + Math.random() * 5 + 2, 91)), 280);
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = setInterval(() => setProgress(p => Math.min(p + Math.random() * 3 + 1, 95)), 350);
 
     // Build conflict_resolutions: use per-track or fallback to "rename"
     const conflictMap: Record<string, string> = {};
@@ -144,23 +157,25 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       const data = await invoke<OrgResult>("consolidation_execute", {
         request: { source, conflict_resolutions: conflictMap },
       });
-      clearInterval(timer); setProgress(100); setResult(data); setStage("done");
+      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      setProgress(100); setResult(data); setStage("done");
       if (data.flagged_no_artist > 0) onUnknownArtistsFlagged(data.flagged_no_artist);
     } catch (e) {
-      clearInterval(timer); setErrMsg(String(e)); setStage("ready");
+      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      setErrMsg(String(e)); setStage("ready");
     }
   }
 
   // ── Table rows based on filter ────────────────────────────────────────────
 
-  const rows = (preview?.moves ?? []).filter(m => {
+  const rows = useMemo(() => (preview?.moves ?? []).filter(m => {
     if (filter === "unknown")   return m.flagged_no_artist;
     if (filter === "conflicts") return m.has_conflict;
     if (filter === "desktop")   return m.current_location === "Desktop";
     if (filter === "downloads") return m.current_location === "Downloads";
     if (filter === "other")     return !["Desktop","Downloads"].includes(m.current_location);
     return true;
-  });
+  }), [preview?.moves, filter]);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -207,7 +222,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           </p>
 
           {/* Library source picker */}
-          <div className="org-source-picker">
+          <div className="org-source-picker" role="listbox">
             <div
               className={`org-source-card ${source === "rekordbox" ? "active" : ""}`}
               onClick={() => setSource("rekordbox")}
@@ -216,7 +231,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             >
               <RekordboxLogo />
               <div className="org-source-card-info">
-                <div className="org-source-card-name">Rekordbox</div>
+                <div className="org-source-card-name">rekordbox</div>
                 <div className="org-source-card-desc">Pioneer DJ library</div>
               </div>
               <div className="org-source-card-check">
@@ -242,13 +257,13 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
           <div className="org-checks">
             <div className="org-check"><CheckCircle /><span>Files moved, not copied — originals are removed</span></div>
-            <div className="org-check"><CheckCircle /><span>Library database updated — no re-linking in {source === "rekordbox" ? "Rekordbox" : "Serato"}</span></div>
+            <div className="org-check"><CheckCircle /><span>Library database updated — no re-linking in {source === "rekordbox" ? "rekordbox" : "Serato"}</span></div>
             <div className="org-check"><CheckCircle /><span>Preview every move before anything happens</span></div>
             <div className="org-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Missing artist → "Unknown Artist" folder, flagged in Health</span></div>
           </div>
 
           <button className="org-primary-btn" onClick={handleScan}>
-            Scan {source === "rekordbox" ? "Rekordbox" : "Serato"} Library
+            Scan {source === "rekordbox" ? "rekordbox" : "Serato"} Library
           </button>
         </div>
       )}
@@ -257,7 +272,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {stage === "loading" && (
         <div className="org-center-state">
           <div className="org-spinner" />
-          <div className="org-state-label">Scanning your {source === "rekordbox" ? "Rekordbox" : "Serato"} library…</div>
+          <div className="org-state-label">Scanning your {source === "rekordbox" ? "rekordbox" : "Serato"} library…</div>
         </div>
       )}
 
@@ -384,11 +399,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {stage === "moving" && (
         <div className="org-center-state">
           <div className="org-progress-wrap">
-            <div className="org-state-label" style={{marginBottom:16}}>Organizing your {source === "rekordbox" ? "Rekordbox" : "Serato"} library…</div>
+            <div className="org-state-label" style={{marginBottom:16}}>Organizing your {source === "rekordbox" ? "rekordbox" : "Serato"} library…</div>
             <div className="org-progress-track">
               <div className="org-progress-fill" style={{width:`${progress}%`}}/>
             </div>
-            <div className="org-state-sub">Moving files and updating {source === "rekordbox" ? "Rekordbox" : "Serato"} database</div>
+            <div className="org-state-sub">Moving files and updating {source === "rekordbox" ? "rekordbox" : "Serato"} database</div>
           </div>
         </div>
       )}

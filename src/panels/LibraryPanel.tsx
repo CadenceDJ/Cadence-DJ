@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
+import type { RawLibraryTrack } from "../App";
 import { camelotColor, toCamelot, toMusical } from "../camelot";
 import { normalizePath } from "../lib/normalizePath";
 import "./LibraryPanel.css";
@@ -144,15 +145,15 @@ interface Props {
   playlistName?: string | null;
   membershipPaths?: Set<string> | null; // on-demand normalized paths from get_playlist_membership
   membershipLoading?: boolean;          // true while membership is being fetched
-  preloadedTracks?: any[] | null;      // pre-fetched raw tracks from App.tsx splash
+  preloadedTracks?: RawLibraryTrack[] | null;  // pre-fetched raw tracks from App.tsx splash
   playlistCount?: number;              // total playlists for active library
   totalLibraryTracks?: number;         // total tracks in active library (from detection)
 }
 
 // ═══════════════════════════════════════════════════════════════
-//  MOCK DATA — comprehensive fields
+//  MOCK DATA — comprehensive fields (DEV only, tree-shaken in production)
 // ═══════════════════════════════════════════════════════════════
-const MOCK: Track[] = [
+const MOCK: Track[] = import.meta.env.DEV ? [
   { title: "Red Lights",       artist: "Tiësto",        album: "A Town Called Paradise", bpm: "128.00", key: "8A", musicalKey: "Am",  duration: "5:43", source: "rb", quality: "FLAC", genre: "Progressive House", rating: 5, dateAdded: "2024-12-15", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 82, danceability: 71, cueCount: 4, loopCount: 1, gridStatus: "analyzed", label: "Musical Freedom", year: "2014", fileType: "FLAC", fileSize: "42.1 MB", seed: 1 },
   { title: "Miracle Maker",    artist: "Mark Ronson",   album: "Barbie OST", bpm: "122.00", key: "5B", musicalKey: "Db",  duration: "6:12", source: "sr", quality: "320",  genre: "Disco",             rating: 4, dateAdded: "2024-11-20", bitrate: 320, sampleRate: 44100, channels: 2, energy: 68, danceability: 85, cueCount: 2, gridStatus: "analyzed", label: "Columbia", year: "2023", fileType: "MP3", fileSize: "14.9 MB", seed: 2 },
   { title: "New Gold",         artist: "Gorillaz",      album: "Cracker Island", bpm: "118.00", key: "11A", musicalKey: "F#m", duration: "4:58", source: "rb", quality: "AIFF", genre: "Alternative",       rating: 3, dateAdded: "2024-10-05", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 74, danceability: 62, cueCount: 3, gridStatus: "analyzed", label: "Parlophone", year: "2022", fileType: "AIFF", fileSize: "51.3 MB", seed: 3 },
@@ -165,7 +166,7 @@ const MOCK: Track[] = [
   { title: "French Kiss",      artist: "Lil Louis",     album: "French Kiss EP", bpm: "120.00", key: "2A", musicalKey: "Bbm", duration: "7:08", source: "rb", quality: "FLAC", genre: "Deep House",        rating: 5, dateAdded: "2024-05-18", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 55, danceability: 78, cueCount: 3, gridStatus: "analyzed", label: "Diamond", year: "1989", fileType: "FLAC", fileSize: "68.4 MB", seed: 10 },
   { title: "Saturn",           artist: "Stevie Wonder", album: "Songs in the Key", bpm: "94.00",  key: "6A", musicalKey: "F#m", duration: "4:49", source: "sr", quality: "AIFF", genre: "Soul / Funk",       rating: 4, dateAdded: "2024-04-02", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 60, danceability: 55, gridStatus: "none", label: "Tamla", year: "1976", fileType: "AIFF", fileSize: "49.1 MB", seed: 11 },
   { title: "One More Time",    artist: "Daft Punk",     album: "Discovery", bpm: "123.00", key: "7A", musicalKey: "Bm",  duration: "5:20", source: "rb", quality: "FLAC", genre: "French House",      rating: 5, dateAdded: "2024-03-10", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 78, danceability: 90, cueCount: 4, loopCount: 2, gridStatus: "analyzed", label: "Virgin", year: "2000", fileType: "FLAC", fileSize: "51.9 MB", seed: 12 },
-];
+] : [];
 
 // ═══════════════════════════════════════════════════════════════
 //  UTILITIES
@@ -413,8 +414,8 @@ function GridBadge({ status }: { status?: string }) {
 // ── Sort logic ────────────────────────────────────────────────
 function sortTracks(tracks: Track[], col: string, dir: SortDir): Track[] {
   return [...tracks].sort((a, b) => {
-    let av: any = (a as any)[col] ?? "";
-    let bv: any = (b as any)[col] ?? "";
+    let av: string | number = (a as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
+    let bv: string | number = (b as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
     if (col === "bpm" || col === "bitrate" || col === "sampleRate" || col === "energy"
         || col === "danceability" || col === "valence" || col === "playCount"
         || col === "rating" || col === "cueCount" || col === "loopCount" || col === "loudness") {
@@ -438,8 +439,8 @@ function ColumnPicker({ x, y, visible, onToggle, onClose, onReset }: {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
-    setTimeout(() => document.addEventListener("mousedown", h), 10);
-    return () => document.removeEventListener("mousedown", h);
+    const tid = setTimeout(() => document.addEventListener("mousedown", h), 10);
+    return () => { clearTimeout(tid); document.removeEventListener("mousedown", h); };
   }, [onClose]);
 
   // Clamp position to viewport — measure actual menu size after render
@@ -490,6 +491,22 @@ function ColumnPicker({ x, y, visible, onToggle, onClose, onReset }: {
   );
 }
 
+// ── Sort arrow (module-scope — pure presentational) ──────────
+function SortArrow({ col, sortCol, sortDir }: { col: string; sortCol: string; sortDir: SortDir }) {
+  const def = COL_MAP.get(col);
+  if (!def?.sortable) return null;
+  if (sortCol !== col) return (
+    <svg className="lp-sort-arrow lp-sort-arrow-idle" width="8" height="8" viewBox="0 0 8 8" fill="none">
+      <path d="M4 1v6M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity=".35"/>
+    </svg>);
+  return (
+    <svg className="lp-sort-arrow lp-sort-arrow-active" width="8" height="8" viewBox="0 0 8 8" fill="none">
+      {sortDir === "asc"
+        ? <path d="M4 7V1M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+        : <path d="M4 1v6M1.5 4.5L4 7L6.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>}
+    </svg>);
+}
+
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
@@ -511,6 +528,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     return defaults;
   });
   const [colPickerPos, setColPickerPos] = useState<{x:number,y:number}|null>(null);
+  const handleColPickerClose = useCallback(() => setColPickerPos(null), []);
 
   // Column resize widths — maps column id to custom pixel width
   const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
@@ -611,7 +629,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   );
 
   // Persist column state helper
-  const persistColState = useCallback((patch: Record<string, any>) => {
+  const persistColState = useCallback((patch: Record<string, unknown>) => {
     try {
       const raw = localStorage.getItem("cadence_prefs");
       const stored = raw ? JSON.parse(raw) : {};
@@ -749,8 +767,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   }, []);
 
   // ── Map raw backend tracks into Track objects ──
-  const mapRawTracks = useCallback((tracks: any[]): Track[] => {
-    return tracks.map((t: any, i: number) => ({
+  const mapRawTracks = useCallback((tracks: RawLibraryTrack[]): Track[] => {
+    return tracks.map((t: RawLibraryTrack, i: number) => ({
       title: t.title || pathBasename(t.file_path),
       artist: t.artist || "Unknown Artist",
       album: t.album || undefined,
@@ -769,7 +787,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       playCount: t.play_count,
       cueCount: t.cue_count,
       loopCount: t.loop_count,
-      gridStatus: t.grid_status as any,
+      gridStatus: t.grid_status as Track["gridStatus"],
       energy: t.energy,
       danceability: t.danceability,
       valence: t.valence,
@@ -792,12 +810,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       setLibraryTracks(mapRawTracks(preloadedTracks));
       setLibLoaded(true);
     } else {
-      invoke<any[]>("list_library_tracks")
+      invoke<RawLibraryTrack[]>("list_library_tracks")
         .then(tracks => {
           setLibraryTracks(mapRawTracks(tracks));
           setLibLoaded(true);
         })
-        .catch(() => setLibLoaded(true));
+        .catch((e) => { if (import.meta.env.DEV) console.error("[library] Failed to load tracks:", e); setLibLoaded(true); });
     }
   }, [preloadedTracks, mapRawTracks]);
 
@@ -933,9 +951,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const offsetY = startIdx * rowH;
 
   // ── Deck handlers ──
+  const deckRef = useRef(deck);
+  deckRef.current = deck;
+
   const loadTrackIntoDeck = useCallback((track: Track) => {
     // Prevent double-trigger: same track already loaded/loading
-    if (deck?.track.file_path === track.file_path && deck?.track.seed === track.seed) return;
+    if (deckRef.current?.track?.file_path === track.file_path && deckRef.current?.track?.seed === track.seed) return;
 
     // Cancel previous audio + animation
     if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
@@ -966,7 +987,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }
-  }, [deck]);
+  }, []); // stable identity — guard uses deckRef
 
   const togglePlay = useCallback(() => {
     if (!deck || !audioRef.current) return;
@@ -1056,22 +1077,6 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     else { setSortCol(col); setSortDir("asc"); }
   };
 
-  // Sort arrow
-  const SortArrow = ({ col }: { col: string }) => {
-    const def = COL_MAP.get(col);
-    if (!def?.sortable) return null;
-    if (sortCol !== col) return (
-      <svg className="lp-sort-arrow lp-sort-arrow-idle" width="8" height="8" viewBox="0 0 8 8" fill="none">
-        <path d="M4 1v6M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity=".35"/>
-      </svg>);
-    return (
-      <svg className="lp-sort-arrow lp-sort-arrow-active" width="8" height="8" viewBox="0 0 8 8" fill="none">
-        {sortDir === "asc"
-          ? <path d="M4 7V1M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-          : <path d="M4 1v6M1.5 4.5L4 7L6.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>}
-      </svg>);
-  };
-
   // Deck computed values
   const deckProgress = deck?.waveform ? Math.min(1, deck.currentTime / deck.waveform.duration_secs) : 0;
   const deckDuration = deck?.waveform?.duration_secs ?? 0;
@@ -1106,8 +1111,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       // Remove from local state
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectedIdxs(new Set());
-    } catch (e: any) {
-      console.error("Remove refs failed:", e);
+    } catch (e: unknown) {
+      if (import.meta.env.DEV) console.error("Remove refs failed:", e);
     } finally {
       setRemoving(false); setRemoveDialog(null);
     }
@@ -1129,7 +1134,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         return;
       }
     } catch (e) {
-      console.error("Cross-ref check failed:", e);
+      if (import.meta.env.DEV) console.error("Cross-ref check failed:", e);
     }
     // No cross-refs — proceed
     await executeTrash(tracks);
@@ -1145,8 +1150,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       });
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectedIdxs(new Set());
-    } catch (e: any) {
-      console.error("Trash failed:", e);
+    } catch (e: unknown) {
+      if (import.meta.env.DEV) console.error("Trash failed:", e);
     } finally {
       setRemoving(false); setRemoveDialog(null); setCrossRefDialog(null);
     }
@@ -1308,7 +1313,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               onDrop={e => handleColDrop(e, col.id)}
               onDragEnd={handleColDragEnd}>
               {col.id === "status" ? <StatusLegend/> : col.label}
-              {col.sortable && <SortArrow col={col.id}/>}
+              {col.sortable && <SortArrow col={col.id} sortCol={sortCol} sortDir={sortDir}/>}
               {col.id !== "status" && (
                 <div className="lp-resize-handle"
                   onClick={e => e.stopPropagation()}
@@ -1323,10 +1328,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
       {/* ══ TRACK ROWS — virtualized ══ */}
       {membershipLoading && (
-        <div style={{ padding: "24px", textAlign: "center", color: "#888", fontSize: 13 }}>Loading playlist…</div>
+        <div className="lp-empty-state">Loading playlist…</div>
       )}
       {!membershipLoading && activeView === "library-playlist" && membershipPaths && membershipPaths.size === 0 && (
-        <div style={{ padding: "24px", textAlign: "center", color: "#888", fontSize: 13 }}>No tracks found for this playlist.</div>
+        <div className="lp-empty-state">No tracks found for this playlist.</div>
       )}
       <div className="lp-list" ref={listRef} onScroll={handleScroll}>
         <div style={{ height: totalHeight, position: "relative" }}>
@@ -1336,7 +1341,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               const isSelected = selectedIdxs.has(i) || selectedIdx === i;
               return (
                 <div key={t.seed ?? i}
-                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${deck?.track === t ? "lp-row-deck" : ""}`}
+                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${deck?.track?.file_path && deck.track.file_path === t.file_path ? "lp-row-deck" : ""}`}
                   style={{ height: rowH, display: "grid", gridTemplateColumns: gridTemplate }}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey) {
@@ -1419,7 +1424,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           x={colPickerPos.x} y={colPickerPos.y}
           visible={visibleCols}
           onToggle={toggleCol}
-          onClose={() => setColPickerPos(null)}
+          onClose={handleColPickerClose}
           onReset={() => {
             setColWidths({});
             setColOrder([]);

@@ -56,21 +56,47 @@ function loadCachedProfile(): UserProfile | undefined {
   return undefined;
 }
 
+// NOTE: Refresh token stored in sessionStorage (not localStorage) so it doesn't
+// persist across app restarts — forces re-auth on relaunch for security.
+// TODO: Replace with OS keychain integration (e.g. keyring crate on Rust side)
+// for proper secure credential storage that survives restarts.
 function persistRefreshToken(token: string) {
-  try { localStorage.setItem(REFRESH_KEY, token); } catch { /* non-fatal */ }
+  try { sessionStorage.setItem(REFRESH_KEY, token); } catch { /* non-fatal */ }
 }
 
 function loadRefreshToken(): string | null {
-  try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
+  try {
+    // Check sessionStorage first (current), then localStorage (migration from old installs)
+    const session = sessionStorage.getItem(REFRESH_KEY);
+    if (session) return session;
+    // Migrate from localStorage if present, then remove from localStorage
+    const local = localStorage.getItem(REFRESH_KEY);
+    if (local) {
+      sessionStorage.setItem(REFRESH_KEY, local);
+      localStorage.removeItem(REFRESH_KEY);
+      return local;
+    }
+    return null;
+  } catch { return null; }
 }
 
 function clearRefreshToken() {
-  try { localStorage.removeItem(REFRESH_KEY); } catch { /* non-fatal */ }
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch { /* non-fatal */ }
+  try { localStorage.removeItem(REFRESH_KEY); } catch { /* non-fatal — cleanup old storage */ }
 }
 
 // ── Token refresh ────────────────────────────────────────────
 
+let refreshPromise: Promise<boolean> | null = null;
+
 async function refreshAccessToken(): Promise<boolean> {
+  // Dedup: if a refresh is already in flight, wait for it
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = doRefreshAccessToken();
+  try { return await refreshPromise; } finally { refreshPromise = null; }
+}
+
+async function doRefreshAccessToken(): Promise<boolean> {
   const refreshToken = loadRefreshToken();
   if (!refreshToken) return false;
 
@@ -87,17 +113,30 @@ async function refreshAccessToken(): Promise<boolean> {
     }
 
     const data = await res.json();
-    const expiresAt = new Date(Date.now() + (data.expiresIn ?? 3600) * 1000).toISOString();
+
+    if (!data.accessToken || typeof data.accessToken !== "string") {
+      if (import.meta.env.DEV) console.warn("[auth] refresh response missing accessToken");
+      return false;
+    }
+
+    const expNum = Number(data.expiresIn ?? 3600);
+    if (isNaN(expNum) || expNum <= 0) {
+      if (import.meta.env.DEV) console.warn("[auth] invalid expiresIn in refresh:", data.expiresIn);
+      return false;
+    }
+    const expiresAt = new Date(Date.now() + expNum * 1000).toISOString();
 
     const profile: UserProfile | undefined = data.user
       ? { id: data.user.id, displayName: data.user.name || "Cadence User", avatarUrl: null }
       : state.profile;
 
+    const activeRefreshToken = data.refreshToken ?? refreshToken;
     persistProfile(profile);
+    persistRefreshToken(activeRefreshToken);
 
     setState({
       status: "signedIn",
-      token: { accessToken: data.accessToken, refreshToken, expiresAt },
+      token: { accessToken: data.accessToken, refreshToken: activeRefreshToken, expiresAt },
       profile,
     });
 
@@ -111,12 +150,10 @@ async function refreshAccessToken(): Promise<boolean> {
 // ── Deep-link callback handler ───────────────────────────────
 
 function handleDeepLink(url: string) {
-  // [auth] handleDeepLink called with:", url);
   if (
     !url.startsWith("cadence://auth/callback") &&
     !url.startsWith("cadence://oauth/callback")
   ) {
-    // [auth] URL doesn't match callback patterns, ignoring");
     return; // Not for us
   }
 
@@ -136,8 +173,15 @@ function handleDeepLink(url: string) {
     const expiresIn    = parsed.searchParams.get("expires_in");
 
     if (accessToken && refreshToken) {
-      const expiresAt = expiresIn
-        ? new Date(Date.now() + Number(expiresIn) * 1000).toISOString()
+      const expNum = Number(expiresIn);
+      if (expiresIn && (isNaN(expNum) || expNum <= 0)) {
+        if (import.meta.env.DEV) console.warn("[auth] invalid expires_in:", expiresIn);
+        browserSignInActive = false;
+        setState({ status: "signedOut", lastError: "Invalid auth response" });
+        return;
+      }
+      const expiresAt = expiresIn && expNum > 0
+        ? new Date(Date.now() + expNum * 1000).toISOString()
         : new Date(Date.now() + 3600 * 1000).toISOString();
 
       const token: TokenPayload = { accessToken, refreshToken, expiresAt };
@@ -189,7 +233,9 @@ export function initAuthListener() {
   if (listenerInitialized) return;
   listenerInitialized = true;
 
-  initEntitlements();
+  initEntitlements().catch(e => {
+    if (import.meta.env.DEV) console.warn("[auth] initEntitlements failed:", e);
+  });
 
   // Restore cached profile for fast first-paint
   const cached = loadCachedProfile();
@@ -213,10 +259,8 @@ export function initAuthListener() {
   }
 
   listen<string>("deep-link-oauth", (event) => {
-    // [auth] deep-link-oauth received:", event.payload);
     handleDeepLink(event.payload);
   });
-  // [auth] deep-link-oauth listener registered");
 }
 
 /**

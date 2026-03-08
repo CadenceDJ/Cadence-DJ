@@ -3,6 +3,181 @@
    Premium glass design system · Duplicates · Scan · Results
    ═══════════════════════════════════════════════════════════ */
 
+/* ── Results overview (post-scan) ─────────────────────── */
+/* Mirrors the idle-state composition from LibraryHealth.css:
+   centered, glass cards, stacked icon+label, same material. */
+
+.hp-ov {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 0 24px;
+  gap: 0;
+  position: relative; z-index: 1;
+  overflow-y: auto;
+  animation: fadeSlideUp 0.5s ease both;
+}
+
+/* Hero — score ring + verdict + summary */
+.hp-ov-hero {
+  display: flex; flex-direction: column;
+  align-items: center;
+  padding: 0 24px 20px;
+  width: 100%; max-width: 520px;
+}
+.hp-ov-hero-text {
+  text-align: center; margin-top: 14px;
+}
+.hp-ov-verdict {
+  font-size: 15px; font-weight: 700;
+  letter-spacing: -0.01em;
+  opacity: 0.75;
+}
+.hp-ov-sub {
+  font-size: 13px; color: rgba(255,255,255,0.35);
+  margin-top: 4px; line-height: 1.55;
+}
+
+/* 3x2 card grid — matches idle .th-grid proportions */
+.hp-ov-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  width: 100%; max-width: 580px;
+  align-self: center;
+}
+
+/* Card — same glass material as idle .th-card--muted */
+.hp-ov-card {
+  position: relative;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 16px 12px 14px;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex; flex-direction: column;
+  align-items: center; text-align: center;
+  gap: 6px;
+  min-height: 82px;
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.04),
+    inset 0 0 0 0.5px rgba(255,255,255,0.02);
+}
+.hp-ov-card:hover {
+  background: rgba(255,255,255,0.05);
+  border-color: rgba(255,255,255,0.11);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+}
+.hp-ov-card:hover .hp-ov-card-icon {
+  background: color-mix(in srgb, var(--cc) 14%, rgba(255,255,255,0.04));
+  color: color-mix(in srgb, var(--cc) 70%, rgba(255,255,255,0.3));
+  box-shadow: 0 0 20px color-mix(in srgb, var(--cc) 10%, transparent);
+}
+.hp-ov-card:hover .hp-ov-card-label {
+  color: rgba(255,255,255,0.55);
+}
+
+/* Icon — stacked, same as idle */
+.hp-ov-card-icon {
+  width: 36px; height: 36px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px;
+  background: color-mix(in srgb, var(--cc) 8%, rgba(255,255,255,0.03));
+  border: 1px solid color-mix(in srgb, var(--cc) 10%, rgba(255,255,255,0.04));
+  color: color-mix(in srgb, var(--cc) 55%, rgba(255,255,255,0.25));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cc) 6%, transparent);
+  flex-shrink: 0;
+  transition: background 0.3s, color 0.3s, box-shadow 0.3s;
+}
+
+/* Label — stacked below icon */
+.hp-ov-card-label {
+  font-size: 11.5px; font-weight: 600;
+  color: rgba(255,255,255,0.38);
+  letter-spacing: 0.01em;
+  transition: color 0.3s;
+}
+
+/* Top row hidden — we stack icon then label like idle cards */
+.hp-ov-card-top {
+  display: contents;
+}
+
+/* Value — large number below label */
+.hp-ov-card-val {
+  font-size: 20px; font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255,255,255,0.35);
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+/* Description line */
+.hp-ov-card-desc {
+  font-size: 10.5px; font-weight: 500;
+  color: rgba(255,255,255,0.25);
+}
+
+/* Action link — only on issue cards, very subtle */
+.hp-ov-card-action {
+  font-size: 10.5px; font-weight: 600;
+  color: color-mix(in srgb, var(--cc) 35%, rgba(255,255,255,0.20));
+  margin-top: 2px;
+  letter-spacing: 0.01em;
+  transition: color 0.2s;
+}
+.hp-ov-card:hover .hp-ov-card-action {
+  color: color-mix(in srgb, var(--cc) 55%, rgba(255,255,255,0.25));
+}
+
+/* Issue state — same tinted icon as idle, value just slightly warmer */
+.hp-ov-card--issue .hp-ov-card-icon {
+  background: color-mix(in srgb, var(--cc) 12%, rgba(255,255,255,0.04));
+  color: color-mix(in srgb, var(--cc) 70%, rgba(255,255,255,0.25));
+  box-shadow: 0 0 14px color-mix(in srgb, var(--cc) 10%, transparent);
+}
+.hp-ov-card--issue .hp-ov-card-val {
+  color: color-mix(in srgb, var(--cc) 55%, rgba(255,255,255,0.30));
+}
+
+/* Clean state — muted */
+.hp-ov-card--clean .hp-ov-card-icon {
+  opacity: 0.5;
+}
+.hp-ov-card--clean .hp-ov-card-val {
+  color: rgba(255,255,255,0.25);
+}
+
+/* Re-scan — subtle secondary style */
+.hp-ov-rescan {
+  margin-top: 20px;
+  padding: 10px 28px; border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.40);
+  font-family: var(--font); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; letter-spacing: 0.02em;
+  transition: all 0.2s;
+}
+.hp-ov-rescan:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.14);
+  color: rgba(255,255,255,0.65);
+}
+
+/* Legacy — keep for drill-down panels */
+.hp-results-tracks { animation: fadeSlideUp 0.5s ease 0.25s both; }
+.hp-col-bpm { font-variant-numeric: tabular-nums; }
+.hp-key-badge {
+  padding: 2px 8px; border-radius: 5px;
+  font-size: 11px; font-weight: 700;
+}
+
 /* ── Welcome / idle state ──────────────────────────────── */
 .hp-welcome {
   flex: 1; display: flex; flex-direction: column;
@@ -54,7 +229,7 @@
   margin-left: auto; margin-right: auto;
 }
 .hp-check-row {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
   font-size: 12.5px; color: rgba(255,255,255,0.45);
 }
 .hp-check-dot {
@@ -381,7 +556,7 @@
 }
 .hp-drill-count {
   font-size: 12px; font-weight: 600; color: var(--text-3);
-  margin-left: auto; font-variant-numeric: tabular-nums;
+  margin-left: auto; font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
 
 /* Loading / empty / error states */
@@ -396,8 +571,9 @@
   animation: htSpin 0.8s linear infinite;
 }
 .hp-drill-error {
-  flex: 1; display: flex; align-items: center; justify-content: center;
-  padding: 40px; text-align: center;
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  padding: 40px; text-align: center; gap: 8px;
   color: rgba(239,68,68,0.8); font-size: 13px;
   animation: hpDrillContentIn 0.25s ease both;
 }
@@ -443,7 +619,8 @@
 .hp-drill-list-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 2px; }
 .hp-drill-row {
   display: flex; align-items: center;
-  padding: 8px 20px;
+  padding: 0 20px;
+  height: 36px; box-sizing: border-box;
   border-bottom: 1px solid rgba(255,255,255,0.03);
   font-size: 13px; color: var(--text-2);
   transition: background 0.1s;
@@ -484,6 +661,66 @@
 .hp-drill-source-both {
   background: rgba(74,222,128,0.10); color: rgba(74,222,128,0.8);
   border: 1px solid rgba(74,222,128,0.15);
+}
+
+/* Search input in header */
+.hp-drill-search {
+  margin-left: auto;
+  padding: 5px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-1);
+  font-size: 12px; font-weight: 500;
+  font-family: inherit;
+  outline: none;
+  width: 180px;
+  transition: border-color 0.15s, background 0.15s;
+}
+.hp-drill-search::placeholder { color: var(--text-4); }
+.hp-drill-search:focus {
+  border-color: rgba(232,169,62,0.35);
+  background: rgba(255,255,255,0.06);
+}
+
+/* Description bar */
+.hp-drill-desc {
+  padding: 8px 20px;
+  font-size: 12px; color: var(--text-3);
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  line-height: 1.5;
+}
+
+/* Sortable column headers */
+.hp-drill-sortable {
+  cursor: pointer; user-select: none;
+  transition: color 0.12s;
+}
+.hp-drill-sortable:hover { color: var(--text-2); }
+
+/* Path info in orphans column */
+.hp-drill-path-info {
+  font-family: 'SF Mono', 'Menlo', monospace;
+  font-size: 11px; color: var(--text-3);
+}
+
+/* Loading state text */
+.hp-drill-loading-text {
+  font-size: 13px; font-weight: 600; color: var(--text-2);
+}
+.hp-drill-loading-hint {
+  font-size: 11px; color: var(--text-4);
+}
+
+/* Error state icon */
+.hp-drill-error-icon {
+  font-size: 24px; margin-bottom: 8px;
+}
+
+/* Orphan source badge */
+.hp-drill-source-orphan {
+  background: rgba(0,212,255,0.08); color: rgba(0,212,255,0.7);
+  border: 1px solid rgba(0,212,255,0.12);
 }
 
 /* Back button variant used in dup results */

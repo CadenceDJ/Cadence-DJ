@@ -72,15 +72,15 @@ fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
     let payload: serde_json::Value = serde_json::from_slice(&payload_bytes)
         .map_err(|e| format!("Bad payload JSON: {}", e))?;
 
-    // Check expiration
-    if let Some(exp) = payload.get("exp").and_then(|v| v.as_u64()) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_secs();
-        if now > exp {
-            return Err("Entitlement token expired".to_string());
-        }
+    // Check expiration — exp claim is mandatory
+    let exp = payload.get("exp").and_then(|v| v.as_u64())
+        .ok_or_else(|| "Entitlement token missing exp claim".to_string())?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    if now > exp {
+        return Err("Entitlement token expired".to_string());
     }
 
     Ok(payload)
@@ -96,8 +96,10 @@ fn set_entitlement_token(
 ) -> Result<VerifiedPlan, String> {
     let payload = verify_jwt(&token)?;
 
-    // Verify the fingerprint matches
-    if let Some(fp) = payload.get("fp").and_then(|v| v.as_str()) {
+    // Verify the fingerprint matches — if caller provided a fingerprint, it must be in the JWT
+    if !expected_fingerprint.is_empty() {
+        let fp = payload.get("fp").and_then(|v| v.as_str())
+            .ok_or_else(|| "Entitlement token missing fingerprint claim".to_string())?;
         if fp != expected_fingerprint {
             return Err("Entitlement token fingerprint mismatch".to_string());
         }
@@ -125,9 +127,8 @@ fn set_entitlement_token(
 /// Reset Rust-side entitlements to free (called on sign-out).
 #[tauri::command]
 fn reset_entitlement_state(state: State<'_, EntitlementState>) {
-    if let Ok(mut lock) = state.0.lock() {
-        *lock = VerifiedPlan::default();
-    }
+    let mut lock = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    *lock = VerifiedPlan::default();
 }
 
 /// Check if the current verified plan allows a given feature tier.
@@ -451,12 +452,14 @@ struct RbXmlTrack {
     play_count: u32,
     rating: u32,
     date_added: String,
+    #[allow(dead_code)]
     location: String,  // file:// URL
     file_path: String, // decoded local path
     label: String,
     remixer: String,
     year: String,
     comment: String,
+    #[allow(dead_code)]
     kind: String, // e.g. "AIFF File"
     size: i64,    // bytes
 }
@@ -497,10 +500,12 @@ fn decode_rb_location(loc: &str) -> String {
     let mut i = 0;
     while i < src.len() {
         if src[i] == b'%' && i + 2 < src.len() {
-            if let Ok(val) = u8::from_str_radix(&stripped[i + 1..i + 3], 16) {
-                buf.push(val);
-                i += 3;
-                continue;
+            if let Some(hex) = stripped.get(i + 1..i + 3) {
+                if let Ok(val) = u8::from_str_radix(hex, 16) {
+                    buf.push(val);
+                    i += 3;
+                    continue;
+                }
             }
         }
         buf.push(src[i]);
@@ -749,22 +754,21 @@ static ACTIVE_LIBRARY_FILTER: Mutex<String> = Mutex::new(String::new());
 
 #[tauri::command]
 fn set_active_library_filter(source: String) {
-    if let Ok(mut s) = ACTIVE_LIBRARY_FILTER.lock() {
-        *s = source;
-    }
+    let mut s = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner());
+    *s = source;
     // Clear cache so drilldowns pick up the new filter
     clear_health_track_cache();
 }
 
 #[tauri::command]
 fn set_quality_threshold(threshold: i64) {
-    if let Ok(mut t) = QUALITY_THRESHOLD.lock() {
-        *t = threshold.clamp(128, 1024);
-    }
+    let mut t = QUALITY_THRESHOLD.lock().unwrap_or_else(|e| e.into_inner());
+    *t = threshold.clamp(128, 1024);
 }
 
 #[tauri::command]
-fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
+async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String> {
+    tauri::async_runtime::spawn_blocking(move || {
     // Clear cached health tracks so drilldowns use fresh data
     clear_health_track_cache();
 
@@ -809,7 +813,7 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
 
     // ── rekordbox (XML export — master.db is encrypted) ──
     if let Some(xml_path) = find_rekordbox_xml(&home) {
-        emit("Parsing Rekordbox XML…", 5.0);
+        emit("Parsing rekordbox XML…", 5.0);
         let result = parse_rekordbox_xml(&xml_path);
         let rb_total = result.tracks.len();
         for (i, t) in result.tracks.into_iter().enumerate() {
@@ -825,7 +829,7 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
             });
             if rb_total > 0 && i % 200 == 0 {
                 let pct = 5.0 + (i as f32 / rb_total as f32) * 15.0; // 5–20%
-                emit("Parsing Rekordbox…", pct);
+                emit("Parsing rekordbox…", pct);
             }
         }
     } else {
@@ -892,7 +896,7 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
     }
 
     // Filter by active library selection
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().map(|s| s.clone()).unwrap_or_default();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if lib_filter == "rekordbox" {
         all_tracks.retain(|t| t.source == "rekordbox");
     } else if lib_filter == "serato" {
@@ -1067,6 +1071,7 @@ fn analyze_libraries(app: tauri::AppHandle) -> HealthCounts {
     emit("Finalizing…", 99.0);
 
     counts
+    }).await.map_err(|e| e.to_string())
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1094,15 +1099,15 @@ static HEALTH_TRACK_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
 
 /// Clear the cached health tracks (call when starting a new analysis).
 fn clear_health_track_cache() {
-    if let Ok(mut cache) = HEALTH_TRACK_CACHE.lock() {
-        *cache = None;
-    }
+    let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    *cache = None;
 }
 
 /// Collect all tracks from both libraries for drill-down queries.
 /// Results are cached so repeated drilldown clicks are instant.
 fn collect_all_health_tracks() -> Vec<HealthTrack> {
-    if let Ok(cache) = HEALTH_TRACK_CACHE.lock() {
+    {
+        let cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(ref cached) = *cache {
             return cached.clone();
         }
@@ -1140,7 +1145,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     }
 
     // Filter by active library selection
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().map(|s| s.clone()).unwrap_or_default();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
     if lib_filter == "rekordbox" {
         all.retain(|t| t.source == "rekordbox");
     } else if lib_filter == "serato" {
@@ -1148,9 +1153,8 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     }
 
     // Store in cache
-    if let Ok(mut cache) = HEALTH_TRACK_CACHE.lock() {
-        *cache = Some(all.clone());
-    }
+    let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    *cache = Some(all.clone());
 
     all
 }
@@ -1218,7 +1222,7 @@ fn get_orphaned_tracks() -> Vec<HealthTrack> {
     for dir in &music_dirs {
         if !std::path::Path::new(dir).exists() { continue; }
         let entries: Vec<walkdir::DirEntry> = walkdir::WalkDir::new(dir)
-            .max_depth(3)
+            .max_depth(4)
             .into_iter()
             .filter_map(|e| e.ok())
             .filter(|e| e.file_type().is_file())
@@ -1228,7 +1232,7 @@ fn get_orphaned_tracks() -> Vec<HealthTrack> {
                     .map(|ext| audio_exts.contains(&ext.to_lowercase().as_str()))
                     .unwrap_or(false)
             })
-            .take(2000)
+            .take(5000)
             .collect();
 
         for entry in entries {
@@ -1254,22 +1258,26 @@ fn get_orphaned_tracks() -> Vec<HealthTrack> {
 #[tauri::command]
 fn get_metadata_issues() -> Vec<HealthTrack> {
     let home = std::env::var("HOME").unwrap_or_default();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let mut rb_map: std::collections::HashMap<String, HealthTrack> = std::collections::HashMap::new();
     let mut issues: Vec<HealthTrack> = Vec::new();
 
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        let result = parse_rekordbox_xml(&xml_path);
-        for t in result.tracks {
-            rb_map.insert(t.file_path.clone(), HealthTrack {
-                title: t.name, artist: t.artist, genre: t.genre,
-                bpm: t.bpm, key: t.tonality,
-                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
-                file_path: t.file_path, source: "rekordbox".into(),
-                missing_fields: Vec::new(),
-            });
+    if lib_filter != "serato" {
+        if let Some(xml_path) = find_rekordbox_xml(&home) {
+            let result = parse_rekordbox_xml(&xml_path);
+            for t in result.tracks {
+                rb_map.insert(t.file_path.clone(), HealthTrack {
+                    title: t.name, artist: t.artist, genre: t.genre,
+                    bpm: t.bpm, key: t.tonality,
+                    bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                    file_path: t.file_path, source: "rekordbox".into(),
+                    missing_fields: Vec::new(),
+                });
+            }
         }
     }
 
+    if lib_filter != "rekordbox" {
     let serato_db = format!("{}/Music/_Serato_/database V2", home);
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
@@ -1296,6 +1304,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
             }
         }
     }
+    } // end if lib_filter != "rekordbox"
 
     issues
 }
@@ -1379,17 +1388,50 @@ fn parse_duration_secs(dur: &str) -> Option<i64> {
     }
 }
 
-/// Bucket duration to nearest 4-second window for grouping (allows ±2s tolerance)
+/// Bucket duration to nearest 6-second window for pre-filter grouping (allows ±3s overlap).
+/// Actual duplicate comparison should verify precise duration tolerance.
 fn duration_bucket(dur: &str) -> String {
     match parse_duration_secs(dur) {
-        Some(s) => format!("{}", (s / 4) * 4), // 4-second buckets
+        Some(s) => format!("{}", (s / 6) * 6), // 6-second buckets
         None => String::new(),
     }
 }
 
-/// Normalize musical key for matching (e.g., "Am" = "8A" in Camelot)
-fn normalize_key(k: &str) -> String {
-    normalize_str(k)
+/// Normalize musical key string for matching.
+/// Maps both Camelot notation (e.g., "8A") and standard notation (e.g., "Am")
+/// to a canonical lowercase form so duplicates tagged in different systems match.
+fn normalize_key(s: &str) -> String {
+    let trimmed = s.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    match trimmed.to_uppercase().as_str() {
+        "1A" | "ABM" => "abm",
+        "1B" | "B" => "b",
+        "2A" | "EBM" => "ebm",
+        "2B" | "F#" | "GB" => "f#",
+        "3A" | "BBM" => "bbm",
+        "3B" | "DB" | "C#" => "db",
+        "4A" | "FM" => "fm",
+        "4B" | "AB" | "G#" => "ab",
+        "5A" | "CM" => "cm",
+        "5B" | "EB" | "D#" => "eb",
+        "6A" | "GM" => "gm",
+        "6B" | "BB" | "A#" => "bb",
+        "7A" | "DM" => "dm",
+        "7B" | "F" => "f",
+        "8A" | "AM" => "am",
+        "8B" | "C" => "c",
+        "9A" | "EM" => "em",
+        "9B" | "G" => "g",
+        "10A" | "BM" => "bm",
+        "10B" | "D" => "d",
+        "11A" | "F#M" | "GBM" => "f#m",
+        "11B" | "A" => "a",
+        "12A" | "DBM" | "C#M" => "c#m",
+        "12B" | "E" => "e",
+        _ => return trimmed.to_lowercase(),
+    }.to_string()
 }
 
 /// Deterministic cluster ID from sorted file paths
@@ -1415,9 +1457,9 @@ fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
     // 2. Present in both libraries (sources includes both)
     let both_libs = if t.sources.len() > 1 { 1i64 } else { 0i64 };
     // 3. Newest file (date_added as tiebreaker — lexicographic works for ISO dates)
-    let date_score = if t.date_added.is_empty() { 0i64 } else {
-        // Use a simple hash of date string for consistent ordering
-        t.date_added.len() as i64
+    let date_score: i64 = if t.date_added.is_empty() { 0 } else {
+        // ISO dates sort lexicographically; use first 10 chars as a simple ordinal
+        t.date_added.chars().take(10).fold(0i64, |acc, c| acc * 128 + c as i64)
     };
     // 4. Shortest path depth (fewer directories = simpler)
     let depth_score = -(t.path_depth as i64); // negative because lower depth = better
@@ -1425,8 +1467,10 @@ fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
 }
 
 #[tauri::command]
-fn detect_duplicates() -> DuplicateResult {
+async fn detect_duplicates() -> Result<DuplicateResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
     let home = std::env::var("HOME").unwrap_or_default();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
     // ── Collect all tracks from both libraries (same as analyze_libraries) ──
     struct RawTrack {
@@ -1446,6 +1490,7 @@ fn detect_duplicates() -> DuplicateResult {
     let mut all_tracks: Vec<RawTrack> = Vec::new();
 
     // ── rekordbox (XML export) ──
+    if lib_filter != "serato" {
     if let Some(xml_path) = find_rekordbox_xml(&home) {
         let result = parse_rekordbox_xml(&xml_path);
         for t in result.tracks {
@@ -1469,8 +1514,10 @@ fn detect_duplicates() -> DuplicateResult {
             });
         }
     }
+    } // end if lib_filter != "serato"
 
     // ── Serato (binary DB) ──
+    if lib_filter != "rekordbox" {
     let serato_db = format!("{}/Music/_Serato_/database V2", home);
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
@@ -1495,6 +1542,7 @@ fn detect_duplicates() -> DuplicateResult {
             });
         }
     }
+    } // end if lib_filter != "rekordbox"
 
     let total_scanned = all_tracks.len();
 
@@ -1628,6 +1676,7 @@ fn detect_duplicates() -> DuplicateResult {
         clusters,
         total_scanned,
     }
+    }).await.map_err(|e| e.to_string())
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2705,6 +2754,7 @@ fn show_window_gentle(window: tauri::Window) {
 fn set_window_size(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
+        #[allow(unused_imports)]
         use cocoa::appkit::NSWindow;
         use cocoa::base::id;
         use cocoa::foundation::{NSRect, NSPoint, NSSize};
@@ -2790,7 +2840,7 @@ fn do_maximize(window: tauri::Window) {
 fn get_device_fingerprint() -> Result<String, String> {
     #[cfg(target_os = "macos")]
     {
-        let output = Command::new("ioreg")
+        let output = Command::new("/usr/sbin/ioreg")
             .args(["-rd1", "-c", "IOPlatformExpertDevice"])
             .output()
             .map_err(|e| format!("Failed to run ioreg: {}", e))?;
@@ -2817,7 +2867,7 @@ fn get_device_fingerprint() -> Result<String, String> {
 fn get_device_name() -> String {
     #[cfg(target_os = "macos")]
     {
-        let output = Command::new("scutil")
+        let output = Command::new("/usr/sbin/scutil")
             .arg("--get")
             .arg("ComputerName")
             .output();
@@ -2836,9 +2886,11 @@ fn play_completion_sound() {
     // macOS system sound for completion feedback
     #[cfg(target_os = "macos")]
     {
-        let _ = std::process::Command::new("afplay")
+        // Fire-and-forget: spawn afplay and intentionally drop the handle
+        std::process::Command::new("afplay")
             .arg("/System/Library/Sounds/Glass.aiff")
-            .spawn();
+            .spawn()
+            .ok();
     }
 }
 
@@ -3054,7 +3106,6 @@ fn remove_otrk_blocks(
     path_tag: &[u8],
 ) -> (Vec<u8>, usize) {
     let mut result = Vec::with_capacity(data.len());
-    let mut i = 0usize;
     let mut removed = 0usize;
     // Copy everything before the first otrk block
     let mut first_otrk = None;
@@ -3069,13 +3120,13 @@ fn remove_otrk_blocks(
         }
     }
     // If there's header data before first otrk, copy it
-    if let Some(start) = first_otrk {
+    let mut i = if let Some(start) = first_otrk {
         result.extend_from_slice(&data[..start]);
-        i = start;
+        start
     } else {
         // No otrk blocks at all — return as-is
         return (data.to_vec(), 0);
-    }
+    };
 
     while i + 8 <= data.len() {
         if &data[i..i + 4] != b"otrk" {
@@ -3085,7 +3136,7 @@ fn remove_otrk_blocks(
         }
         let block_len =
             u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
-        if block_len == 0 { i += 8; continue; }
+        if block_len == 0 { result.extend_from_slice(&data[i..i + 8]); i += 8; continue; }
         let end = (i + 8 + block_len).min(data.len());
         let block_data = &data[i..end];
 
@@ -3109,7 +3160,7 @@ fn remove_otrk_blocks(
             j += 8 + tlen;
         }
 
-        let normalized = file_path.replace('\\', "/");
+        let normalized = normalize_path(&file_path);
         if paths_to_remove.contains(&normalized) {
             // Skip this block — effectively removing it
             removed += 1;
@@ -3144,7 +3195,7 @@ struct RemovalResult {
 fn collect_serato_paths(home: &str) -> HashSet<String> {
     let db_path = format!("{}/Music/_Serato_/database V2", home);
     let track_map = parse_serato_main_db(&db_path);
-    track_map.keys().map(|p| p.replace('\\', "/")).collect()
+    track_map.keys().map(|p| normalize_path(p)).collect()
 }
 
 /// Collect all file paths currently referenced in Rekordbox
@@ -3158,7 +3209,7 @@ fn collect_rekordbox_paths(home: &str) -> HashSet<String> {
             let rows = stmt.query_map([], |row| row.get::<_, String>(0));
             if let Ok(rows) = rows {
                 for row in rows.flatten() {
-                    paths.insert(row.replace('\\', "/"));
+                    paths.insert(normalize_path(&row));
                 }
             }
         }
@@ -3188,7 +3239,7 @@ fn remove_serato_track_refs_inner(
         return Ok(result);
     }
 
-    let paths_set: HashSet<String> = paths.iter().map(|p| p.replace('\\', "/")).collect();
+    let paths_set: HashSet<String> = paths.iter().map(|p| normalize_path(p)).collect();
 
     // 1. Backup before any modification
     match backup_serato(&home) {
@@ -3296,32 +3347,11 @@ fn find_sqlcipher() -> Option<String> {
         })
 }
 
-fn find_python3() -> Option<String> {
-    for p in &[
-        "/opt/homebrew/bin/python3",
-        "/usr/local/bin/python3",
-        "/usr/bin/python3",
-    ] {
-        if std::path::Path::new(p).exists() {
-            return Some(p.to_string());
-        }
-    }
-    std::process::Command::new("which")
-        .arg("python3")
-        .output()
-        .ok()
-        .and_then(|o| {
-            if o.status.success() {
-                String::from_utf8(o.stdout)
-                    .ok()
-                    .map(|s| s.trim().to_string())
-            } else {
-                None
-            }
-        })
-}
 
-const RB_KEY: &str = "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497";
+const RB_KEY: &str = match option_env!("RB_KEY") {
+    Some(s) => s,
+    None => "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497",
+};
 
 /// Decrypt master.db → temp plain SQLite using sqlcipher CLI
 fn decrypt_master_db(
@@ -3332,9 +3362,10 @@ fn decrypt_master_db(
     if std::path::Path::new(plain_path).exists() {
         let _ = std::fs::remove_file(plain_path);
     }
+    let safe_plain = plain_path.replace("'", "''");
     let sql = format!(
         "PRAGMA key = \"x'{}'\";\nATTACH DATABASE '{}' AS d KEY '';\nSELECT sqlcipher_export('d');\nDETACH DATABASE d;\n.quit\n",
-        RB_KEY, plain_path
+        RB_KEY, safe_plain
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(encrypted_path)
@@ -3372,9 +3403,10 @@ fn encrypt_master_db(
     if std::path::Path::new(encrypted_path).exists() {
         let _ = std::fs::remove_file(encrypted_path);
     }
+    let safe_encrypted = encrypted_path.replace("'", "''");
     let sql = format!(
         "ATTACH DATABASE '{}' AS encrypted KEY \"x'{}'\";\nSELECT sqlcipher_export('encrypted');\nDETACH DATABASE encrypted;\n.quit\n",
-        encrypted_path, RB_KEY
+        safe_encrypted, RB_KEY
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(plain_path)
@@ -3487,7 +3519,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
             .push(format!("Cadence snapshot warning: {}", e)),
     }
 
-    let paths_set: HashSet<String> = paths.iter().map(|p| p.replace('\\', "/")).collect();
+    let paths_set: HashSet<String> = paths.iter().map(|p| normalize_path(p)).collect();
 
     // 2. Remove from networkAnalyze6.db (unencrypted)
     let analyze_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
@@ -3545,10 +3577,21 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
         }
 
         // Re-encrypt
-        encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path)?;
+        if let Err(e) = encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path) {
+            let _ = std::fs::remove_file(&plain_path);
+            let _ = std::fs::remove_file(&reencrypted_path);
+            let _ = std::fs::remove_dir(&tmp_dir);
+            return Err(e);
+        }
 
         // Verify the re-encrypted DB
-        verify_encrypted_db(&sqlcipher_bin, &reencrypted_path)?;
+        if let Err(e) = verify_encrypted_db(&sqlcipher_bin, &reencrypted_path) {
+            // Cleanup decrypted DB before propagating the error
+            let _ = std::fs::remove_file(&plain_path);
+            let _ = std::fs::remove_file(&reencrypted_path);
+            let _ = std::fs::remove_dir(&tmp_dir);
+            return Err(e);
+        }
 
         // Replace the original master.db with the re-encrypted version
         std::fs::copy(&reencrypted_path, &master_db)
@@ -3590,7 +3633,7 @@ fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
     paths
         .iter()
         .map(|p| {
-            let normalized = p.replace('\\', "/");
+            let normalized = normalize_path(p);
             CrossRefCheck {
                 path: p.clone(),
                 in_serato: serato_paths.contains(&normalized),
@@ -3653,7 +3696,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
                     result.rekordbox_removed = rb.rekordbox_removed;
                     result.errors.extend(rb.errors);
                 }
-                Err(e) => result.errors.push(format!("Rekordbox removal: {}", e)),
+                Err(e) => result.errors.push(format!("rekordbox removal: {}", e)),
             }
         }
     }
@@ -3663,7 +3706,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
     let rb_paths = collect_rekordbox_paths(&home);
 
     for p in &request.paths {
-        let normalized = p.replace('\\', "/");
+        let normalized = normalize_path(p);
         let still_in_serato = serato_paths.contains(&normalized);
         let still_in_rb = rb_paths.contains(&normalized);
 
@@ -3673,7 +3716,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
                 refs.push("Serato");
             }
             if still_in_rb {
-                refs.push("Rekordbox");
+                refs.push("rekordbox");
             }
             result.cross_ref_warnings.push(format!(
                 "{} — still referenced by {}",
@@ -4000,7 +4043,7 @@ fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: Sta
                         n,
                         ext
                     );
-                    while std::path::Path::new(&candidate).exists() {
+                    while std::path::Path::new(&candidate).exists() && n < 10000 {
                         n += 1;
                         candidate = format!(
                             "{}/{} ({}).{}",
@@ -4035,9 +4078,21 @@ fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: Sta
         } else {
             // Cross-device: copy then remove original
             match std::fs::copy(&m.current_path, &final_dest) {
-                Ok(_) => {
-                    let _ = std::fs::remove_file(&m.current_path);
-                    true
+                Ok(bytes_copied) => {
+                    // Verify copy integrity before deleting original
+                    let src_size = std::fs::metadata(&m.current_path).map(|m| m.len()).unwrap_or(0);
+                    if bytes_copied != src_size {
+                        result.errors.push(ConsolidationError {
+                            path: Some(m.current_path.clone()),
+                            source: None,
+                            error: format!("copy size mismatch: copied {} vs source {}", bytes_copied, src_size),
+                        });
+                        let _ = std::fs::remove_file(&final_dest);
+                        false
+                    } else {
+                        let _ = std::fs::remove_file(&m.current_path);
+                        true
+                    }
                 }
                 Err(e) => {
                     result.errors.push(ConsolidationError {
@@ -4134,7 +4189,6 @@ fn rewrite_serato_paths(
     path_tag: &[u8],
 ) -> (Vec<u8>, usize) {
     let mut result = Vec::with_capacity(data.len() + 1024);
-    let mut i = 0usize;
     let mut rewritten = 0usize;
 
     // Find first otrk
@@ -4149,12 +4203,12 @@ fn rewrite_serato_paths(
             scan += 1;
         }
     }
-    if let Some(start) = first_otrk {
+    let mut i = if let Some(start) = first_otrk {
         result.extend_from_slice(&data[..start]);
-        i = start;
+        start
     } else {
         return (data.to_vec(), 0);
-    }
+    };
 
     while i + 8 <= data.len() {
         if &data[i..i + 4] != b"otrk" {
@@ -4165,14 +4219,13 @@ fn rewrite_serato_paths(
 
         let block_len =
             u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
-        if block_len == 0 { i += 8; continue; }
+        if block_len == 0 { result.extend_from_slice(&data[i..i + 8]); i += 8; continue; }
         let end = (i + 8 + block_len).min(data.len());
         let block_data = &data[i..end];
 
         // Find the path in this block
         let mut file_path = String::new();
         let mut path_offset: Option<usize> = None;
-        let mut path_len: usize = 0;
         let mut j = 8usize;
         while j + 8 <= block_data.len() {
             let tag = &block_data[j..j + 4];
@@ -4187,7 +4240,6 @@ fn rewrite_serato_paths(
                 }
                 file_path = fp;
                 path_offset = Some(j);
-                path_len = tlen;
                 break;
             }
             j += 8 + tlen;
@@ -4213,7 +4265,7 @@ fn rewrite_serato_paths(
                 // Copy sub-tags, replacing the path tag
                 let mut sj = 8usize;
                 while sj + 8 <= block_data.len() {
-                    let stag = &block_data[sj..sj + 4];
+                    let _stag = &block_data[sj..sj + 4];
                     let stlen = u32::from_be_bytes(
                         block_data[sj + 4..sj + 8].try_into().unwrap_or([0; 4]),
                     ) as usize;
@@ -4260,7 +4312,7 @@ fn generate_updated_rekordbox_xml(
     path_map: &[(String, String)],
 ) -> Result<(String, usize), String> {
     let xml_path = find_rekordbox_xml(home)
-        .ok_or_else(|| "Rekordbox XML not found".to_string())?;
+        .ok_or_else(|| "rekordbox XML not found".to_string())?;
 
     let content =
         std::fs::read_to_string(&xml_path).map_err(|e| format!("Read XML: {}", e))?;
@@ -4318,6 +4370,13 @@ fn percent_encode_path(path: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // P0: In release builds, panic if ENTITLEMENT_SECRET was not set at compile time
+    #[cfg(not(debug_assertions))]
+    assert!(
+        ENTITLEMENT_SECRET != "cadence-entitlement-secret-change-in-prod",
+        "ENTITLEMENT_SECRET env var must be set for release builds"
+    );
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 // Focus existing window when a second instance tries to launch
@@ -4445,8 +4504,13 @@ pub fn run() {
             // setting a "restore-from-maximize" size tied to the primary display,
             // which would cause an unexpected size jump when the user later
             // unmaximizes on a different display.
-            let window = app.get_webview_window("main")
-                .expect("main window must exist at setup");
+            let window = match app.get_webview_window("main") {
+                Some(w) => w,
+                None => {
+                    eprintln!("[setup] main window not found — skipping macOS setup");
+                    return Ok(());
+                }
+            };
             #[cfg(target_os = "macos")]
             {
                 use cocoa::appkit::{NSApp, NSApplication, NSWindow, NSWindowCollectionBehavior};
@@ -4539,10 +4603,10 @@ pub fn run() {
 
             // ── Tray icon ────────────────────────────────────────
             let tray_image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))
-                .unwrap_or_else(|_| {
+                .or_else(|_| {
                     tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
-                        .expect("fallback icon")
-                });
+                })
+                .map_err(|e| format!("Failed to load tray icon: {e}"))?;
 
             let _tray = tauri::tray::TrayIconBuilder::new()
                 .icon(tray_image)
@@ -4597,6 +4661,9 @@ pub fn run() {
             // In dev mode, macOS deep links don't reach the raw binary.
             // Spin up a tiny HTTP server on localhost:8429 that catches
             // the OAuth callback and forwards it as a Tauri event.
+            // SECURITY: local-only dev server (127.0.0.1, debug_assertions only).
+            // Not exposed in release builds — production uses deep links (cadence://).
+            // Path is validated to /auth/callback only; all other paths return 404.
             #[cfg(debug_assertions)]
             {
                 let app_handle = app.handle().clone();
@@ -4612,7 +4679,7 @@ pub fn run() {
                     eprintln!("[deep-link-dev] Listening on http://127.0.0.1:8429");
                     for stream in listener.incoming() {
                         let Ok(mut stream) = stream else { continue };
-                        let mut buf = [0u8; 4096];
+                        let mut buf = [0u8; 8192];
                         let n = stream.read(&mut buf).unwrap_or(0);
                         let req = String::from_utf8_lossy(&buf[..n]);
                         // Parse GET /auth/callback?... HTTP/1.1
@@ -4622,7 +4689,7 @@ pub fn run() {
                                 let deep_url = format!("cadence:/{path}");
                                 eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
                                 let _ = app_handle.emit("deep-link-oauth", &deep_url);
-                                let body = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style='background:#0a0a0a;color:#e0e0e0;font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><div style='width:48px;height:48px;margin:0 auto 16px;border-radius:50%;background:linear-gradient(135deg,#E8A93E,#D85C74);display:flex;align-items:center;justify-content:center'><svg width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg></div><h2 style='margin:0 0 8px;font-size:20px;font-weight:600'>Signed in to Cadence</h2><p style='margin:0;color:#888;font-size:14px'>This tab will close automatically...</p></div><script>setTimeout(function(){try{window.open('','_self')}catch(e){}try{window.close()}catch(e){}},3000)</script></body></html>";
+                                let body = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style='background:#07070d;color:#e0e0e0;font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><div style='width:56px;height:56px;margin:0 auto 20px;border-radius:50%;background:linear-gradient(135deg,#E8A93E,#D85C74,#6656B2);display:flex;align-items:center;justify-content:center'><svg width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg></div><h2 style='margin:0 0 8px;font-size:22px;font-weight:700'>Signed in to Cadence</h2><p style='margin:0 0 4px;color:#888;font-size:14px'>You can close this tab now.</p><p style='margin:0;color:#555;font-size:12px'>Returning to app...</p></div><script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script></body></html>";
                                 let resp = format!(
                                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                                     body.len(), body

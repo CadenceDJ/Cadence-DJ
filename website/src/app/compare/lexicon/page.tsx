@@ -21,8 +21,8 @@ const comparisonRows = [
   },
   {
     feature: "Library Support",
-    cadence: "Rekordbox + Serato",
-    lexicon: "Rekordbox + Serato (incl. 4.0) + Traktor + Engine DJ",
+    cadence: "rekordbox + Serato",
+    lexicon: "rekordbox + Serato (incl. 4.0) + Traktor + Engine DJ",
   },
   {
     feature: "Duplicate Detection",
@@ -217,7 +217,7 @@ export default function CompareLexiconPage() {
                 },
                 {
                   heading: "You use Traktor or Engine DJ.",
-                  body: "Cadence currently supports Rekordbox and Serato. If you work with Traktor or Engine DJ, Lexicon offers support for those platforms.",
+                  body: "Cadence currently supports rekordbox and Serato. If you work with Traktor or Engine DJ, Lexicon offers support for those platforms.",
                 },
                 {
                   heading: "You want built-in BPM/key analysis.",
@@ -260,7 +260,7 @@ export default function CompareLexiconPage() {
               href="/product/rekordbox"
               className="text-accent-pink hover:underline"
             >
-              Rekordbox Support
+              rekordbox Support
             </Link>
             {" / "}
             <Link

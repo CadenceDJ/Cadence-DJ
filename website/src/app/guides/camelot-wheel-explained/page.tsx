@@ -23,8 +23,8 @@ const faqItems = [
     a: "No. The Camelot wheel is specifically designed to replace music theory knowledge with a simple number-matching system. If you can match numbers, you can mix harmonically. Moving to an adjacent number on the wheel always produces a compatible key change.",
   },
   {
-    q: "Does Rekordbox use Camelot notation?",
-    a: "By default, Rekordbox displays keys in classical notation (C major, A minor, etc.). You can switch to Camelot or Open Key notation in Preferences > View > Key Display Format. Serato also supports Camelot notation natively.",
+    q: "Does rekordbox use Camelot notation?",
+    a: "By default, rekordbox displays keys in classical notation (C major, A minor, etc.). You can switch to Camelot or Open Key notation in Preferences > View > Key Display Format. Serato also supports Camelot notation natively.",
   },
   {
     q: "Can mixing in key make my sets sound too monotone?",
@@ -120,7 +120,7 @@ export default function CamelotWheelExplained() {
                 between them at the same number for mood changes
               </li>
               <li>
-                ✦ Key analysis in Rekordbox and Serato is automated, but
+                ✦ Key analysis in rekordbox and Serato is automated, but
                 accuracy varies — verify key data for important tracks
               </li>
             </ul>
@@ -310,7 +310,7 @@ export default function CamelotWheelExplained() {
               <strong className="text-text-1">
                 Blindly trusting key analysis.
               </strong>{" "}
-              Key detection algorithms in Rekordbox and Serato are not 100%
+              Key detection algorithms in rekordbox and Serato are not 100%
               accurate. For tracks you play frequently, verify the key manually
               or cross-reference with a service like Beatport, which lists the
               key in the track metadata.
@@ -364,7 +364,7 @@ export default function CamelotWheelExplained() {
               href="/guides/clean-duplicate-tracks-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Clean Duplicate Tracks in Rekordbox
+              Clean Duplicate Tracks in rekordbox
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
@@ -376,7 +376,7 @@ export default function CamelotWheelExplained() {
               href="/guides/rekordbox-vs-serato-library-management"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Rekordbox vs Serato: Library Management
+              rekordbox vs Serato: Library Management
             </Link>
           </div>
         </section>

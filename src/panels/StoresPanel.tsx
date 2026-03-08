@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_BASE } from "../config";
+import "./StoresPanel.css";
 
 // ── Types ─────────────────────────────────────────────────────
 interface Profile { display_name: string; avatar_url?: string; plan?: string; followers?: number; }
@@ -141,12 +142,13 @@ function ConnectCard({ provider, onConnect }: { provider: typeof PLATFORMS[0]; o
     setConnecting(true);
     setConnectError(null);
     try {
-      onConnect(); // Parent handles API call + openUrl
-    } catch (err: any) {
-      console.error("Connect failed:", err);
-      setConnectError(err?.message || "Could not connect. Is the backend running?");
+      await onConnect(); // Parent handles API call + openUrl
+    } catch (err: unknown) {
+      if (import.meta.env.DEV) console.error("Connect failed:", err);
+      setConnectError(err instanceof Error ? err.message : "Could not connect. Is the backend running?");
+    } finally {
+      setConnecting(false);
     }
-    setConnecting(false);
   }
 
   return (
@@ -269,13 +271,14 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
     .map(([k]) => k);
 
   async function handleAnalyze() {
-    const id = parseInt(trackId.trim());
-    if (!id) return;
-    setAnalyzing(true); setAnalysis(null); setError(null);
+    const id = parseInt(trackId.trim(), 10);
+    if (isNaN(id) || id < 0) return;
+    setAnalyzing(true); setAnalysis(null); setError(null); setApplyDone({});
     try {
       const res  = await fetch(`${API}/metadata/analyze/${id}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
       });
+      if (!res.ok) { setError(`HTTP ${res.status}`); setAnalyzing(false); return; }
       const data: AnalysisResult = await res.json();
       if ("error" in (data as any)) { setError((data as any).error); }
       else {
@@ -295,15 +298,18 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
       if (fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
     });
     if (!Object.keys(payload).length) return;
+    try {
     const res  = await fetch(`${API}/metadata/apply/${analysis.track_id}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
+    if (!res.ok) { setError(`Apply failed: HTTP ${res.status}`); return; }
     const data = await res.json();
     if (data.ok) {
       const done: Record<string,boolean> = {};
       Object.keys(payload).forEach(k => { done[k] = true; });
       setApplyDone(done);
     }
+    } catch { setError("Could not reach backend."); }
   }
 
   const changedFields  = analysis?.diff.filter(d => d.changed) ?? [];
@@ -455,7 +461,7 @@ export default function StoresPanel() {
         const error      = parsed.searchParams.get("error") || "";
 
         if (error) {
-          console.error("OAuth error from provider:", error);
+          if (import.meta.env.DEV) console.error("OAuth error from provider:", error);
           setPolling(p => ({ ...p, [provider]: false }));
           return;
         }
@@ -476,11 +482,11 @@ export default function StoresPanel() {
           const status    = await statusRes.json();
           setAuthStatus(prev => ({ ...prev, [provider]: status }));
         } else {
-          console.error("Token exchange failed:", data.error);
+          if (import.meta.env.DEV) console.error("Token exchange failed:", data.error);
           setPolling(p => ({ ...p, [provider]: false }));
         }
       } catch (err) {
-        console.error("Deep-link parse error:", err);
+        if (import.meta.env.DEV) console.error("Deep-link parse error:", err);
       }
     }).then(fn => { unlisten = fn; });
 
@@ -535,7 +541,7 @@ export default function StoresPanel() {
         startPolling(provider);
       }
     } catch (err) {
-      console.error("OAuth start failed:", err);
+      if (import.meta.env.DEV) console.error("OAuth start failed:", err);
       setPolling(p => ({ ...p, [provider]: false }));
     }
   }
@@ -549,14 +555,24 @@ export default function StoresPanel() {
   const currentPlatform = PLATFORMS.find(p => p.id === tab)!;
   const isConnected     = (id: string) => authStatus[id as keyof AllStatus]?.connected ?? false;
 
-  async function handleSearch(e?: React.FormEvent) {
+  // Refs for values read inside tab-change effect without triggering re-runs
+  const queryRef = useRef(query);
+  queryRef.current = query;
+  const currentPlatformRef = useRef(currentPlatform);
+  currentPlatformRef.current = currentPlatform;
+  const isConnectedRef = useRef(isConnected);
+  isConnectedRef.current = isConnected;
+
+  async function handleSearch(e?: React.FormEvent, tabOverride?: string) {
     if (e) e.preventDefault();
+    const activeTab = tabOverride || tab;
+    const activePlatform = PLATFORMS.find(p => p.id === activeTab);
     const q = query.trim();
-    if (!q || tab === "analyze" || !currentPlatform.hasApi) return;
+    if (!q || activeTab === "analyze" || !activePlatform?.hasApi) return;
     setLoading(true); setResults([]);
     try {
       const [searchRes, linksRes] = await Promise.all([
-        fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${tab}&limit=12`).then(r=>r.json()),
+        fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`).then(r=>r.json()),
         fetch(`${API}/metadata/store-links?q=${encodeURIComponent(q)}`).then(r=>r.json()),
       ]);
       if (searchRes.error === "not_connected") {
@@ -568,15 +584,15 @@ export default function StoresPanel() {
         setLinks(linksRes || {});
       }
     } catch (err) {
-      console.error("Search failed:", err);
+      if (import.meta.env.DEV) console.error("Search failed:", err);
       setResults([]);
     }
     setLoading(false);
   }
 
   useEffect(() => {
-    if (query.trim() && currentPlatform.hasApi && isConnected(tab)) handleSearch();
-  }, [tab]);
+    if (queryRef.current.trim() && currentPlatformRef.current.hasApi && isConnectedRef.current(tab)) handleSearch(undefined, tab);
+  }, [tab]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="stores-panel">
@@ -663,7 +679,7 @@ export default function StoresPanel() {
             {results.length > 0 && !loading && (
               <div className="stores-results">
                 {results.map((r,i) => (
-                  <ResultRow key={i} result={r}
+                  <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}
                     onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
                     applied={appliedIdx === i}/>
                 ))}
@@ -696,7 +712,7 @@ export default function StoresPanel() {
                 {results.length > 0 && !loading && (
                   <div className="stores-results">
                     {results.map((r,i) => (
-                      <ResultRow key={i} result={r}
+                      <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}
                         onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
                         applied={appliedIdx === i}/>
                     ))}

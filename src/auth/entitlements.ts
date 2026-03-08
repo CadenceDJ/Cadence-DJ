@@ -189,30 +189,57 @@ function clearCache() {
 
 /* ── Device fingerprint ─────────────────────────────── */
 
+let fingerprintPromise: Promise<string> | null = null;
+let deviceNamePromise: Promise<string> | null = null;
+
 async function getFingerprint(): Promise<string> {
   if (deviceFingerprint) return deviceFingerprint;
-  deviceFingerprint = await invoke<string>("get_device_fingerprint");
-  return deviceFingerprint;
+  if (!fingerprintPromise) {
+    fingerprintPromise = invoke<string>("get_device_fingerprint").then(fp => {
+      deviceFingerprint = fp;
+      return fp;
+    }).catch(e => {
+      fingerprintPromise = null; // reset so next call retries
+      throw e;
+    });
+  }
+  return fingerprintPromise;
 }
 
 async function getDeviceName(): Promise<string> {
   if (deviceName) return deviceName;
-  deviceName = await invoke<string>("get_device_name");
-  return deviceName;
+  if (!deviceNamePromise) {
+    deviceNamePromise = invoke<string>("get_device_name").then(dn => {
+      deviceName = dn;
+      return dn;
+    }).catch(e => {
+      deviceNamePromise = null; // reset so next call retries
+      throw e;
+    });
+  }
+  return deviceNamePromise;
 }
 
 /* ── Public API ─────────────────────────────────────── */
 
+/** Dedup guard — prevents concurrent fetches */
+let _fetchPromise: Promise<Entitlements> | null = null;
+
 /**
  * Fetch entitlements from the server and register this device.
  * Falls back to cache if offline, or free tier if no cache.
+ * Deduped: concurrent calls share the same in-flight request.
  */
 export async function fetchEntitlements(): Promise<Entitlements> {
+  if (_fetchPromise) return _fetchPromise;
+  _fetchPromise = _doFetchEntitlements().finally(() => { _fetchPromise = null; });
+  return _fetchPromise;
+}
+
+async function _doFetchEntitlements(): Promise<Entitlements> {
   const token = await getAccessToken();
-  // [entitlements] fetchEntitlements called, token:", token ? `${token.slice(0, 20)}...` : "null");
 
   if (!token) {
-    // [entitlements] No token — falling back to free");
     current = FREE_ENTITLEMENTS;
     clearCache();
     notify();
@@ -220,15 +247,11 @@ export async function fetchEntitlements(): Promise<Entitlements> {
   }
 
   try {
-    // [entitlements] Getting fingerprint...");
     const fp = await getFingerprint();
-    // [entitlements] Got fingerprint:", fp.slice(0, 8));
     const name = await getDeviceName();
-    // [entitlements] Device:", name, "fp:", fp.slice(0, 8));
 
     // Register this device (idempotent)
-    // [entitlements] Registering device...");
-    await fetch(`${API_BASE}/devices/register`, {
+    const regRes = await fetch(`${API_BASE}/devices/register`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -239,26 +262,27 @@ export async function fetchEntitlements(): Promise<Entitlements> {
         device_name: name,
       }),
     });
+    if (!regRes.ok) {
+      const errText = await regRes.text().catch(() => "");
+      if (import.meta.env.DEV) console.warn("[entitlements] device register failed:", regRes.status, errText);
+    }
 
     // Fetch entitlements with signed token
-    // [entitlements] Fetching entitlements from API...");
     const res = await fetch(`${API_BASE}/entitlements?device_fingerprint=${encodeURIComponent(fp)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
 
-    // [entitlements] API HTTP status:", res.status);
     if (!res.ok) {
       const errText = await res.text().catch(() => "");
-      console.error("[entitlements] API returned HTTP", res.status, errText);
+      if (import.meta.env.DEV) console.error("[entitlements] API returned HTTP", res.status, errText);
       throw new Error(`HTTP ${res.status}`);
     }
 
     const data = await res.json();
-    // [entitlements] API response plan:", data.plan, "hasToken:", !!data.entitlementToken);
 
     // Server must return a signed entitlement token — without it, don't trust the data
     if (!data.entitlementToken) {
-      console.error("[entitlements] Missing entitlement token from server");
+      if (import.meta.env.DEV) console.error("[entitlements] Missing entitlement token from server");
       throw new Error("Missing entitlement token from server");
     }
 
@@ -268,21 +292,24 @@ export async function fetchEntitlements(): Promise<Entitlements> {
         token: data.entitlementToken,
         expectedFingerprint: fp,
       });
-      // [entitlements] Rust verification OK");
     } catch (e) {
       // Rust JWT verification failed (likely secret mismatch in dev builds).
       // Still trust the server response — the JWT is from our own API.
-      console.warn("[entitlements] Rust verification failed (using server plan anyway):", e);
+      if (import.meta.env.DEV) console.warn("[entitlements] Rust verification failed (using server plan anyway):", e);
+    }
+
+    if (!data || typeof data !== "object" || !data.plan || !data.features || typeof data.features !== "object") {
+      if (import.meta.env.DEV) console.warn("[entitlements] unexpected response shape:", data);
+      return current;
     }
 
     current = data as Entitlements;
     saveCache(current);
     notify();
-    // [entitlements] Entitlements loaded, plan:", current.plan);
     return current;
   } catch (err) {
     // Offline or error — try cache (already validated on load)
-    console.error("[entitlements] fetchEntitlements FAILED:", err);
+    if (import.meta.env.DEV) console.error("[entitlements] fetchEntitlements FAILED:", err);
     const cached = loadCache();
     if (cached) {
       current = cached;
@@ -332,19 +359,20 @@ export function resetEntitlements() {
 }
 
 /** Initialize: load validated cache on startup for fast first paint. */
-export function initEntitlements() {
+export async function initEntitlements() {
+  const fp = await getFingerprint().catch(() => null);
   const cached = loadCache();
   if (cached) {
     current = cached;
-    // Also push to Rust side if we have a token
-    if (cached.entitlementToken && deviceFingerprint) {
+    if (cached.entitlementToken && fp) {
       invoke("set_entitlement_token", {
         token: cached.entitlementToken,
-        expectedFingerprint: deviceFingerprint,
+        expectedFingerprint: fp,
       }).catch(() => {
         // Rust rejected the cached token — reset to free
-        current = FREE_ENTITLEMENTS;
+        current = { ...FREE_ENTITLEMENTS };
         clearCache();
+        notify();
       });
     }
   }

@@ -7,7 +7,7 @@ import { faqSchema } from "@/lib/schema";
 export const metadata: Metadata = {
   title: "DJ Metadata Cleanup: Tags Every DJ Should Get Right",
   description:
-    "Which ID3 tags actually matter for DJs, how to fix them in bulk, and why clean metadata saves time in the booth. A practical guide for Rekordbox and Serato users.",
+    "Which ID3 tags actually matter for DJs, how to fix them in bulk, and why clean metadata saves time in the booth. A practical guide for rekordbox and Serato users.",
   alternates: {
     canonical: "https://cadencedj.com/guides/dj-metadata-cleanup",
   },
@@ -16,11 +16,11 @@ export const metadata: Metadata = {
 const faqItems = [
   {
     q: "Does editing ID3 tags affect my cue points?",
-    a: "No. ID3 tags and cue points are stored separately. Cue points, hot cues, and beat grids live in your DJ software's database (Rekordbox's master.db or Serato's _Serato_ folder). ID3 tags are embedded in the audio file itself. Editing tags like title, artist, or genre will not touch your cue point data.",
+    a: "No. ID3 tags and cue points are stored separately. Cue points, hot cues, and beat grids live in your DJ software's database (rekordbox's master.db or Serato's _Serato_ folder). ID3 tags are embedded in the audio file itself. Editing tags like title, artist, or genre will not touch your cue point data.",
   },
   {
     q: "Should I use ID3v1 or ID3v2?",
-    a: "Always use ID3v2.3 or ID3v2.4 for DJ software compatibility. ID3v1 is a legacy format with severe limitations — it only supports 30 characters per field and has no support for key, BPM, or album art. Both Rekordbox and Serato read ID3v2 natively. ID3v2.3 has the widest compatibility across all DJ software.",
+    a: "Always use ID3v2.3 or ID3v2.4 for DJ software compatibility. ID3v1 is a legacy format with severe limitations — it only supports 30 characters per field and has no support for key, BPM, or album art. Both rekordbox and Serato read ID3v2 natively. ID3v2.3 has the widest compatibility across all DJ software.",
   },
   {
     q: "Will Cadence edit my metadata directly?",
@@ -69,7 +69,7 @@ export default function DjMetadataCleanup() {
               headline:
                 "DJ Metadata Cleanup: Tags Every DJ Should Get Right",
               description:
-                "Which ID3 tags actually matter for DJs, how to fix them in bulk, and why clean metadata saves time in the booth. A practical guide for Rekordbox and Serato users.",
+                "Which ID3 tags actually matter for DJs, how to fix them in bulk, and why clean metadata saves time in the booth. A practical guide for rekordbox and Serato users.",
               author: {
                 "@type": "Organization",
                 name: "Cadence",
@@ -141,7 +141,7 @@ export default function DjMetadataCleanup() {
           </h2>
           <p className="text-text-2 leading-relaxed">
             Every time you sort your library by BPM, filter by genre, or search
-            for an artist in Rekordbox or Serato, you are querying metadata.
+            for an artist in rekordbox or Serato, you are querying metadata.
             If that metadata is missing, inconsistent, or wrong, the features
             you depend on in the booth stop working reliably. A track with no
             genre tag disappears from genre filters. A track with the wrong BPM
@@ -150,7 +150,7 @@ export default function DjMetadataCleanup() {
           </p>
           <p className="text-text-2 leading-relaxed">
             Beyond search and sorting, metadata powers smart features in modern
-            DJ software. Rekordbox&rsquo;s Related Tracks feature uses BPM,
+            DJ software. rekordbox&rsquo;s Related Tracks feature uses BPM,
             key, and genre data to suggest compatible tracks. Serato&rsquo;s
             smart crates filter your library based on tag values. If your
             metadata is incomplete, these features return incomplete results —
@@ -193,7 +193,7 @@ export default function DjMetadataCleanup() {
                 fields, but helpful for browsing context.
               </div>
               <div>
-                <strong className="text-text-1">Genre</strong> — Rekordbox and
+                <strong className="text-text-1">Genre</strong> — rekordbox and
                 Serato both use this field for filtering. Use broad, consistent
                 categories rather than hyper-specific subgenres.
               </div>
@@ -323,15 +323,15 @@ export default function DjMetadataCleanup() {
             </li>
             <li>
               <strong className="text-text-1">
-                Rekordbox&rsquo;s built-in tag editor.
+                rekordbox&rsquo;s built-in tag editor.
               </strong>{" "}
-              Rekordbox lets you edit some tag fields directly in the
+              rekordbox lets you edit some tag fields directly in the
               application. Select multiple tracks, right-click, and choose
               &ldquo;Get Info&rdquo; to edit shared fields. The limitation is
-              that Rekordbox only writes changes to its own database by
+              that rekordbox only writes changes to its own database by
               default — the underlying ID3 tags in the audio file may not be
               updated unless you explicitly export. This means your fixes
-              won&rsquo;t follow the files if you move them outside Rekordbox.
+              won&rsquo;t follow the files if you move them outside rekordbox.
             </li>
             <li>
               <strong className="text-text-1">
@@ -365,14 +365,14 @@ export default function DjMetadataCleanup() {
             >
               Cadence&rsquo;s library health checks
             </Link>{" "}
-            come in. Cadence scans your entire Rekordbox or Serato library and
+            come in. Cadence scans your entire rekordbox or Serato library and
             surfaces tracks with missing, incomplete, or inconsistent metadata
             — so you can fix problems you did not even know existed.
           </p>
           <p className="text-text-2 leading-relaxed">
             Cadence cross-references the metadata stored in your audio files
             with the metadata stored in your DJ software&rsquo;s database. This
-            catches a common problem: tags that look correct in Rekordbox but
+            catches a common problem: tags that look correct in rekordbox but
             are actually missing from the audio file itself. If you export those
             tracks to a USB or move them to another computer, the metadata
             disappears.
@@ -403,7 +403,7 @@ export default function DjMetadataCleanup() {
               <strong className="text-text-1">
                 Editing tags only in your DJ software.
               </strong>{" "}
-              Rekordbox stores metadata changes in its own database, not always
+              rekordbox stores metadata changes in its own database, not always
               in the audio file. If you switch software or move files, those
               edits disappear. Always update the actual ID3 tags in the audio
               files.
@@ -474,13 +474,13 @@ export default function DjMetadataCleanup() {
               href="/guides/clean-duplicate-tracks-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Clean Duplicate Tracks in Rekordbox
+              Clean Duplicate Tracks in rekordbox
             </Link>
             <Link
               href="/guides/rekordbox-vs-serato-library-management"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Rekordbox vs Serato: Library Management
+              rekordbox vs Serato: Library Management
             </Link>
           </div>
         </section>

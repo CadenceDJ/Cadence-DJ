@@ -189,7 +189,7 @@ export default function TermsPage() {
           </h2>
           <p>
             Cadence integrates with third-party DJ software including but not
-            limited to Rekordbox (Pioneer DJ) and Serato DJ. These are
+            limited to rekordbox (Pioneer DJ) and Serato DJ. These are
             independent products owned by their respective companies. Cadence is
             not affiliated with, endorsed by, or sponsored by Pioneer DJ,
             Serato, or any other third-party software vendor. We do not

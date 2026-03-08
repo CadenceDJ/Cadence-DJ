@@ -106,7 +106,7 @@ export default function SeratoPage() {
               Understands crates, subcrates, and smart crates.
             </h2>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
-              Serato&apos;s crate system is different from Rekordbox playlists.
+              Serato&apos;s crate system is different from rekordbox playlists.
               A single track can live in multiple crates. Subcrates create a
               hierarchy. Smart crates auto-populate based on rules. Cadence
               understands all of this and shows you exactly where each track
@@ -264,10 +264,10 @@ export default function SeratoPage() {
           <GlassCard hover>
             <Link href="/product/rekordbox" className="block space-y-2">
               <h3 className="text-lg font-semibold text-[var(--text-1)]">
-                Rekordbox Support &rarr;
+                rekordbox Support &rarr;
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-2)]">
-                Use both Rekordbox and Serato? Cadence manages both libraries
+                Use both rekordbox and Serato? Cadence manages both libraries
                 from a single native macOS app.
               </p>
             </Link>

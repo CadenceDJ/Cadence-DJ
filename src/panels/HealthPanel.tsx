@@ -74,10 +74,10 @@ function ScanRing({ progress }: { progress: number }) {
 }
 
 // ── Health score ring (matches Library Health styling) ─────────
-function ScoreRing({ score = 76, verdictColor }: { score?: number; verdictColor?: string }) {
+function ScoreRing({ score = 0, verdictColor }: { score?: number; verdictColor?: string }) {
   const r = 44, c = 2 * Math.PI * r;
   const offset = c - (score / 100) * c;
-  const ringColor = verdictColor || "#4ade80";
+  const ringColor = verdictColor || "#28c840";
   return (
     <div style={{ position: "relative", width: 110, height: 110, flexShrink: 0 }}>
       <svg width="110" height="110" viewBox="0 0 110 110">
@@ -121,7 +121,7 @@ function ConfirmCleanupModal({ items, onConfirm, onCancel }: {
         <div className="hp-modal-title">Confirm Cleanup</div>
         <div className="hp-modal-body">
           <div className="hp-modal-summary">
-            {rbCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{rbCount}</span> tracks removed from Rekordbox</div>}
+            {rbCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{rbCount}</span> tracks removed from rekordbox</div>}
             {srCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{srCount}</span> tracks removed from Serato</div>}
             {trashCount > 0 && <div className="hp-modal-line hp-modal-line-trash"><span className="hp-modal-num">{trashCount}</span> files moved to Trash</div>}
           </div>
@@ -181,13 +181,13 @@ function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
 }
 
 // ── Results-view health cards config (matches Library Health MODULES order) ──
-const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string }[] = [
-  { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠" },
-  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉" },
-  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽" },
-  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘" },
-  { view: "health-orphans",       label: "Orphaned Tracks",  key: "orphans",       color: "#00d4ff", icon: "◇" },
-  { view: "health-metadata",     label: "Beat Grid",         key: "metadata",     color: "#E8A93E", icon: "♫" },
+const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string; action: string; resultFn: (n: number) => string }[] = [
+  { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠", action: "Locate", resultFn: (n) => n > 0 ? `${n.toLocaleString()} unresolved` : "All files found" },
+  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", resultFn: (n) => n > 0 ? `${n.toLocaleString()} groups` : "No duplicates" },
+  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass" },
+  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged" },
+  { view: "health-orphans",       label: "Orphaned Tracks",  key: "orphans",       color: "#00d4ff", icon: "◇", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} orphaned` : "No orphans" },
+  { view: "health-metadata",     label: "Beat Grid",         key: "metadata",     color: "#E8A93E", icon: "♫", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} need attention` : "All grids valid" },
 ];
 
 // ── Health track type from Rust backend ──────────────────────
@@ -203,7 +203,92 @@ interface HealthTrack {
   missingFields: string[];
 }
 
+// ── Drilldown cache — persists across navigations within the same session ──
+const drilldownCache: Record<string, HealthTrack[]> = {};
+function clearDrilldownCache() {
+  Object.keys(drilldownCache).forEach(k => delete drilldownCache[k]);
+}
+
 // ── Drill-down component for quality/tags/files/orphans/metadata ──
+/* ── Virtual-scrolled drilldown list ─────────────────────────── */
+const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
+const OVERSCAN = 20; // extra rows above/below viewport
+
+function VirtualDrillList({ filtered, activeView, sourceLabel }: {
+  filtered: HealthTrack[];
+  activeView: string;
+  sourceLabel: (s: string) => string;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewH, setViewH] = useState(800);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setViewH(entry.contentRect.height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    setScrollTop(e.currentTarget.scrollTop);
+  }, []);
+
+  const totalH = filtered.length * ROW_H;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
+  const endIdx = Math.min(filtered.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN);
+  const offsetY = startIdx * ROW_H;
+
+  return (
+    <div className="hp-drill-list-body" ref={containerRef} onScroll={onScroll}>
+      <div style={{ height: totalH, position: "relative" }}>
+        <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
+          {filtered.slice(startIdx, endIdx).map((t, i) => (
+            <div key={`${t.filePath}-${startIdx + i}`} className="hp-drill-row" style={{ height: ROW_H }}>
+              <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>
+                {t.title || "(untitled)"}
+              </span>
+              <span className="hp-drill-col hp-drill-col-artist">
+                {t.artist || "\u2014"}
+              </span>
+              {activeView === "health-quality" && (
+                <span className="hp-drill-col hp-drill-col-info hp-drill-badge-warn">
+                  {t.bitrate ? `${t.bitrate} kbps` : "\u2014"}
+                </span>
+              )}
+              {activeView === "health-missing-tags" && (
+                <span className="hp-drill-col hp-drill-col-info">
+                  {t.missingFields.map(f => (
+                    <span key={f} className="hp-drill-pill">{f}</span>
+                  ))}
+                </span>
+              )}
+              {activeView === "health-metadata" && (
+                <span className="hp-drill-col hp-drill-col-info">
+                  {t.missingFields.map(f => (
+                    <span key={f} className="hp-drill-pill hp-drill-pill-meta">{f}</span>
+                  ))}
+                </span>
+              )}
+              {activeView === "health-orphans" && (
+                <span className="hp-drill-col hp-drill-col-info hp-drill-path-info" title={t.filePath}>
+                  {t.filePath.split("/").slice(-2).join("/")}
+                </span>
+              )}
+              <span className="hp-drill-col hp-drill-col-source">
+                <span className={`hp-drill-source hp-drill-source-${t.source === "rekordbox" ? "rb" : t.source === "serato" ? "sr" : t.source}`}>
+                  {sourceLabel(t.source)}
+                </span>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function HealthDrilldown({ activeView, onBack }: {
   activeView: ActiveView;
   onBack: () => void;
@@ -211,36 +296,83 @@ function HealthDrilldown({ activeView, onBack }: {
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [sortCol, setSortCol] = useState<"title" | "artist" | "source" | "info">("title");
+  const [sortAsc, setSortAsc] = useState(true);
 
-  const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string }> = {
-    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality Tracks",      icon: "▽", color: "#D85C74", emptyMsg: "All tracks meet quality standards" },
-    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",             icon: "⊘", color: "#6656B2", emptyMsg: "All tracks have complete metadata" },
-    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "⚠", color: "#ef4444", emptyMsg: "All file paths are valid" },
-    "health-orphans":      { command: "get_orphaned_tracks",     title: "Orphaned Files",           icon: "◇", color: "#00d4ff", emptyMsg: "No orphaned audio files found" },
-    "health-metadata":     { command: "get_metadata_issues",     title: "Metadata Inconsistencies", icon: "✎", color: "#C47AAC", emptyMsg: "Rekordbox and Serato metadata match" },
+  const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
+    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyMsg: "All tracks meet quality standards", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
+    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",             icon: "\u2298", color: "#6656B2", emptyMsg: "All tracks have complete metadata", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
+    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyMsg: "All file references are valid", description: "Tracks in your library that point to files no longer on disk." },
+    "health-orphans":      { command: "get_orphaned_tracks",     title: "Orphaned Files",           icon: "\u25C7", color: "#00d4ff", emptyMsg: "No orphaned audio files found", description: "Audio files in ~/Music not referenced by any DJ library." },
+    "health-metadata":     { command: "get_metadata_issues",     title: "Metadata Mismatches",      icon: "\u270E", color: "#C47AAC", emptyMsg: "rekordbox and Serato metadata match", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
 
   const cfg = config[activeView];
 
   useEffect(() => {
     if (!cfg) return;
+    // Use cache if available
+    if (drilldownCache[activeView]) {
+      setTracks(drilldownCache[activeView]);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     setError(null);
 
-    // Race the invoke against a 15s timeout
     const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("Request timed out — try again")), 15000)
+      setTimeout(() => reject(new Error("Request timed out — try again")), 30000)
     );
 
     Promise.race([invoke<HealthTrack[]>(cfg.command), timeout])
-      .then((result) => { if (!cancelled) { setTracks(result); setLoading(false); } })
+      .then((result) => {
+        if (!cancelled) {
+          drilldownCache[activeView] = result;
+          setTracks(result);
+          setLoading(false);
+        }
+      })
       .catch((err) => { if (!cancelled) { setError(String(err)); setLoading(false); } });
 
     return () => { cancelled = true; };
   }, [activeView, cfg?.command]);
 
+  // Filter + sort
+  const filtered = useMemo(() => {
+    let list = tracks;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      list = list.filter(t =>
+        t.title.toLowerCase().includes(q) ||
+        t.artist.toLowerCase().includes(q) ||
+        t.filePath.toLowerCase().includes(q)
+      );
+    }
+    return [...list].sort((a, b) => {
+      let av = "", bv = "";
+      if (sortCol === "title") { av = a.title; bv = b.title; }
+      else if (sortCol === "artist") { av = a.artist; bv = b.artist; }
+      else if (sortCol === "source") { av = a.source; bv = b.source; }
+      else if (sortCol === "info") {
+        if (activeView === "health-quality") { av = String(a.bitrate || 0); bv = String(b.bitrate || 0); return sortAsc ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0); }
+        av = (a.missingFields || []).join(","); bv = (b.missingFields || []).join(",");
+      }
+      const cmp = av.localeCompare(bv, undefined, { sensitivity: "base" });
+      return sortAsc ? cmp : -cmp;
+    });
+  }, [tracks, search, sortCol, sortAsc, activeView]);
+
+  const handleSort = (col: typeof sortCol) => {
+    if (sortCol === col) setSortAsc(p => !p);
+    else { setSortCol(col); setSortAsc(true); }
+  };
+
   if (!cfg) return null;
+
+  const sourceLabel = (s: string) =>
+    s === "rekordbox" ? "RB" : s === "serato" ? "SR" : s === "orphan" ? "File" : s;
 
   return (
     <div className="hp-drill-view">
@@ -249,24 +381,47 @@ function HealthDrilldown({ activeView, onBack }: {
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M10 3 L5 8 L10 13"/>
           </svg>
-          Overview
         </button>
         <span className="hp-drill-icon" style={{ color: cfg.color }}>{cfg.icon}</span>
         <h2 className="hp-drill-title">{cfg.title}</h2>
-        <span className="hp-drill-count">{tracks.length} {tracks.length === 1 ? "track" : "tracks"}</span>
+        {!loading && !error && tracks.length > 0 && (
+          <input
+            className="hp-drill-search"
+            type="text"
+            placeholder="Search tracks..."
+            value={search}
+            onChange={e => setSearch(e.target.value)}
+          />
+        )}
+        <span className="hp-drill-count">
+          {loading ? "" : error ? "" : `${filtered.length}${search ? ` / ${tracks.length}` : ""} track${filtered.length !== 1 ? "s" : ""}`}
+        </span>
       </div>
+
+      {/* Description bar */}
+      {!loading && !error && tracks.length > 0 && (
+        <div className="hp-drill-desc">{cfg.description}</div>
+      )}
 
       {loading && (
         <div className="hp-drill-loading">
           <div className="hp-drill-spinner" />
-          <span>Loading tracks…</span>
+          <span className="hp-drill-loading-text">Analyzing tracks…</span>
+          <span className="hp-drill-loading-hint">This may take a moment on first load</span>
         </div>
       )}
 
       {error && (
         <div className="hp-drill-error">
+          <div className="hp-drill-error-icon">{"\u26A0"}</div>
           <span>Failed to load: {error}</span>
-          <button onClick={() => { setLoading(true); invoke<HealthTrack[]>(cfg.command).then(r => { setTracks(r); setLoading(false); }).catch(e => { setError(String(e)); setLoading(false); }); }}>
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => {
+            setLoading(true);
+            setError(null);
+            invoke<HealthTrack[]>(cfg.command)
+              .then(r => { drilldownCache[activeView] = r; setTracks(r); setLoading(false); })
+              .catch(e => { setError(String(e)); setLoading(false); });
+          }}>
             Retry
           </button>
         </div>
@@ -274,7 +429,7 @@ function HealthDrilldown({ activeView, onBack }: {
 
       {!loading && !error && tracks.length === 0 && (
         <div className="hp-drill-empty">
-          <div className="hp-drill-empty-icon">&#10003;</div>
+          <div className="hp-drill-empty-icon">{"\u2713"}</div>
           <div className="hp-drill-empty-title">All Clear</div>
           <div className="hp-drill-empty-msg">{cfg.emptyMsg}</div>
         </div>
@@ -283,49 +438,21 @@ function HealthDrilldown({ activeView, onBack }: {
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-list">
           <div className="hp-drill-list-header">
-            <span className="hp-drill-col hp-drill-col-title">Title</span>
-            <span className="hp-drill-col hp-drill-col-artist">Artist</span>
-            {activeView === "health-quality" && <span className="hp-drill-col hp-drill-col-info">Bitrate</span>}
+            <span className="hp-drill-col hp-drill-col-title hp-drill-sortable" onClick={() => handleSort("title")}>
+              Title {sortCol === "title" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
+            </span>
+            <span className="hp-drill-col hp-drill-col-artist hp-drill-sortable" onClick={() => handleSort("artist")}>
+              Artist {sortCol === "artist" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
+            </span>
+            {activeView === "health-quality" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Bitrate {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}
             {activeView === "health-missing-tags" && <span className="hp-drill-col hp-drill-col-info">Missing</span>}
             {activeView === "health-metadata" && <span className="hp-drill-col hp-drill-col-info">Differs</span>}
-            <span className="hp-drill-col hp-drill-col-source">Source</span>
+            {activeView === "health-orphans" && <span className="hp-drill-col hp-drill-col-info">Location</span>}
+            <span className="hp-drill-col hp-drill-col-source hp-drill-sortable" onClick={() => handleSort("source")}>
+              Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
+            </span>
           </div>
-          <div className="hp-drill-list-body">
-            {tracks.map((t, i) => (
-              <div key={`${t.filePath}-${i}`} className="hp-drill-row">
-                <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>
-                  {t.title || "(untitled)"}
-                </span>
-                <span className="hp-drill-col hp-drill-col-artist">
-                  {t.artist || "—"}
-                </span>
-                {activeView === "health-quality" && (
-                  <span className="hp-drill-col hp-drill-col-info hp-drill-badge-warn">
-                    {t.bitrate ? `${t.bitrate} kbps` : "—"}
-                  </span>
-                )}
-                {activeView === "health-missing-tags" && (
-                  <span className="hp-drill-col hp-drill-col-info">
-                    {t.missingFields.map(f => (
-                      <span key={f} className="hp-drill-pill">{f}</span>
-                    ))}
-                  </span>
-                )}
-                {activeView === "health-metadata" && (
-                  <span className="hp-drill-col hp-drill-col-info">
-                    {t.missingFields.map(f => (
-                      <span key={f} className="hp-drill-pill hp-drill-pill-meta">{f}</span>
-                    ))}
-                  </span>
-                )}
-                <span className="hp-drill-col hp-drill-col-source">
-                  <span className={`hp-drill-source hp-drill-source-${t.source}`}>
-                    {t.source === "rekordbox" ? "RB" : t.source === "serato" ? "SR" : t.source === "orphan" ? "Disk" : t.source}
-                  </span>
-                </span>
-              </div>
-            ))}
-          </div>
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} />
         </div>
       )}
     </div>
@@ -333,10 +460,15 @@ function HealthDrilldown({ activeView, onBack }: {
 }
 
 // ── Main component ────────────────────────────────────────────
-export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, topTracks }: Props) {
+export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks }: Props) {
   const isDone     = scan.status === "done";
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
+
+  // Clear drilldown cache when a new scan starts
+  useEffect(() => {
+    if (scan.status === "running") clearDrilldownCache();
+  }, [scan.status]);
 
   // ── Duplicates review state ───────────────────────────────
   const [dupPhase, setDupPhase]               = useState<DupPhase>("idle");
@@ -402,7 +534,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     try {
       localStorage.setItem(LAST_APPLY_KEY, JSON.stringify(record));
       setLastApply(record);
-    } catch (e) { console.error("Failed to persist lastApply:", e); }
+    } catch (e) { if (import.meta.env.DEV) console.error("Failed to persist lastApply:", e); }
   }, []);
 
   // ── Restore Previous logic ────────────────────────────────
@@ -420,12 +552,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           "restore_serato_backup", { backupDir: lastApply.seratoBackupDir });
         if (r.restored.length > 0) msgs.push(`Serato: restored ${r.restored.join(", ")}`);
         if (r.errors.length > 0) { ok = false; msgs.push(...r.errors.map((e: string) => `Serato error: ${e}`)); }
-      } catch (e: any) { ok = false; msgs.push(`Serato restore failed: ${e?.message || e}`); }
+      } catch (e: unknown) { ok = false; msgs.push(`Serato restore failed: ${e instanceof Error ? e.message : String(e)}`); }
     }
 
     // 2. Rekordbox — DO NOT modify encrypted DB; show instructions
     if (lastApply.rekordboxBackupDir || lastApply.rekordboxExportPath) {
-      msgs.push("Rekordbox: Cannot auto-restore encrypted database. If you previously exported a cleanup XML, re-import your original XML backup in Rekordbox to undo changes.");
+      msgs.push("rekordbox: Cannot auto-restore encrypted database. If you previously exported a cleanup XML, re-import your original XML backup in rekordbox to undo changes.");
     }
 
     // 3. Trash — best-effort message
@@ -465,8 +597,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setDupActions(acts);
       setSelCluster(0);
       setDupPhase(r.clusters.length > 0 ? "review" : "done");
-    } catch (e: any) {
-      setDupError(e?.message || String(e));
+    } catch (e: unknown) {
+      setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("idle");
     }
   }, []);
@@ -641,7 +773,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           if (!cadenceSnap) cadenceSnap = sr.cadence_snapshot ?? null;
           if (sr.serato_backup_dir) res.backupPaths.push(sr.serato_backup_dir);
           res.errors.push(...sr.errors);
-        } catch (e: any) { res.errors.push(`Serato: ${e?.message || e}`); }
+        } catch (e: unknown) { res.errors.push(`Serato: ${e instanceof Error ? e.message : String(e)}`); }
       }
       if (rbPaths.length > 0) {
         try {
@@ -652,7 +784,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           rbBackupDir = rb.backup_path ?? null;
           if (rb.backup_path) res.backupPaths.push(rb.backup_path);
           res.errors.push(...rb.errors);
-        } catch (e: any) { res.errors.push(`Rekordbox: ${e?.message || e}`); }
+        } catch (e: unknown) { res.errors.push(`rekordbox: ${e instanceof Error ? e.message : String(e)}`); }
       }
       if (trashPaths.length > 0) {
         try {
@@ -661,7 +793,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           res.filesTrashed = tr.files_trashed.length;
           trashedPaths.push(...tr.files_trashed);
           res.errors.push(...tr.errors);
-        } catch (e: any) { res.errors.push(`Trash: ${e?.message || e}`); }
+        } catch (e: unknown) { res.errors.push(`Trash: ${e instanceof Error ? e.message : String(e)}`); }
       }
       setDupApply(res);
       setBucket([]);
@@ -676,14 +808,15 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         trashedFiles: trashedPaths,
         summary: { seratoRemoved: res.seratoRemoved, rekordboxRemoved: res.rekordboxRemoved, filesTrashed: res.filesTrashed },
       });
-    } catch (e: any) {
-      setDupError(e?.message || String(e));
+    } catch (e: unknown) {
+      setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("review");
     }
   }, [bucket, persistLastApply]);
 
   // Apply duplicate cleanup — scoped to selectedClusters when any are selected
-  const applyDupActions = useCallback(async () => {
+  const applyDupActions = useCallback(async (actionsOverride?: typeof dupActions) => {
+    const actions = actionsOverride || dupActions;
     setDupPhase("applying");
     setDupError(null);
     // Collect paths by operation — only from selected clusters (or all if none selected)
@@ -691,8 +824,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const rbPaths: string[] = [];
     const trashPaths: string[] = [];
     const scopedEntries = selectedClusters.size > 0
-      ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
-      : Object.entries(dupActions);
+      ? Object.entries(actions).filter(([cid]) => selectedClusters.has(cid))
+      : Object.entries(actions);
     for (const [cid, dec] of scopedEntries) {
       const cluster = dupClusters.find(c => c.id === cid);
       if (!cluster) continue;
@@ -725,7 +858,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           if (!cadenceSnap2) cadenceSnap2 = sr.cadence_snapshot ?? null;
           if (sr.serato_backup_dir) res.backupPaths.push(sr.serato_backup_dir);
           res.errors.push(...sr.errors);
-        } catch (e: any) { res.errors.push(`Serato: ${e?.message || e}`); }
+        } catch (e: unknown) { res.errors.push(`Serato: ${e instanceof Error ? e.message : String(e)}`); }
       }
       // 2. Rekordbox XML export
       if (rbPaths.length > 0) {
@@ -739,7 +872,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           rbBackupDir2 = rb.backup_path ?? null;
           if (rb.backup_path) res.backupPaths.push(rb.backup_path);
           res.errors.push(...rb.errors);
-        } catch (e: any) { res.errors.push(`Rekordbox: ${e?.message || e}`); }
+        } catch (e: unknown) { res.errors.push(`rekordbox: ${e instanceof Error ? e.message : String(e)}`); }
       }
       // 3. Trash files
       if (trashPaths.length > 0) {
@@ -750,7 +883,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           res.filesTrashed = tr.files_trashed.length;
           trashedPaths2.push(...tr.files_trashed);
           res.errors.push(...tr.errors);
-        } catch (e: any) { res.errors.push(`Trash: ${e?.message || e}`); }
+        } catch (e: unknown) { res.errors.push(`Trash: ${e instanceof Error ? e.message : String(e)}`); }
       }
       setDupApply(res);
       setDupPhase("done");
@@ -764,8 +897,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         trashedFiles: trashedPaths2,
         summary: { seratoRemoved: res.seratoRemoved, rekordboxRemoved: res.rekordboxRemoved, filesTrashed: res.filesTrashed },
       });
-    } catch (e: any) {
-      setDupError(e?.message || String(e));
+    } catch (e: unknown) {
+      setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("review");
     }
   }, [dupActions, dupClusters, selectedClusters, persistLastApply]);
@@ -808,28 +941,33 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     setConfirmModal({
       items,
       onConfirm: (confirmedItems) => {
-        // Sync trash changes back to dupActions
+        // Sync trash changes back to dupActions (immutable update)
+        const updated = { ...dupActions };
         for (const item of confirmedItems) {
-          const dec = dupActions[item.clusterId];
+          const dec = updated[item.clusterId];
           if (dec?.removals[item.trackIdx]) {
-            dec.removals[item.trackIdx].moveToTrash = item.trashFile;
+            const decCopy = { ...dec };
+            decCopy.removals = { ...decCopy.removals };
+            decCopy.removals[item.trackIdx] = { ...decCopy.removals[item.trackIdx], moveToTrash: item.trashFile };
+            updated[item.clusterId] = decCopy;
           }
         }
+        setDupActions(updated);
         setConfirmModal(null);
-        applyDupActions();
+        applyDupActions(updated);
       },
     });
   }, [dupActions, dupClusters, selectedClusters, applyDupActions]);
 
   // Count removals — scoped to selected clusters when any are selected
-  const dupRemovalCount = (() => {
+  const dupRemovalCount = useMemo(() => {
     const entries = selectedClusters.size > 0
       ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
       : Object.entries(dupActions);
     return entries.reduce((sum, [, dec]) => {
       return sum + Object.values(dec.removals).filter(r => r.removeFromRb || r.removeFromSr || r.moveToTrash).length;
     }, 0);
-  })();
+  }, [dupActions, selectedClusters]);
 
   // ── View transition key — triggers CSS animation on view change ──
   const viewKey = activeView === "health-duplicates" ? "dup"
@@ -881,7 +1019,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             <div className="hp-dup-empty-icon">❏</div>
             <div className="hp-dup-empty-title">Find Duplicate Tracks</div>
             <div className="hp-dup-empty-desc">
-              Scan your Rekordbox and Serato libraries for identical tracks across different file paths.
+              Scan your rekordbox and Serato libraries for identical tracks across different file paths.
             </div>
             {dupError && <div className="hp-dup-error">{dupError}</div>}
             <button className="hp-drill-btn hp-drill-btn-primary" onClick={startDupScan}>
@@ -896,7 +1034,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             <div className="hp-dup-spinner" />
             <div className="hp-dup-empty-title">Scanning Libraries…</div>
             <div className="hp-dup-empty-desc">
-              Comparing tracks across Rekordbox and Serato by title, artist, BPM, key, and duration.
+              Comparing tracks across rekordbox and Serato by title, artist, BPM, key, and duration.
             </div>
           </div>
         )}
@@ -1208,7 +1346,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                       <div className="hp-apply-bar-item hp-apply-bar-action">
                         <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
                         <div className="hp-apply-bar-text">
-                          <span>{dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} ready — import cleanup XML in Rekordbox</span>
+                          <span>{dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} ready — import cleanup XML in rekordbox</span>
                           <code className="hp-apply-bar-path">{dupApply.rekordboxExportPath}</code>
                         </div>
                       </div>
@@ -1278,7 +1416,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                     {(lastApply.rekordboxBackupDir || lastApply.rekordboxExportPath) && (
                       <div className="hp-restore-item">
                         <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
-                        Rekordbox: manual re-import required (encrypted DB)
+                        rekordbox: manual re-import required (encrypted DB)
                       </div>
                     )}
                     {lastApply.trashedFiles.length > 0 && (
@@ -1428,84 +1566,47 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           : 100;
         const totalIssues = catKeys.reduce((sum, k) => sum + (counts[k] ?? 0), 0);
         const issueAreas = RESULT_CARDS.filter(c => (counts[c.key] ?? 0) > 0).length;
-        const verdictColor = healthScore >= 50 ? "#4ade80" : healthScore > 25 ? "#E8A93E" : "#ef4444";
+        const verdictColor = healthScore >= 50 ? "#28c840" : healthScore > 25 ? "#E8A93E" : "#ef4444";
         const verdict = healthScore >= 50 ? "Great!" : healthScore > 25 ? "Warning" : "Critical";
         return (
-          <div style={{ flex: 1, overflowY: "auto", padding: 28, position: "relative", zIndex: 1 }}>
-            {/* Hero: Vinyl + ScoreRing + text */}
-            <div className="glass-card" style={{ marginBottom: 20 }}>
-              <div className="health-hero">
-                <TurntableVinyl />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 20, marginBottom: 8 }}>
-                    <ScoreRing score={healthScore} verdictColor={verdictColor} />
-                    <div>
-                      <div className="health-hero-title">Library Health</div>
-                      <div className="health-hero-sub">
-                        {totalIssues === 0
-                          ? "Your library is in perfect shape."
-                          : `${totalIssues.toLocaleString()} issue${totalIssues !== 1 ? "s" : ""} across ${issueAreas} area${issueAreas !== 1 ? "s" : ""} need attention.`}
-                      </div>
-                      <div className="health-hero-verdict" style={{ color: verdictColor, fontWeight: 700, fontSize: 13, marginTop: 2 }}>
-                        {verdict}
-                      </div>
-                    </div>
-                  </div>
-                  <button className="health-btn" onClick={() => onNavigate("library-health")}>Re-scan Library</button>
+          <div className="hp-ov">
+            {/* Hero — centered score */}
+            <div className="hp-ov-hero">
+              <ScoreRing score={healthScore} verdictColor={verdictColor} />
+              <div className="hp-ov-hero-text">
+                <div className="hp-ov-verdict" style={{ color: verdictColor }}>{verdict}</div>
+                <div className="hp-ov-sub">
+                  {totalIssues === 0
+                    ? "Your library is in perfect shape."
+                    : `${totalIssues.toLocaleString()} issue${totalIssues !== 1 ? "s" : ""} across ${issueAreas} area${issueAreas !== 1 ? "s" : ""}`}
                 </div>
               </div>
             </div>
 
-            {/* Health cards grid */}
-            <div className="health-grid" style={{ marginBottom: 24 }}>
-              {RESULT_CARDS.map(card => (
-                <div key={card.view} className="glass-card health-card"
-                  onClick={() => onNavigate(card.view)}
-                >
-                  <div className="health-card-icon" style={{
-                    background: `${card.color}14`,
-                    border: `1px solid ${card.color}22`,
-                    color: card.color,
-                  }}>{card.icon}</div>
-                  <div className="health-card-val" style={{ color: card.color }}>{counts[card.key]}</div>
-                  <div className="health-card-label">{card.label}</div>
-                </div>
-              ))}
+            {/* 3x2 card grid */}
+            <div className="hp-ov-grid">
+              {RESULT_CARDS.map(card => {
+                const count = counts[card.key] ?? 0;
+                const hasIssues = count > 0;
+                return (
+                  <div key={card.view}
+                    className={`hp-ov-card${hasIssues ? " hp-ov-card--issue" : " hp-ov-card--clean"}`}
+                    onClick={() => onNavigate(card.view)}
+                    style={{ "--cc": card.color } as React.CSSProperties}
+                  >
+                    <div className="hp-ov-card-icon">{card.icon}</div>
+                    <span className="hp-ov-card-label">{card.label}</span>
+                    <div className="hp-ov-card-val">{count.toLocaleString()}</div>
+                    <div className="hp-ov-card-desc">{card.resultFn(count)}</div>
+                    {hasIssues && (
+                      <div className="hp-ov-card-action">{card.action} &rarr;</div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Most Played Tracks */}
-            {topTracks.length > 0 && (
-              <div className="tracks-section">
-                <div className="glass-card" style={{ padding: "18px 0 6px" }}>
-                  <div style={{ padding: "0 20px 10px" }}>
-                    <span className="section-title">Most Played Tracks</span>
-                  </div>
-                  <table className="mini-track-table">
-                    <thead>
-                      <tr>
-                        <th style={{ paddingLeft: 20 }}>#</th>
-                        <th>Title</th><th>Artist</th><th>BPM</th><th>Key</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {topTracks.slice(0, 5).map((t, i) => (
-                        <tr key={i}>
-                          <td style={{ paddingLeft: 20, color: "rgba(255,255,255,0.25)", fontWeight: 600 }}>{i + 1}</td>
-                          <td className="mini-track-title">{t.title}</td>
-                          <td>{t.artist}</td>
-                          <td style={{ fontVariantNumeric: "tabular-nums" }}>{t.bpm}</td>
-                          <td><span style={{
-                            padding: "2px 8px", borderRadius: 5, fontSize: 11, fontWeight: 700,
-                            background: `${camelotColor(t.key)}15`, color: camelotColor(t.key),
-                            border: `1px solid ${camelotColor(t.key)}25`,
-                          }}>{t.key}</span></td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
+            <button className="hp-ov-rescan" onClick={onStartScan}>Re-scan Library</button>
           </div>
         );
       })()}

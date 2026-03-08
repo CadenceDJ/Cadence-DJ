@@ -5,9 +5,9 @@ import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
 
 export const metadata: Metadata = {
-  title: "Best DJ Library Folder Structure for Rekordbox and Serato",
+  title: "Best DJ Library Folder Structure for rekordbox and Serato",
   description:
-    "Organize your DJ music files with the right folder structure. Practical templates for Rekordbox and Serato users on macOS.",
+    "Organize your DJ music files with the right folder structure. Practical templates for rekordbox and Serato users on macOS.",
   alternates: {
     canonical: "https://cadencedj.com/guides/best-dj-library-folder-structure",
   },
@@ -19,8 +19,8 @@ const faqItems = [
     a: "Both work well, and the right choice depends on how you think about music. Genre-based structures are more common for DJs who play specific styles and want fast access to sub-genres during a set. Date-based structures work better for DJs who think chronologically and want to quickly find recent acquisitions or tracks from a particular era.",
   },
   {
-    q: "Can I use the same folder structure for Rekordbox and Serato?",
-    a: "Yes. Both Rekordbox and Serato reference the same underlying audio files on disk. Organize your files once in a clean folder structure, then import that structure into both applications. Each program maintains its own database of metadata, cue points, and playlists, but they all point to the same physical files.",
+    q: "Can I use the same folder structure for rekordbox and Serato?",
+    a: "Yes. Both rekordbox and Serato reference the same underlying audio files on disk. Organize your files once in a clean folder structure, then import that structure into both applications. Each program maintains its own database of metadata, cue points, and playlists, but they all point to the same physical files.",
   },
   {
     q: "What about tracks on external drives?",
@@ -67,9 +67,9 @@ export default function BestDjLibraryFolderStructure() {
               "@context": "https://schema.org",
               "@type": "Article",
               headline:
-                "Best DJ Library Folder Structure for Rekordbox and Serato",
+                "Best DJ Library Folder Structure for rekordbox and Serato",
               description:
-                "Organize your DJ music files with the right folder structure. Practical templates for Rekordbox and Serato users on macOS.",
+                "Organize your DJ music files with the right folder structure. Practical templates for rekordbox and Serato users on macOS.",
               author: { "@type": "Organization", name: "Cadence" },
               publisher: { "@type": "Organization", name: "Cadence" },
               datePublished: "2026-03-04",
@@ -94,7 +94,7 @@ export default function BestDjLibraryFolderStructure() {
         </nav>
 
         <h1 className="text-4xl font-extrabold tracking-tight text-text-1 sm:text-5xl">
-          Best DJ Library Folder Structure for Rekordbox and Serato
+          Best DJ Library Folder Structure for rekordbox and Serato
         </h1>
         <p className="mt-4 text-lg text-text-2">
           Your folder structure is the foundation everything else sits on top
@@ -122,7 +122,7 @@ export default function BestDjLibraryFolderStructure() {
                 sort them into your structure
               </li>
               <li>
-                ✦ Point Rekordbox and Serato at the root folder and import from
+                ✦ Point rekordbox and Serato at the root folder and import from
                 there — both can share the same files
               </li>
             </ul>
@@ -140,7 +140,7 @@ export default function BestDjLibraryFolderStructure() {
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               ~/Downloads/track.mp3
             </code>
-            , Rekordbox or Serato records that exact path. Move the file to a
+            , rekordbox or Serato records that exact path. Move the file to a
             different folder without telling the software, and the link breaks.
             The track shows up as missing, and you lose access to all the
             metadata, cue points, and beat grids you set on it.
@@ -319,7 +319,7 @@ export default function BestDjLibraryFolderStructure() {
             first (the underscore prefix keeps it sorted to the top in Finder).
             You preview and tag the track, then move it to its permanent
             sub-folder. Only after it is in its final location do you import it
-            into Rekordbox or Serato.
+            into rekordbox or Serato.
           </p>
           <p className="text-text-2 leading-relaxed">
             This two-step process ensures that every track in your DJ software
@@ -340,9 +340,9 @@ export default function BestDjLibraryFolderStructure() {
             Downloads or temporary folders.
           </p>
           <p className="text-text-2 leading-relaxed">
-            <strong className="text-text-1">In Rekordbox:</strong> Add your DJ
+            <strong className="text-text-1">In rekordbox:</strong> Add your DJ
             Library root folder to the collection by dragging it into the tree
-            view or using File &gt; Import Folder. Rekordbox will scan the
+            view or using File &gt; Import Folder. rekordbox will scan the
             entire folder structure and import all audio files. When you add new
             tracks, always add them to the proper sub-folder first, then
             drag them into{" "}
@@ -350,7 +350,7 @@ export default function BestDjLibraryFolderStructure() {
               href="/product/rekordbox"
               className="text-accent-pink hover:underline"
             >
-              Rekordbox
+              rekordbox
             </Link>
             . This ensures the stored file path matches the permanent location.
           </p>
@@ -378,7 +378,7 @@ export default function BestDjLibraryFolderStructure() {
               Cadence&rsquo;s file consolidation tool
             </Link>{" "}
             can move existing files into your new structure and update all paths
-            in Rekordbox and Serato automatically. Every move is previewed
+            in rekordbox and Serato automatically. Every move is previewed
             before execution, and backups are created so you can roll back if
             needed.
           </p>
@@ -420,7 +420,7 @@ export default function BestDjLibraryFolderStructure() {
                 Changing your structure after importing.
               </strong>{" "}
               Renaming or moving folders after tracks have been imported into
-              Rekordbox or Serato breaks every path in the affected folders.
+              rekordbox or Serato breaks every path in the affected folders.
               If you need to restructure, use a tool that updates the database
               paths simultaneously.
             </li>
@@ -464,7 +464,7 @@ export default function BestDjLibraryFolderStructure() {
               href="/guides/fix-missing-files-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Fix Missing Files in Rekordbox
+              Fix Missing Files in rekordbox
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
@@ -482,7 +482,7 @@ export default function BestDjLibraryFolderStructure() {
           </p>
           <p className="mt-2 text-sm text-text-2">
             Cadence consolidates scattered files, fixes broken paths, and keeps
-            your folder structure clean in Rekordbox and Serato.
+            your folder structure clean in rekordbox and Serato.
           </p>
           <div className="mt-4">
             <Button href="/waitlist" variant="primary" size="lg">

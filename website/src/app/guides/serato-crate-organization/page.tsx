@@ -134,7 +134,7 @@ export default function SeratoCrateOrganization() {
           </h2>
           <p className="text-text-2 leading-relaxed">
             Serato&rsquo;s crate system is fundamentally different from
-            Rekordbox&rsquo;s playlists. Crates are designed to be permanent
+            rekordbox&rsquo;s playlists. Crates are designed to be permanent
             collections — your &ldquo;record bags&rdquo; in software form.
             Unlike playlists, they are not ordered by default, and they are meant
             to be browsed rather than played in sequence. This makes their
@@ -360,7 +360,7 @@ export default function SeratoCrateOrganization() {
               href="/guides/rekordbox-vs-serato-library-management"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Rekordbox vs Serato: Library Management
+              rekordbox vs Serato: Library Management
             </Link>
           </div>
         </section>

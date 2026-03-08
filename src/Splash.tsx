@@ -106,8 +106,7 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
   const glowRef = useRef<HTMLDivElement>(null);
   const handleMouseMove = useCallback((e: React.MouseEvent) => {
     if (glowRef.current) {
-      glowRef.current.style.left = `${e.clientX}px`;
-      glowRef.current.style.top = `${e.clientY}px`;
+      glowRef.current.style.transform = `translate(${e.clientX - 300}px, ${e.clientY - 300}px) translateZ(0)`;
     }
   }, []);
 

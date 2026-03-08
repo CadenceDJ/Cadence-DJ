@@ -6,7 +6,7 @@ import GlassCard from "@/components/GlassCard";
 export const metadata: Metadata = {
   title: "DJ Library Guides — Cadence",
   description:
-    "Practical guides for Rekordbox, Serato, and DJ library management. Tips on duplicates, metadata cleanup, harmonic mixing, file consolidation, and more.",
+    "Practical guides for rekordbox, Serato, and DJ library management. Tips on duplicates, metadata cleanup, harmonic mixing, file consolidation, and more.",
   alternates: {
     canonical: "https://cadencedj.com/guides",
   },
@@ -15,9 +15,9 @@ export const metadata: Metadata = {
 const guides = [
   {
     slug: "clean-duplicate-tracks-rekordbox",
-    title: "How to Find and Remove Duplicate Tracks in Rekordbox",
+    title: "How to Find and Remove Duplicate Tracks in rekordbox",
     description:
-      "Step-by-step walkthrough for identifying and safely removing duplicate files from your Rekordbox collection.",
+      "Step-by-step walkthrough for identifying and safely removing duplicate files from your rekordbox collection.",
   },
   {
     slug: "serato-crate-organization",
@@ -39,13 +39,13 @@ const guides = [
   },
   {
     slug: "fix-missing-files-rekordbox",
-    title: "Missing Files in Rekordbox? Here's How to Fix Them",
+    title: "Missing Files in rekordbox? Here's How to Fix Them",
     description:
       "Common causes of missing-file errors and practical methods to relocate and relink your tracks.",
   },
   {
     slug: "best-dj-library-folder-structure",
-    title: "Best DJ Library Folder Structure for Rekordbox and Serato",
+    title: "Best DJ Library Folder Structure for rekordbox and Serato",
     description:
       "Organize your DJ music files with the right folder structure. Practical templates for macOS.",
   },
@@ -57,7 +57,7 @@ const guides = [
   },
   {
     slug: "rekordbox-vs-serato-library-management",
-    title: "Rekordbox vs Serato: Managing Libraries Across Both",
+    title: "rekordbox vs Serato: Managing Libraries Across Both",
     description:
       "Strategies for DJs who use both platforms. Keep playlists, metadata, and files in sync without the headache.",
   },
@@ -68,7 +68,7 @@ export default function GuidesPage() {
     <Section
       eyebrow="Guides"
       title="Tips for a cleaner DJ library."
-      subtitle="Practical guides for Rekordbox, Serato, and DJ library management."
+      subtitle="Practical guides for rekordbox, Serato, and DJ library management."
       className="pt-16 pb-16"
     >
       {/* ── Written Guides ────────────────────── */}

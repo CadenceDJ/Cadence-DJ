@@ -1,7 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./AppShell.css";
 import { UserPreferences, DetectedLibrary } from "./Onboarding";
 import { useAuth } from "./auth/useAuth.ts";
@@ -28,7 +27,7 @@ function updatePrefs(updater: (prefs: Record<string, unknown>) => void) {
     const stored = raw ? JSON.parse(raw) : {};
     updater(stored);
     localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-  } catch {}
+  } catch (e) { if (import.meta.env.DEV) console.warn("updatePrefs failed:", e); }
 }
 
 /* ── Types ───────────────────────────────────────────── */
@@ -130,15 +129,14 @@ const VIEW_TITLES: Record<string, string> = {
 /* ── Quick Jump menu config ──────────────────────────── */
 const QUICK_MENU = [
   { section: "Go To", items: [
-    { label: "All Tracks",       id: "library-all" as ActiveView,    shortcut: "⌘1" },
-    { label: "Library Health",   id: "library-health" as ActiveView,  shortcut: "⌘H" },
-    { label: "Duplicates",       id: "health-duplicates" as ActiveView, shortcut: "⌘D" },
-    { label: "File Consolidator",id: "organize" as ActiveView,       shortcut: "⌘F" },
-    { label: "Music Stores",     id: "stores" as ActiveView,         shortcut: "⌘M" },
+    { label: "All Tracks",       id: "library-all" as ActiveView },
+    { label: "Library Health",   id: "library-health" as ActiveView,  shortcut: "⇧⌘H" },
+    { label: "Duplicates",       id: "health-duplicates" as ActiveView },
+    { label: "File Consolidator",id: "organize" as ActiveView },
+    { label: "Music Stores",     id: "stores" as ActiveView },
   ]},
   { section: "Actions", items: [
-    { label: "Run Full Analysis", id: "_analyze" as any, shortcut: "⌘⇧A" },
-    { label: "Export Library",    id: "_export" as any,  shortcut: "⌘E" },
+    { label: "Run Full Analysis", id: "_analyze" as any },
     { label: "Settings",          id: "_settings" as any, shortcut: "⌘," },
   ]},
 ];
@@ -263,16 +261,15 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const healthMenuRef = useRef<HTMLDivElement>(null);
 
   // Auth
-  const { auth, signIn: authSignIn, signOut: authSignOut } = useAuth();
+  const { auth, signIn: authSignIn, signOut: authSignOut, cancelSignIn: authCancelSignIn } = useAuth();
   const { plan, entitlements } = useEntitlements();
 
-  // Devices — fetch on account view (data consumed by account panel when wired)
+  // Devices — fire-and-forget registration ping when account view opens
   const fetchDevices = useCallback(async () => {
     const token = await getAccessToken();
     if (!token) return;
-    try {
-      await fetch(`${API_BASE}/account/devices`, { headers: { Authorization: `Bearer ${token}` } });
-    } catch { /* non-fatal */ }
+    fetch(`${API_BASE}/account/devices`, { headers: { Authorization: `Bearer ${token}` } })
+      .catch(() => { /* non-fatal — device registration is best-effort */ });
   }, []);
   useEffect(() => { if (view === "account" && auth.status === "signedIn") fetchDevices(); }, [view, auth.status, fetchDevices]);
 
@@ -284,7 +281,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [scanState, setScanState] = useState<ScanState>({
     status: "idle", progress: 0, phase: "",
   });
-  const scanAbortRef = useRef(false);
+  const isScanningRef = useRef(false);
+  const scanUnlistenRef = useRef<(() => void) | null>(null);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -379,6 +377,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  // Clean up scan listener on unmount
+  useEffect(() => {
+    return () => {
+      scanUnlistenRef.current?.();
+    };
   }, []);
 
   // Load playlists — use preloaded data if available, otherwise fetch
@@ -501,15 +506,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Start scan handler — calls real backend, progress rolls up smoothly
   const handleStartScan = useCallback(async () => {
-    scanAbortRef.current = false;
+    if (isScanningRef.current) return;
+    isScanningRef.current = true;
     setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
     setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
 
     // Listen for real progress events from Rust backend
     const unlisten = await listen<{ phase: string; progress: number }>("scan-progress", (event) => {
-      if (scanAbortRef.current) return;
       setScanState({ status: "running", progress: event.payload.progress, phase: event.payload.phase });
     });
+    scanUnlistenRef.current = unlisten;
 
     try {
       // Set user's quality threshold before scanning
@@ -521,7 +527,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
       // Single-pass analysis — Rust emits granular progress across 6 phases
       const finalCounts = await invoke<HealthCounts>("analyze_libraries");
-      if (scanAbortRef.current) { unlisten(); return; }
       setHealthCounts(finalCounts);
 
       // Pause at 100% so user sees it before switching to done
@@ -532,11 +537,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       toast.success(`Analysis complete — ${total} issue${total !== 1 ? "s" : ""} found`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error("Health scan failed:", msg);
+      if (import.meta.env.DEV) console.error("Health scan failed:", msg);
       setScanState({ status: "idle", progress: 0, phase: msg });
       toast.error(`Scan failed: ${msg}`);
     } finally {
+      isScanningRef.current = false;
       unlisten();
+      scanUnlistenRef.current = null;
     }
   }, [toast]);
 
@@ -548,20 +555,73 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Check if view is a library/track view
   const isLibraryView = view === "library-all" || view === "library-recent" || view === "library-playlist";
-  const isHealthView = view.startsWith("health-");
+  const isHealthView = view.startsWith("health-") || view === "library-health";
 
-  // Cursor glow — subtle ambient light that follows the mouse
-  const glowRef = useRef<HTMLDivElement>(null);
-  const handleMouseMove = useCallback((e: React.MouseEvent) => {
-    if (glowRef.current) {
-      glowRef.current.style.left = `${e.clientX}px`;
-      glowRef.current.style.top = `${e.clientY}px`;
-    }
-  }, []);
+  // ── Global keyboard shortcuts ──
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const meta = e.metaKey || e.ctrlKey;
+      const target = e.target as HTMLElement;
+      const inInput = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
+
+      // Cmd+K — Quick Jump (always)
+      if (meta && e.key === "k") {
+        e.preventDefault();
+        setQuickOpen(prev => !prev);
+        return;
+      }
+
+      // Cmd+, — Settings
+      if (meta && e.key === ",") {
+        e.preventDefault();
+        setView("settings" as ActiveView);
+        return;
+      }
+
+      // Cmd+F — Focus search (library views only)
+      if (meta && e.key === "f" && isLibraryView) {
+        e.preventDefault();
+        const searchInput = document.querySelector<HTMLInputElement>(".search-bar");
+        searchInput?.focus();
+        return;
+      }
+
+      // Escape — close menus, clear search, deselect
+      if (e.key === "Escape") {
+        if (quickOpen) { setQuickOpen(false); return; }
+        if (healthOpen) { setHealthOpen(false); return; }
+        if (search && isLibraryView) { setSearch(""); return; }
+        if (inInput) { (target as HTMLElement).blur(); return; }
+      }
+
+      // Cmd+Shift+H — Jump to Health Overview
+      if (meta && e.shiftKey && e.key === "H" && !inInput) {
+        e.preventDefault();
+        setView("library-health");
+        return;
+      }
+
+      // Cmd+L — Jump to All Tracks
+      if (meta && e.key === "l" && !inInput) {
+        e.preventDefault();
+        setView("library-all");
+        return;
+      }
+
+      // Cmd+R — Re-scan (health views)
+      if (meta && e.key === "r" && isHealthView && !inInput) {
+        e.preventDefault();
+        handleStartScan();
+        return;
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [quickOpen, healthOpen, search, isLibraryView, isHealthView, handleStartScan]);
 
   return (
-    <div className="shell" onMouseDown={() => getCurrentWindow().setFocus().catch(() => {})} onMouseMove={handleMouseMove}>
-      <div className="cursor-glow" ref={glowRef} />
+    <div className="shell">
 
       {/* ── Sidebar ── */}
       <nav className="sidebar" style={{ width: sidebarWidth }}>
@@ -696,7 +756,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                                 className={`nav-item nav-item-playlist${isFolder ? " nav-item-folder" : ""}${!isFolder && view === "library-playlist" && activePlaylistId === node.id ? " active" : ""}`}
                                 style={node.depth > 0 ? { paddingLeft: `${12 + node.depth * 14}px` } : undefined}
                                 onClick={() => {
-                                  if (isFolder) { toggleFolder(activeLib, node.id, open); }
+                                  if (isFolder) { toggleFolder(node.source || activeLib, node.id, open); }
                                   else { setView("library-playlist"); setActivePlaylistId(node.id); }
                                 }}
                               >
@@ -834,22 +894,24 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         }}>
           <span className="topbar-title">{viewTitle}</span>
 
-          {/* Search */}
-          <div className="search-wrap">
-            <span className="search-icon">
-              <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
-                <circle cx="7" cy="7" r="5"/>
-                <path d="M11 11l3.5 3.5"/>
-              </svg>
-            </span>
-            <input
-              className="search-bar"
-              type="text"
-              placeholder="Search tracks, artists, playlists…"
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-            />
-          </div>
+          {/* Search — only shown on library/track views */}
+          {isLibraryView && (
+            <div className="search-wrap">
+              <span className="search-icon">
+                <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                  <circle cx="7" cy="7" r="5"/>
+                  <path d="M11 11l3.5 3.5"/>
+                </svg>
+              </span>
+              <input
+                className="search-bar"
+                type="text"
+                placeholder="Search tracks, artists, playlists…"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+          )}
 
           {/* Quick Jump */}
           <div className="quick-wrap" ref={menuRef}>
@@ -870,7 +932,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                           setQuickOpen(false);
                         }}>
                         <span className="quick-item-label">{it.label}</span>
-                        <span className="quick-shortcut">{it.shortcut}</span>
+                        {it.shortcut && <span className="quick-shortcut">{it.shortcut}</span>}
                       </button>
                     ))}
                   </div>
@@ -951,7 +1013,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
                 {/* ── Done: live health stats ── */}
                 {scanState.status === "done" && (() => {
-                  const total = Object.values(healthCounts).reduce((a, b) => a + b, 0);
+                  const total = Object.values(healthCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
                   const score = totalTracks > 0
                     ? Math.max(0, Math.min(99, Math.round(100 - (total / totalTracks) * 300)))
                     : 76;
@@ -963,13 +1025,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                           <svg width="44" height="44" viewBox="0 0 44 44">
                             <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="3"/>
                             <circle cx="22" cy="22" r="18" fill="none"
-                              stroke={score >= 80 ? "#4ade80" : score >= 60 ? "#E8A93E" : "#D85C74"}
+                              stroke={score >= 80 ? "#28c840" : score >= 60 ? "#E8A93E" : "#D85C74"}
                               strokeWidth="3" strokeLinecap="round"
                               strokeDasharray={`${(score / 100) * 113.1} ${113.1 - (score / 100) * 113.1}`}
                               transform="rotate(-90 22 22)"
                             />
                           </svg>
-                          <span className="ht-score-num">{Math.max(20, score)}</span>
+                          <span className="ht-score-num">{score}</span>
                         </div>
                         <div className="ht-score-info">
                           <div className="ht-score-label">Library Health</div>
@@ -1074,18 +1136,34 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             {view === "account" && (
               <div className="sp-root">
                 {auth.status !== "signedIn" ? (
-                  /* ── Signed out state ── */
-                  <div className="sp-sections">
-                    <div className="sp-section" style={{ textAlign: "center", padding: "48px 24px" }}>
-                      <div style={{ width: 56, height: 56, borderRadius: "50%", background: "linear-gradient(135deg, var(--accent-orange), var(--accent-pink))", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 20px" }}>
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                  /* ── Signed out / signing in state ── */
+                  <div className="acct-signin-page">
+                    {auth.status === "signingIn" ? (
+                      /* Waiting for browser sign-in */
+                      <div className="acct-signin-waiting">
+                        <div className="acct-signin-spinner" />
+                        <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text-1)", marginBottom: 6 }}>Waiting for sign in...</div>
+                        <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 24, lineHeight: 1.5 }}>Complete sign in in your browser</div>
+                        <button className="acct-cancel-btn" onClick={() => authCancelSignIn()}>Cancel</button>
                       </div>
-                      <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text-1)", marginBottom: 6 }}>Sign in to Cadence</div>
-                      <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 24, lineHeight: 1.5, maxWidth: 280, margin: "0 auto 24px" }}>Sync your preferences, unlock features, and manage your subscription</div>
-                      <button className="acct-cta-btn" onClick={() => authSignIn()}>
-                        Sign in
-                      </button>
-                    </div>
+                    ) : (
+                      /* Sign in prompt */
+                      <>
+                        <div className="acct-signin-logo">
+                          <svg width="48" height="48" viewBox="0 0 20 20" fill="none">
+                            <rect x="1" y="4" width="3" height="12" rx="1.5" fill="#E8A93E"/>
+                            <rect x="6" y="7" width="3" height="7" rx="1.5" fill="#D85C74"/>
+                            <rect x="11" y="2" width="3" height="16" rx="1.5" fill="#C47AAC"/>
+                            <rect x="16" y="5" width="3" height="10" rx="1.5" fill="#6656B2"/>
+                          </svg>
+                        </div>
+                        <div style={{ fontSize: 22, fontWeight: 800, color: "var(--text-1)", marginBottom: 8 }}>Sign in to Cadence</div>
+                        <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 32, lineHeight: 1.5, maxWidth: 280, textAlign: "center" }}>Sync your preferences, unlock features, and manage your subscription</div>
+                        <button className="acct-cta-btn" onClick={() => authSignIn()}>
+                          Sign in / Create account
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : (
                   /* ── Signed in state ── */
@@ -1167,7 +1245,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
                     {/* Sign out */}
                     <div className="sp-section">
-                      <button className="acct-signout-btn" onClick={() => { authSignOut(); toast.info("Signed out"); setView("settings"); }}>
+                      <button className="acct-signout-btn" onClick={() => { authSignOut(); toast.info("Signed out"); }}>
                         Sign Out
                       </button>
                     </div>
@@ -1196,7 +1274,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 <>
                   <span style={{ color: "rgba(74,222,128,0.75)" }}>✓ Analysis complete</span>
                   <div className="app-statusbar-divider"/>
-                  <span>{Object.values(healthCounts).reduce((a, b) => a + b, 0)} issues found</span>
+                  <span>{Object.values(healthCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0)} issues found</span>
                 </>
               ) : isHealthView && scanState.status === "running" ? (
                 <>

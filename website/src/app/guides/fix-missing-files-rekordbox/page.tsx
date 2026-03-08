@@ -5,9 +5,9 @@ import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
 
 export const metadata: Metadata = {
-  title: "Missing Files in Rekordbox? Here's How to Fix Them",
+  title: "Missing Files in rekordbox? Here's How to Fix Them",
   description:
-    "Fix missing-file errors in Rekordbox with this step-by-step guide. Learn why tracks go missing, how to relocate them, and how to prevent broken paths.",
+    "Fix missing-file errors in rekordbox with this step-by-step guide. Learn why tracks go missing, how to relocate them, and how to prevent broken paths.",
   alternates: {
     canonical: "https://cadencedj.com/guides/fix-missing-files-rekordbox",
   },
@@ -15,16 +15,16 @@ export const metadata: Metadata = {
 
 const faqItems = [
   {
-    q: "What causes the exclamation mark icon in Rekordbox?",
-    a: "The exclamation mark means Rekordbox stored a file path in its database, but that path no longer points to a valid file. This happens when a file is moved, renamed, deleted, or when the external drive it lived on is disconnected. Rekordbox checks the stored path every time you load a track, and if the file isn't there, you get the warning icon.",
+    q: "What causes the exclamation mark icon in rekordbox?",
+    a: "The exclamation mark means rekordbox stored a file path in its database, but that path no longer points to a valid file. This happens when a file is moved, renamed, deleted, or when the external drive it lived on is disconnected. rekordbox checks the stored path every time you load a track, and if the file isn't there, you get the warning icon.",
   },
   {
     q: "Can I fix missing files in bulk?",
-    a: "Rekordbox's built-in relocate feature works one file at a time, or one folder at a time if multiple missing tracks share a common new parent folder. For large-scale fixes across hundreds of tracks scattered in different locations, Cadence can batch-detect and batch-fix broken paths in a single operation.",
+    a: "rekordbox's built-in relocate feature works one file at a time, or one folder at a time if multiple missing tracks share a common new parent folder. For large-scale fixes across hundreds of tracks scattered in different locations, Cadence can batch-detect and batch-fix broken paths in a single operation.",
   },
   {
     q: "Will relocating a file lose my cue points?",
-    a: "No. Cue points, beat grids, hot cues, memory cues, and all track analysis data are stored in the Rekordbox database — not in the audio file itself. As long as you relocate the track (point Rekordbox to the file's new location) rather than re-importing it as a brand-new track, all your metadata is preserved.",
+    a: "No. Cue points, beat grids, hot cues, memory cues, and all track analysis data are stored in the rekordbox database — not in the audio file itself. As long as you relocate the track (point rekordbox to the file's new location) rather than re-importing it as a brand-new track, all your metadata is preserved.",
   },
   {
     q: "How do I prevent missing files when switching computers?",
@@ -58,7 +58,7 @@ export default function FixMissingFilesRekordbox() {
                 {
                   "@type": "ListItem",
                   position: 3,
-                  name: "Fix Missing Files in Rekordbox",
+                  name: "Fix Missing Files in rekordbox",
                   item: "https://cadencedj.com/guides/fix-missing-files-rekordbox",
                 },
               ],
@@ -67,9 +67,9 @@ export default function FixMissingFilesRekordbox() {
               "@context": "https://schema.org",
               "@type": "Article",
               headline:
-                "Missing Files in Rekordbox? Here's How to Fix Them",
+                "Missing Files in rekordbox? Here's How to Fix Them",
               description:
-                "Fix missing-file errors in Rekordbox with this step-by-step guide. Learn why tracks go missing, how to relocate them, and how to prevent broken paths.",
+                "Fix missing-file errors in rekordbox with this step-by-step guide. Learn why tracks go missing, how to relocate them, and how to prevent broken paths.",
               author: { "@type": "Organization", name: "Cadence" },
               publisher: { "@type": "Organization", name: "Cadence" },
               datePublished: "2026-03-04",
@@ -90,16 +90,16 @@ export default function FixMissingFilesRekordbox() {
             Guides
           </Link>
           <span className="mx-2">/</span>
-          <span className="text-text-2">Fix Missing Files in Rekordbox</span>
+          <span className="text-text-2">Fix Missing Files in rekordbox</span>
         </nav>
 
         <h1 className="text-4xl font-extrabold tracking-tight text-text-1 sm:text-5xl">
-          Missing Files in Rekordbox? Here&rsquo;s How to Fix Them
+          Missing Files in rekordbox? Here&rsquo;s How to Fix Them
         </h1>
         <p className="mt-4 text-lg text-text-2">
-          Few things are more frustrating than opening Rekordbox before a gig
+          Few things are more frustrating than opening rekordbox before a gig
           and seeing a wall of exclamation marks where your tracks should be.
-          Missing-file errors mean Rekordbox can&rsquo;t find the audio files
+          Missing-file errors mean rekordbox can&rsquo;t find the audio files
           it expects, and until you fix them, those tracks won&rsquo;t load
           or play. This guide walks through exactly why it happens, how to
           fix it, and how to make sure it never happens again.
@@ -110,12 +110,12 @@ export default function FixMissingFilesRekordbox() {
             <h2 className="text-lg font-bold text-text-1">Quick Summary</h2>
             <ul className="mt-3 space-y-2 text-sm text-text-2">
               <li>
-                ✦ Missing files occur when Rekordbox&rsquo;s stored path no
+                ✦ Missing files occur when rekordbox&rsquo;s stored path no
                 longer matches the file&rsquo;s actual location on disk
               </li>
               <li>
                 ✦ Use the Relocate feature (right-click a missing track) to
-                point Rekordbox to the file&rsquo;s new location
+                point rekordbox to the file&rsquo;s new location
               </li>
               <li>
                 ✦ Prevent future issues by keeping files in one consistent
@@ -132,30 +132,30 @@ export default function FixMissingFilesRekordbox() {
         {/* Why Files Go Missing */}
         <section className="mt-12 space-y-6">
           <h2 className="text-2xl font-bold text-text-1">
-            Why Files Go Missing in Rekordbox
+            Why Files Go Missing in rekordbox
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Rekordbox stores the absolute file path for every track in your
+            rekordbox stores the absolute file path for every track in your
             collection. When you import{" "}
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               /Volumes/Music SSD/House/track.mp3
             </code>
-            , that exact string gets saved in the Rekordbox database. If
+            , that exact string gets saved in the rekordbox database. If
             anything changes about that path — the drive name, a parent folder,
-            or the filename itself — Rekordbox can no longer locate the file
+            or the filename itself — rekordbox can no longer locate the file
             and marks it as missing.
           </p>
           <p className="text-text-2 leading-relaxed">
             The most common causes are straightforward. An external drive gets
             disconnected or fails to mount with the same name. You reorganize
-            folders in Finder without thinking about Rekordbox. On Windows, a
+            folders in Finder without thinking about rekordbox. On Windows, a
             USB drive gets assigned a different drive letter. Or you upgrade to
             a new computer and the folder hierarchy doesn&rsquo;t match the old
             one. Any of these will silently break the link between
-            Rekordbox&rsquo;s database and your actual audio files.
+            rekordbox&rsquo;s database and your actual audio files.
           </p>
           <p className="text-text-2 leading-relaxed">
-            The key thing to understand is that Rekordbox does not track files
+            The key thing to understand is that rekordbox does not track files
             dynamically. It saves a static string at import time and checks
             that string every time you try to load the track. There is no
             built-in &ldquo;watch&rdquo; mechanism that follows files around
@@ -171,7 +171,7 @@ export default function FixMissingFilesRekordbox() {
             Step 1: Identify Which Tracks Are Missing
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Missing tracks in Rekordbox are marked with an orange exclamation
+            Missing tracks in rekordbox are marked with an orange exclamation
             mark icon next to the track name. If you only have a few, you can
             spot them by scrolling through your collection. For larger
             libraries, use a more systematic approach.
@@ -180,7 +180,7 @@ export default function FixMissingFilesRekordbox() {
             First, enable the &ldquo;File Path&rdquo; column in your
             collection view. Right-click any column header and check
             &ldquo;File Path&rdquo; to add it. This shows you the exact
-            location Rekordbox expects each file to be. Sort by this column
+            location rekordbox expects each file to be. Sort by this column
             to group tracks by folder — missing files from the same location
             will cluster together, making it obvious which folder or drive
             is the problem.
@@ -201,7 +201,7 @@ export default function FixMissingFilesRekordbox() {
             >
               Cadence&rsquo;s Health Check
             </Link>{" "}
-            scans your entire Rekordbox database and generates a report of
+            scans your entire rekordbox database and generates a report of
             every missing file, grouped by the likely cause — disconnected
             drives, moved folders, or deleted files.
           </p>
@@ -210,18 +210,18 @@ export default function FixMissingFilesRekordbox() {
         {/* Step 2 */}
         <section className="mt-12 space-y-6">
           <h2 className="text-2xl font-bold text-text-1">
-            Step 2: Use Rekordbox&rsquo;s Relocate Feature
+            Step 2: Use rekordbox&rsquo;s Relocate Feature
           </h2>
           <p className="text-text-2 leading-relaxed">
             Once you know which tracks are missing and where they actually
-            are on disk, you can fix the paths using Rekordbox&rsquo;s
+            are on disk, you can fix the paths using rekordbox&rsquo;s
             built-in Relocate feature. Right-click any track with the
             exclamation mark and select &ldquo;Relocate&rdquo; from the
             context menu.
           </p>
           <p className="text-text-2 leading-relaxed">
-            Rekordbox will open a file browser. Navigate to the track&rsquo;s
-            actual location and select it. Rekordbox updates the stored path
+            rekordbox will open a file browser. Navigate to the track&rsquo;s
+            actual location and select it. rekordbox updates the stored path
             in its database, the exclamation mark disappears, and the track
             becomes playable again. All your cue points, beat grids, and
             analysis data remain intact because that metadata lives in the
@@ -231,14 +231,14 @@ export default function FixMissingFilesRekordbox() {
             If you moved an entire folder rather than individual files, you
             can speed up the process. Right-click one of the missing tracks
             from that folder and choose Relocate. When you point to the
-            file&rsquo;s new parent folder, Rekordbox will ask if you want to
+            file&rsquo;s new parent folder, rekordbox will ask if you want to
             search that folder for other missing files too. Selecting
             &ldquo;Yes&rdquo; triggers a batch relocate that fixes every
             track whose file is found in the new location.
           </p>
           <p className="text-text-2 leading-relaxed">
             Be aware that Relocate matches by filename, not by content. If
-            you renamed files during the move, Rekordbox won&rsquo;t find
+            you renamed files during the move, rekordbox won&rsquo;t find
             them automatically. In that case, you need to relocate each
             renamed file individually.
           </p>
@@ -277,12 +277,12 @@ export default function FixMissingFilesRekordbox() {
             <strong className="text-text-1">
               Never move files in Finder directly.
             </strong>{" "}
-            Once a track is imported into Rekordbox, its path is locked in the
+            Once a track is imported into rekordbox, its path is locked in the
             database. If you need to reorganize, either use a tool that
             updates both the file location and the database path
             simultaneously, or move the files first and then use Relocate in
-            Rekordbox to update the references. Dragging files around in
-            Finder without telling Rekordbox is the most common cause of
+            rekordbox to update the references. Dragging files around in
+            Finder without telling rekordbox is the most common cause of
             broken libraries.
           </p>
           <p className="text-text-2 leading-relaxed">
@@ -314,7 +314,7 @@ export default function FixMissingFilesRekordbox() {
             Manual relocate works fine for a handful of tracks, but it
             doesn&rsquo;t scale. If you have hundreds of missing files spread
             across different drives and folders, fixing them one by one in
-            Rekordbox is painful. Cadence automates the entire process.
+            rekordbox is painful. Cadence automates the entire process.
           </p>
           <p className="text-text-2 leading-relaxed">
             <Link
@@ -328,7 +328,7 @@ export default function FixMissingFilesRekordbox() {
               href="/product/rekordbox"
               className="text-accent-pink hover:underline"
             >
-              Rekordbox library
+              rekordbox library
             </Link>{" "}
             and flags every track with a broken path. It groups issues by
             cause — a disconnected drive, a renamed folder, or a genuinely
@@ -364,7 +364,7 @@ export default function FixMissingFilesRekordbox() {
                 Re-importing instead of relocating.
               </strong>{" "}
               If a track goes missing, don&rsquo;t drag it back into
-              Rekordbox as a new import. That creates a duplicate entry and
+              rekordbox as a new import. That creates a duplicate entry and
               you lose all cue points, hot cues, beat grid adjustments, and
               playlist references from the original. Always use Relocate to
               update the existing entry&rsquo;s path.
@@ -383,7 +383,7 @@ export default function FixMissingFilesRekordbox() {
               <strong className="text-text-1">
                 Renaming files after import.
               </strong>{" "}
-              Rekordbox matches files by their exact filename during
+              rekordbox matches files by their exact filename during
               relocation. If you rename a file (even something minor like
               removing a parenthetical), the automatic batch relocate
               won&rsquo;t find it. Keep filenames stable after importing.
@@ -401,9 +401,9 @@ export default function FixMissingFilesRekordbox() {
               <strong className="text-text-1">
                 Not ejecting drives safely.
               </strong>{" "}
-              Yanking a USB drive while Rekordbox is open can corrupt the
+              Yanking a USB drive while rekordbox is open can corrupt the
               database or cause it to record an incorrect drive path. Always
-              eject drives properly and close Rekordbox before disconnecting
+              eject drives properly and close rekordbox before disconnecting
               external storage.
             </li>
           </ul>
@@ -444,7 +444,7 @@ export default function FixMissingFilesRekordbox() {
               href="/guides/clean-duplicate-tracks-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Clean Duplicate Tracks in Rekordbox
+              Clean Duplicate Tracks in rekordbox
             </Link>
           </div>
         </section>
@@ -455,7 +455,7 @@ export default function FixMissingFilesRekordbox() {
             Ready to fix your missing files?
           </p>
           <p className="mt-2 text-sm text-text-2">
-            Cadence detects broken paths in your Rekordbox library and
+            Cadence detects broken paths in your rekordbox library and
             batch-fixes them automatically — with full preview and backup.
           </p>
           <div className="mt-4">

@@ -1016,7 +1016,7 @@ html {
 .tp-traffic span { width: 7px; height: 7px; border-radius: 50%; }
 .tp-traffic span:nth-child(1) { background: #ff5f57; }
 .tp-traffic span:nth-child(2) { background: #febc2e; }
-.tp-traffic span:nth-child(3) { background: #28c840; }
+.tp-traffic span:nth-child(3) { background: #4ade80; }
 .tp-search { flex: 1; height: 12px; border-radius: 4px; margin-left: 6px; }
 .tp-dark  .tp-search { background: rgba(255,255,255,.08); }
 .tp-light .tp-search { background: rgba(0,0,0,.10); }

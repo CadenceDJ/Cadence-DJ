@@ -80,13 +80,9 @@ export default function App() {
   // ── Load persisted state (runs once, doesn't affect splash) ──
   useEffect(() => {
     initAuthListener();
-    // Show window after a brief delay so:
-    // 1. Splash screen content has painted (no blank flash)
-    // 2. window-state plugin has restored position (no wrong-monitor jump)
-    // Uses show_window_gentle (orderFrontRegardless) to avoid stealing focus
-    //   from whatever app the user is currently using.
-    // Wait for window-state plugin to restore position before showing.
-    // 500ms gives the plugin time to move the window to the correct monitor.
+    // Show window after webview has had time to paint the splash.
+    // 500ms lets React mount + WKWebView composite before the window appears.
+    // show_window_gentle is the single activation point (no premature focus steal).
     setTimeout(() => {
       invoke("show_window_gentle").catch(() => {
         getCurrentWindow().show().catch(() => {});

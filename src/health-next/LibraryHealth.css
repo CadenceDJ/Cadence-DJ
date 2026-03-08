@@ -23,9 +23,9 @@
   position: absolute; inset: 0;
   pointer-events: none; z-index: 0;
   background:
-    radial-gradient(ellipse 900px 500px at 50% 0%, rgba(102,86,178,0.09) 0%, transparent 70%),
-    radial-gradient(ellipse 600px 400px at 15% 80%, rgba(232,169,62,0.04) 0%, transparent 60%),
-    radial-gradient(ellipse 600px 400px at 85% 70%, rgba(216,92,116,0.04) 0%, transparent 60%);
+    radial-gradient(ellipse 800px 450px at 50% 0%, rgba(102,86,178,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 350px at 15% 80%, rgba(232,169,62,0.025) 0%, transparent 60%),
+    radial-gradient(ellipse 500px 350px at 85% 70%, rgba(216,92,116,0.025) 0%, transparent 60%);
 }
 
 /* ── Content well — the framed container (CleanMyMac-style) ── */
@@ -34,10 +34,11 @@
   flex: 1;
   margin: 0 16px 16px;
   border-radius: 16px;
-  background: rgba(255,255,255,0.025);
-  border: 1px solid rgba(255,255,255,0.07);
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
   backdrop-filter: blur(40px);
   -webkit-backdrop-filter: blur(40px);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 4px 24px rgba(0,0,0,0.12);
   display: flex; flex-direction: column;
   overflow: hidden;
 }
@@ -84,7 +85,7 @@
   display: flex; flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding-top: 32px;
+  padding: 0 24px;
   gap: 0;
   animation: th-fade-in 0.4s ease both;
 }
@@ -129,7 +130,6 @@
   will-change: transform;
   animation: th-vinyl-spin 20s linear infinite;
   cursor: default;
-  transition: animation-duration 0.5s;
 }
 .th-vinyl-disc:hover {
   animation-duration: 60s;
@@ -181,45 +181,46 @@
 .th-hero {
   display: flex; flex-direction: column;
   align-items: center;
-  padding: 0 24px 20px;
+  padding: 0 24px 16px;
   width: 100%;
   max-width: 520px;
 }
 .th-hero-icon {
-  width: 72px; height: 72px;
-  border-radius: 20px;
-  background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08);
+  width: 56px; height: 56px;
+  border-radius: 16px;
+  background: rgba(255,255,255,0.035);
+  border: 1px solid rgba(255,255,255,0.07);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   display: flex; align-items: center; justify-content: center;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.06);
 }
-.th-hero-icon svg { opacity: 0.8; transform: scale(1.3); }
+.th-hero-icon svg { opacity: 0.75; transform: scale(1.2); }
 .th-hero-title {
-  font-size: 26px; font-weight: 800;
+  font-size: 22px; font-weight: 800;
   letter-spacing: -0.03em;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   text-align: center;
   color: rgba(255,255,255,0.92);
 }
 .th-hero-desc {
-  font-size: 14px; color: rgba(255,255,255,0.4);
-  text-align: center; line-height: 1.6;
-  max-width: 380px; margin-bottom: 24px;
+  font-size: 13px; color: rgba(255,255,255,0.35);
+  text-align: center; line-height: 1.55;
+  max-width: 340px; margin-bottom: 20px;
 }
 .th-cta {
-  padding: 13px 44px;
+  padding: 11px 36px;
   border-radius: 999px;
-  border: 1px solid rgba(216,92,116,0.25);
-  background: linear-gradient(135deg, rgba(232,169,62,0.15), rgba(216,92,116,0.15), rgba(102,86,178,0.15));
+  border: 1px solid rgba(216,92,116,0.22);
+  background: linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.14), rgba(102,86,178,0.12));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  color: rgba(255,255,255,0.9);
+  color: rgba(255,255,255,0.88);
   font-family: var(--font);
-  font-size: 14px; font-weight: 600;
+  font-size: 13px; font-weight: 600;
   cursor: pointer; letter-spacing: 0.01em;
-  box-shadow: 0 4px 20px rgba(216,92,116,0.12);
+  box-shadow: 0 2px 16px rgba(216,92,116,0.10), inset 0 1px 0 rgba(255,255,255,0.06);
   transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
 }
 .th-cta:hover {
@@ -247,11 +248,11 @@
 .th-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  max-width: 720px;
+  max-width: 580px;
   align-self: center;
-  margin-top: 4px;
+  margin-top: 8px;
 }
 
 /* ── Module card (shared across all states) ───────────── */
@@ -262,23 +263,27 @@
   border: 1px solid rgba(255,255,255,0.07);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  padding: 16px;
+  padding: 16px 12px 14px;
   display: flex; flex-direction: column;
-  gap: 10px;
-  min-height: 80px;
+  align-items: center; justify-content: center;
+  gap: 8px;
+  min-height: 82px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: default;
   overflow: hidden;
 }
 .th-card:hover {
-  background: rgba(255,255,255,0.045);
-  border-color: rgba(255,255,255,0.10);
+  background: rgba(255,255,255,0.05);
+  border-color: rgba(255,255,255,0.11);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
 }
 .th-card-head {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; flex-direction: column;
+  align-items: center; gap: 8px;
 }
 .th-card-icon {
-  width: 34px; height: 34px;
+  width: 36px; height: 36px;
   border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
   font-size: 16px;
@@ -286,11 +291,12 @@
   border: 1px solid rgba(255,255,255,0.04);
   color: rgba(255,255,255,0.4);
   flex-shrink: 0;
-  transition: background 0.3s, color 0.3s;
+  transition: background 0.3s, color 0.3s, box-shadow 0.3s;
 }
 .th-card-label {
-  font-size: 13px; font-weight: 600;
-  color: rgba(255,255,255,0.55);
+  font-size: 11.5px; font-weight: 600;
+  color: rgba(255,255,255,0.45);
+  letter-spacing: 0.01em;
   transition: color 0.3s;
 }
 .th-card-body {
@@ -310,8 +316,31 @@
   transition: opacity 0.3s;
 }
 
+/* Muted idle state — glass with subtle module color in icon */
 .th-card--muted {
-  opacity: 0.5;
+  background: rgba(255,255,255,0.02);
+  border-color: rgba(255,255,255,0.06);
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.04),
+    inset 0 0 0 0.5px rgba(255,255,255,0.02);
+}
+.th-card--muted .th-card-icon {
+  background: color-mix(in srgb, var(--cc) 8%, rgba(255,255,255,0.03));
+  border-color: color-mix(in srgb, var(--cc) 10%, rgba(255,255,255,0.04));
+  color: color-mix(in srgb, var(--cc) 55%, rgba(255,255,255,0.25));
+  box-shadow: 0 0 12px color-mix(in srgb, var(--cc) 6%, transparent);
+}
+.th-card--muted .th-card-label {
+  color: rgba(255,255,255,0.38);
+}
+.th-card--muted:hover .th-card-icon {
+  background: color-mix(in srgb, var(--cc) 14%, rgba(255,255,255,0.04));
+  color: color-mix(in srgb, var(--cc) 70%, rgba(255,255,255,0.3));
+  box-shadow: 0 0 20px color-mix(in srgb, var(--cc) 10%, transparent);
+}
+.th-card--muted:hover .th-card-label {
+  color: rgba(255,255,255,0.55);
 }
 .th-card--muted .th-card-count { display: none; }
 
@@ -429,8 +458,8 @@
 .th-scan-overall-fill {
   height: 100%;
   border-radius: 1px;
-  background: #4ade80;
-  box-shadow: 0 0 8px rgba(74,222,128,0.35), 0 0 2px rgba(74,222,128,0.5);
+  background: var(--accent-green, #28c840);
+  box-shadow: 0 0 8px rgba(40,200,64,0.35), 0 0 2px rgba(40,200,64,0.5);
   transition: width 0.3s ease-out;
 }
 .th-scan-overall-pct {

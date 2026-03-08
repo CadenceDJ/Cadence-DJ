@@ -45,7 +45,7 @@ export const pricingPlans: PricingPlan[] = [
     devices: "1 Mac",
     cta: { label: "Get Started", href: "/signup" },
     features: [
-      "Browse Rekordbox & Serato libraries",
+      "Browse rekordbox & Serato libraries",
       "Edit & manage one library",
       "Health scan (view issues)",
       "Duplicate detection (view only)",

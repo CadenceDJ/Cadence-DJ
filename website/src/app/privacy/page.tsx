@@ -87,7 +87,7 @@ export default function PrivacyPage() {
               operates entirely on your local machine.
             </li>
             <li>
-              We do not access your Rekordbox or Serato data outside of your
+              We do not access your rekordbox or Serato data outside of your
               local machine.
             </li>
             <li>We do not track you across websites or apps.</li>

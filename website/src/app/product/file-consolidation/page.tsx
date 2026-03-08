@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   title:
     "DJ File Consolidation — Organize Music Files Without Breaking Links",
   description:
-    "Consolidate scattered music files into one organized folder. Cadence moves files and updates all Rekordbox and Serato paths automatically — zero broken links.",
+    "Consolidate scattered music files into one organized folder. Cadence moves files and updates all rekordbox and Serato paths automatically — zero broken links.",
   alternates: {
     canonical: `${siteConfig.url}/product/file-consolidation`,
   },
@@ -55,7 +55,7 @@ export default function FileConsolidationPage() {
       <Section
         eyebrow="Product &middot; File Consolidation"
         title="One folder. Zero broken links."
-        subtitle="Move scattered music files into a single organized location. Cadence handles the move and updates every path in Rekordbox and Serato automatically — so your DJ apps never lose track of a file."
+        subtitle="Move scattered music files into a single organized location. Cadence handles the move and updates every path in rekordbox and Serato automatically — so your DJ apps never lose track of a file."
         className="pt-16 pb-2 [&>div]:mb-4"
       />
 
@@ -74,7 +74,7 @@ export default function FileConsolidationPage() {
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
               Downloads folder. Desktop. External drive. Old backup folder.
               Over months and years of DJing, tracks end up scattered across
-              your system. You import them into Rekordbox or Serato from
+              your system. You import them into rekordbox or Serato from
               wherever they land, and the DJ app stores an absolute path to
               each file.
             </p>
@@ -114,7 +114,7 @@ export default function FileConsolidationPage() {
             </p>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
               When you execute, Cadence moves the files to the new location
-              and updates every reference in your Rekordbox database and
+              and updates every reference in your rekordbox database and
               Serato library simultaneously. Playlists, crates, and all
               internal paths stay intact. No manual relocation needed.
             </p>
@@ -197,7 +197,7 @@ export default function FileConsolidationPage() {
               step: "3",
               title: "Execute and verify",
               description:
-                "Cadence moves files, updates all Rekordbox and Serato references, and verifies every path. Your library stays fully functional throughout.",
+                "Cadence moves files, updates all rekordbox and Serato references, and verifies every path. Your library stays fully functional throughout.",
             },
           ].map((item) => (
             <GlassCard key={item.step} gradientBorder>

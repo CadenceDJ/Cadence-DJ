@@ -6,9 +6,9 @@ import Section from "@/components/Section";
 import { siteConfig } from "@/lib/site-config";
 
 export const metadata: Metadata = {
-  title: "Rekordbox Library Manager for macOS",
+  title: "rekordbox Library Manager for macOS",
   description:
-    "Manage your Rekordbox library with Cadence. Find duplicates, fix metadata, consolidate files, and run health checks — all from one native macOS app.",
+    "Manage your rekordbox library with Cadence. Find duplicates, fix metadata, consolidate files, and run health checks — all from one native macOS app.",
   alternates: {
     canonical: `${siteConfig.url}/product/rekordbox`,
   },
@@ -40,7 +40,7 @@ export default function RekordboxPage() {
               {
                 "@type": "ListItem",
                 position: 3,
-                name: "Rekordbox",
+                name: "rekordbox",
                 item: "https://cadencedj.com/product/rekordbox",
               },
             ],
@@ -52,9 +52,9 @@ export default function RekordboxPage() {
           Hero
       ──────────────────────────────────────────────────────── */}
       <Section
-        eyebrow="Product &middot; Rekordbox"
-        title="Your Rekordbox library, under control."
-        subtitle="Cadence reads your Rekordbox database directly — no XML exports, no workarounds. Scan for problems, fix them safely, and keep your collection ready for every gig."
+        eyebrow="Product &middot; rekordbox"
+        title="Your rekordbox library, under control."
+        subtitle="Cadence reads your rekordbox database directly — no XML exports, no workarounds. Scan for problems, fix them safely, and keep your collection ready for every gig."
         className="pt-16 pb-2 [&>div]:mb-4"
       />
 
@@ -68,24 +68,24 @@ export default function RekordboxPage() {
               The Problem
             </p>
             <h2 className="text-3xl font-bold tracking-tight text-[var(--text-1)] sm:text-4xl">
-              Rekordbox libraries break in quiet ways.
+              rekordbox libraries break in quiet ways.
             </h2>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
               Tracks go missing after drive swaps. Duplicate files pile up
               across folders. Metadata drifts as you re-import and re-analyze.
-              Rekordbox itself only shows you the surface — it won&apos;t tell
+              rekordbox itself only shows you the surface — it won&apos;t tell
               you about orphaned files, low-quality audio hiding in your
               collection, or broken paths that will surface mid-set.
             </p>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
-              Cadence sits alongside Rekordbox and gives you the deeper view
+              Cadence sits alongside rekordbox and gives you the deeper view
               that the DJ app itself doesn&apos;t provide.
             </p>
           </div>
 
           <div className="glass-panel flex aspect-video w-full flex-1 items-center justify-center rounded-2xl">
             <p className="text-sm font-medium text-[var(--text-3)]">
-              [Screenshot: Rekordbox library in Cadence]
+              [Screenshot: rekordbox library in Cadence]
             </p>
           </div>
         </div>
@@ -101,18 +101,18 @@ export default function RekordboxPage() {
               Native Database Access
             </p>
             <h2 className="text-3xl font-bold tracking-tight text-[var(--text-1)] sm:text-4xl">
-              Reads your Rekordbox DB directly. No XML required.
+              Reads your rekordbox DB directly. No XML required.
             </h2>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
-              Many tools require you to export an XML file from Rekordbox,
+              Many tools require you to export an XML file from rekordbox,
               manually keep it up to date, and re-import after changes.
-              Cadence skips all of that. It reads the Rekordbox database
+              Cadence skips all of that. It reads the rekordbox database
               file directly, giving you an accurate and up-to-date view
               of your library every time you open the app.
             </p>
             <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
               Playlists, track metadata, file paths, and folder structure
-              are all visible immediately — exactly as Rekordbox sees them.
+              are all visible immediately — exactly as rekordbox sees them.
             </p>
           </div>
 
@@ -125,11 +125,11 @@ export default function RekordboxPage() {
       </section>
 
       {/* ───────────────────────────────────────────────────────
-          Rekordbox-Specific Features
+          rekordbox-Specific Features
       ──────────────────────────────────────────────────────── */}
       <Section
-        eyebrow="Built for Rekordbox"
-        title="Features that solve real Rekordbox problems."
+        eyebrow="Built for rekordbox"
+        title="Features that solve real rekordbox problems."
       >
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[
@@ -146,7 +146,7 @@ export default function RekordboxPage() {
             {
               title: "File Consolidation",
               description:
-                "Scattered files across drives and downloads folders? Consolidate everything into one structured folder and Cadence updates every path in Rekordbox automatically.",
+                "Scattered files across drives and downloads folders? Consolidate everything into one structured folder and Cadence updates every path in rekordbox automatically.",
             },
             {
               title: "Health Checks",
@@ -156,12 +156,12 @@ export default function RekordboxPage() {
             {
               title: "Playlist Browser",
               description:
-                "Browse your Rekordbox playlists in a clean tree view. See track counts, spot empty or oversized playlists, and understand your collection structure at a glance.",
+                "Browse your rekordbox playlists in a clean tree view. See track counts, spot empty or oversized playlists, and understand your collection structure at a glance.",
             },
             {
               title: "Metadata Viewer",
               description:
-                "View track metadata including Camelot keys with color coding, genres, artists, BPM, and audio quality — all pulled directly from the Rekordbox database.",
+                "View track metadata including Camelot keys with color coding, genres, artists, BPM, and audio quality — all pulled directly from the rekordbox database.",
             },
           ].map((feature) => (
             <GlassCard key={feature.title} hover>
@@ -183,7 +183,7 @@ export default function RekordboxPage() {
       ──────────────────────────────────────────────────────── */}
       <Section
         eyebrow="How It Works"
-        title="Three steps to a cleaner Rekordbox library."
+        title="Three steps to a cleaner rekordbox library."
       >
         <div className="grid gap-8 md:grid-cols-3">
           {[
@@ -191,7 +191,7 @@ export default function RekordboxPage() {
               step: "1",
               title: "Point Cadence at your library",
               description:
-                "Select your Rekordbox database file. Cadence reads it directly — no export, no XML, no sync delay.",
+                "Select your rekordbox database file. Cadence reads it directly — no export, no XML, no sync delay.",
             },
             {
               step: "2",
@@ -253,7 +253,7 @@ export default function RekordboxPage() {
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-2)]">
                 Step-by-step instructions for relocating and relinking missing
-                tracks in Rekordbox.
+                tracks in rekordbox.
               </p>
             </Link>
           </GlassCard>
@@ -267,7 +267,7 @@ export default function RekordboxPage() {
                 Library Folder Structure Guide &rarr;
               </h3>
               <p className="text-sm leading-relaxed text-[var(--text-2)]">
-                Best practices for organizing your music files so Rekordbox
+                Best practices for organizing your music files so rekordbox
                 always knows where to find them.
               </p>
             </Link>
@@ -280,7 +280,7 @@ export default function RekordboxPage() {
       ──────────────────────────────────────────────────────── */}
       <section className="px-6 py-32 text-center">
         <h2 className="gradient-text text-4xl font-extrabold tracking-tight sm:text-5xl">
-          Take control of your Rekordbox library.
+          Take control of your rekordbox library.
         </h2>
         <p className="mx-auto mt-4 max-w-lg text-lg text-[var(--text-2)]">
           Join the waitlist and be the first to try Cadence when it launches.

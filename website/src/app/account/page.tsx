@@ -362,7 +362,7 @@ function AccountContent() {
             {[
               "Health scan + fix",
               "Duplicate removal",
-              "Rekordbox + Serato",
+              "rekordbox + Serato",
               "Cross-library sync",
               "Metadata editing",
             ].map((feature) => (

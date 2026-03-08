@@ -6,9 +6,9 @@ import { faqSchema } from "@/lib/schema";
 
 export const metadata: Metadata = {
   title:
-    "How to Clean Up Duplicate Tracks in Rekordbox (Without Breaking Your Library)",
+    "How to Clean Up Duplicate Tracks in rekordbox (Without Breaking Your Library)",
   description:
-    "Step-by-step guide to finding and safely removing duplicate tracks in Rekordbox. Learn the safe way to deduplicate your DJ library on macOS.",
+    "Step-by-step guide to finding and safely removing duplicate tracks in rekordbox. Learn the safe way to deduplicate your DJ library on macOS.",
   alternates: {
     canonical: "https://cadencedj.com/guides/clean-duplicate-tracks-rekordbox",
   },
@@ -24,12 +24,12 @@ const faqItems = [
     a: "Keep the copy that lives in your main library folder structure, has the most complete metadata, and is referenced by your active playlists. If one copy has cue points and the other doesn't, keep the one with cue points.",
   },
   {
-    q: "Can I undo a duplicate removal in Rekordbox?",
-    a: "Rekordbox itself doesn't have an undo for file deletion. If you deleted the file from disk, check your system Trash. If you only removed it from the Rekordbox collection (right-click > Remove from Collection), the file still exists on disk and can be re-imported.",
+    q: "Can I undo a duplicate removal in rekordbox?",
+    a: "rekordbox itself doesn't have an undo for file deletion. If you deleted the file from disk, check your system Trash. If you only removed it from the rekordbox collection (right-click > Remove from Collection), the file still exists on disk and can be re-imported.",
   },
   {
-    q: "Does Cadence handle duplicates across Rekordbox and Serato?",
-    a: "Yes. Cadence scans both Rekordbox and Serato libraries simultaneously, so it can detect duplicates that exist across platforms — something neither app can do on its own.",
+    q: "Does Cadence handle duplicates across rekordbox and Serato?",
+    a: "Yes. Cadence scans both rekordbox and Serato libraries simultaneously, so it can detect duplicates that exist across platforms — something neither app can do on its own.",
   },
 ];
 
@@ -59,7 +59,7 @@ export default function CleanDuplicateTracksRekordbox() {
                 {
                   "@type": "ListItem",
                   position: 3,
-                  name: "Clean Duplicate Tracks in Rekordbox",
+                  name: "Clean Duplicate Tracks in rekordbox",
                   item: "https://cadencedj.com/guides/clean-duplicate-tracks-rekordbox",
                 },
               ],
@@ -68,9 +68,9 @@ export default function CleanDuplicateTracksRekordbox() {
               "@context": "https://schema.org",
               "@type": "Article",
               headline:
-                "How to Clean Up Duplicate Tracks in Rekordbox (Without Breaking Your Library)",
+                "How to Clean Up Duplicate Tracks in rekordbox (Without Breaking Your Library)",
               description:
-                "Step-by-step guide to finding and safely removing duplicate tracks in Rekordbox. Learn the safe way to deduplicate your DJ library on macOS.",
+                "Step-by-step guide to finding and safely removing duplicate tracks in rekordbox. Learn the safe way to deduplicate your DJ library on macOS.",
               author: {
                 "@type": "Organization",
                 name: "Cadence",
@@ -97,18 +97,18 @@ export default function CleanDuplicateTracksRekordbox() {
             Guides
           </Link>
           <span className="mx-2">/</span>
-          <span className="text-text-2">Clean Duplicate Tracks in Rekordbox</span>
+          <span className="text-text-2">Clean Duplicate Tracks in rekordbox</span>
         </nav>
 
         <h1 className="text-4xl font-extrabold tracking-tight text-text-1 sm:text-5xl">
-          How to Clean Up Duplicate Tracks in Rekordbox (Without Breaking Your
+          How to Clean Up Duplicate Tracks in rekordbox (Without Breaking Your
           Library)
         </h1>
         <p className="mt-4 text-lg text-text-2">
           Duplicate tracks are one of the most common problems in any DJ
           library. They waste disk space, clutter your playlists, and make
           browsing slower than it should be. This guide walks through exactly how
-          to find and safely remove duplicates in Rekordbox on macOS.
+          to find and safely remove duplicates in rekordbox on macOS.
         </p>
 
         <GlassCard className="mt-8">
@@ -120,11 +120,11 @@ export default function CleanDuplicateTracksRekordbox() {
                 files, or downloading the same track twice
               </li>
               <li>
-                ✦ Rekordbox has no built-in deduplication tool — you need to
+                ✦ rekordbox has no built-in deduplication tool — you need to
                 search manually or use external software
               </li>
               <li>
-                ✦ Always back up your Rekordbox database before bulk-removing
+                ✦ Always back up your rekordbox database before bulk-removing
                 tracks
               </li>
               <li>
@@ -138,12 +138,12 @@ export default function CleanDuplicateTracksRekordbox() {
         {/* Why Duplicates Happen */}
         <section className="mt-12 space-y-6">
           <h2 className="text-2xl font-bold text-text-1">
-            Why Duplicates Appear in Rekordbox
+            Why Duplicates Appear in rekordbox
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Rekordbox doesn&rsquo;t prevent you from importing the same audio
+            rekordbox doesn&rsquo;t prevent you from importing the same audio
             file twice. If you drag a folder into your collection and that folder
-            contains files that already exist elsewhere in your library, Rekordbox
+            contains files that already exist elsewhere in your library, rekordbox
             treats them as separate entries. Over time, this creates bloat.
           </p>
           <p className="text-text-2 leading-relaxed">
@@ -164,10 +164,10 @@ export default function CleanDuplicateTracksRekordbox() {
         {/* Step 1 */}
         <section className="mt-12 space-y-6">
           <h2 className="text-2xl font-bold text-text-1">
-            Step 1: Back Up Your Rekordbox Database
+            Step 1: Back Up Your rekordbox Database
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Before touching anything, back up your Rekordbox library. Navigate to{" "}
+            Before touching anything, back up your rekordbox library. Navigate to{" "}
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               ~/Library/Pioneer/rekordbox
             </code>{" "}
@@ -177,12 +177,12 @@ export default function CleanDuplicateTracksRekordbox() {
             you can restore it.
           </p>
           <p className="text-text-2 leading-relaxed">
-            Rekordbox 6+ uses an SQLite database (
+            rekordbox 6+ uses an SQLite database (
             <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
               master.db
             </code>
             ), which means a simple file copy is all you need. You can also use
-            Rekordbox&rsquo;s built-in backup feature via File &gt; Library &gt;
+            rekordbox&rsquo;s built-in backup feature via File &gt; Library &gt;
             Backup Library, but the manual copy gives you more control.
           </p>
         </section>
@@ -190,10 +190,10 @@ export default function CleanDuplicateTracksRekordbox() {
         {/* Step 2 */}
         <section className="mt-12 space-y-6">
           <h2 className="text-2xl font-bold text-text-1">
-            Step 2: Identify Duplicates Manually in Rekordbox
+            Step 2: Identify Duplicates Manually in rekordbox
           </h2>
           <p className="text-text-2 leading-relaxed">
-            Rekordbox doesn&rsquo;t have a &ldquo;find duplicates&rdquo; button.
+            rekordbox doesn&rsquo;t have a &ldquo;find duplicates&rdquo; button.
             The closest approach is to sort your collection by track title or
             artist, then visually scan for entries that appear more than once.
             This works for small libraries (under 1,000 tracks) but becomes
@@ -231,12 +231,12 @@ export default function CleanDuplicateTracksRekordbox() {
             to keep. Check which one is referenced by your playlists — that is
             the one you want to preserve. Right-click the duplicate and select
             &ldquo;Remove from Collection.&rdquo; This removes the entry from
-            Rekordbox but leaves the file on disk.
+            rekordbox but leaves the file on disk.
           </p>
           <p className="text-text-2 leading-relaxed">
             If you also want to delete the physical file, move it to your system
             Trash manually. Do not use &ldquo;Move to Trash&rdquo; from within
-            Rekordbox until you are certain the track is truly a duplicate and
+            rekordbox until you are certain the track is truly a duplicate and
             not referenced anywhere in your playlists or USB exports.
           </p>
           <p className="text-text-2 leading-relaxed">
@@ -260,7 +260,7 @@ export default function CleanDuplicateTracksRekordbox() {
             >
               Cadence&rsquo;s duplicate finder
             </Link>{" "}
-            scans your entire Rekordbox library and groups potential duplicates
+            scans your entire rekordbox library and groups potential duplicates
             by audio content — not just filename. This catches the edge cases
             that manual sorting misses.
           </p>
@@ -268,7 +268,7 @@ export default function CleanDuplicateTracksRekordbox() {
             Cadence lets you review every group before taking action. You see the
             file paths, metadata, and which playlists reference each copy. When
             you choose to remove a duplicate, the file goes to your system Trash
-            (never permanently deleted), and the Rekordbox database entry is
+            (never permanently deleted), and the rekordbox database entry is
             cleaned up automatically.
           </p>
           <p className="text-text-2 leading-relaxed">
@@ -277,7 +277,7 @@ export default function CleanDuplicateTracksRekordbox() {
               href="/product/rekordbox"
               className="text-accent-pink hover:underline"
             >
-              Rekordbox
+              rekordbox
             </Link>{" "}
             and Serato, Cadence can also find duplicates that span across both
             libraries — copies of the same track imported into both applications
@@ -310,7 +310,7 @@ export default function CleanDuplicateTracksRekordbox() {
               <strong className="text-text-1">
                 Skipping the backup step.
               </strong>{" "}
-              This is non-negotiable. Your Rekordbox database contains years of
+              This is non-negotiable. Your rekordbox database contains years of
               cue points, beat grids, and analysis data. One bad batch deletion
               can cost hours of rework.
             </li>
@@ -353,7 +353,7 @@ export default function CleanDuplicateTracksRekordbox() {
               href="/guides/fix-missing-files-rekordbox"
               className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
-              Fix Missing Files in Rekordbox
+              Fix Missing Files in rekordbox
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
@@ -370,7 +370,7 @@ export default function CleanDuplicateTracksRekordbox() {
             Ready to clean up your library?
           </p>
           <p className="mt-2 text-sm text-text-2">
-            Cadence finds duplicates across Rekordbox and Serato — safely, with
+            Cadence finds duplicates across rekordbox and Serato — safely, with
             full undo support.
           </p>
           <div className="mt-4">

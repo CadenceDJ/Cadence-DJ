@@ -4,6 +4,12 @@
    Column picker · Energy bars · Beatgrid hierarchy
    ═══════════════════════════════════════════════════════════ */
 
+/* ── Empty / loading state ─────────────────────────────── */
+.lp-empty-state {
+  padding: 24px; text-align: center;
+  color: rgba(255,255,255,0.4); font-size: 13px;
+}
+
 /* ── Root layout ───────────────────────────────────────── */
 .lp-root {
   position: relative;
@@ -216,6 +222,9 @@
 .lp-row:hover { background: rgba(255,255,255,0.02); }
 .lp-row:nth-child(even) { background: rgba(255,255,255,0.008); }
 .lp-row:nth-child(even):hover { background: rgba(255,255,255,0.025); }
+.lp-row:focus-visible {
+  outline: 2px solid rgba(200,200,255,0.5); outline-offset: -2px;
+}
 .lp-row-selected {
   background: rgba(216,92,116,0.06) !important;
   border-bottom-color: rgba(216,92,116,0.08);
@@ -347,8 +356,8 @@
   font-size: 10px; font-weight: 700;
 }
 .badge-green {
-  background: rgba(40,200,64,0.1); color: rgba(40,200,64,0.8);
-  border: 1px solid rgba(40,200,64,0.12);
+  background: rgba(74,222,128,0.1); color: rgba(74,222,128,0.8);
+  border: 1px solid rgba(74,222,128,0.12);
 }
 .badge-amber {
   background: rgba(232,169,62,0.1); color: rgba(232,169,62,0.8);
@@ -378,8 +387,8 @@
   font-size: 10px; font-weight: 700;
 }
 .lp-grid-ok {
-  background: rgba(40,200,64,0.12); color: var(--accent-green);
-  border: 1px solid rgba(40,200,64,0.15);
+  background: rgba(74,222,128,0.12); color: var(--accent-green);
+  border: 1px solid rgba(74,222,128,0.15);
 }
 .lp-grid-partial {
   background: rgba(255,170,40,0.12); color: rgba(255,170,40,0.8);

@@ -3451,10 +3451,14 @@ fn delete_backup(path: String) -> Result<(), String> {
     if !p.exists() {
         return Err("Backup not found".into());
     }
-    // Safety: only delete from the Backups directory
+    // Safety: canonicalize both paths to prevent symlink traversal
     let home = std::env::var("HOME").unwrap_or_default();
-    let expected_prefix = format!("{}/Music/Cadence/Backups/", home);
-    if !path.starts_with(&expected_prefix) {
+    let expected_prefix = format!("{}/Music/Cadence/Backups", home);
+    let canonical = p.canonicalize().map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let canonical_prefix = std::path::Path::new(&expected_prefix)
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve Backups directory: {}", e))?;
+    if !canonical.starts_with(&canonical_prefix) {
         return Err("Cannot delete files outside Backups directory".into());
     }
     if p.is_dir() {

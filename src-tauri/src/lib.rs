@@ -4121,39 +4121,41 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
         }
     }
 
-    // 2. Safety check: don't trash files still referenced by either DB
-    let serato_paths = collect_serato_paths(&home);
-    let rb_paths = collect_rekordbox_paths(&home);
-
-    // Collect paths safe to trash (not still referenced, file exists)
+    // 2. Safety check: only block trash if refs were NOT requested to be removed
+    //    (i.e. user is trashing from one library while track is still in the other).
+    //    When also_remove_refs is true, the user explicitly wants everything gone.
     let mut to_trash: Vec<String> = Vec::new();
-    for p in &request.paths {
-        let normalized = normalize_path(p);
-        let still_in_serato = serato_paths.contains(&normalized);
-        let still_in_rb = rb_paths.contains(&normalized);
-
-        if still_in_serato || still_in_rb {
-            let mut refs = vec![];
-            if still_in_serato {
-                refs.push("Serato");
+    if !request.also_remove_refs {
+        let serato_paths = collect_serato_paths(&home);
+        let rb_paths = collect_rekordbox_paths(&home);
+        for p in &request.paths {
+            let normalized = normalize_path(p);
+            let still_in_serato = serato_paths.contains(&normalized);
+            let still_in_rb = rb_paths.contains(&normalized);
+            if still_in_serato || still_in_rb {
+                let mut refs = vec![];
+                if still_in_serato { refs.push("Serato"); }
+                if still_in_rb { refs.push("rekordbox"); }
+                result.cross_ref_warnings.push(format!(
+                    "{} — still referenced by {}",
+                    p, refs.join(" and ")
+                ));
+                continue;
             }
-            if still_in_rb {
-                refs.push("rekordbox");
+            if std::path::Path::new(p).exists() {
+                to_trash.push(p.clone());
+            } else {
+                result.errors.push(format!("File not found (already removed?): {}", p));
             }
-            result.cross_ref_warnings.push(format!(
-                "{} — still referenced by {}",
-                p,
-                refs.join(" and ")
-            ));
-            continue; // DO NOT trash
         }
-
-        if std::path::Path::new(p).exists() {
-            to_trash.push(p.clone());
-        } else {
-            result
-                .errors
-                .push(format!("File not found (already removed?): {}", p));
+    } else {
+        // User requested full removal — trash all existing files
+        for p in &request.paths {
+            if std::path::Path::new(p).exists() {
+                to_trash.push(p.clone());
+            } else {
+                result.errors.push(format!("File not found (already removed?): {}", p));
+            }
         }
     }
 

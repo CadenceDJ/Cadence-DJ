@@ -85,8 +85,9 @@ html {
 
 .ob-orb {
   position: absolute; border-radius: 50%;
-  filter: blur(100px);
-  will-change: transform;
+  filter: blur(40px);
+  will-change: transform, opacity;
+  transform: translateZ(0);
   animation: orbDrift 20s ease-in-out infinite alternate;
   transition: opacity var(--t-theme) var(--ease);
 }

@@ -367,7 +367,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* Ambient background orbs */
 .orb {
   position: absolute; border-radius: 50%; pointer-events: none;
-  filter: blur(100px); z-index: 0;
+  filter: blur(40px); z-index: 0; will-change: transform, opacity; transform: translateZ(0);
 }
 
 /* ── Topbar ────────────────────────────────────────────── */

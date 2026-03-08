@@ -26,6 +26,7 @@ let listenerInitialized = false;
 
 // Track whether user explicitly clicked "Sign in" (vs background refresh)
 let browserSignInActive = false;
+let signInTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
 // ── Helpers ──────────────────────────────────────────────────
 
@@ -234,7 +235,9 @@ export async function signIn() {
   }
 
   // Auto-reset after 90s if callback never arrives
-  setTimeout(() => {
+  if (signInTimeoutId) clearTimeout(signInTimeoutId);
+  signInTimeoutId = setTimeout(() => {
+    signInTimeoutId = null;
     if (browserSignInActive) {
       browserSignInActive = false;
       if (state.status === "signingIn") {
@@ -249,6 +252,7 @@ export async function signIn() {
  */
 export function cancelSignIn() {
   browserSignInActive = false;
+  if (signInTimeoutId) { clearTimeout(signInTimeoutId); signInTimeoutId = null; }
   if (state.status === "signingIn") {
     setState({ status: "signedOut" });
   }
@@ -259,6 +263,7 @@ export function cancelSignIn() {
  */
 export function signOut() {
   browserSignInActive = false;
+  if (signInTimeoutId) { clearTimeout(signInTimeoutId); signInTimeoutId = null; }
   persistProfile(undefined);
   clearRefreshToken();
   resetEntitlements();

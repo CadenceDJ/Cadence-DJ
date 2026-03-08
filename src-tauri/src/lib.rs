@@ -206,6 +206,7 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
         }
         let block_len =
             u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 { i += 8; continue; }
         let end = (i + 8 + block_len).min(data.len());
         let mut j = i + 8;
         let mut file = String::new();
@@ -216,6 +217,7 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
         while j + 8 <= end {
             let tag = &data[j..j + 4];
             let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 { j += 8; continue; }
             let val = &data[(j + 8)..(j + 8 + tlen).min(data.len())];
             match tag {
                 b"pfil" => {
@@ -261,6 +263,7 @@ fn parse_serato_session(path: &str) -> Vec<String> {
     while i + 8 <= data.len() {
         let tag = &data[i..i + 4];
         let length = u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if length == 0 { i += 8; continue; }
         let inner = &data[(i + 8)..(i + 8 + length).min(data.len())];
         if tag == b"oent" {
             let mut j = 0usize;
@@ -268,6 +271,7 @@ fn parse_serato_session(path: &str) -> Vec<String> {
                 let t2 = &inner[j..j + 4];
                 let l2 =
                     u32::from_be_bytes(inner[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+                if l2 == 0 { j += 8; continue; }
                 if t2 == b"adat" {
                     let adat = &inner[(j + 8)..(j + 8 + l2).min(inner.len())];
                     let mut k = 0usize;
@@ -276,6 +280,7 @@ fn parse_serato_session(path: &str) -> Vec<String> {
                         let flen =
                             u32::from_be_bytes(adat[k + 4..k + 8].try_into().unwrap_or([0; 4]))
                                 as usize;
+                        if flen == 0 { k += 8; continue; }
                         let fval = &adat[(k + 8)..(k + 8 + flen).min(adat.len())];
                         if fid == 0x02 {
                             let fp = decode_utf16be(fval);
@@ -387,7 +392,7 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                                     artist: String::new(),
                                     bpm: String::new(),
                                     key: String::new(),
-                                    play_count: (limit - i) as u32,
+                                    play_count: (limit.saturating_sub(i)) as u32,
                                     file_path: fp,
                                 }
                             })
@@ -1906,11 +1911,13 @@ fn parse_serato_crate(path: &str) -> Vec<String> {
         }
         let block_len =
             u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 { i += 8; continue; }
         let end = (i + 8 + block_len).min(data.len());
         let mut j = i + 8;
         while j + 8 <= end {
             let tag = &data[j..j + 4];
             let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 { j += 8; continue; }
             let val = &data[(j + 8)..(j + 8 + tlen).min(data.len())];
             if tag == b"ptrk" {
                 let mut fp = decode_utf16be(val);
@@ -2322,9 +2329,9 @@ fn normalize_path(p: &str) -> String {
     } else {
         s
     };
-    // 3. Percent-decode
-    let mut decoded = String::with_capacity(s.len());
+    // 3. Percent-decode into raw bytes, then convert to UTF-8
     let bytes = s.as_bytes();
+    let mut buf: Vec<u8> = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
@@ -2332,14 +2339,15 @@ fn normalize_path(p: &str) -> String {
                 std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""),
                 16,
             ) {
-                decoded.push(val as char);
+                buf.push(val);
                 i += 3;
                 continue;
             }
         }
-        decoded.push(bytes[i] as char);
+        buf.push(bytes[i]);
         i += 1;
     }
+    let decoded = String::from_utf8(buf).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
     // 4. Backslashes → forward slashes
     let s = decoded.replace('\\', "/");
     // 5. Collapse repeated slashes (but keep leading slash)
@@ -3010,7 +3018,7 @@ fn backup_cadence_snapshot(
     let snapshot_path = format!("{}/cadence-backup-{}.json", backup_dir, ts);
     let snapshot = serde_json::json!({
         "timestamp": chrono::Local::now().to_rfc3339(),
-        "version": "0.5.3",
+        "version": env!("CARGO_PKG_VERSION"),
         "context": context,
         "affected_tracks": affected_paths,
         "serato_db": format!("{}/Music/_Serato_/database V2", home),
@@ -3077,6 +3085,7 @@ fn remove_otrk_blocks(
         }
         let block_len =
             u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 { i += 8; continue; }
         let end = (i + 8 + block_len).min(data.len());
         let block_data = &data[i..end];
 
@@ -3087,6 +3096,7 @@ fn remove_otrk_blocks(
             let tag = &block_data[j..j + 4];
             let tlen =
                 u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 { j += 8; continue; }
             let val = &block_data[(j + 8)..(j + 8 + tlen).min(block_data.len())];
             if tag == path_tag {
                 let mut fp = decode_utf16be(val);
@@ -4155,6 +4165,7 @@ fn rewrite_serato_paths(
 
         let block_len =
             u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 { i += 8; continue; }
         let end = (i + 8 + block_len).min(data.len());
         let block_data = &data[i..end];
 
@@ -4167,6 +4178,7 @@ fn rewrite_serato_paths(
             let tag = &block_data[j..j + 4];
             let tlen =
                 u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 { j += 8; continue; }
             if tag == path_tag {
                 let val = &block_data[(j + 8)..(j + 8 + tlen).min(block_data.len())];
                 let mut fp = decode_utf16be(val);

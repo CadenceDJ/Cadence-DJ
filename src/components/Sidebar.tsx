@@ -69,7 +69,7 @@ function Item({ label, icon, active, onClick, badge, health, nested }: {
 export default function Sidebar({ activeView, onNavigate, healthCounts, scanDone, playlists = [], activePlaylistId, onPlaylistSelect }: SidebarProps) {
   const playlistItems = playlists.filter(p => p.kind === "playlist");
   const totalHealth = healthCounts.duplicates + healthCounts.quality + healthCounts.missingTags +
-    healthCounts.missingFiles + healthCounts.orphans + (healthCounts.unknownArtists || 0);
+    healthCounts.missingFiles + healthCounts.orphans + (healthCounts.metadata || 0);
   return (
     <nav className="sidebar" role="navigation" aria-label="Main navigation">
       <div

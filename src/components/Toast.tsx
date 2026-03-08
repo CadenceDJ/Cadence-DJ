@@ -39,9 +39,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const dismiss = useCallback((id: number) => {
     // Start exit animation
     setToasts(prev => prev.map(t => t.id === id ? { ...t, exiting: true } : t));
-    setTimeout(() => {
+    const exitTimer = setTimeout(() => {
       setToasts(prev => prev.filter(t => t.id !== id));
+      timersRef.current.delete(id);
     }, EXIT_MS);
+    timersRef.current.set(id, exitTimer);
   }, []);
 
   const push = useCallback((type: ToastType, message: string) => {

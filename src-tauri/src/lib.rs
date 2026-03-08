@@ -221,7 +221,11 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
     };
     let mut tracks: HashMap<String, TopTrack> = HashMap::new();
     let mut i = 0usize;
+    let max_iter = data.len() + 1; // safety cap: can't iterate more times than bytes
+    let mut iter_count = 0usize;
     while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter { break; }
         if &data[i..i + 4] != b"otrk" {
             i += 1;
             continue;
@@ -2212,7 +2216,11 @@ fn parse_serato_crate(path: &str) -> Vec<String> {
     };
     let mut tracks = Vec::new();
     let mut i = 0usize;
+    let max_iter = data.len() + 1;
+    let mut iter_count = 0usize;
     while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter { break; }
         if &data[i..i + 4] != b"otrk" {
             i += 1;
             continue;
@@ -3540,7 +3548,11 @@ fn remove_otrk_blocks(
         return (data.to_vec(), 0);
     };
 
+    let max_iter = data.len() + 1;
+    let mut iter_count = 0usize;
     while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter { break; }
         if &data[i..i + 4] != b"otrk" {
             result.push(data[i]);
             i += 1;

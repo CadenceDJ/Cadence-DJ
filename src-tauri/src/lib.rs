@@ -199,6 +199,7 @@ pub struct TopTrack {
     pub artist: String,
     pub bpm: String,
     pub key: String,
+    pub genre: String,
     pub play_count: u32,
     pub file_path: String,
 }
@@ -235,6 +236,7 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
         let mut artist = String::new();
         let mut bpm = String::new();
         let mut key = String::new();
+        let mut genre = String::new();
         while j + 8 <= end {
             let tag = &data[j..j + 4];
             let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
@@ -252,6 +254,7 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
                 b"tart" => artist = decode_utf16be(val),
                 b"tbpm" => bpm = decode_utf16be(val),
                 b"tkey" => key = decode_utf16be(val),
+                b"tgen" => genre = decode_utf16be(val),
                 _ => {}
             }
             j += 8 + tlen;
@@ -264,6 +267,7 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
                     artist,
                     bpm,
                     key,
+                    genre,
                     play_count: 0,
                     file_path: file,
                 },
@@ -362,8 +366,7 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
             sorted
         }
         "rekordbox" => {
-            if let Some(xml_path) = find_rekordbox_xml(&home) {
-                let result = parse_rekordbox_xml(&xml_path);
+            if let Some(result) = get_rekordbox_data(&home) {
                 let mut sorted = result.tracks;
                 // Sort by play_count desc, then by date_added desc
                 sorted.sort_by(|a, b| {
@@ -379,6 +382,7 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                         artist: t.artist,
                         bpm: t.bpm,
                         key: t.tonality,
+                        genre: t.genre,
                         play_count: t.play_count,
                         file_path: t.file_path,
                     })
@@ -413,6 +417,7 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                                     artist: String::new(),
                                     bpm: String::new(),
                                     key: String::new(),
+                                    genre: String::new(),
                                     play_count: (limit.saturating_sub(i)) as u32,
                                     file_path: fp,
                                 }
@@ -485,7 +490,9 @@ struct RbXmlTrack {
 }
 
 /// Playlist node from Rekordbox XML.
+#[derive(Clone)]
 struct RbXmlPlaylistNode {
+    db_id: Option<String>, // DB playlist ID (sqlcipher only), None for XML source
     name: String,
     node_type: u8, // 0 = folder, 1 = playlist
     parent_id: Option<String>,
@@ -493,6 +500,7 @@ struct RbXmlPlaylistNode {
 }
 
 /// Full parsed result from Rekordbox XML.
+#[derive(Clone)]
 struct RbXmlResult {
     tracks: Vec<RbXmlTrack>,
     playlists: Vec<RbXmlPlaylistNode>,
@@ -509,6 +517,208 @@ fn find_rekordbox_xml(home: &str) -> Option<String> {
     candidates
         .into_iter()
         .find(|p| std::path::Path::new(p).exists())
+}
+
+// ─────────────────────────────────────────────────────────────
+//  REKORDBOX DATA CACHE — sqlcipher first, XML fallback
+// ─────────────────────────────────────────────────────────────
+
+static RB_DATA_CACHE: std::sync::Mutex<Option<RbXmlResult>> = std::sync::Mutex::new(None);
+
+fn clear_rb_cache() {
+    let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    *cache = None;
+}
+
+/// Get rekordbox data: try master.db via sqlcipher first, fall back to XML.
+/// Results are cached in memory — call `clear_rb_cache()` after writes.
+fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
+    // Check cache first
+    {
+        let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(ref data) = *cache {
+            return Some(data.clone());
+        }
+    }
+
+    let result = read_rekordbox_master_db(home)
+        .or_else(|| {
+            // Fallback to XML
+            find_rekordbox_xml(home).map(|xml_path| parse_rekordbox_xml(&xml_path))
+        });
+
+    // Cache the result
+    if let Some(ref data) = result {
+        let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        *cache = Some(data.clone());
+    }
+
+    result
+}
+
+/// Read rekordbox master.db via sqlcipher. Returns None if sqlcipher not installed
+/// or master.db not found.
+fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
+    let sqlcipher_bin = find_sqlcipher()?;
+    let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
+    if !std::path::Path::new(&master_db).exists() {
+        return None;
+    }
+
+    let t0 = std::time::Instant::now();
+    let backup_dir = format!("{}/Music/Cadence/Backups/.tmp-rb-read", home);
+    let _ = std::fs::create_dir_all(&backup_dir);
+    let plain_path = format!("{}/master_plain_read.db", backup_dir);
+
+    // Decrypt
+    if let Err(e) = decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path) {
+        eprintln!("[rb-reader] decrypt failed: {}", e);
+        let _ = std::fs::remove_file(&plain_path);
+        return None;
+    }
+
+    let result = (|| -> Result<RbXmlResult, String> {
+        let conn = rusqlite::Connection::open(&plain_path)
+            .map_err(|e| format!("open plain db: {}", e))?;
+
+        // ── Query tracks with JOINs for names ──
+        let mut stmt = conn.prepare(
+            "SELECT c.ID, c.FolderPath, c.FileName, c.Title,
+                    COALESCE(a.Name, '') as ArtistName,
+                    COALESCE(al.Name, '') as AlbumName,
+                    COALESCE(g.Name, '') as GenreName,
+                    c.BPM, COALESCE(k.ScaleName, '') as KeyName,
+                    c.BitRate, c.SampleRate, c.Duration,
+                    c.PlayCount, c.Rating, c.StockDate,
+                    c.FileSize, COALESCE(l.Name, '') as LabelName,
+                    COALESCE(c.Remixer, '') as Remixer,
+                    COALESCE(c.Year, '') as Year,
+                    COALESCE(c.Commnt, '') as Comment,
+                    COALESCE(c.Kind, '') as Kind
+             FROM djmdContent c
+             LEFT JOIN djmdArtist a ON c.ArtistID = a.ID
+             LEFT JOIN djmdAlbum al ON c.AlbumID = al.ID
+             LEFT JOIN djmdGenre g ON c.GenreID = g.ID
+             LEFT JOIN djmdKey k ON c.KeyID = k.ID
+             LEFT JOIN djmdLabel l ON c.LabelID = l.ID
+             WHERE c.FolderPath IS NOT NULL AND c.FolderPath != ''"
+        ).map_err(|e| format!("prepare tracks query: {}", e))?;
+
+        let tracks: Vec<RbXmlTrack> = stmt.query_map([], |row| {
+            let id: String = row.get::<_, String>(0).unwrap_or_default();
+            let folder: String = row.get::<_, String>(1).unwrap_or_default();
+            let filename: String = row.get::<_, String>(2).unwrap_or_default();
+            let file_path = format!("{}{}", folder, filename);
+            let duration_ms: i64 = row.get::<_, i64>(11).unwrap_or(0);
+            let bpm_raw: f64 = row.get::<_, f64>(7).unwrap_or(0.0);
+            let bpm_str = if bpm_raw > 0.0 {
+                format!("{:.2}", bpm_raw / 100.0) // rekordbox stores BPM * 100
+            } else {
+                String::new()
+            };
+
+            Ok(RbXmlTrack {
+                track_id: id,
+                name: row.get::<_, String>(3).unwrap_or_default(),
+                artist: row.get::<_, String>(4).unwrap_or_default(),
+                album: row.get::<_, String>(5).unwrap_or_default(),
+                genre: row.get::<_, String>(6).unwrap_or_default(),
+                bpm: bpm_str,
+                tonality: row.get::<_, String>(8).unwrap_or_default(),
+                bitrate: row.get::<_, i64>(9).unwrap_or(0),
+                sample_rate: row.get::<_, i64>(10).unwrap_or(0),
+                total_time: duration_ms / 1000, // ms → seconds
+                play_count: row.get::<_, u32>(12).unwrap_or(0),
+                rating: row.get::<_, u32>(13).unwrap_or(0),
+                date_added: row.get::<_, String>(14).unwrap_or_default(),
+                location: String::new(),
+                file_path,
+                label: row.get::<_, String>(16).unwrap_or_default(),
+                remixer: row.get::<_, String>(17).unwrap_or_default(),
+                year: row.get::<_, String>(18).unwrap_or_default(),
+                comment: row.get::<_, String>(19).unwrap_or_default(),
+                kind: row.get::<_, String>(20).unwrap_or_default(),
+                size: row.get::<_, i64>(15).unwrap_or(0),
+            })
+        }).map_err(|e| format!("query tracks: {}", e))?
+          .filter_map(|r| r.ok())
+          .collect();
+
+        // ── Query playlists ──
+        let mut pl_stmt = conn.prepare(
+            "SELECT ID, Name, ParentID, Seq
+             FROM djmdPlaylist
+             ORDER BY ParentID, Seq"
+        ).map_err(|e| format!("prepare playlists query: {}", e))?;
+
+        let mut playlists: Vec<RbXmlPlaylistNode> = Vec::new();
+        let pl_rows: Vec<(String, String, Option<String>, i64)> = pl_stmt.query_map([], |row| {
+            Ok((
+                row.get::<_, String>(0).unwrap_or_default(),
+                row.get::<_, String>(1).unwrap_or_default(),
+                row.get::<_, Option<String>>(2).unwrap_or(None),
+                row.get::<_, i64>(3).unwrap_or(0),
+            ))
+        }).map_err(|e| format!("query playlists: {}", e))?
+          .filter_map(|r| r.ok())
+          .collect();
+
+        // ── Query playlist memberships ──
+        let mut mem_stmt = conn.prepare(
+            "SELECT sp.PlaylistID, c.FolderPath || c.FileName as FilePath
+             FROM djmdSongPlaylist sp
+             JOIN djmdContent c ON sp.ContentID = c.ID
+             ORDER BY sp.TrackNo"
+        ).map_err(|e| format!("prepare membership query: {}", e))?;
+
+        let mut membership: std::collections::HashMap<String, Vec<String>> = std::collections::HashMap::new();
+        let _ = mem_stmt.query_map([], |row| {
+            let pl_id: String = row.get(0).unwrap_or_default();
+            let path: String = row.get(1).unwrap_or_default();
+            Ok((pl_id, path))
+        }).map_err(|e| format!("query membership: {}", e))?
+          .filter_map(|r| r.ok())
+          .for_each(|(pl_id, path)| {
+              membership.entry(pl_id).or_default().push(path);
+          });
+
+        // Build playlist nodes — check if it has children (folder) or tracks (playlist)
+        let child_parents: std::collections::HashSet<String> = pl_rows.iter()
+            .filter_map(|(_, _, parent, _)| parent.clone())
+            .collect();
+
+        for (id, name, parent_id, _) in &pl_rows {
+            if name == "root" || name == "ROOT" { continue; }
+            let has_children = child_parents.contains(id);
+            let track_keys = membership.get(id).cloned().unwrap_or_default();
+            let node_type = if has_children && track_keys.is_empty() { 0u8 } else { 1u8 };
+            playlists.push(RbXmlPlaylistNode {
+                db_id: Some(id.clone()),
+                name: name.clone(),
+                node_type,
+                parent_id: parent_id.clone(),
+                track_keys,
+            });
+        }
+
+        Ok(RbXmlResult { tracks, playlists })
+    })();
+
+    // Cleanup temp file
+    let _ = std::fs::remove_file(&plain_path);
+    let _ = std::fs::remove_dir(&backup_dir); // only removes if empty
+
+    match result {
+        Ok(data) => {
+            eprintln!("[rb-reader] loaded {} tracks, {} playlists from master.db in {:?}",
+                data.tracks.len(), data.playlists.len(), t0.elapsed());
+            Some(data)
+        }
+        Err(e) => {
+            eprintln!("[rb-reader] master.db query failed: {} — falling back to XML", e);
+            None
+        }
+    }
 }
 
 /// Decode a `file://localhost/...` URL to a local path.
@@ -682,6 +892,7 @@ fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
                     }
 
                     playlists.push(RbXmlPlaylistNode {
+                        db_id: None, // XML source has no DB ID
                         name,
                         node_type: ntype,
                         parent_id,
@@ -720,11 +931,8 @@ fn detect_libraries() -> Vec<DetectedLibrary> {
     let rb_dir = format!("{}/Library/Pioneer/rekordbox", home);
     let rb_db = format!("{}/master.db", rb_dir);
     if std::path::Path::new(&rb_db).exists() {
-        let track_count = if let Some(xml_path) = find_rekordbox_xml(&home) {
-            // Quick count: just count <TRACK TrackID= occurrences
-            std::fs::read_to_string(&xml_path)
-                .map(|c| c.matches("<TRACK TrackID=").count())
-                .unwrap_or_else(|_| count_rekordbox_tracks(&rb_dir))
+        let track_count = if let Some(data) = get_rekordbox_data(&home) {
+            data.tracks.len()
         } else {
             count_rekordbox_tracks(&rb_dir)
         };
@@ -827,14 +1035,14 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
         bpm: String,
         key: String,
         bitrate: Option<i64>,
+        play_count: u32,
         source: String, // "rekordbox" or "serato"
     }
     let mut all_tracks: Vec<TrackInfo> = Vec::new();
 
-    // ── rekordbox (XML export — master.db is encrypted) ──
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        emit("Parsing rekordbox XML…", 5.0);
-        let result = parse_rekordbox_xml(&xml_path);
+    // ── rekordbox (master.db via sqlcipher → XML fallback) ──
+    if let Some(result) = get_rekordbox_data(&home) {
+        emit("Reading rekordbox library…", 5.0);
         let rb_total = result.tracks.len();
         for (i, t) in result.tracks.into_iter().enumerate() {
             all_tracks.push(TrackInfo {
@@ -845,6 +1053,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
                 bpm: t.bpm,
                 key: t.tonality,
                 bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
+                play_count: t.play_count,
                 source: "rekordbox".into(),
             });
             if rb_total > 0 && i % 200 == 0 {
@@ -877,6 +1086,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
                             bpm: String::new(),
                             key: String::new(),
                             bitrate: None,
+                            play_count: 0,
                             source: "rekordbox".into(),
                         })
                     });
@@ -902,10 +1112,11 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
                 file_path: fp.clone(),
                 title: t.title.clone(),
                 artist: t.artist.clone(),
-                genre: String::new(),
+                genre: t.genre.clone(),
                 bpm: t.bpm.clone(),
                 key: t.key.clone(),
                 bitrate: None,
+                play_count: 0, // enriched from sessions below
                 source: "serato".into(),
             });
             if sr_total > 0 && i % 200 == 0 {
@@ -922,7 +1133,35 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
     } else if lib_filter == "serato" {
         all_tracks.retain(|t| t.source == "serato");
     }
-    // "all" or empty → keep everything
+    // "all" or empty → keep everything, but de-duplicate by file_path.
+    // When the same file exists in both libraries, keep the entry with
+    // richer metadata (more non-empty fields) so health checks are accurate.
+    {
+        let mut seen: HashMap<String, usize> = HashMap::new();
+        let mut deduped: Vec<TrackInfo> = Vec::with_capacity(all_tracks.len());
+        for t in all_tracks.into_iter() {
+            let key = t.file_path.replace('\\', "/").to_lowercase();
+            if let Some(&existing_idx) = seen.get(&key) {
+                // Compare richness: count non-empty fields
+                let existing = &deduped[existing_idx];
+                let existing_score = [!existing.title.is_empty(), !existing.artist.is_empty(),
+                    !existing.genre.is_empty(), !existing.bpm.is_empty() && existing.bpm != "0",
+                    !existing.key.is_empty(), existing.bitrate.is_some(), existing.play_count > 0]
+                    .iter().filter(|&&b| b).count();
+                let new_score = [!t.title.is_empty(), !t.artist.is_empty(),
+                    !t.genre.is_empty(), !t.bpm.is_empty() && t.bpm != "0",
+                    !t.key.is_empty(), t.bitrate.is_some(), t.play_count > 0]
+                    .iter().filter(|&&b| b).count();
+                if new_score > existing_score {
+                    deduped[existing_idx] = t;
+                }
+            } else {
+                seen.insert(key, deduped.len());
+                deduped.push(t);
+            }
+        }
+        all_tracks = deduped;
+    }
 
     let track_count = all_tracks.len();
     let throttle = (track_count / 50).max(1); // emit ~50 updates per phase
@@ -1025,7 +1264,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
     // ── Phase 5: Stale Tracks (66.7 – 83.3%) ──
     // Count tracks that have never been played (play_count == 0)
     emit("Checking for stale tracks…", slice * 4.0);
-    // Also count unknown artists while iterating
+
     // Enrich Serato tracks with play counts from session files
     let serato_play_counts: HashMap<String, u32> = {
         let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
@@ -1035,48 +1274,29 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
             HashMap::new()
         }
     };
+    // Apply session play counts to serato tracks
+    for t in all_tracks.iter_mut() {
+        if t.source == "serato" {
+            if let Some(&pc) = serato_play_counts.get(&t.file_path) {
+                t.play_count = pc;
+            }
+        }
+    }
+
+    let mut stale_count = 0usize;
     for (i, t) in all_tracks.iter().enumerate() {
         if t.artist.trim().is_empty() || t.artist.trim().to_lowercase() == "unknown artist" {
             counts.unknown_artists += 1;
         }
-        // Determine play count: RB tracks have it from XML parse, Serato from sessions
-        let pc = if t.source == "serato" {
-            serato_play_counts.get(&t.file_path).copied().unwrap_or(0)
-        } else {
-            // RB play_count isn't on TrackInfo yet — parse from bitrate field? No.
-            // We need to get it from the RB XML. For now, use 0 as placeholder
-            // and count all tracks without play data as potentially stale.
-            0u32
-        };
-        let _ = pc; // We'll refine this — for now count all unplayed
+        if t.play_count == 0 {
+            stale_count += 1;
+        }
         if i % throttle == 0 {
             let pct = slice * 4.0 + (i as f32 / track_count as f32) * slice;
             emit("Checking for stale tracks…", pct);
         }
     }
-    // The accurate stale count comes from the drill-down (which parses full data).
-    // For the scan, estimate from tracks with no play data in Serato sessions.
-    // Count RB tracks with play_count=0 by re-parsing quickly.
-    {
-        let mut stale_count = 0usize;
-        // Serato: tracks not in any session = never played
-        let serato_tracks: Vec<&TrackInfo> = all_tracks.iter().filter(|t| t.source == "serato").collect();
-        for t in &serato_tracks {
-            if !serato_play_counts.contains_key(&t.file_path) {
-                stale_count += 1;
-            }
-        }
-        // RB: we need play_count from XML — it's not on TrackInfo. Quick re-check.
-        if let Some(xml_path) = find_rekordbox_xml(&home) {
-            let result = parse_rekordbox_xml(&xml_path);
-            for t in &result.tracks {
-                if t.play_count == 0 {
-                    stale_count += 1;
-                }
-            }
-        }
-        counts.orphans = stale_count;
-    }
+    counts.orphans = stale_count;
 
     // ── Phase 6: Beat Grid / Metadata (83.3 – 100%) ──
     // Verify BPM values are reasonable and keys are valid Camelot/Open Key
@@ -1152,8 +1372,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     let mut all: Vec<HealthTrack> = Vec::new();
 
     // rekordbox
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        let result = parse_rekordbox_xml(&xml_path);
+    if let Some(result) = get_rekordbox_data(&home) {
         for t in result.tracks {
             all.push(HealthTrack {
                 title: t.name, artist: t.artist, genre: t.genre,
@@ -1291,8 +1510,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
     let mut issues: Vec<HealthTrack> = Vec::new();
 
     if lib_filter != "serato" {
-        if let Some(xml_path) = find_rekordbox_xml(&home) {
-            let result = parse_rekordbox_xml(&xml_path);
+        if let Some(result) = get_rekordbox_data(&home) {
             for t in result.tracks {
                 rb_map.insert(t.file_path.clone(), HealthTrack {
                     title: t.name, artist: t.artist, genre: t.genre,
@@ -1527,8 +1745,7 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
 
     // ── rekordbox (XML export) ──
     if lib_filter != "serato" {
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        let result = parse_rekordbox_xml(&xml_path);
+    if let Some(result) = get_rekordbox_data(&home) {
         for t in result.tracks {
             all_tracks.push(RawTrack {
                 file_path: t.file_path,
@@ -1813,6 +2030,7 @@ fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest, entitlements: 
 
     result.export_path = export_path;
     result.tracks_removed = removed;
+    clear_rb_cache(); // Invalidate cached data after XML modification
 
     Ok(result)
 }
@@ -1850,8 +2068,7 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
     let mut tracks: Vec<LibraryTrack> = Vec::new();
 
     // ── rekordbox (XML export — master.db is encrypted) ──
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        let result = parse_rekordbox_xml(&xml_path);
+    if let Some(result) = get_rekordbox_data(&home) {
         for t in result.tracks {
             let mins = t.total_time / 60;
             let secs = t.total_time % 60;
@@ -2020,11 +2237,10 @@ fn list_library_playlists() -> PlaylistResult {
     let mut all_playlists: Vec<PlaylistDTO> = Vec::new();
     let mut all_memberships: HashMap<String, Vec<String>> = HashMap::new();
 
-    // ── Rekordbox playlists (XML export — master.db is encrypted) ──
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        let result = parse_rekordbox_xml(&xml_path);
-
-        // Build TrackID → file_path lookup
+    // ── Rekordbox playlists (master.db via sqlcipher → XML fallback) ──
+    if let Some(result) = get_rekordbox_data(&home) {
+        // Build TrackID → file_path lookup (needed when data comes from XML;
+        // when from sqlcipher, track_keys are already file paths)
         let id_to_path: HashMap<String, String> = result
             .tracks
             .iter()
@@ -2052,7 +2268,10 @@ fn list_library_playlists() -> PlaylistResult {
                 let paths: Vec<String> = node
                     .track_keys
                     .iter()
-                    .filter_map(|k| id_to_path.get(k).cloned())
+                    .map(|k| {
+                        // Try ID→path lookup first (XML source), fall back to key as-is (sqlcipher)
+                        id_to_path.get(k).cloned().unwrap_or_else(|| k.clone())
+                    })
                     .collect();
                 if !paths.is_empty() {
                     all_memberships.insert(rb_id, paths);
@@ -2156,34 +2375,11 @@ fn get_playlist_counts() -> PlaylistCounts {
     let mut rb_count: u32 = 0;
     let mut sr_count: u32 = 0;
 
-    // ── Rekordbox: scan XML for playlist nodes (Type=1) ──
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        if let Ok(content) = std::fs::read_to_string(&xml_path) {
-            let pl_start = content.find("<PLAYLISTS>").unwrap_or(content.len());
-            let pl_end = content.find("</PLAYLISTS>").unwrap_or(content.len());
-            if pl_start < pl_end {
-                let section = &content[pl_start..pl_end];
-                let mut pos = 0;
-                while pos < section.len() {
-                    if let Some(idx) = section[pos..].find("<NODE ") {
-                        let abs = pos + idx;
-                        let tag_end = section[abs..]
-                            .find('>')
-                            .map(|e| abs + e)
-                            .unwrap_or(section.len());
-                        let tag = &section[abs..=std::cmp::min(tag_end, section.len() - 1)];
-                        let name = xml_attr(tag, "Name");
-                        let ntype: u8 = xml_attr(tag, "Type").parse().unwrap_or(0);
-                        if ntype == 1 && name != "ROOT" && !name.is_empty() {
-                            rb_count += 1;
-                        }
-                        pos = tag_end + 1;
-                    } else {
-                        break;
-                    }
-                }
-            }
-        }
+    // ── Rekordbox: count playlists from cached data ──
+    if let Some(data) = get_rekordbox_data(&home) {
+        rb_count = data.playlists.iter()
+            .filter(|p| p.node_type == 1 && !p.name.is_empty())
+            .count() as u32;
     }
 
     // ── Serato: count .crate files in Subcrates ──
@@ -2238,69 +2434,66 @@ fn list_playlists() -> PlaylistTree {
     let mut rb_nodes: Vec<PlaylistNode> = Vec::new();
     let mut sr_nodes: Vec<PlaylistNode> = Vec::new();
 
-    // ── Rekordbox: parse XML PLAYLISTS tree ──
-    if let Some(xml_path) = find_rekordbox_xml(&home) {
-        if let Ok(content) = std::fs::read_to_string(&xml_path) {
-            let pl_start = content.find("<PLAYLISTS>").unwrap_or(content.len());
-            let pl_end = content.find("</PLAYLISTS>").unwrap_or(content.len());
-            if pl_start < pl_end {
-                let section = &content[pl_start..pl_end];
-                let mut parent_stack: Vec<String> = Vec::new();
-                let mut node_counter: usize = 0;
-                let mut ppos = 0;
-
-                while ppos < section.len() {
-                    if section[ppos..].starts_with("</NODE>") {
-                        parent_stack.pop();
-                        ppos += 7;
-                        continue;
-                    }
-                    if section[ppos..].starts_with("<NODE ") {
-                        let tag_e = section[ppos..]
-                            .find('>')
-                            .map(|e| ppos + e)
-                            .unwrap_or(section.len());
-                        let tag = &section[ppos..=std::cmp::min(tag_e, section.len() - 1)];
-                        let name = xml_unescape(xml_attr(tag, "Name"));
-                        let ntype: u8 = xml_attr(tag, "Type").parse().unwrap_or(0);
-                        let is_self_closing = tag.ends_with("/>");
-
-                        if name != "ROOT" && !name.is_empty() {
-                            node_counter += 1;
-                            let node_id = format!("rbxml:{}", node_counter);
-                            let parent_id =
-                                parent_stack.last().cloned().filter(|s| s != "ROOT");
-                            let depth = parent_stack
-                                .iter()
-                                .filter(|s| *s != "ROOT")
-                                .count() as u32;
-
-                            rb_nodes.push(PlaylistNode {
-                                id: node_id.clone(),
-                                name,
-                                source: "rekordbox".to_string(),
-                                parent_id,
-                                kind: if ntype == 0 {
-                                    "folder".to_string()
-                                } else {
-                                    "playlist".to_string()
-                                },
-                                depth,
-                            });
-
-                            if !is_self_closing {
-                                parent_stack.push(node_id);
-                            }
-                        } else if name == "ROOT" && !is_self_closing {
-                            parent_stack.push("ROOT".to_string());
-                        }
-
-                        ppos = tag_e + 1;
-                        continue;
-                    }
-                    ppos += 1;
-                }
+    // ── Rekordbox: playlists from cached data (master.db → XML fallback) ──
+    if let Some(data) = get_rekordbox_data(&home) {
+        // Build DB-ID → rbxml:N mapping for parent_id resolution (sqlcipher source)
+        let mut db_id_to_rbxml: HashMap<String, String> = HashMap::new();
+        for (i, node) in data.playlists.iter().enumerate() {
+            if let Some(ref db_id) = node.db_id {
+                db_id_to_rbxml.insert(db_id.clone(), format!("rbxml:{}", i + 1));
             }
+        }
+
+        // Compute depth by walking parent chains
+        let mut depth_cache: HashMap<String, u32> = HashMap::new();
+        for (i, node) in data.playlists.iter().enumerate() {
+            let node_id = format!("rbxml:{}", i + 1);
+            let mut depth = 0u32;
+            let mut current_parent = node.parent_id.clone();
+            while let Some(ref pid) = current_parent {
+                // Resolve to rbxml:N if it's a DB ID
+                let resolved = db_id_to_rbxml.get(pid).cloned().unwrap_or_else(|| pid.clone());
+                if let Some(&cached_d) = depth_cache.get(&resolved) {
+                    depth += cached_d + 1;
+                    break;
+                }
+                depth += 1;
+                // Find the node for this resolved ID
+                let parent_idx = resolved.strip_prefix("rbxml:")
+                    .and_then(|n| n.parse::<usize>().ok())
+                    .map(|n| n.saturating_sub(1));
+                current_parent = parent_idx
+                    .and_then(|idx| data.playlists.get(idx))
+                    .and_then(|p| p.parent_id.clone());
+                if depth > 20 { break; } // safety
+            }
+            depth_cache.insert(node_id, depth);
+        }
+
+        for (i, node) in data.playlists.iter().enumerate() {
+            let node_id = format!("rbxml:{}", i + 1);
+            let parent_id = node.parent_id.as_ref().and_then(|pid| {
+                // Map DB ID to rbxml:N, or keep as-is if already rbxml:N
+                if pid.starts_with("rbxml:") {
+                    Some(pid.clone())
+                } else {
+                    db_id_to_rbxml.get(pid).cloned()
+                }
+            });
+            let depth = depth_cache.get(&node_id).copied().unwrap_or(0);
+
+            rb_nodes.push(PlaylistNode {
+                id: node_id,
+                name: node.name.clone(),
+                source: "rekordbox".to_string(),
+                parent_id,
+                kind: if node.node_type == 0 {
+                    "folder".to_string()
+                } else {
+                    "playlist".to_string()
+                },
+                depth,
+            });
         }
     }
 
@@ -2484,9 +2677,9 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
                 return vec![];
             }
 
-            if let Some(xml_path) = find_rekordbox_xml(&home) {
-                let result = parse_rekordbox_xml(&xml_path);
-                // Build TrackID → file_path lookup
+            if let Some(result) = get_rekordbox_data(&home) {
+                // Build TrackID → file_path lookup (for XML source;
+                // sqlcipher track_keys are already file paths)
                 let id_to_path: HashMap<String, String> = result
                     .tracks
                     .iter()
@@ -2497,8 +2690,10 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
                 if let Some(node) = result.playlists.get(target_index - 1) {
                     node.track_keys
                         .iter()
-                        .filter_map(|k| id_to_path.get(k))
-                        .map(|p| normalize_membership_path(p))
+                        .map(|k| {
+                            id_to_path.get(k).cloned().unwrap_or_else(|| k.clone())
+                        })
+                        .map(|p| normalize_membership_path(&p))
                         .collect()
                 } else {
                     vec![]
@@ -3678,7 +3873,9 @@ fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
 #[tauri::command]
 fn remove_rekordbox_track_refs(paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    remove_rekordbox_track_refs_inner(paths)
+    let result = remove_rekordbox_track_refs_inner(paths);
+    clear_rb_cache(); // Invalidate cached data after modification
+    result
 }
 
 #[tauri::command]
@@ -3774,6 +3971,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
         }
     }
 
+    clear_rb_cache(); // Invalidate after file operations
     Ok(result)
 }
 
@@ -3876,9 +4074,8 @@ fn consolidation_preview(source: String) -> Result<ConsolidationPreview, String>
     let mut all_tracks: Vec<TrackInfo> = Vec::new();
 
     if source == "rekordbox" {
-        if let Some(xml_path) = find_rekordbox_xml(&home) {
-            let parsed = parse_rekordbox_xml(&xml_path);
-            for t in parsed.tracks {
+        if let Some(data) = get_rekordbox_data(&home) {
+            for t in data.tracks {
                 if !t.file_path.is_empty() {
                     all_tracks.push(TrackInfo {
                         title: t.name,
@@ -4166,6 +4363,7 @@ fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: Sta
         }
     }
 
+    clear_rb_cache(); // Invalidate after consolidation
     Ok(result)
 }
 

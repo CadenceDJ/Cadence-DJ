@@ -527,11 +527,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
       // Single-pass analysis — Rust emits granular progress across 6 phases
       const finalCounts = await invoke<HealthCounts>("analyze_libraries");
-      setHealthCounts(finalCounts);
 
-      // Pause at 100% so user sees it before switching to done
+      // Pause at 100% so user sees completion before switching to done
       setScanState({ status: "running", progress: 100, phase: "Complete" });
       await new Promise(r => setTimeout(r, 800));
+
+      // Set counts AFTER the visual pause — prevents sidebar from showing counts
+      // while the scan ring is still animating to completion
+      setHealthCounts(finalCounts);
       setScanState({ status: "done", progress: 100, phase: "Complete" });
       const total = Object.values(finalCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
       toast.success(`Analysis complete — ${total} issue${total !== 1 ? "s" : ""} found`);

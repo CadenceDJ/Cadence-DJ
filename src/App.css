@@ -47,6 +47,7 @@ html {
   border-radius: 12px;
   overflow: hidden;
   transform: translateZ(0);  /* containing block for fixed descendants */
+  background: var(--bg-base, #07070d); /* solid bg prevents flash during screen transitions */
 }
 
 /* ── Screen transition wrapper ─────────────────────────── */

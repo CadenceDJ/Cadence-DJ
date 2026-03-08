@@ -54,8 +54,11 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
     if (busy) return;
     setBusy(true);
     playAllowSound();
-    await onAllow();
-    setBusy(false);
+    try {
+      await onAllow();
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (

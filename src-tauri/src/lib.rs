@@ -3986,18 +3986,14 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
 
         // Re-encrypt
         if let Err(e) = encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path) {
-            let _ = std::fs::remove_file(&plain_path);
-            let _ = std::fs::remove_file(&reencrypted_path);
-            let _ = std::fs::remove_dir(&tmp_dir);
+            let _ = std::fs::remove_dir_all(&tmp_dir);
             return Err(e);
         }
 
         // Verify the re-encrypted DB
         if let Err(e) = verify_encrypted_db(&sqlcipher_bin, &reencrypted_path) {
             // Cleanup decrypted DB before propagating the error
-            let _ = std::fs::remove_file(&plain_path);
-            let _ = std::fs::remove_file(&reencrypted_path);
-            let _ = std::fs::remove_dir(&tmp_dir);
+            let _ = std::fs::remove_dir_all(&tmp_dir);
             return Err(e);
         }
 
@@ -4006,9 +4002,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
             .map_err(|e| format!("replace master.db: {}", e))?;
 
         // Cleanup temp files
-        let _ = std::fs::remove_file(&plain_path);
-        let _ = std::fs::remove_file(&reencrypted_path);
-        let _ = std::fs::remove_dir(&tmp_dir);
+        let _ = std::fs::remove_dir_all(&tmp_dir);
     }
 
     Ok(result)

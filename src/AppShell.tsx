@@ -1238,16 +1238,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     <div className="sp-section">
                       <h3 className="sp-section-title">Manage</h3>
                       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` })}>
+                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` }).catch(() => {})}>
                           Devices & Transfers
                           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
                         </button>
-                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` })}>
+                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` }).catch(() => {})}>
                           Account Settings
                           <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
                         </button>
                         {plan === "free" && (
-                          <button className="acct-cta-btn" style={{ marginTop: 4 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/pricing` })}>
+                          <button className="acct-cta-btn" style={{ marginTop: 4 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/pricing` }).catch(() => {})}>
                             Upgrade Plan
                           </button>
                         )}

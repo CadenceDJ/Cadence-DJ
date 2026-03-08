@@ -1146,7 +1146,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     setRemoving(true);
     try {
       await invoke("trash_audio_files", {
-        request: { paths, source: activeLibrary === "all" ? "rekordbox" : activeLibrary, also_remove_refs: true }
+        request: { paths, source: activeLibrary === "all" ? "both" : activeLibrary, also_remove_refs: true }
       });
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectedIdxs(new Set());

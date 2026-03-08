@@ -56,25 +56,25 @@ function loadCachedProfile(): UserProfile | undefined {
   return undefined;
 }
 
-// NOTE: Refresh token stored in sessionStorage (not localStorage) so it doesn't
-// persist across app restarts — forces re-auth on relaunch for security.
+// Refresh token persisted in localStorage so sessions survive app restarts.
+// Tauri's webview localStorage is sandboxed to the app — not shared with browsers.
 // TODO: Replace with OS keychain integration (e.g. keyring crate on Rust side)
-// for proper secure credential storage that survives restarts.
+// for proper secure credential storage.
 function persistRefreshToken(token: string) {
-  try { sessionStorage.setItem(REFRESH_KEY, token); } catch { /* non-fatal */ }
+  try { localStorage.setItem(REFRESH_KEY, token); } catch { /* non-fatal */ }
 }
 
 function loadRefreshToken(): string | null {
   try {
-    // Check sessionStorage first (current), then localStorage (migration from old installs)
-    const session = sessionStorage.getItem(REFRESH_KEY);
-    if (session) return session;
-    // Migrate from localStorage if present, then remove from localStorage
+    // Check localStorage first, then sessionStorage (migrate old installs)
     const local = localStorage.getItem(REFRESH_KEY);
-    if (local) {
-      sessionStorage.setItem(REFRESH_KEY, local);
-      localStorage.removeItem(REFRESH_KEY);
-      return local;
+    if (local) return local;
+    // Migrate from sessionStorage if present (old behavior)
+    const session = sessionStorage.getItem(REFRESH_KEY);
+    if (session) {
+      localStorage.setItem(REFRESH_KEY, session);
+      sessionStorage.removeItem(REFRESH_KEY);
+      return session;
     }
     return null;
   } catch { return null; }

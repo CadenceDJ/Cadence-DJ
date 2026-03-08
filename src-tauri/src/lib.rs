@@ -147,7 +147,7 @@ fn set_entitlement_token(
 /// Reset Rust-side entitlements to free (called on sign-out).
 #[tauri::command]
 fn reset_entitlement_state(state: State<'_, EntitlementState>) {
-    let mut lock = state.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut lock = state.0.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *lock = VerifiedPlan::default();
 }
 
@@ -526,7 +526,7 @@ fn find_rekordbox_xml(home: &str) -> Option<String> {
 static RB_DATA_CACHE: std::sync::Mutex<Option<RbXmlResult>> = std::sync::Mutex::new(None);
 
 fn clear_rb_cache() {
-    let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *cache = None;
 }
 
@@ -545,7 +545,7 @@ fn clear_cache() {
 fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
     // Check cache first
     {
-        let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         if let Some(ref data) = *cache {
             return Some(data.clone());
         }
@@ -559,7 +559,7 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
 
     // Cache the result
     if let Some(ref data) = result {
-        let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         *cache = Some(data.clone());
     }
 
@@ -992,7 +992,7 @@ static ACTIVE_LIBRARY_FILTER: Mutex<String> = Mutex::new(String::new());
 
 #[tauri::command]
 fn set_active_library_filter(source: String) {
-    let mut s = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *s = source;
     // Clear cache so drilldowns pick up the new filter
     clear_health_track_cache();
@@ -1000,7 +1000,7 @@ fn set_active_library_filter(source: String) {
 
 #[tauri::command]
 fn set_quality_threshold(threshold: i64) {
-    let mut t = QUALITY_THRESHOLD.lock().unwrap_or_else(|e| e.into_inner());
+    let mut t = QUALITY_THRESHOLD.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *t = threshold.clamp(128, 1024);
 }
 
@@ -1137,7 +1137,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
     }
 
     // Filter by active library selection
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
     if lib_filter == "rekordbox" {
         all_tracks.retain(|t| t.source == "rekordbox");
     } else if lib_filter == "serato" {
@@ -1364,7 +1364,7 @@ static HEALTH_TRACK_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
 
 /// Clear the cached health tracks (call when starting a new analysis).
 fn clear_health_track_cache() {
-    let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *cache = None;
 }
 
@@ -1372,7 +1372,7 @@ fn clear_health_track_cache() {
 /// Results are cached so repeated drilldown clicks are instant.
 fn collect_all_health_tracks() -> Vec<HealthTrack> {
     {
-        let cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        let cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         if let Some(ref cached) = *cache {
             return cached.clone();
         }
@@ -1425,7 +1425,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     }
 
     // Filter by active library selection
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
     if lib_filter == "rekordbox" {
         all.retain(|t| t.source == "rekordbox");
     } else if lib_filter == "serato" {
@@ -1433,7 +1433,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     }
 
     // Store in cache
-    let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *cache = Some(all.clone());
 
     all
@@ -1515,7 +1515,7 @@ fn get_stale_tracks() -> Vec<HealthTrack> {
 #[tauri::command]
 fn get_metadata_issues() -> Vec<HealthTrack> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
     let mut rb_map: std::collections::HashMap<String, HealthTrack> = std::collections::HashMap::new();
     let mut issues: Vec<HealthTrack> = Vec::new();
 
@@ -1734,7 +1734,7 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
     tauri::async_runtime::spawn_blocking(move || {
     let t0 = std::time::Instant::now();
     let home = std::env::var("HOME").unwrap_or_default();
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
 
     // ── Collect all tracks from both libraries (same as analyze_libraries) ──
     struct RawTrack {

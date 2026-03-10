@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
@@ -59,7 +59,49 @@ export interface PlaylistResultRaw {
   memberships: Record<string, string[]>;
 }
 
-export default function App() {
+// ── Error Boundary ───────────────────────────────────────
+class ErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error("[ErrorBoundary]", error, info.componentStack);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{
+          display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+          height: "100vh", background: "#07070d", color: "#fff", fontFamily: "Plus Jakarta Sans, sans-serif",
+          gap: 16, padding: 32, textAlign: "center",
+        }}>
+          <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong</h2>
+          <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>An unexpected error occurred.</p>
+          <button
+            onClick={() => window.location.reload()}
+            style={{
+              marginTop: 8, padding: "10px 28px", borderRadius: 999,
+              background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
+              color: "#fff", border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer",
+            }}
+          >
+            Reload
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function AppInner() {
   // If we already booted this process, skip splash + onboarding entirely on remount
   const alreadyOnboarded = _hasBooted || !!localStorage.getItem("cadence_onboarded");
   const [ready,          setReady]          = useState(_hasBooted);
@@ -298,5 +340,13 @@ export default function App() {
       {showSplash && <div style={{ position: "fixed", inset: 0, background: "#07070d", zIndex: 999 }} />}
       {nextScreen}
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
   );
 }

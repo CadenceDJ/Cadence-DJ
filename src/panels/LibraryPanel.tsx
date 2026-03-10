@@ -693,6 +693,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   });
   const deckDragRef = useRef<{ startY: number; startH: number } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioEndedRef = useRef<(() => void) | null>(null);
   const animRef  = useRef<number>(0);
   const waveClickRef = useRef<HTMLDivElement>(null);
   const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
@@ -943,7 +944,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   }, [deck?.playing]);
 
   useEffect(() => () => {
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    if (audioRef.current) {
+      if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
+      audioRef.current.pause(); audioRef.current = null;
+    }
+    audioEndedRef.current = null;
   }, []);
 
   // ── Source selection ──
@@ -1113,6 +1118,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     return sortTracks(base, sortCol, sortDir);
   }, [search, sortCol, sortDir, sourceList]);
 
+  // Clear selection when the filtered list changes (sort, search, or source change)
+  useEffect(() => {
+    setSelectedIdx(null);
+    setSelectedIdxs(new Set());
+  }, [search, sortCol, sortDir, sourceList]);
+
   const rowH = prefs.trackDensity === "compact" ? 28 : prefs.trackDensity === "spacious" ? 48 : 36;
 
   // Virtual scrolling — only render visible rows + buffer
@@ -1147,7 +1158,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     if (deckRef.current?.track?.file_path === track.file_path && deckRef.current?.track?.seed === track.seed) return;
 
     // Cancel previous audio + animation
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    if (audioRef.current) {
+      if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
+      audioRef.current.pause(); audioRef.current = null;
+    }
+    audioEndedRef.current = null;
     cancelAnimationFrame(animRef.current);
 
     // "Latest wins" — bump counter; stale results will be ignored
@@ -1169,7 +1184,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         const audio = new Audio();
         audio.src = convertFileSrc(track.file_path);
         audio.preload = "auto";
-        audio.addEventListener("ended", () => setDeck(prev => prev ? { ...prev, playing: false, currentTime: 0 } : prev));
+        const onEnded = () => setDeck(prev => prev ? { ...prev, playing: false, currentTime: 0 } : prev);
+        audio.addEventListener("ended", onEnded);
+        audioEndedRef.current = onEnded;
         audioRef.current = audio;
       } catch {}
     } else {
@@ -1192,7 +1209,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   }, [deck]);
 
   const ejectDeck = useCallback(() => {
-    if (audioRef.current) { audioRef.current.pause(); audioRef.current = null; }
+    if (audioRef.current) {
+      if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
+      audioRef.current.pause(); audioRef.current = null;
+    }
+    audioEndedRef.current = null;
     cancelAnimationFrame(animRef.current);
     ++deckRequestRef.current;  // invalidate any in-flight waveform request
     setDeck(null);

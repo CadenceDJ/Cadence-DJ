@@ -454,6 +454,7 @@ export default function StoresPanel() {
     loadStatus();
 
     // Tauri fires "deep-link-oauth" when macOS delivers cadence://oauth/callback?code=...
+    let aborted = false;
     let unlisten: (() => void) | null = null;
     listen<string>("deep-link-oauth", async (event) => {
       const url = event.payload;
@@ -499,9 +500,10 @@ export default function StoresPanel() {
       } catch (err) {
         if (import.meta.env.DEV) console.error("Deep-link parse error:", err);
       }
-    }).then(fn => { unlisten = fn; });
+    }).then(fn => { if (aborted) fn(); else unlisten = fn; });
 
     return () => {
+      aborted = true;
       Object.values(pollTimers.current).forEach(clearInterval);
       if (unlisten) unlisten();
     };

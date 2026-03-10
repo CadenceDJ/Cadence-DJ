@@ -581,6 +581,19 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
 
 /// Read rekordbox master.db via sqlcipher. Returns None if sqlcipher not installed
 /// or master.db not found.
+/// Guard that removes a temp file (and its parent dir) on drop, including panics.
+struct TempFileGuard(String);
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&self.0)
+                .parent()
+                .unwrap_or(std::path::Path::new("")),
+        );
+    }
+}
+
 fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
     let sqlcipher_bin = find_sqlcipher()?;
     let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
@@ -592,6 +605,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
     let backup_dir = format!("{}/Music/Cadence/Backups/.tmp-rb-read", home);
     let _ = std::fs::create_dir_all(&backup_dir);
     let plain_path = format!("{}/master_plain_read.db", backup_dir);
+    let _temp_guard = TempFileGuard(plain_path.clone());
 
     // Decrypt
     if let Err(e) = decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path) {
@@ -729,9 +743,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
         Ok(RbXmlResult { tracks, playlists })
     })();
 
-    // Cleanup temp file
-    let _ = std::fs::remove_file(&plain_path);
-    let _ = std::fs::remove_dir(&backup_dir); // only removes if empty
+    // Cleanup handled by _temp_guard on drop (including panics)
 
     match result {
         Ok(data) => {
@@ -3278,10 +3290,41 @@ fn restore_serato_backup(backup_dir: String) -> Result<serde_json::Value, String
     }))
 }
 
+/// Prune old timestamped backups, keeping the `keep` most recent.
+/// `prefix` matches directory/file names that start with it (e.g. "serato-", "rekordbox-", "cadence-backup-").
+fn prune_backups(backup_root: &str, prefix: &str, keep: usize) {
+    let dir = std::path::Path::new(backup_root);
+    if !dir.exists() {
+        return;
+    }
+    let items = match std::fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    let mut matches: Vec<(String, std::path::PathBuf)> = Vec::new();
+    for entry in items.flatten() {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name.starts_with(prefix) {
+            matches.push((name, entry.path()));
+        }
+    }
+    // Sort by name descending — timestamp in the name ensures lexicographic = chronological
+    matches.sort_by(|a, b| b.0.cmp(&a.0));
+    // Remove everything past the keep threshold
+    for (_name, path) in matches.into_iter().skip(keep) {
+        if path.is_dir() {
+            let _ = std::fs::remove_dir_all(&path);
+        } else {
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+}
+
 /// Back up Serato files into ~/Music/Cadence/Backups/serato-<ts>/
 fn backup_serato(home: &str) -> Result<String, String> {
     let ts = timestamp_slug();
-    let backup_dir = format!("{}/Music/Cadence/Backups/serato-{}", home, ts);
+    let backup_root = format!("{}/Music/Cadence/Backups", home);
+    let backup_dir = format!("{}/serato-{}", backup_root, ts);
     std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
 
     let serato_root = format!("{}/Music/_Serato_", home);
@@ -3305,13 +3348,16 @@ fn backup_serato(home: &str) -> Result<String, String> {
             std::path::Path::new(&format!("{}/Subcrates", backup_dir)),
         )?;
     }
+    // Auto-prune: keep 10 most recent serato backups
+    prune_backups(&backup_root, "serato-", 10);
     Ok(backup_dir)
 }
 
 /// Back up Rekordbox files into ~/Music/Cadence/Backups/rekordbox-<ts>/
 fn backup_rekordbox(home: &str) -> Result<String, String> {
     let ts = timestamp_slug();
-    let backup_dir = format!("{}/Music/Cadence/Backups/rekordbox-{}", home, ts);
+    let backup_root = format!("{}/Music/Cadence/Backups", home);
+    let backup_dir = format!("{}/rekordbox-{}", backup_root, ts);
     std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
 
     let rb_root = format!("{}/Library/Pioneer/rekordbox", home);
@@ -3322,6 +3368,8 @@ fn backup_rekordbox(home: &str) -> Result<String, String> {
                 .map_err(|e| format!("copy {}: {}", fname, e))?;
         }
     }
+    // Auto-prune: keep 10 most recent rekordbox backups
+    prune_backups(&backup_root, "rekordbox-", 10);
     Ok(backup_dir)
 }
 
@@ -3350,6 +3398,8 @@ fn backup_cadence_snapshot(
         serde_json::to_string_pretty(&snapshot).unwrap_or_default(),
     )
     .map_err(|e| format!("write snapshot: {}", e))?;
+    // Auto-prune: keep 10 most recent cadence snapshot backups
+    prune_backups(&backup_dir, "cadence-backup-", 10);
     Ok(snapshot_path)
 }
 
@@ -3547,6 +3597,8 @@ fn encode_utf16be(s: &str) -> Vec<u8> {
     for unit in s.encode_utf16() {
         buf.extend_from_slice(&unit.to_be_bytes());
     }
+    buf.push(0);
+    buf.push(0);
     buf
 }
 
@@ -3903,6 +3955,7 @@ fn decrypt_master_db(
 
 /// Re-encrypt plain SQLite → encrypted DB using sqlcipher CLI.
 /// `compat` must match the format used by the original DB (from decrypt_master_db).
+#[allow(dead_code)]
 fn encrypt_master_db(
     sqlcipher_bin: &str,
     plain_path: &str,
@@ -3943,6 +3996,7 @@ fn encrypt_master_db(
 }
 
 /// Verify the re-encrypted DB can be read with the key.
+#[allow(dead_code)]
 fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str, compat: &str) -> Result<(), String> {
     let sql = format!(
         "{}PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
@@ -4031,65 +4085,57 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
         }
     }
 
-    // 3. Decrypt master.db → modify → re-encrypt → verify
+    // 3. In-place sqlcipher CLI execution on master.db (no decrypt/re-encrypt roundtrip)
     let sqlcipher_bin = find_sqlcipher()
         .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
     let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
     if std::path::Path::new(&master_db).exists() {
-        let tmp_dir = format!("{}/Music/Cadence/Backups/.tmp-rb-edit", home);
-        std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir tmp: {}", e))?;
-        let plain_path = format!("{}/master_plain.db", tmp_dir);
-        let reencrypted_path = format!("{}/master_reencrypted.db", tmp_dir);
+        let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
 
-        // Decrypt (returns compat pragma string for re-encryption)
-        let compat = decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path)?;
-
-        // Modify the decrypted DB
-        {
-            let conn = rusqlite::Connection::open(&plain_path)
-                .map_err(|e| format!("open decrypted: {}", e))?;
-            for p in &paths_set {
-                // Remove from djmdContent (main tracks table)
-                // First get content IDs for cascade
-                let content_ids: Vec<String> = {
-                    let mut stmt = conn
-                        .prepare("SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE")
-                        .map_err(|e| format!("prepare: {}", e))?;
-                    stmt.query_map([p.as_str()], |row| row.get::<_, String>(0))
-                        .map(|rows| rows.flatten().collect())
-                        .unwrap_or_default()
-                };
-                for cid in &content_ids {
-                    // Remove playlist memberships
-                    let _ =
-                        conn.execute("DELETE FROM djmdSongPlaylist WHERE ContentID = ?1", [cid]);
-                    // Remove cue points
-                    let _ = conn.execute("DELETE FROM djmdCue WHERE ContentID = ?1", [cid]);
-                    // Remove the content entry itself
-                    let _ = conn.execute("DELETE FROM djmdContent WHERE ID = ?1", [cid]);
-                }
-            }
+        // Build DELETE statements for each path.
+        // Use subqueries so cascade deletes (playlist memberships, cue points)
+        // and content removal all happen in a single sqlcipher invocation.
+        let mut delete_stmts: Vec<String> = Vec::new();
+        for p in &paths_set {
+            let escaped = p.replace('\'', "''");
+            // Remove playlist memberships for matching content
+            delete_stmts.push(format!(
+                "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
+                escaped
+            ));
+            // Remove cue points for matching content
+            delete_stmts.push(format!(
+                "DELETE FROM djmdCue WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
+                escaped
+            ));
+            // Remove the content entries themselves
+            delete_stmts.push(format!(
+                "DELETE FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE;",
+                escaped
+            ));
         }
 
-        // Re-encrypt with same cipher format
-        if let Err(e) = encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path, &compat) {
-            let _ = std::fs::remove_dir_all(&tmp_dir);
-            return Err(e);
+        let full_sql = format!(
+            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT;",
+            compat,
+            RB_KEY,
+            delete_stmts.join(" ")
+        );
+
+        let r = std::process::Command::new(&sqlcipher_bin)
+            .arg(&master_db)
+            .arg(&full_sql)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .output()
+            .map_err(|e| format!("sqlcipher exec: {}", e))?;
+
+        if !r.status.success() {
+            let stderr = String::from_utf8_lossy(&r.stderr);
+            return Err(format!("Rekordbox track removal failed: {}", stderr));
         }
 
-        // Verify the re-encrypted DB
-        if let Err(e) = verify_encrypted_db(&sqlcipher_bin, &reencrypted_path, &compat) {
-            // Cleanup decrypted DB before propagating the error
-            let _ = std::fs::remove_dir_all(&tmp_dir);
-            return Err(e);
-        }
-
-        // Replace the original master.db with the re-encrypted version
-        std::fs::copy(&reencrypted_path, &master_db)
-            .map_err(|e| format!("replace master.db: {}", e))?;
-
-        // Cleanup temp files
-        let _ = std::fs::remove_dir_all(&tmp_dir);
+        clear_rb_cache();
     }
 
     Ok(result)
@@ -4685,10 +4731,14 @@ fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResu
     }
 
     let not_found = paths_set.len().saturating_sub(updated);
+    let mut errors: Vec<String> = Vec::new();
+    if request.rating.is_some() {
+        errors.push("Rating not supported in Serato database".to_string());
+    }
     Ok(PublishTagsResult {
         updated,
         not_found,
-        errors: vec![],
+        errors,
     })
 }
 

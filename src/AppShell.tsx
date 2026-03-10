@@ -16,6 +16,7 @@ import PrepPanel from "./panels/PrepPanel";
 import BackupsPanel from "./panels/BackupsPanel";
 import SettingsPanel from "./panels/SettingsPanel";
 import { useToast } from "./components/Toast";
+import Commander from "./components/Commander";
 import TooltipSystem from "./components/TooltipSystem";
 import type { TooltipId } from "./lib/tooltips";
 import type { Playlist, PlaylistTree } from "./types/playlist";
@@ -130,20 +131,6 @@ const VIEW_TITLES: Record<string, string> = {
   "settings": "Settings",
 };
 
-/* ── Quick Jump menu config ──────────────────────────── */
-const QUICK_MENU = [
-  { section: "Go To", items: [
-    { label: "All Tracks",       id: "library-all" as ActiveView },
-    { label: "Library Health",   id: "library-health" as ActiveView,  shortcut: "⇧⌘H" },
-    { label: "Duplicates",       id: "health-duplicates" as ActiveView },
-    { label: "File Consolidator",id: "organize" as ActiveView },
-    { label: "Music Stores",     id: "stores" as ActiveView },
-  ]},
-  { section: "Actions", items: [
-    { label: "Run Full Analysis", id: "_analyze" as any },
-    { label: "Settings",          id: "_settings" as any, shortcut: "⌘," },
-  ]},
-];
 
 /* ── Health tray items ────────────────────────────────── */
 const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: keyof HealthCounts; color: string }[] = [
@@ -174,6 +161,7 @@ function BarsLogo({ size = 26 }: { size?: number }) {
 export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onFirstRunDone, topTracks = [], preloadedTracks, preloadedPlaylists }: Props) {
   const [view, setView]             = useState<ActiveView>("library-health");
   const [search, setSearch]         = useState("");
+  const [showStats, setShowStats]   = useState(false);
   const [quickOpen, setQuickOpen]   = useState(false);
   const [dismissedTooltipIds, setDismissedTooltipIds] = useState<TooltipId[]>(prefs.dismissedTooltipIds ?? []);
   const [settingsTheme, setSettingsTheme] = useState<"dark" | "light" | "auto">(prefs.theme ?? "auto");
@@ -375,12 +363,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     });
   }, []);
 
-  // Close quick menu / health menu on outside click
+  // Close health menu on outside click (Commander handles its own closing)
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setQuickOpen(false);
       if (healthMenuRef.current && !healthMenuRef.current.contains(e.target as Node)) setHealthOpen(false);
-      // Account tray handles its own outside-click
     };
     document.addEventListener("mousedown", handleClick);
     return () => document.removeEventListener("mousedown", handleClick);
@@ -634,6 +620,21 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         e.preventDefault();
         handleStartScan();
         return;
+      }
+
+      // Cmd+1/2/3 — Switch source
+      if (meta && !e.shiftKey && !inInput) {
+        if (e.key === "1") { e.preventDefault(); setActiveLib("all"); if (!isLibraryView) setView("library-all"); return; }
+        if (e.key === "2") { e.preventDefault(); setActiveLib("rekordbox"); if (!isLibraryView) setView("library-all"); return; }
+        if (e.key === "3") { e.preventDefault(); setActiveLib("serato"); if (!isLibraryView) setView("library-all"); return; }
+      }
+
+      // Cmd+Shift shortcuts — navigation
+      if (meta && e.shiftKey && !inInput) {
+        if (e.key === "S") { e.preventDefault(); setView("stores" as ActiveView); return; }
+        if (e.key === "O") { e.preventDefault(); setView("organize" as ActiveView); return; }
+        if (e.key === "B") { e.preventDefault(); setView("backups" as ActiveView); return; }
+        if (e.key === "D") { e.preventDefault(); setView("health-duplicates"); return; }
       }
     };
 
@@ -924,33 +925,30 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </div>
           )}
 
-          {/* Quick Jump */}
+          {/* Insights button — library views only */}
+          {isLibraryView && (
+            <button className={`insights-btn${showStats ? " insights-btn-active" : ""}`} onClick={() => setShowStats(s => !s)}>
+              <span className="insights-icon">◈</span> Insights
+            </button>
+          )}
+
+          {/* Quick Jump — opens Commander palette */}
           <div className="quick-wrap" ref={menuRef}>
             <button className="quick-btn" onClick={() => setQuickOpen(!quickOpen)}>
               ⌘ Jump To <span className="kbd">⌘K</span>
             </button>
-            {quickOpen && (
-              <div className="quick-drop">
-                {QUICK_MENU.map(s => (
-                  <div key={s.section}>
-                    <div className="quick-section">{s.section}</div>
-                    {s.items.map(it => (
-                      <button key={it.id} className="quick-item"
-                        onClick={() => {
-                          if (it.id === "_settings") setView("settings" as ActiveView);
-                          else if (it.id === "_analyze") { handleStartScan(); }
-                          else if (!String(it.id).startsWith("_")) setView(it.id);
-                          setQuickOpen(false);
-                        }}>
-                        <span className="quick-item-label">{it.label}</span>
-                        {it.shortcut && <span className="quick-shortcut">{it.shortcut}</span>}
-                      </button>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            )}
           </div>
+          <Commander
+            open={quickOpen}
+            onClose={() => setQuickOpen(false)}
+            onNavigate={(v) => setView(v)}
+            onStartScan={handleStartScan}
+            onOpenJobQueue={() => {}}
+            onSwitchSource={(source) => {
+              setActiveLib(source);
+              if (!view.startsWith("library-")) setView("library-all");
+            }}
+          />
 
           {/* Health tray — CleanMyMac-style slide-out */}
           <div className="health-quick-wrap" ref={healthMenuRef}>
@@ -1104,6 +1102,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               preloadedTracks={preloadedTracks}
               playlistCount={playlists.filter(p => p.kind === "playlist" && (activeLib === "all" || (activeLib === "rekordbox" ? p.source === "rekordbox" : p.source === "serato"))).length}
               totalLibraryTracks={totalTracks}
+              showStats={showStats}
+              onCloseStats={() => setShowStats(false)}
             />
           </div>
         ) : view === "library-health" ? (
@@ -1303,7 +1303,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v0.7.0</span>
+            <span className="app-statusbar-version">Cadence v0.7.1</span>
           </div>
         )}
       </div>

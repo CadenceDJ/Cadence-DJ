@@ -255,7 +255,7 @@ export default function SettingsPanel({ theme: _, onThemeChange: _otc, defaultSo
           <h3 className="sp-section-title">About</h3>
           <div className="sp-about">
             <span className="sp-about-name">Cadence</span>
-            <span className="sp-about-version">v0.7.0</span>
+            <span className="sp-about-version">v0.7.1</span>
           </div>
         </div>
       </div>

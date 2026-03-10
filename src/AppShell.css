@@ -410,49 +410,36 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   color: var(--text-2); transition: all 0.15s; white-space: nowrap;
 }
 .quick-btn:hover { background: var(--bg-glass-hover); color: var(--text-1); }
+/* ── Insights button ─────────────────────────────────── */
+.insights-btn {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 14px; height: 32px; border-radius: 8px;
+  border: 1px solid rgba(232,169,62,0.2);
+  background: linear-gradient(135deg, rgba(232,169,62,0.06), rgba(216,92,116,0.06));
+  cursor: pointer;
+  font-family: var(--font); font-size: 12px; font-weight: 600;
+  color: var(--text-2); transition: all 0.2s; white-space: nowrap;
+}
+.insights-icon {
+  background: linear-gradient(135deg, #E8A93E, #D85C74);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text; font-size: 13px;
+}
+.insights-btn:hover {
+  background: linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.12));
+  border-color: rgba(232,169,62,0.3);
+  color: var(--text-1);
+}
+.insights-btn-active {
+  background: linear-gradient(135deg, rgba(232,169,62,0.18), rgba(216,92,116,0.18));
+  border-color: rgba(216,92,116,0.35);
+  color: var(--text-1);
+  box-shadow: 0 0 12px rgba(216,92,116,0.1);
+}
 .quick-btn .kbd {
   font-size: 10px; padding: 1px 5px; border-radius: 4px;
   background: var(--bg-glass); color: var(--text-4);
 }
-.quick-drop {
-  position: absolute; top: calc(100% + 8px); right: 0; width: 240px;
-  background: var(--bg-surface); border: 1px solid var(--border-glass-strong);
-  border-radius: 14px; padding: 6px 0;
-  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
-  box-shadow: 0 16px 48px rgba(0,0,0,0.4), 0 0 0 0.5px rgba(255,255,255,0.04) inset;
-  animation: fadeSlideUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) both; z-index: 50;
-}
-.quick-section {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.1em; color: var(--text-4);
-  padding: 8px 14px 4px;
-}
-.quick-item {
-  display: flex; align-items: center;
-  width: 100%; padding: 6px 14px; border: none; background: none;
-  cursor: pointer; font-family: var(--font); font-size: 13px; font-weight: 500;
-  color: var(--text-2); transition: all 0.1s; gap: 10px;
-  border-radius: 0;
-}
-.quick-item:hover { background: var(--bg-glass-hover); color: var(--text-1); }
-.quick-item:focus-visible {
-  outline: 2px solid var(--accent-pink); outline-offset: -2px;
-  border-radius: 6px;
-}
-.quick-item.active {
-  color: var(--text-1); background: var(--bg-glass);
-}
-.quick-item-icon {
-  width: 20px; text-align: center; flex-shrink: 0;
-  font-size: 12px; opacity: 0.7;
-}
-.quick-item-label { flex: 1; text-align: left; }
-.quick-count {
-  font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums;
-  color: var(--text-3); min-width: 18px; text-align: right;
-}
-.quick-shortcut { font-size: 11px; color: var(--text-4); margin-left: auto; }
-
 /* ── Track count pill ──────────────────────────────────── */
 .topbar-pill {
   padding: 6px 12px; height: 32px; border-radius: 8px; font-size: 12px; font-weight: 600;

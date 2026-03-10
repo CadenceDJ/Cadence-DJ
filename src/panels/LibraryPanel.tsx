@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
 import type { RawLibraryTrack } from "../App";
@@ -149,6 +150,8 @@ interface Props {
   preloadedTracks?: RawLibraryTrack[] | null;  // pre-fetched raw tracks from App.tsx splash
   playlistCount?: number;              // total playlists for active library
   totalLibraryTracks?: number;         // total tracks in active library (from detection)
+  showStats?: boolean;
+  onCloseStats?: () => void;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -511,7 +514,7 @@ function SortArrow({ col, sortCol, sortDir }: { col: string; sortCol: string; so
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading }: Props) {
+export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats }: Props) {
   const toast = useToast();
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
@@ -568,6 +571,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
   // Track info slide-out
   const [infoTrack, setInfoTrack] = useState<Track | null>(null);
+
 
   // Deck state
   const [deck, setDeck] = useState<DeckState | null>(null);
@@ -888,6 +892,81 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     }
     return list;
   }, [allTracks, activeSourceKey, activeView, playlistFilter, membershipPaths]);
+
+  // ── Library stats ──
+  const stats = useMemo(() => {
+    const tracks = sourceList;
+    const total = tracks.length;
+    if (total === 0) return null;
+
+    // Genre distribution
+    const genres = new Map<string, number>();
+    for (const t of tracks) {
+      const g = t.genre?.trim() || "Unknown";
+      genres.set(g, (genres.get(g) || 0) + 1);
+    }
+    const topGenres = [...genres.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
+
+    // BPM distribution (buckets)
+    const bpmBuckets = new Map<string, number>();
+    let bpmMin = Infinity, bpmMax = 0, bpmCount = 0;
+    for (const t of tracks) {
+      const bpm = parseFloat(t.bpm);
+      if (!isNaN(bpm) && bpm > 0) {
+        bpmMin = Math.min(bpmMin, bpm);
+        bpmMax = Math.max(bpmMax, bpm);
+        bpmCount++;
+        const bucket = `${Math.floor(bpm / 10) * 10}–${Math.floor(bpm / 10) * 10 + 9}`;
+        bpmBuckets.set(bucket, (bpmBuckets.get(bucket) || 0) + 1);
+      }
+    }
+    const topBpmBuckets = [...bpmBuckets.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+    // Key distribution
+    const keys = new Map<string, number>();
+    for (const t of tracks) {
+      const k = t.key?.trim();
+      if (k) keys.set(k, (keys.get(k) || 0) + 1);
+    }
+    const topKeys = [...keys.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10);
+
+    // Format/quality breakdown
+    const formats = new Map<string, number>();
+    for (const t of tracks) {
+      const fmt = t.quality || t.fileType || "Unknown";
+      formats.set(fmt, (formats.get(fmt) || 0) + 1);
+    }
+    const topFormats = [...formats.entries()].sort((a, b) => b[1] - a[1]);
+
+    // Source split
+    let rbCount = 0, srCount = 0, bothCount = 0;
+    for (const t of tracks) {
+      if (t.source === "rb+sr") bothCount++;
+      else if (t.source === "rb") rbCount++;
+      else if (t.source === "sr") srCount++;
+    }
+
+    // Total duration
+    let totalSecs = 0;
+    for (const t of tracks) {
+      if (t.duration) {
+        const parts = t.duration.split(":").map(Number);
+        if (parts.length === 2) totalSecs += parts[0] * 60 + parts[1];
+        else if (parts.length === 3) totalSecs += parts[0] * 3600 + parts[1] * 60 + parts[2];
+      }
+    }
+    const totalHrs = Math.floor(totalSecs / 3600);
+    const totalMins = Math.floor((totalSecs % 3600) / 60);
+
+    return {
+      total, topGenres, topBpmBuckets,
+      bpmMin: bpmCount > 0 ? Math.round(bpmMin) : null,
+      bpmMax: bpmCount > 0 ? Math.round(bpmMax) : null,
+      topKeys, topFormats,
+      rbCount, srCount, bothCount,
+      totalHrs, totalMins,
+    };
+  }, [sourceList]);
 
   // DEV-only: membership matching diagnostics
   useEffect(() => {
@@ -1383,7 +1462,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     }
                   }}
                   onContextMenu={(e) => { e.preventDefault(); setSelectedIdx(i); if (!selectedIdxs.has(i)) setSelectedIdxs(new Set([i])); setCtxMenu({ x: e.clientX, y: e.clientY, track: t, idx: i }); }}
-                  onDoubleClick={() => loadTrackIntoDeck(t)}
+                  onDoubleClick={() => setInfoTrack(t)}
                   draggable
                   onDragStart={e => handleRowDragStart(e, t)}
                 >
@@ -1421,19 +1500,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             <span>{playlistCount} playlists</span>
           </>
         )}
-        {/* Selection actions */}
         {selectedIdxs.size > 0 && (
           <>
             <div className="lp-statusbar-divider"/>
             <span className="lp-statusbar-sel">{selectedIdxs.size} selected</span>
-            <button className="lp-statusbar-action" onClick={() => {
-              const tracks = getSelectedTracks();
-              if (tracks.length > 0) setRemoveDialog({ tracks, action: "refs" });
-            }}>Remove</button>
-            <button className="lp-statusbar-action lp-statusbar-action-danger" onClick={() => {
-              const tracks = getSelectedTracks();
-              if (tracks.length > 0) setRemoveDialog({ tracks, action: "both" });
-            }}>Trash</button>
           </>
         )}
         <div className="lp-statusbar-spacer"/>
@@ -1443,7 +1513,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
         {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
         <div className="lp-statusbar-divider"/>
-        <span>Cadence v0.7.0</span>
+        <span>Cadence v0.7.1</span>
       </div>
 
       {/* ══ COLUMN PICKER (right-click overlay) ══ */}
@@ -1489,6 +1559,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <div className="lp-ctx-divider"/>
           <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
             Track Info
+          </button>
+          <button className="lp-ctx-item" onClick={() => {
+            const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
+            if (path) revealItemInDir(path).catch(() => {});
+            setCtxMenu(null);
+          }}>
+            Reveal in Finder
           </button>
         </div>
       )}
@@ -1659,6 +1736,106 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 {removing ? "Working…" : "Remove from both libraries & trash files"}
               </button>
               <button className="lp-dialog-btn-cancel" onClick={() => setCrossRefDialog(null)} disabled={removing}>Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══ LIBRARY STATS OVERLAY ══ */}
+      {showStats && stats && (
+        <div className="lp-stats-overlay" onClick={() => onCloseStats?.()}>
+          <div className="lp-stats-panel" onClick={e => e.stopPropagation()}>
+            <div className="lp-stats-header">
+              <span className="lp-stats-title">Library Insights</span>
+              <button className="lp-stats-close" onClick={() => onCloseStats?.()}>✕</button>
+            </div>
+
+            <div className="lp-stats-grid">
+              {/* Summary */}
+              <div className="lp-stats-card lp-stats-summary">
+                <div className="lp-stats-card-title">Overview</div>
+                <div className="lp-stats-big-number">{stats.total.toLocaleString()}</div>
+                <div className="lp-stats-big-label">tracks</div>
+                <div className="lp-stats-meta">
+                  {stats.totalHrs > 0 && <span>{stats.totalHrs}h {stats.totalMins}m total</span>}
+                  {stats.bpmMin && <span>{stats.bpmMin}–{stats.bpmMax} BPM</span>}
+                </div>
+                {(stats.rbCount > 0 || stats.srCount > 0) && (
+                  <div className="lp-stats-sources">
+                    {stats.rbCount > 0 && <span className="lp-stats-src-rb">rekordbox {stats.rbCount}</span>}
+                    {stats.srCount > 0 && <span className="lp-stats-src-sr">Serato {stats.srCount}</span>}
+                    {stats.bothCount > 0 && <span className="lp-stats-src-both">Both {stats.bothCount}</span>}
+                  </div>
+                )}
+              </div>
+
+              {/* Genres */}
+              <div className="lp-stats-card">
+                <div className="lp-stats-card-title">Top Genres</div>
+                <div className="lp-stats-bars">
+                  {stats.topGenres.slice(0, 6).map(([genre, count]) => (
+                    <div key={genre} className="lp-stats-bar-row">
+                      <span className="lp-stats-bar-label">{genre}</span>
+                      <div className="lp-stats-bar-track">
+                        <div className="lp-stats-bar-fill lp-stats-bar-genre"
+                          style={{ width: `${(count / stats.topGenres[0][1]) * 100}%` }} />
+                      </div>
+                      <span className="lp-stats-bar-count">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* BPM */}
+              <div className="lp-stats-card">
+                <div className="lp-stats-card-title">BPM Range</div>
+                <div className="lp-stats-bars">
+                  {stats.topBpmBuckets.map(([bucket, count]) => (
+                    <div key={bucket} className="lp-stats-bar-row">
+                      <span className="lp-stats-bar-label">{bucket}</span>
+                      <div className="lp-stats-bar-track">
+                        <div className="lp-stats-bar-fill lp-stats-bar-bpm"
+                          style={{ width: `${(count / stats.topBpmBuckets[0][1]) * 100}%` }} />
+                      </div>
+                      <span className="lp-stats-bar-count">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Keys */}
+              <div className="lp-stats-card">
+                <div className="lp-stats-card-title">Top Keys</div>
+                <div className="lp-stats-bars">
+                  {stats.topKeys.slice(0, 8).map(([key, count]) => (
+                    <div key={key} className="lp-stats-bar-row">
+                      <span className="lp-stats-bar-label" style={{ color: camelotColor(key) }}>{key}</span>
+                      <div className="lp-stats-bar-track">
+                        <div className="lp-stats-bar-fill"
+                          style={{ width: `${(count / stats.topKeys[0][1]) * 100}%`, background: camelotColor(key) }} />
+                      </div>
+                      <span className="lp-stats-bar-count">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Formats */}
+              <div className="lp-stats-card">
+                <div className="lp-stats-card-title">Formats</div>
+                <div className="lp-stats-bars">
+                  {stats.topFormats.slice(0, 5).map(([fmt, count]) => (
+                    <div key={fmt} className="lp-stats-bar-row">
+                      <span className="lp-stats-bar-label">{fmt}</span>
+                      <div className="lp-stats-bar-track">
+                        <div className="lp-stats-bar-fill lp-stats-bar-format"
+                          style={{ width: `${(count / stats.topFormats[0][1]) * 100}%` }} />
+                      </div>
+                      <span className="lp-stats-bar-count">{count}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         </div>

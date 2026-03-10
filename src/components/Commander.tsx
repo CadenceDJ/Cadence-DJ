@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { ActiveView } from "../AppShell";
+import "./Commander.css";
 
 // ── Types ─────────────────────────────────────────────────────
 export interface CommandItem {
@@ -19,6 +20,7 @@ interface CommanderProps {
   onNavigate:     (view: ActiveView) => void;
   onStartScan:    () => void;
   onOpenJobQueue: () => void;
+  onSwitchSource?: (source: "all" | "rekordbox" | "serato") => void;
 }
 
 // ── SVG Icons ─────────────────────────────────────────────────
@@ -97,10 +99,40 @@ const IconQueue = () => (
     <line x1="2" y1="9.5" x2="8" y2="9.5"/>
   </svg>
 );
+const IconFolder = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2 3.5h3.5l1.5 1.5H12a.5.5 0 01.5.5v5a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5z"/>
+  </svg>
+);
+const IconStore = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M1.5 5.5V12h11V5.5"/>
+    <path d="M1 2.5h12l-1 3H2L1 2.5z"/>
+    <path d="M5.5 8.5h3v3.5h-3z"/>
+  </svg>
+);
+const IconBackup = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 10.5V3.5M7 3.5L4.5 6M7 3.5L9.5 6"/>
+    <path d="M2 9v2.5a1 1 0 001 1h8a1 1 0 001-1V9"/>
+  </svg>
+);
+const IconDisc = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4">
+    <circle cx="7" cy="7" r="5.5"/>
+    <circle cx="7" cy="7" r="1.5"/>
+  </svg>
+);
+const IconGear = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="7" cy="7" r="2"/>
+    <path d="M7 1.5v1M7 11.5v1M1.5 7h1M11.5 7h1M3.2 3.2l.7.7M10.1 10.1l.7.7M10.1 3.9l.7-.7M3.2 10.8l.7-.7"/>
+  </svg>
+);
 
 // ── Commander ─────────────────────────────────────────────────
 export default function Commander({
-  open, onClose, onNavigate, onStartScan, onOpenJobQueue,
+  open, onClose, onNavigate, onStartScan, onOpenJobQueue, onSwitchSource,
 }: CommanderProps) {
   const [query,        setQuery]        = useState("");
   const [selectedIdx,  setSelectedIdx]  = useState(0);
@@ -171,6 +203,46 @@ export default function Commander({
       keywords: ["stale","unplayed","unused","neglected"],
       action: () => { onNavigate("health-orphans"); onClose(); },
     },
+    // Tools
+    {
+      id: "nav-organize",  label: "File Consolidator", subtitle: "Organize files by artist folder",
+      icon: <IconFolder />, iconColor: "blue", category: "Navigate",
+      keywords: ["organize","consolidate","move","files","folders","artist"],
+      action: () => { onNavigate("organize" as ActiveView); onClose(); },
+    },
+    {
+      id: "nav-stores",    label: "Music Stores",      subtitle: "Browse and buy tracks",
+      icon: <IconStore />, iconColor: "green", category: "Navigate",
+      keywords: ["stores","buy","purchase","beatport","bandcamp","juno"],
+      action: () => { onNavigate("stores" as ActiveView); onClose(); },
+    },
+    {
+      id: "nav-backups",   label: "Backups",            subtitle: "Library backup snapshots",
+      icon: <IconBackup />, iconColor: "blue", category: "Navigate",
+      keywords: ["backups","backup","snapshot","restore","save"],
+      action: () => { onNavigate("backups" as ActiveView); onClose(); },
+    },
+    // Sources
+    ...(onSwitchSource ? [
+      {
+        id: "source-all",  label: "All Libraries",    subtitle: "Show tracks from all sources",
+        icon: <IconDisc />, iconColor: "neutral" as const, category: "Sources",
+        keywords: ["all","libraries","combined","everything"],
+        action: () => { onSwitchSource("all"); onClose(); },
+      },
+      {
+        id: "source-rb",   label: "rekordbox",        subtitle: "Show rekordbox tracks only",
+        icon: <IconDisc />, iconColor: "amber" as const, category: "Sources",
+        keywords: ["rekordbox","rb","pioneer"],
+        action: () => { onSwitchSource("rekordbox"); onClose(); },
+      },
+      {
+        id: "source-sr",   label: "Serato",           subtitle: "Show Serato tracks only",
+        icon: <IconDisc />, iconColor: "blue" as const, category: "Sources",
+        keywords: ["serato","sr","rane"],
+        action: () => { onSwitchSource("serato"); onClose(); },
+      },
+    ] : []),
     // Actions
     {
       id: "action-scan",   label: "Scan Library",     subtitle: "Run a full health scan",
@@ -184,7 +256,13 @@ export default function Commander({
       keywords: ["jobs","queue","running","progress","tasks"],
       action: () => { onOpenJobQueue(); onClose(); },
     },
-  ], [onNavigate, onClose, onStartScan, onOpenJobQueue]);
+    {
+      id: "action-settings", label: "Settings",       subtitle: "App preferences and configuration",
+      icon: <IconGear />, iconColor: "neutral", category: "Actions",
+      keywords: ["settings","preferences","config","options"],
+      action: () => { onNavigate("settings" as ActiveView); onClose(); },
+    },
+  ], [onNavigate, onClose, onStartScan, onOpenJobQueue, onSwitchSource]);
 
   // ── Filtered results ────────────────────────────────────────
   const filtered = useMemo(() => {

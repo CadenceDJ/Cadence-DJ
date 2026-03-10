@@ -5,7 +5,6 @@ import "./LibraryHealth.css";
 
 /* ── Props ── */
 interface Props {
-  onBack: () => void;
   counts: HealthCounts;
   scan: ScanState;
   onStartScan: () => void;
@@ -16,6 +15,7 @@ interface Props {
 interface Module {
   key: keyof HealthCounts;
   label: string;
+  desc: string;
   icon: string;
   color: string;
   view: ActiveView;
@@ -26,39 +26,45 @@ interface Module {
 
 const MODULES: Module[] = [
   {
-    key: "missingFiles", label: "Missing Files", icon: "\u26A0", color: "#ef4444",
+    key: "missingFiles", label: "Missing Files", desc: "Find tracks with broken or moved file paths",
+    icon: "\u26A0", color: "#ef4444",
     view: "health-missing-files", scanLabel: "Checking file references...",
-action: "Locate Files",
+    action: "Locate Files",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} unresolved` : "All files found",
   },
   {
-    key: "duplicates", label: "Duplicates", icon: "\u29C9", color: "#E8A93E",
+    key: "duplicates", label: "Duplicates", desc: "Detect duplicate tracks across your libraries",
+    icon: "\u29C9", color: "#E8A93E",
     view: "health-duplicates", scanLabel: "Comparing track groups...",
-action: "Clean Up",
+    action: "Clean Up",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} duplicate groups` : "No duplicates",
   },
   {
-    key: "quality", label: "Low Quality", icon: "\u25BD", color: "#D85C74",
+    key: "quality", label: "Low Quality", desc: "Flag tracks below your bitrate threshold",
+    icon: "\u25BD", color: "#D85C74",
     view: "health-quality", scanLabel: "Evaluating audio quality...",
-action: "Review",
+    action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass",
   },
   {
-    key: "missingTags", label: "Missing Tags", icon: "\u2298", color: "#6656B2",
+    key: "missingTags", label: "Missing Tags", desc: "Spot gaps in artist, title, genre, and key",
+    icon: "\u2298", color: "#6656B2",
     view: "health-missing-tags", scanLabel: "Scanning metadata fields...",
-action: "Fix Tags",
+    action: "Fix Tags",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged",
   },
   {
-    key: "orphans", label: "Stale Tracks", icon: "\u25C7", color: "#00d4ff",
+    key: "orphans", label: "Stale Tracks", desc: "Find tracks no longer in any playlist or crate",
+    icon: "\u25C7", color: "#00d4ff",
     view: "health-orphans", scanLabel: "Checking for stale tracks...",
-action: "Review",
+    action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} stale` : "No stale tracks",
   },
   {
-    key: "metadata", label: "Sync Conflicts", icon: "⇄", color: "#C47AAC",
+    key: "metadata", label: "Sync Conflicts", desc: "Compare metadata between rekordbox and Serato",
+    icon: "⇄", color: "#C47AAC",
     view: "health-metadata", scanLabel: "Checking sync conflicts...",
-action: "Review",
+    action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} conflicts` : "Libraries in sync",
   },
 ];
@@ -90,7 +96,7 @@ function ModuleIcon({ icon, size = 16 }: { icon: string; size?: number }) {
   return <>{icon}</>;
 }
 
-export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNavigate }: Props) {
+export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }: Props) {
   /* ── Raw scan state ── */
   const rawDone = scan.status === "done";
   const rawRunning = scan.status === "running";
@@ -209,16 +215,6 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
       <div className="th-bg" />
 
       <div className="th-well">
-        <div className="th-topbar">
-          <button className="th-back" onClick={onBack} title="Back to library">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <path d="M10 3L5 8L10 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </button>
-          <span className="th-topbar-title">Library Health</span>
-          <div className="th-topbar-right" />
-        </div>
-
         <div className="th-body">
 
           {/* ═══ IDLE ═══ */}
@@ -241,8 +237,8 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
                 </div>
                 <h1 className="th-hero-title">Library Health</h1>
                 <p className="th-hero-desc">
-                  Deep-scan your entire collection for missing files, duplicates,
-                  quality issues, and metadata problems.
+                  Run a full diagnostic across every track in your collection.
+                  Six checks, one scan, zero guesswork.
                 </p>
                 <button className="th-cta" onClick={onStartScan}>
                   Analyze Library
@@ -256,6 +252,7 @@ export default function LibraryHealth({ onBack, counts, scan, onStartScan, onNav
                       <div className="th-card-icon"><ModuleIcon icon={m.icon} /></div>
                       <span className="th-card-label">{m.label}</span>
                     </div>
+                    <span className="th-card-desc">{m.desc}</span>
                   </div>
                 ))}
               </div>

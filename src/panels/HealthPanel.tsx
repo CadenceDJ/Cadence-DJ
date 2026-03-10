@@ -426,7 +426,7 @@ function HealthDrilldown({ activeView, onBack }: {
     s === "rekordbox" ? "RB" : s === "serato" ? "SR" : s === "orphan" ? "File" : s;
 
   return (
-    <div className="hp-drill-view">
+    <div className="hp-drill-view" style={{ "--drill-color": cfg.color } as React.CSSProperties}>
       <div className="hp-drill-header">
         <button className="hp-drill-back" onClick={onBack}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -509,9 +509,11 @@ function HealthDrilldown({ activeView, onBack }: {
                 return (
                   <div key={bitrate} className={`hp-drill-bitrate-seg hp-drill-bitrate-seg--${cls}`}
                     style={{ flex: pct }}
-                    title={`${bitrate} kbps — ${count} track${count !== 1 ? "s" : ""}`}
                   >
                     <span className="hp-drill-bitrate-label">{bitrate}</span>
+                    <div className="hp-drill-bitrate-tooltip">
+                      {bitrate} kbps — {count.toLocaleString()} track{count !== 1 ? "s" : ""}
+                    </div>
                   </div>
                 );
               })}

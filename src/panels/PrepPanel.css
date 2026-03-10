@@ -1,4 +1,7 @@
-/* PrepPanel — Coming Soon */
+/* ═══════════════════════════════════════════════════════════
+   CADENCE — PrepPanel.css
+   AI-Powered Prep · Coming Soon · Premium glass
+   ═══════════════════════════════════════════════════════════ */
 
 .pp-root {
   display: flex;
@@ -8,6 +11,18 @@
   height: 100%;
   background: var(--bg-base);
   overflow-y: auto;
+  position: relative;
+}
+
+/* Ambient brand glow */
+.pp-root::before {
+  content: "";
+  position: absolute; inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 600px 350px at 50% 15%, rgba(102,86,178,0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 300px at 25% 70%, rgba(232,169,62,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 400px 300px at 75% 65%, rgba(216,92,116,0.04) 0%, transparent 60%);
 }
 
 /* ── Glass container ── */
@@ -20,28 +35,51 @@
   width: 100%;
   max-width: 580px;
   margin: 0 auto;
-  padding: 64px 32px;
+  padding: 56px 32px;
+  position: relative;
+  z-index: 1;
+  animation: ppFadeUp 0.5s ease both;
+}
+
+@keyframes ppFadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .pp-icon {
   width: 56px;
   height: 56px;
   border-radius: 16px;
-  background: linear-gradient(135deg, rgba(232,169,62,0.15), rgba(216,92,116,0.18), rgba(102,86,178,0.15));
-  border: 1px solid rgba(255,255,255,0.07);
+  background: linear-gradient(135deg, rgba(232,169,62,0.14), rgba(216,92,116,0.16), rgba(102,86,178,0.14));
+  border: 1px solid rgba(255,255,255,0.08);
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 28px;
-  color: var(--accent-pink);
+  margin-bottom: 24px;
+  color: rgba(216,92,116,0.85);
+  box-shadow:
+    0 0 24px rgba(216,92,116,0.08),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+}
+
+.pp-badge {
+  display: inline-flex; align-items: center;
+  padding: 4px 12px; border-radius: 999px;
+  font-size: 10px; font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  background: linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.14));
+  border: 1px solid rgba(216,92,116,0.18);
+  color: rgba(216,92,116,0.85);
+  margin-bottom: 16px;
 }
 
 .pp-title {
   font-family: var(--font);
   font-weight: 800;
   font-size: 26px;
-  color: var(--text-1);
-  letter-spacing: -0.3px;
+  color: rgba(255,255,255,0.92);
+  letter-spacing: -0.03em;
   margin-bottom: 12px;
   text-align: center;
 }
@@ -50,7 +88,7 @@
   font-family: var(--font);
   font-weight: 400;
   font-size: 14px;
-  color: var(--text-3);
+  color: rgba(255,255,255,0.40);
   line-height: 1.65;
   text-align: center;
   max-width: 420px;
@@ -67,21 +105,29 @@
 }
 
 .pp-feature-card {
-  background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.07);
+  background: rgba(255,255,255,0.025);
+  border: 1px solid rgba(255,255,255,0.06);
   border-radius: 14px;
   backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   padding: 24px 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 14px;
-  transition: border-color 0.2s, background 0.2s;
+  transition: all 0.25s ease;
+  box-shadow:
+    0 1px 2px rgba(0,0,0,0.12),
+    inset 0 1px 0 rgba(255,255,255,0.04);
 }
 
 .pp-feature-card:hover {
   border-color: rgba(255,255,255,0.12);
-  background: rgba(255,255,255,0.05);
+  background: rgba(255,255,255,0.045);
+  transform: translateY(-2px);
+  box-shadow:
+    0 8px 24px rgba(0,0,0,0.18),
+    inset 0 1px 0 rgba(255,255,255,0.06);
 }
 
 .pp-feature-icon {
@@ -92,28 +138,42 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  border: 1px solid transparent;
+  transition: box-shadow 0.25s;
 }
 
 .pp-feature-icon--key {
   background: rgba(232,169,62,0.12);
-  color: var(--accent-orange);
+  border-color: rgba(232,169,62,0.10);
+  color: #E8A93E;
+}
+.pp-feature-card:hover .pp-feature-icon--key {
+  box-shadow: 0 0 14px rgba(232,169,62,0.18);
 }
 
 .pp-feature-icon--energy {
   background: rgba(216,92,116,0.12);
-  color: var(--accent-pink);
+  border-color: rgba(216,92,116,0.10);
+  color: #D85C74;
+}
+.pp-feature-card:hover .pp-feature-icon--energy {
+  box-shadow: 0 0 14px rgba(216,92,116,0.18);
 }
 
 .pp-feature-icon--setlist {
   background: rgba(102,86,178,0.12);
-  color: var(--accent-purple);
+  border-color: rgba(102,86,178,0.10);
+  color: #6656B2;
+}
+.pp-feature-card:hover .pp-feature-icon--setlist {
+  box-shadow: 0 0 14px rgba(102,86,178,0.18);
 }
 
 .pp-feature-name {
   font-family: var(--font);
-  font-weight: 600;
+  font-weight: 700;
   font-size: 13px;
-  color: var(--text-2);
+  color: rgba(255,255,255,0.75);
   text-align: center;
 }
 
@@ -121,7 +181,7 @@
   font-family: var(--font);
   font-weight: 400;
   font-size: 12px;
-  color: var(--text-4);
+  color: rgba(255,255,255,0.32);
   text-align: center;
   line-height: 1.55;
 }
@@ -137,22 +197,28 @@
 .pp-cta {
   padding: 13px 44px;
   border-radius: 999px;
-  border: 1px solid rgba(216,92,116,0.25);
-  background: linear-gradient(135deg, rgba(232,169,62,0.30), rgba(216,92,116,0.35), rgba(102,86,178,0.30));
+  border: 1px solid rgba(216,92,116,0.28);
+  background: linear-gradient(135deg, rgba(232,169,62,0.18), rgba(216,92,116,0.22), rgba(102,86,178,0.18));
   color: rgba(255,255,255,0.92);
   font-family: var(--font);
   font-weight: 700;
   font-size: 14px;
-  letter-spacing: 0.3px;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: 0 4px 20px rgba(216,92,116,0.12);
-  transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow:
+    0 4px 20px rgba(216,92,116,0.12),
+    inset 0 1px 0 rgba(255,255,255,0.06);
+  transition: all 0.25s ease;
 }
 
 .pp-cta:hover {
-  background: linear-gradient(135deg, rgba(232,169,62,0.45), rgba(216,92,116,0.50), rgba(102,86,178,0.45));
-  border-color: rgba(216,92,116,0.55);
-  box-shadow: 0 6px 28px rgba(216,92,116,0.30), 0 0 0 1px rgba(255,255,255,0.06) inset;
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
+  border-color: rgba(216,92,116,0.6);
+  box-shadow:
+    0 6px 32px rgba(216,92,116,0.30),
+    inset 0 0 0 1px rgba(255,255,255,0.08);
   color: #fff;
   transform: translateY(-1px);
 }
@@ -166,10 +232,10 @@
   font-family: var(--font);
   font-weight: 500;
   font-size: 13px;
-  color: var(--text-4);
+  color: rgba(255,255,255,0.35);
   padding: 10px 28px;
   border-radius: 999px;
-  background: rgba(255,255,255,0.03);
+  background: rgba(255,255,255,0.025);
   border: 1px solid rgba(255,255,255,0.06);
 }
 
@@ -186,18 +252,50 @@
 /* ══════════════════════════════════════════════════════════
    LIGHT THEME — PrepPanel overrides
    ══════════════════════════════════════════════════════════ */
+[data-theme="light"] .pp-root::before {
+  background:
+    radial-gradient(ellipse 600px 350px at 50% 15%, rgba(102,86,178,0.06) 0%, transparent 70%),
+    radial-gradient(ellipse 400px 300px at 25% 70%, rgba(232,169,62,0.03) 0%, transparent 60%),
+    radial-gradient(ellipse 400px 300px at 75% 65%, rgba(216,92,116,0.03) 0%, transparent 60%);
+}
 [data-theme="light"] .pp-feature-card {
   background: rgba(0,0,0,0.02);
   border-color: rgba(0,0,0,0.06);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.06);
 }
 [data-theme="light"] .pp-feature-card:hover {
-  border-color: rgba(0,0,0,0.1);
-  background: rgba(0,0,0,0.04);
+  border-color: rgba(0,0,0,0.10);
+  background: rgba(0,0,0,0.03);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.08);
 }
 [data-theme="light"] .pp-icon {
   border-color: rgba(0,0,0,0.06);
 }
+[data-theme="light"] .pp-badge {
+  background: linear-gradient(135deg, rgba(232,169,62,0.08), rgba(216,92,116,0.10));
+  border-color: rgba(216,92,116,0.15);
+}
 [data-theme="light"] .pp-plan-note {
   background: rgba(0,0,0,0.03);
   border-color: rgba(0,0,0,0.06);
+  color: rgba(0,0,0,0.45);
+}
+[data-theme="light"] .pp-title {
+  color: rgba(0,0,0,0.88);
+}
+[data-theme="light"] .pp-subtitle {
+  color: rgba(0,0,0,0.45);
+}
+[data-theme="light"] .pp-feature-name {
+  color: rgba(0,0,0,0.72);
+}
+[data-theme="light"] .pp-feature-desc {
+  color: rgba(0,0,0,0.38);
+}
+[data-theme="light"] .pp-cta {
+  border-color: rgba(216,92,116,0.25);
+  color: rgba(0,0,0,0.85);
+}
+[data-theme="light"] .pp-cta:hover {
+  color: #fff;
 }

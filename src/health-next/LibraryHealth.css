@@ -23,16 +23,16 @@
   position: absolute; inset: 0;
   pointer-events: none; z-index: 0;
   background:
-    radial-gradient(ellipse 800px 450px at 50% 0%, rgba(102,86,178,0.06) 0%, transparent 70%),
-    radial-gradient(ellipse 500px 350px at 15% 80%, rgba(232,169,62,0.025) 0%, transparent 60%),
-    radial-gradient(ellipse 500px 350px at 85% 70%, rgba(216,92,116,0.025) 0%, transparent 60%);
+    radial-gradient(ellipse 700px 400px at 50% 20%, rgba(102,86,178,0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 500px 350px at 20% 70%, rgba(232,169,62,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 500px 350px at 80% 65%, rgba(216,92,116,0.04) 0%, transparent 60%);
 }
 
 /* ── Content well — the framed container (CleanMyMac-style) ── */
 .th-well {
   position: relative; z-index: 1;
   flex: 1;
-  margin: 0 16px 16px;
+  margin: 0 16px;
   border-radius: 16px;
   background: rgba(255,255,255,0.02);
   border: 1px solid rgba(255,255,255,0.06);
@@ -85,8 +85,8 @@
   display: flex; flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 0 24px;
-  gap: 0;
+  padding: 32px 24px 28px;
+  gap: 28px;
   animation: th-fade-in 0.4s ease both;
 }
 
@@ -163,52 +163,62 @@
 .th-hero {
   display: flex; flex-direction: column;
   align-items: center;
-  padding: 0 24px 16px;
+  padding: 0 24px;
   width: 100%;
   max-width: 520px;
 }
 .th-hero-icon {
   width: 56px; height: 56px;
   border-radius: 16px;
-  background: rgba(255,255,255,0.035);
-  border: 1px solid rgba(255,255,255,0.07);
+  background: linear-gradient(135deg, rgba(232,169,62,0.14), rgba(216,92,116,0.16), rgba(102,86,178,0.14));
+  border: 1px solid rgba(255,255,255,0.08);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   display: flex; align-items: center; justify-content: center;
-  margin-bottom: 14px;
-  box-shadow: 0 2px 12px rgba(0,0,0,0.15), inset 0 1px 0 rgba(255,255,255,0.06);
+  margin-bottom: 18px;
+  box-shadow:
+    0 0 24px rgba(216,92,116,0.08),
+    0 2px 12px rgba(0,0,0,0.15),
+    inset 0 1px 0 rgba(255,255,255,0.06);
 }
-.th-hero-icon svg { opacity: 0.75; transform: scale(1.2); }
+.th-hero-icon svg { opacity: 0.85; transform: scale(1.2); }
 .th-hero-title {
-  font-size: 22px; font-weight: 800;
+  font-size: 24px; font-weight: 800;
   letter-spacing: -0.03em;
-  margin-bottom: 6px;
+  margin-bottom: 8px;
   text-align: center;
-  color: rgba(255,255,255,0.92);
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 .th-hero-desc {
-  font-size: 13px; color: rgba(255,255,255,0.35);
-  text-align: center; line-height: 1.55;
-  max-width: 340px; margin-bottom: 20px;
+  font-size: 13px; color: rgba(255,255,255,0.40);
+  text-align: center; line-height: 1.6;
+  max-width: 360px; margin-bottom: 24px;
 }
 .th-cta {
-  padding: 11px 36px;
+  padding: 13px 44px;
   border-radius: 999px;
-  border: 1px solid rgba(216,92,116,0.22);
-  background: linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.14), rgba(102,86,178,0.12));
+  border: 1px solid rgba(216,92,116,0.30);
+  background: linear-gradient(135deg, rgba(232,169,62,0.18), rgba(216,92,116,0.22), rgba(102,86,178,0.18));
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  color: rgba(255,255,255,0.88);
+  color: rgba(255,255,255,0.92);
   font-family: var(--font);
-  font-size: 13px; font-weight: 600;
+  font-size: 14px; font-weight: 700;
   cursor: pointer; letter-spacing: 0.01em;
-  box-shadow: 0 2px 16px rgba(216,92,116,0.10), inset 0 1px 0 rgba(255,255,255,0.06);
-  transition: background 0.2s, border-color 0.2s, transform 0.15s, box-shadow 0.2s;
+  box-shadow:
+    0 4px 20px rgba(216,92,116,0.14),
+    0 0 0 0.5px rgba(255,255,255,0.06) inset,
+    0 1px 0 rgba(255,255,255,0.08) inset;
+  transition: all 0.25s ease;
 }
 .th-cta:hover {
-  background: linear-gradient(135deg, rgba(232,169,62,0.45), rgba(216,92,116,0.50), rgba(102,86,178,0.45));
-  border-color: rgba(216,92,116,0.55);
-  box-shadow: 0 6px 28px rgba(216,92,116,0.30), 0 0 0 1px rgba(255,255,255,0.06) inset;
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
+  border-color: rgba(216,92,116,0.6);
+  box-shadow:
+    0 6px 32px rgba(216,92,116,0.30),
+    0 0 0 1px rgba(255,255,255,0.08) inset;
   color: #fff;
   transform: translateY(-1px);
 }
@@ -232,9 +242,8 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   width: 100%;
-  max-width: 580px;
+  max-width: 520px;
   align-self: center;
-  margin-top: 8px;
 }
 
 /* ── Module card (shared across all states) ───────────── */
@@ -248,17 +257,20 @@
   padding: 16px 12px 14px;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
-  gap: 8px;
-  min-height: 82px;
+  gap: 6px;
+  min-height: 100px;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: default;
   overflow: hidden;
 }
 .th-card:hover {
-  background: rgba(255,255,255,0.05);
+  background: color-mix(in srgb, var(--cc) 4%, rgba(255,255,255,0.04));
   border-color: rgba(255,255,255,0.11);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 16px rgba(0,0,0,0.2);
+  border-top-color: color-mix(in srgb, var(--cc) 40%, transparent);
+  transform: translateY(-2px);
+  box-shadow:
+    0 6px 20px color-mix(in srgb, var(--cc) 8%, rgba(0,0,0,0.18)),
+    inset 0 1px 0 rgba(255,255,255,0.05);
 }
 .th-card-head {
   display: flex; flex-direction: column;
@@ -292,16 +304,20 @@
   transition: all 0.3s;
 }
 .th-card-desc {
-  font-size: 11.5px; color: var(--text-4);
-  line-height: 1.4; margin-top: 4px;
-  opacity: 0;
-  transition: opacity 0.3s;
+  font-size: 10.5px; color: rgba(255,255,255,0.28);
+  line-height: 1.45; margin-top: 2px;
+  text-align: center;
+  transition: color 0.3s;
+}
+.th-card--muted:hover .th-card-desc {
+  color: rgba(255,255,255,0.38);
 }
 
 /* Muted idle state — glass with subtle module color in icon */
 .th-card--muted {
-  background: rgba(255,255,255,0.02);
+  background: color-mix(in srgb, var(--cc) 2%, rgba(255,255,255,0.02));
   border-color: rgba(255,255,255,0.06);
+  border-top: 2px solid color-mix(in srgb, var(--cc) 22%, transparent);
   box-shadow:
     0 1px 2px rgba(0,0,0,0.15),
     inset 0 1px 0 rgba(255,255,255,0.04),
@@ -666,7 +682,11 @@
 [data-theme="light"] .th-body::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
 
 /* Hero text */
-[data-theme="light"] .th-hero-title { color: rgba(0,0,20,0.88); }
+[data-theme="light"] .th-hero-title {
+  background: linear-gradient(135deg, #c4872a, #b8445a, #5040a0);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
 [data-theme="light"] .th-hero-desc { color: rgba(0,0,20,0.4); }
 [data-theme="light"] .th-hero-icon {
   background: rgba(0,0,0,0.04);
@@ -717,6 +737,8 @@
 }
 [data-theme="light"] .th-card--muted .th-card-label { color: rgba(0,0,20,0.4); }
 [data-theme="light"] .th-card--muted:hover .th-card-label { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .th-card-desc { color: rgba(0,0,20,0.25); }
+[data-theme="light"] .th-card--muted:hover .th-card-desc { color: rgba(0,0,20,0.35); }
 
 /* Vinyl — light version */
 [data-theme="light"] .th-vinyl-disc {

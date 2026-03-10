@@ -1,7 +1,9 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import "./OrganizePanel.css";
 import UpgradeGate from "../components/UpgradeGate";
+import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -57,24 +59,6 @@ const ConflictIcon = () => <svg width="11" height="11" viewBox="0 0 11 11" fill=
 
 // ── Library source cards ───────────────────────────────────────────────────
 
-function RekordboxLogo() {
-  return (
-    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-      <rect width="32" height="32" rx="8" fill="#E8052A"/>
-      <circle cx="16" cy="16" r="8" stroke="white" strokeWidth="2" fill="none"/>
-      <circle cx="16" cy="16" r="2.5" fill="white"/>
-    </svg>
-  );
-}
-
-function SeratoLogo() {
-  return (
-    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-      <rect width="32" height="32" rx="8" fill="#1A1A2E"/>
-      <path d="M8 20 Q12 12 16 16 Q20 20 24 12" stroke="#00C9FF" strokeWidth="2.5" strokeLinecap="round" fill="none"/>
-    </svg>
-  );
-}
 
 // ── Component ──────────────────────────────────────────────────────────────
 
@@ -85,6 +69,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const [result,      setResult]      = useState<OrgResult | null>(null);
   const [filter,      setFilter]      = useState<Filter>("all");
   const [progress,    setProgress]    = useState(0);
+  const [phase,       setPhase]       = useState("");
   const [errMsg,      setErrMsg]      = useState<string | null>(null);
 
   // Per-track conflict resolutions: { trackId: resolution }
@@ -92,10 +77,10 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // "Apply same to all remaining conflicts"
   const [applyAll,    setApplyAll]    = useState<ConflictResolution | null>(null);
 
-  // Timer ref for progress interval — cleared on unmount to prevent leaks
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Unlisten ref for progress events — cleaned on unmount
+  const unlistenRef = useRef<(() => void) | null>(null);
   useEffect(() => {
-    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+    return () => { unlistenRef.current?.(); };
   }, []);
 
   // ── Helpers ──────────────────────────────────────────────────────────────
@@ -143,9 +128,15 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   async function handleOrganize() {
     if (!preview) return;
-    setStage("moving"); setProgress(0);
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => setProgress(p => Math.min(p + Math.random() * 3 + 1, 95)), 350);
+    setStage("moving"); setProgress(0); setPhase("");
+
+    // Listen for real progress from backend
+    unlistenRef.current?.();
+    const unlisten = await listen<{ phase: string; progress: number }>("organize-progress", (event) => {
+      setProgress(event.payload.progress);
+      setPhase(event.payload.phase);
+    });
+    unlistenRef.current = unlisten;
 
     // Build conflict_resolutions: use per-track or fallback to "rename"
     const conflictMap: Record<string, string> = {};
@@ -157,11 +148,13 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       const data = await invoke<OrgResult>("consolidation_execute", {
         request: { source, conflict_resolutions: conflictMap },
       });
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      unlisten();
+      unlistenRef.current = null;
       setProgress(100); setResult(data); setStage("done");
       if (data.flagged_no_artist > 0) onUnknownArtistsFlagged(data.flagged_no_artist);
     } catch (e) {
-      if (timerRef.current) { clearInterval(timerRef.current); timerRef.current = null; }
+      unlisten();
+      unlistenRef.current = null;
       setErrMsg(String(e)); setStage("ready");
     }
   }
@@ -229,7 +222,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               role="option"
               aria-selected={source === "rekordbox"}
             >
-              <RekordboxLogo />
+              <RekordboxLogo size={32} />
               <div className="org-source-card-info">
                 <div className="org-source-card-name">rekordbox</div>
                 <div className="org-source-card-desc">Pioneer DJ library</div>
@@ -244,7 +237,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               role="option"
               aria-selected={source === "serato"}
             >
-              <SeratoLogo />
+              <SeratoLogo size={32} />
               <div className="org-source-card-info">
                 <div className="org-source-card-name">Serato</div>
                 <div className="org-source-card-desc">Serato DJ library</div>
@@ -403,7 +396,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             <div className="org-progress-track">
               <div className="org-progress-fill" style={{width:`${progress}%`}}/>
             </div>
-            <div className="org-state-sub">Moving files and updating {source === "rekordbox" ? "rekordbox" : "Serato"} database</div>
+            <div className="org-state-sub">{phase || `Moving files and updating ${source === "rekordbox" ? "rekordbox" : "Serato"} database`}</div>
           </div>
         </div>
       )}

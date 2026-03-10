@@ -367,3 +367,83 @@
   background: rgba(0,0,0,0.04);
 }
 [data-theme="light"] .org-progress-track { background: rgba(0,0,0,0.06); }
+
+/* Source cards */
+[data-theme="light"] .org-source-card {
+  background: rgba(0,0,0,0.02);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .org-source-card:hover {
+  background: rgba(0,0,0,0.04);
+  border-color: rgba(0,0,0,0.10);
+}
+[data-theme="light"] .org-source-card.active {
+  border-color: rgba(216,92,116,0.25);
+  background: rgba(216,92,116,0.04);
+}
+
+/* Pile cards */
+[data-theme="light"] .org-pile-card {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+  color: rgba(0,0,20,0.45);
+}
+
+/* Dest visual */
+[data-theme="light"] .org-dest-visual {
+  background: rgba(0,0,0,0.02);
+  border-color: rgba(0,0,0,0.06);
+}
+
+/* Stats row */
+[data-theme="light"] .org-stat-n { color: rgba(0,0,20,0.75); }
+
+/* Ghost button */
+[data-theme="light"] .org-ghost-btn {
+  border-color: rgba(0,0,0,0.08);
+  color: rgba(0,0,20,0.50);
+}
+[data-theme="light"] .org-ghost-btn:hover {
+  background: rgba(0,0,0,0.04);
+  color: rgba(0,0,20,0.70);
+}
+
+/* Chip filters */
+[data-theme="light"] .org-chip {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .org-chip:hover {
+  background: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .org-chip.active {
+  background: rgba(216,92,116,0.08);
+  border-color: rgba(216,92,116,0.20);
+}
+
+/* Error bar */
+[data-theme="light"] .org-error-bar {
+  background: rgba(239,68,68,0.06);
+  border-color: rgba(239,68,68,0.12);
+}
+
+/* Conflict elements */
+[data-theme="light"] .org-conflict-banner {
+  background: rgba(239,68,68,0.04);
+  border-color: rgba(239,68,68,0.10);
+}
+[data-theme="light"] .org-conflict-btn {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.08);
+}
+[data-theme="light"] .org-conflict-btn.active {
+  background: rgba(232,169,62,0.10);
+  border-color: rgba(232,169,62,0.20);
+}
+
+/* Dest pill */
+[data-theme="light"] .org-dest-pill {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+  color: rgba(0,0,20,0.55);
+}

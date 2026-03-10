@@ -11,6 +11,7 @@ import HealthPanel from "./panels/HealthPanel";
 import LibraryHealth from "./health-next/LibraryHealth";
 import LibraryPanel from "./panels/LibraryPanel";
 import OrganizePanel from "./panels/OrganizePanel";
+import SyncPanel from "./panels/SyncPanel";
 import StoresPanel from "./panels/StoresPanel";
 import PrepPanel from "./panels/PrepPanel";
 import BackupsPanel from "./panels/BackupsPanel";
@@ -39,7 +40,7 @@ export type ActiveView =
   | "health-overview" | "health-duplicates" | "health-quality"
   | "health-missing-tags" | "health-missing-files" | "health-orphans"
   | "health-metadata" | "library-health"
-  | "organize" | "backups" | "stores" | "account" | "settings";
+  | "organize" | "sync" | "backups" | "stores" | "account" | "settings";
 
 export type ActiveLibrary = "all" | "rekordbox" | "serato";
 
@@ -97,6 +98,7 @@ const NAV_HEALTH_SUB: NavItem[] = [
 
 const NAV_TOOLS: NavItem[] = [
   { id: "organize",            label: "File Consolidator", icon: "⇄" },
+  { id: "sync",                label: "Library Sync",      icon: "⟷" },
   { id: "backups",             label: "Backups",           icon: "🛡" },
 ];
 
@@ -117,6 +119,7 @@ const VIEW_TITLES: Record<string, string> = {
   "prep-suggestions": "AI Suggestions",
   "prep-setlist": "Gig Prep",
   "organize": "File Consolidator",
+  "sync": "Library Sync",
   "backups": "Backups",
   "stores": "Music Stores",
   "library-health": "Library Health",
@@ -888,7 +891,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                                 e.preventDefault();
                                 setPlCtxMenu({
                                   x: e.clientX, y: e.clientY,
-                                  node: { id: cp.id, name: cp.name, source: "cadence" as any, parent_id: null, kind: "playlist", depth: 0 },
+                                  node: { id: cp.id, name: cp.name, source: "cadence", parent_id: null, kind: "playlist", depth: 0 },
                                   trackCount: cp.tracks.length,
                                 });
                               }}
@@ -1232,7 +1235,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         ) : view === "library-health" ? (
           <div className="content-bleed" key="panel-library-health">
             <LibraryHealth
-              onBack={() => setView("library-all")}
               counts={healthCounts}
               scan={scanState}
               onStartScan={handleStartScan}
@@ -1257,6 +1259,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             {view === "organize" && (
               <OrganizePanel onUnknownArtistsFlagged={(n) => setHealthCounts(prev => ({ ...prev, unknownArtists: prev.unknownArtists + n }))} />
             )}
+
+            {/* Library Sync */}
+            {view === "sync" && <SyncPanel />}
 
             {/* Backups */}
             {view === "backups" && <BackupsPanel />}
@@ -1504,7 +1509,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     playlistName: node.name, format: "m3u",
                   });
                   toast.success(`Exported to ${path.split("/").pop()}`);
-                } catch (e: any) {
+                } catch (e: unknown) {
                   if (!String(e).includes("cancelled")) toast.error(String(e));
                 }
               }}>
@@ -1519,14 +1524,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     playlistName: node.name, format: "csv",
                   });
                   toast.success(`Exported to ${path.split("/").pop()}`);
-                } catch (e: any) {
+                } catch (e: unknown) {
                   if (!String(e).includes("cancelled")) toast.error(String(e));
                 }
               }}>
                 Export as CSV
               </button>
               <div className="pl-ctx-divider"/>
-              <div className="pl-ctx-meta">{plCtxMenu.trackCount} track{plCtxMenu.trackCount !== 1 ? "s" : ""} · {(plCtxMenu.node.source as string) === "cadence" ? "Cadence" : plCtxMenu.node.source}</div>
+              <div className="pl-ctx-meta">{plCtxMenu.trackCount} track{plCtxMenu.trackCount !== 1 ? "s" : ""} · {plCtxMenu.node.source === "cadence" ? "Cadence" : plCtxMenu.node.source}</div>
             </>
           )}
           {/* Cadence playlist actions */}

@@ -16,9 +16,13 @@
 }
 .stores-title {
   font-size: 20px; font-weight: 800; letter-spacing: -0.02em;
+  display: flex; align-items: center;
+  background: linear-gradient(135deg, var(--accent-orange, #E8A93E), var(--accent-pink, #D85C74), var(--accent-purple, #6656B2));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
 }
 .stores-subtitle {
-  font-size: 13px; color: var(--text-3); margin-top: 3px;
+  font-size: 13px; color: rgba(255,255,255,0.40); margin-top: 3px;
 }
 .stores-header-pills { display: flex; gap: 6px; }
 .stores-header-pill {
@@ -116,8 +120,9 @@
   text-align: center; padding: 48px 20px 40px;
 }
 .stores-empty-label {
-  font-size: 17px; font-weight: 700; margin-bottom: 6px;
-  color: var(--text-1);
+  font-size: 17px; font-weight: 800; margin-bottom: 6px;
+  color: rgba(255,255,255,0.85);
+  letter-spacing: -0.02em;
 }
 .stores-empty-sub {
   font-size: 13px; color: var(--text-3); max-width: 340px;
@@ -226,8 +231,9 @@
 }
 .stores-connect-body { margin-bottom: 24px; }
 .stores-connect-title {
-  font-size: 17px; font-weight: 700; margin-bottom: 8px;
-  color: var(--text-1);
+  font-size: 17px; font-weight: 800; margin-bottom: 8px;
+  color: rgba(255,255,255,0.90);
+  letter-spacing: -0.02em;
 }
 .stores-connect-desc {
   font-size: 13px; color: var(--text-3); line-height: 1.55;
@@ -455,7 +461,10 @@
   text-align: center; padding: 48px 32px 40px;
 }
 .stores-ext-name {
-  font-size: 18px; font-weight: 700; margin-bottom: 8px;
+  font-size: 18px; font-weight: 800; margin-bottom: 8px;
+  letter-spacing: -0.02em;
+  /* Inline color is softened via opacity to avoid garish platform colors */
+  opacity: 0.75;
 }
 .stores-ext-desc {
   font-size: 13px; color: var(--text-3); line-height: 1.55;
@@ -705,6 +714,23 @@
 /* ══════════════════════════════════════════════════════════
    LIGHT THEME — StoresPanel overrides
    ══════════════════════════════════════════════════════════ */
+/* Title — keep gradient on light */
+[data-theme="light"] .stores-title {
+  opacity: 0.9;
+}
+[data-theme="light"] .stores-subtitle {
+  color: rgba(0,0,20,0.45);
+}
+[data-theme="light"] .stores-empty-label {
+  color: rgba(0,0,20,0.80);
+}
+[data-theme="light"] .stores-connect-title {
+  color: rgba(0,0,20,0.85);
+}
+[data-theme="light"] .stores-ext-name {
+  opacity: 0.85;
+}
+
 [data-theme="light"] .stores-header-pill {
   background: rgba(0,0,0,0.03);
   border-color: rgba(0,0,0,0.06);

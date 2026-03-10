@@ -1,0 +1,457 @@
+import { useState, useMemo, useRef, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
+import "./SyncPanel.css";
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+type Direction = "bidirectional" | "serato_to_rb" | "rb_to_serato";
+type Stage = "pick" | "scanning" | "preview" | "syncing" | "done";
+
+interface SyncTrackPreview {
+  file_path: string;
+  title: string;
+  artist: string;
+  bpm: string;
+  key: string;
+  genre: string;
+  source: string;
+  playlists: string[];
+  file_exists: boolean;
+}
+
+interface PlaylistSyncPreview {
+  source_name: string;
+  source_platform: string;
+  target_match: string | null;
+  track_count: number;
+  missing_in_target: number;
+}
+
+interface SyncPreview {
+  to_add_to_rekordbox: SyncTrackPreview[];
+  to_add_to_serato: SyncTrackPreview[];
+  already_synced: number;
+  playlist_diffs: PlaylistSyncPreview[];
+}
+
+interface SyncResult {
+  added_to_rekordbox: number;
+  added_to_serato: number;
+  playlists_synced: number;
+  skipped_no_file: number;
+  errors: string[];
+  rb_backup_path: string | null;
+  sr_backup_path: string | null;
+}
+
+// ── Icons ──────────────────────────────────────────────────────────────────
+
+const SyncIcon = () => (
+  <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
+    <path d="M2 4.5 Q2 2 5 2 L10 2 M8 0.5 L10.5 2 L8 3.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+    <path d="M11 8.5 Q11 11 8 11 L3 11 M5 12.5 L2.5 11 L5 9.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+  </svg>
+);
+const CheckCircle = () => (
+  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+    <circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green)" strokeWidth="1.1"/>
+    <path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
+const WarnIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+    <path d="M5.5 1 L10 9.5 L1 9.5 Z" stroke="var(--amber)" strokeWidth="1.1" fill="none" strokeLinejoin="round"/>
+    <path d="M5.5 4.5 L5.5 7 M5.5 8 L5.5 8.3" stroke="var(--amber)" strokeWidth="1.2" strokeLinecap="round"/>
+  </svg>
+);
+
+
+// ── Component ──────────────────────────────────────────────────────────────
+
+export default function SyncPanel() {
+  const [stage, setStage] = useState<Stage>("pick");
+  const [direction, setDirection] = useState<Direction>("bidirectional");
+  const [syncPlaylists, setSyncPlaylists] = useState(true);
+  const [preview, setPreview] = useState<SyncPreview | null>(null);
+  const [result, setResult] = useState<SyncResult | null>(null);
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [phase, setPhase] = useState("");
+  const [tab, setTab] = useState<"to_rb" | "to_sr" | "playlists">("to_rb");
+
+  const unlistenRef = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    return () => { unlistenRef.current?.(); };
+  }, []);
+
+  // ── Scan ────────────────────────────────────────────────────────────────
+
+  async function handleScan() {
+    setStage("scanning"); setErrMsg(null);
+    try {
+      const data = await invoke<SyncPreview>("cross_library_sync_preview");
+      setPreview(data);
+      // Auto-select first non-empty tab
+      if (data.to_add_to_rekordbox.length > 0) setTab("to_rb");
+      else if (data.to_add_to_serato.length > 0) setTab("to_sr");
+      else if (data.playlist_diffs.length > 0) setTab("playlists");
+      setStage("preview");
+    } catch (e: unknown) {
+      setErrMsg(String(e));
+      setStage("pick");
+    }
+  }
+
+  // ── Execute ─────────────────────────────────────────────────────────────
+
+  async function handleSync() {
+    if (!preview) return;
+    setStage("syncing"); setProgress(0); setPhase("");
+
+    // Listen for real progress from backend
+    unlistenRef.current?.();
+    const unlisten = await listen<{ phase: string; progress: number }>("sync-progress", (event) => {
+      setProgress(event.payload.progress);
+      setPhase(event.payload.phase);
+    });
+    unlistenRef.current = unlisten;
+
+    try {
+      const data = await invoke<SyncResult>("cross_library_sync_execute", {
+        request: { direction, sync_playlists: syncPlaylists, file_paths: [] },
+      });
+      unlisten();
+      unlistenRef.current = null;
+      setProgress(100);
+      setResult(data);
+      setStage("done");
+    } catch (e: unknown) {
+      unlisten();
+      unlistenRef.current = null;
+      setErrMsg(String(e));
+      setStage("preview");
+    }
+  }
+
+  // ── Filtered counts ─────────────────────────────────────────────────────
+
+  const toRbCount = preview?.to_add_to_rekordbox.filter(t => t.file_exists).length ?? 0;
+  const toSrCount = preview?.to_add_to_serato.filter(t => t.file_exists).length ?? 0;
+  const plCount = preview?.playlist_diffs.length ?? 0;
+  const noFileCount = useMemo(() => {
+    if (!preview) return 0;
+    return preview.to_add_to_rekordbox.filter(t => !t.file_exists).length +
+           preview.to_add_to_serato.filter(t => !t.file_exists).length;
+  }, [preview]);
+
+  const canSync = (direction === "bidirectional" && (toRbCount > 0 || toSrCount > 0)) ||
+                  (direction === "serato_to_rb" && toRbCount > 0) ||
+                  (direction === "rb_to_serato" && toSrCount > 0) ||
+                  (syncPlaylists && plCount > 0);
+
+  // ── Track list for current tab ──────────────────────────────────────────
+
+  const visibleTracks = useMemo(() => {
+    if (!preview) return [];
+    if (tab === "to_rb") return preview.to_add_to_rekordbox.filter(t => t.file_exists);
+    if (tab === "to_sr") return preview.to_add_to_serato.filter(t => t.file_exists);
+    return [];
+  }, [preview, tab]);
+
+  // ── Render ──────────────────────────────────────────────────────────────
+
+  return (
+    <div className="sync-panel">
+      {/* Header */}
+      <div className="sync-header">
+        <div>
+          <div className="sync-title"><SyncIcon /> Library Sync</div>
+          <div className="sync-subtitle">Sync tracks and playlists between Rekordbox and Serato</div>
+        </div>
+      </div>
+
+      {errMsg && <div className="sync-error-bar"><WarnIcon /> {errMsg}</div>}
+
+      {/* ── PICK ── */}
+      {stage === "pick" && (
+        <div className="sync-idle">
+          <div className="sync-visual">
+            <div className="sync-lib-badge"><RekordboxLogo /><span>rekordbox</span></div>
+            <div className="sync-visual-arrows">
+              <SyncIcon />
+            </div>
+            <div className="sync-lib-badge"><SeratoLogo /><span>Serato</span></div>
+          </div>
+
+          <p className="sync-idle-desc">
+            Compare your Rekordbox and Serato libraries to find tracks that exist
+            in one but not the other. Sync them across with their playlist memberships.
+          </p>
+
+          {/* Direction picker */}
+          <div className="sync-direction-picker">
+            {([
+              { id: "bidirectional" as Direction, label: "Both Ways", desc: "Sync missing tracks in both directions" },
+              { id: "serato_to_rb" as Direction, label: "Serato → rekordbox", desc: "Add Serato-only tracks to rekordbox" },
+              { id: "rb_to_serato" as Direction, label: "rekordbox → Serato", desc: "Add rekordbox-only tracks to Serato" },
+            ]).map(d => (
+              <button
+                key={d.id}
+                className={`sync-dir-btn ${direction === d.id ? "active" : ""}`}
+                onClick={() => setDirection(d.id)}
+              >
+                <div className="sync-dir-label">{d.label}</div>
+                <div className="sync-dir-desc">{d.desc}</div>
+              </button>
+            ))}
+          </div>
+
+          {/* Playlist toggle */}
+          <label className="sync-checkbox-row">
+            <input type="checkbox" checked={syncPlaylists} onChange={e => setSyncPlaylists(e.target.checked)} />
+            <span>Also sync playlist / crate memberships</span>
+          </label>
+
+          <div className="sync-checks">
+            <div className="sync-check"><CheckCircle /><span>Both libraries backed up before any writes</span></div>
+            <div className="sync-check"><CheckCircle /><span>Preview every change before committing</span></div>
+            <div className="sync-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Close Rekordbox and Serato before syncing</span></div>
+          </div>
+
+          <button className="sync-primary-btn" onClick={handleScan}>
+            Scan Libraries
+          </button>
+        </div>
+      )}
+
+      {/* ── SCANNING ── */}
+      {stage === "scanning" && (
+        <div className="sync-center-state">
+          <div className="sync-spinner" />
+          <div className="sync-state-label">Comparing libraries...</div>
+          <div className="sync-state-sub">Reading Rekordbox and Serato databases</div>
+        </div>
+      )}
+
+      {/* ── PREVIEW ── */}
+      {stage === "preview" && preview && (
+        <div className="sync-preview">
+          {/* Stats */}
+          <div className="sync-stats-row">
+            <div className="sync-stat">
+              <span className="sync-stat-n">{preview.already_synced.toLocaleString()}</span>
+              <span className="sync-stat-l">already synced</span>
+            </div>
+            {toRbCount > 0 && (
+              <div className="sync-stat sync-stat-accent">
+                <span className="sync-stat-n">{toRbCount}</span>
+                <span className="sync-stat-l">→ rekordbox</span>
+              </div>
+            )}
+            {toSrCount > 0 && (
+              <div className="sync-stat sync-stat-accent">
+                <span className="sync-stat-n">{toSrCount}</span>
+                <span className="sync-stat-l">→ Serato</span>
+              </div>
+            )}
+            {plCount > 0 && (
+              <div className="sync-stat">
+                <span className="sync-stat-n">{plCount}</span>
+                <span className="sync-stat-l">playlist diffs</span>
+              </div>
+            )}
+            {noFileCount > 0 && (
+              <div className="sync-stat sync-stat-dim">
+                <span className="sync-stat-n">{noFileCount}</span>
+                <span className="sync-stat-l">missing files</span>
+              </div>
+            )}
+            <div style={{flex:1}}/>
+            <button className="sync-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>← Back</button>
+            <button className="sync-ghost-btn" onClick={handleScan}>Re-scan</button>
+          </div>
+
+          {/* Tabs */}
+          <div className="sync-tabs">
+            <button
+              className={`sync-tab ${tab === "to_rb" ? "active" : ""}`}
+              onClick={() => setTab("to_rb")}
+            >
+              To rekordbox ({toRbCount})
+            </button>
+            <button
+              className={`sync-tab ${tab === "to_sr" ? "active" : ""}`}
+              onClick={() => setTab("to_sr")}
+            >
+              To Serato ({toSrCount})
+            </button>
+            <button
+              className={`sync-tab ${tab === "playlists" ? "active" : ""}`}
+              onClick={() => setTab("playlists")}
+            >
+              Playlists ({plCount})
+            </button>
+          </div>
+
+          {/* Track table */}
+          {(tab === "to_rb" || tab === "to_sr") && (
+            <div className="sync-table">
+              <div className="sync-thead">
+                <div className="sync-th" style={{flex:2}}>Track</div>
+                <div className="sync-th" style={{flex:1}}>BPM</div>
+                <div className="sync-th" style={{flex:1}}>Key</div>
+                <div className="sync-th" style={{flex:1}}>Source</div>
+                <div className="sync-th" style={{flex:2}}>Playlists</div>
+              </div>
+              <div className="sync-tbody">
+                {visibleTracks.length === 0 && (
+                  <div className="sync-empty">
+                    {tab === "to_rb" ? "No Serato-only tracks found" : "No rekordbox-only tracks found"}
+                  </div>
+                )}
+                {visibleTracks.map((t, i) => (
+                  <div key={i} className="sync-row">
+                    <div className="sync-td" style={{flex:2}}>
+                      <div className="sync-track-name">{t.title || t.file_path.split("/").pop()}</div>
+                      <div className="sync-track-sub">{t.artist}</div>
+                    </div>
+                    <div className="sync-td sync-td-mono" style={{flex:1}}>{t.bpm}</div>
+                    <div className="sync-td sync-td-mono" style={{flex:1}}>{t.key}</div>
+                    <div className="sync-td" style={{flex:1}}>
+                      <span className={`sync-source-badge ${t.source}`}>
+                        {t.source === "rekordbox" ? "RB" : "SR"}
+                      </span>
+                    </div>
+                    <div className="sync-td sync-td-playlists" style={{flex:2}}>
+                      {t.playlists.length > 0 ? t.playlists.join(", ") : "—"}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Playlist diff table */}
+          {tab === "playlists" && (
+            <div className="sync-table">
+              <div className="sync-thead">
+                <div className="sync-th" style={{flex:2}}>Playlist / Crate</div>
+                <div className="sync-th" style={{flex:1}}>Source</div>
+                <div className="sync-th" style={{flex:1}}>Tracks</div>
+                <div className="sync-th" style={{flex:2}}>Target Match</div>
+                <div className="sync-th" style={{flex:1}}>Missing</div>
+              </div>
+              <div className="sync-tbody">
+                {plCount === 0 && <div className="sync-empty">All playlists are in sync</div>}
+                {preview.playlist_diffs.map((d, i) => (
+                  <div key={i} className="sync-row">
+                    <div className="sync-td" style={{flex:2}}>
+                      <div className="sync-track-name">{d.source_name}</div>
+                    </div>
+                    <div className="sync-td" style={{flex:1}}>
+                      <span className={`sync-source-badge ${d.source_platform}`}>
+                        {d.source_platform === "rekordbox" ? "RB" : "SR"}
+                      </span>
+                    </div>
+                    <div className="sync-td sync-td-mono" style={{flex:1}}>{d.track_count}</div>
+                    <div className="sync-td" style={{flex:2}}>
+                      {d.target_match ? (
+                        <span className="sync-match-found">{d.target_match}</span>
+                      ) : (
+                        <span className="sync-match-new">Will create</span>
+                      )}
+                    </div>
+                    <div className="sync-td sync-td-mono" style={{flex:1}}>
+                      {d.missing_in_target > 0 ? (
+                        <span style={{color:"var(--accent-orange)"}}>{d.missing_in_target}</span>
+                      ) : "0"}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* CTA */}
+          <div className="sync-cta-row">
+            <button
+              className="sync-primary-btn"
+              onClick={handleSync}
+              disabled={!canSync}
+            >
+              {canSync
+                ? `Sync ${direction === "bidirectional" ? (toRbCount + toSrCount) : direction === "serato_to_rb" ? toRbCount : toSrCount} Tracks`
+                : "Nothing to Sync"}
+            </button>
+            <button className="sync-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ── SYNCING ── */}
+      {stage === "syncing" && (
+        <div className="sync-center-state">
+          <div className="sync-progress-wrap">
+            <div className="sync-state-label" style={{marginBottom:16}}>Syncing libraries...</div>
+            <div className="sync-progress-track">
+              <div className="sync-progress-fill" style={{width:`${progress}%`}}/>
+            </div>
+            <div className="sync-state-sub">{phase || "Backing up, then writing to both databases"}</div>
+          </div>
+        </div>
+      )}
+
+      {/* ── DONE ── */}
+      {stage === "done" && result && (
+        <div className="sync-center-state">
+          <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}}>
+            <circle cx="26" cy="26" r="22" stroke="var(--green)" strokeWidth="2"/>
+            <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          <div className="sync-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Sync Complete</div>
+          <div className="sync-done-stats">
+            {result.added_to_rekordbox > 0 && (
+              <div className="sync-done-stat">
+                <span style={{color:"#E8052A"}}>{result.added_to_rekordbox}</span>
+                <span>added to RB</span>
+              </div>
+            )}
+            {result.added_to_serato > 0 && (
+              <div className="sync-done-stat">
+                <span style={{color:"#00C9FF"}}>{result.added_to_serato}</span>
+                <span>added to Serato</span>
+              </div>
+            )}
+            {result.playlists_synced > 0 && (
+              <div className="sync-done-stat">
+                <span style={{color:"var(--accent-pink)"}}>{result.playlists_synced}</span>
+                <span>playlists synced</span>
+              </div>
+            )}
+            {result.skipped_no_file > 0 && (
+              <div className="sync-done-stat">
+                <span style={{color:"var(--text-3)"}}>{result.skipped_no_file}</span>
+                <span>skipped (missing file)</span>
+              </div>
+            )}
+          </div>
+          {result.errors.length > 0 && (
+            <div className="sync-errors-list">
+              {result.errors.slice(0, 4).map((e, i) => (
+                <div key={i} className="sync-error-item"><WarnIcon /> {e}</div>
+              ))}
+            </div>
+          )}
+          <button className="sync-primary-btn" style={{marginTop:28}}
+            onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
+            Done
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

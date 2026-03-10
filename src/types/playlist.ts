@@ -5,7 +5,7 @@
 export interface Playlist {
   id: string;                          // deterministic: e.g. "rb:playlist:42" or "sr:crate:Tech House"
   name: string;
-  source: "rekordbox" | "serato";
+  source: "rekordbox" | "serato" | "cadence";
   parentId?: string | null;            // folder hierarchy
   kind: "folder" | "playlist";
   trackIds: string[];                  // file paths from membership mapping
@@ -29,7 +29,7 @@ export interface PlaylistDTO {
 export interface PlaylistNode {
   id: string;
   name: string;
-  source: "rekordbox" | "serato";
+  source: "rekordbox" | "serato" | "cadence";
   parent_id: string | null;
   kind: "folder" | "playlist";
   depth: number;

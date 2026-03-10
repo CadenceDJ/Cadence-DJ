@@ -3423,33 +3423,39 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 const KEYCHAIN_SERVICE: &str = "com.cadencedj.app";
 
 #[tauri::command]
-fn keychain_store(key: String, value: String) -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-        .map_err(|e| format!("keychain init error: {e}"))?;
-    entry.set_password(&value)
-        .map_err(|e| format!("keychain store error: {e}"))
+async fn keychain_store(key: String, value: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+            .map_err(|e| format!("keychain init error: {e}"))?;
+        entry.set_password(&value)
+            .map_err(|e| format!("keychain store error: {e}"))
+    }).await.map_err(|e| format!("keychain task error: {e}"))?
 }
 
 #[tauri::command]
-fn keychain_load(key: String) -> Result<Option<String>, String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-        .map_err(|e| format!("keychain init error: {e}"))?;
-    match entry.get_password() {
-        Ok(val) => Ok(Some(val)),
-        Err(keyring::Error::NoEntry) => Ok(None),
-        Err(e) => Err(format!("keychain load error: {e}")),
-    }
+async fn keychain_load(key: String) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+            .map_err(|e| format!("keychain init error: {e}"))?;
+        match entry.get_password() {
+            Ok(val) => Ok(Some(val)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(format!("keychain load error: {e}")),
+        }
+    }).await.map_err(|e| format!("keychain task error: {e}"))?
 }
 
 #[tauri::command]
-fn keychain_delete(key: String) -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-        .map_err(|e| format!("keychain init error: {e}"))?;
-    match entry.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(keyring::Error::NoEntry) => Ok(()), // already gone
-        Err(e) => Err(format!("keychain delete error: {e}")),
-    }
+async fn keychain_delete(key: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+            .map_err(|e| format!("keychain init error: {e}"))?;
+        match entry.delete_credential() {
+            Ok(()) => Ok(()),
+            Err(keyring::Error::NoEntry) => Ok(()), // already gone
+            Err(e) => Err(format!("keychain delete error: {e}")),
+        }
+    }).await.map_err(|e| format!("keychain task error: {e}"))?
 }
 
 #[tauri::command]
@@ -5293,40 +5299,6 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
     let label_name = request.label.as_deref().unwrap_or("");
     let remixer_name = request.remixer.as_deref().unwrap_or("");
 
-    // Helper: clone an existing row via INSERT...SELECT, overriding ID, name, UUID.
-    // Rekordbox rejects raw INSERT VALUES but accepts cloned rows.
-    // Each table has different columns, so we use table-specific SQL.
-    fn ensure_rb_lookup(stmts: &mut Vec<String>, table: &str, name: &str) {
-        if name.is_empty() { return; }
-        let n = name.replace('\'', "''");
-        let id = uuid_v4_simple();
-        let u = rb_generate_uuid();
-        let sql = match table {
-            "djmdArtist" => format!(
-                "INSERT INTO djmdArtist (ID, Name, SearchStr, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                 SELECT '{id}', '{n}', SearchStr, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-                 FROM djmdArtist WHERE NOT EXISTS (SELECT 1 FROM djmdArtist WHERE Name = '{n}') LIMIT 1;"),
-            "djmdAlbum" => format!(
-                "INSERT INTO djmdAlbum (ID, Name, AlbumArtistID, ImagePath, Compilation, SearchStr, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                 SELECT '{id}', '{n}', '', '', 0, SearchStr, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-                 FROM djmdAlbum WHERE NOT EXISTS (SELECT 1 FROM djmdAlbum WHERE Name = '{n}') LIMIT 1;"),
-            "djmdGenre" => format!(
-                "INSERT INTO djmdGenre (ID, Name, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                 SELECT '{id}', '{n}', '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-                 FROM djmdGenre WHERE NOT EXISTS (SELECT 1 FROM djmdGenre WHERE Name = '{n}') LIMIT 1;"),
-            "djmdKey" => format!(
-                "INSERT INTO djmdKey (ID, ScaleName, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                 SELECT '{id}', '{n}', Seq, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-                 FROM djmdKey WHERE NOT EXISTS (SELECT 1 FROM djmdKey WHERE ScaleName = '{n}') LIMIT 1;"),
-            "djmdLabel" => format!(
-                "INSERT INTO djmdLabel (ID, Name, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                 SELECT '{id}', '{n}', '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-                 FROM djmdLabel WHERE NOT EXISTS (SELECT 1 FROM djmdLabel WHERE Name = '{n}') LIMIT 1;"),
-            _ => return,
-        };
-        stmts.push(sql);
-    }
-
     if request.artist.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdArtist", artist_name); }
     if request.album.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdAlbum", album_name); }
     if request.genre.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdGenre", genre_name); }
@@ -5732,7 +5704,7 @@ struct ConsolidationExecuteRequest {
 }
 
 #[tauri::command]
-fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationResult, String> {
+async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationResult, String> {
     require_plan(&entitlements, "max")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let dest_root = format!("{}/Music/Cadence/Organized", home);
@@ -5774,8 +5746,17 @@ fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: Sta
     // 3. Move files
     // old_path → new_path mapping for DB updates
     let mut path_map: Vec<(String, String)> = Vec::new();
+    let total_moves = preview.moves.len();
+    let emit_throttle = (total_moves / 50).max(1);
 
-    for m in &preview.moves {
+    for (idx, m) in preview.moves.iter().enumerate() {
+        if idx % emit_throttle == 0 || idx == total_moves - 1 {
+            let pct = if total_moves > 0 { (idx as f32 / total_moves as f32) * 90.0 + 5.0 } else { 50.0 };
+            let _ = app.emit("organize-progress", ScanProgress {
+                phase: format!("Moving file {} of {}", idx + 1, total_moves),
+                progress: pct,
+            });
+        }
         let track_key = m.track_id.to_string();
 
         // Handle conflicts
@@ -5884,6 +5865,10 @@ fn consolidation_execute(request: ConsolidationExecuteRequest, entitlements: Sta
     }
 
     // 4. Update Serato paths if source is serato
+    let _ = app.emit("organize-progress", ScanProgress {
+        phase: "Updating library database…".to_string(),
+        progress: 95.0,
+    });
     if request.source == "serato" && !path_map.is_empty() {
         result.serato_updated = update_serato_paths(&home, &path_map);
     }
@@ -6136,6 +6121,708 @@ fn generate_updated_rekordbox_xml(
     Ok((export_path, count))
 }
 
+/// Ensure a lookup row exists in a Rekordbox FK table (djmdArtist, djmdGenre, etc.).
+/// Uses INSERT...SELECT clone pattern that Rekordbox accepts.
+fn ensure_rb_lookup(stmts: &mut Vec<String>, table: &str, name: &str) {
+    if name.is_empty() { return; }
+    let n = name.replace('\'', "''");
+    let id = uuid_v4_simple();
+    let u = rb_generate_uuid();
+    let sql = match table {
+        "djmdArtist" => format!(
+            "INSERT INTO djmdArtist (ID, Name, SearchStr, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+             SELECT '{id}', '{n}', SearchStr, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
+             FROM djmdArtist WHERE NOT EXISTS (SELECT 1 FROM djmdArtist WHERE Name = '{n}') LIMIT 1;"),
+        "djmdAlbum" => format!(
+            "INSERT INTO djmdAlbum (ID, Name, AlbumArtistID, ImagePath, Compilation, SearchStr, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+             SELECT '{id}', '{n}', '', '', 0, SearchStr, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
+             FROM djmdAlbum WHERE NOT EXISTS (SELECT 1 FROM djmdAlbum WHERE Name = '{n}') LIMIT 1;"),
+        "djmdGenre" => format!(
+            "INSERT INTO djmdGenre (ID, Name, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+             SELECT '{id}', '{n}', '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
+             FROM djmdGenre WHERE NOT EXISTS (SELECT 1 FROM djmdGenre WHERE Name = '{n}') LIMIT 1;"),
+        "djmdKey" => format!(
+            "INSERT INTO djmdKey (ID, ScaleName, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+             SELECT '{id}', '{n}', Seq, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
+             FROM djmdKey WHERE NOT EXISTS (SELECT 1 FROM djmdKey WHERE ScaleName = '{n}') LIMIT 1;"),
+        "djmdLabel" => format!(
+            "INSERT INTO djmdLabel (ID, Name, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+             SELECT '{id}', '{n}', '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
+             FROM djmdLabel WHERE NOT EXISTS (SELECT 1 FROM djmdLabel WHERE Name = '{n}') LIMIT 1;"),
+        _ => return,
+    };
+    stmts.push(sql);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CROSS-LIBRARY SYNC — Compare and sync tracks/playlists between Rekordbox and Serato
+// ═══════════════════════════════════════════════════════════
+
+#[derive(serde::Serialize, Clone)]
+struct SyncTrackPreview {
+    file_path: String,
+    title: String,
+    artist: String,
+    bpm: String,
+    key: String,
+    genre: String,
+    source: String,        // "rekordbox" or "serato"
+    playlists: Vec<String>, // playlist names this track belongs to
+    file_exists: bool,     // whether the audio file exists on disk
+}
+
+#[derive(serde::Serialize, Clone)]
+struct PlaylistSyncPreview {
+    source_name: String,
+    source_platform: String,  // "rekordbox" or "serato"
+    target_match: Option<String>, // matched name in target, or None (will create)
+    track_count: usize,
+    missing_in_target: usize, // tracks in this playlist missing from target library
+}
+
+#[derive(serde::Serialize)]
+struct SyncPreview {
+    to_add_to_rekordbox: Vec<SyncTrackPreview>,  // tracks in Serato but not RB
+    to_add_to_serato: Vec<SyncTrackPreview>,     // tracks in RB but not Serato
+    already_synced: usize,
+    playlist_diffs: Vec<PlaylistSyncPreview>,
+}
+
+#[tauri::command]
+fn cross_library_sync_preview() -> Result<SyncPreview, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+
+    // 1. Load all tracks from both libraries
+    let rb_data = get_rekordbox_data(&home);
+    let serato_db_path = format!("{}/database V2", serato_dir(&home));
+    let serato_tracks = parse_serato_main_db(&serato_db_path);
+
+    // 2. Build normalized path → track lookup for each library
+    let mut rb_by_path: HashMap<String, &RbXmlTrack> = HashMap::new();
+    let mut rb_path_to_original: HashMap<String, String> = HashMap::new();
+    if let Some(ref data) = rb_data {
+        for t in &data.tracks {
+            let norm = normalize_path(&t.file_path);
+            if !norm.is_empty() {
+                rb_by_path.insert(norm.clone(), t);
+                rb_path_to_original.insert(norm, t.file_path.clone());
+            }
+        }
+    }
+
+    let mut sr_by_path: HashMap<String, &TopTrack> = HashMap::new();
+    let mut sr_path_to_original: HashMap<String, String> = HashMap::new();
+    for t in serato_tracks.values() {
+        let norm = normalize_path(&t.file_path);
+        if !norm.is_empty() {
+            sr_by_path.insert(norm.clone(), t);
+            sr_path_to_original.insert(norm, t.file_path.clone());
+        }
+    }
+
+    // 3. Compute set differences
+    let rb_paths: HashSet<String> = rb_by_path.keys().cloned().collect();
+    let sr_paths: HashSet<String> = sr_by_path.keys().cloned().collect();
+
+    let only_in_rb: Vec<&str> = rb_paths.difference(&sr_paths).map(|s| s.as_str()).collect();
+    let only_in_sr: Vec<&str> = sr_paths.difference(&rb_paths).map(|s| s.as_str()).collect();
+    let already_synced = rb_paths.intersection(&sr_paths).count();
+
+    // 4. Build playlist membership maps for context
+    // RB: playlist_name → set of normalized paths
+    let mut rb_playlist_members: HashMap<String, Vec<String>> = HashMap::new();
+    if let Some(ref data) = rb_data {
+        for node in &data.playlists {
+            if node.node_type == 1 && !node.track_keys.is_empty() {
+                let paths: Vec<String> = node.track_keys.iter()
+                    .map(|k| normalize_path(k))
+                    .filter(|p| !p.is_empty())
+                    .collect();
+                if !paths.is_empty() {
+                    rb_playlist_members.insert(node.name.clone(), paths);
+                }
+            }
+        }
+    }
+
+    // Serato: crate_name → set of normalized paths
+    let mut sr_playlist_members: HashMap<String, Vec<String>> = HashMap::new();
+    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
+    if std::path::Path::new(&subcrates_dir).exists() {
+        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
+            let mut crate_files: Vec<std::path::PathBuf> = entries
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("crate"))
+                .collect();
+            crate_files.sort();
+            for path in &crate_files {
+                let filename = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                if filename.is_empty() { continue; }
+                let parts: Vec<&str> = filename.split("%%").collect();
+                let crate_name = parts.last().unwrap_or(&"").to_string();
+                let tracks = parse_serato_crate(&path.to_string_lossy());
+                let paths: Vec<String> = tracks.iter().map(|p| normalize_path(p)).filter(|p| !p.is_empty()).collect();
+                if !paths.is_empty() {
+                    sr_playlist_members.insert(crate_name, paths);
+                }
+            }
+        }
+    }
+
+    // 5. Build track previews for tracks only in RB (to add to Serato)
+    let to_add_to_serato: Vec<SyncTrackPreview> = only_in_rb.iter().filter_map(|norm| {
+        let t = rb_by_path.get(*norm)?;
+        let orig = rb_path_to_original.get(*norm).cloned().unwrap_or_default();
+        let file_exists = std::path::Path::new(&orig).exists();
+        // Find which RB playlists contain this track
+        let playlists: Vec<String> = rb_playlist_members.iter()
+            .filter(|(_, paths)| paths.iter().any(|p| p == *norm))
+            .map(|(name, _)| name.clone())
+            .collect();
+        Some(SyncTrackPreview {
+            file_path: orig,
+            title: t.name.clone(),
+            artist: t.artist.clone(),
+            bpm: t.bpm.clone(),
+            key: t.tonality.clone(),
+            genre: t.genre.clone(),
+            source: "rekordbox".into(),
+            playlists,
+            file_exists,
+        })
+    }).collect();
+
+    // 6. Build track previews for tracks only in Serato (to add to RB)
+    let to_add_to_rekordbox: Vec<SyncTrackPreview> = only_in_sr.iter().filter_map(|norm| {
+        let t = sr_by_path.get(*norm)?;
+        let orig = sr_path_to_original.get(*norm).cloned().unwrap_or_default();
+        let file_exists = std::path::Path::new(&orig).exists();
+        let playlists: Vec<String> = sr_playlist_members.iter()
+            .filter(|(_, paths)| paths.iter().any(|p| p == *norm))
+            .map(|(name, _)| name.clone())
+            .collect();
+        Some(SyncTrackPreview {
+            file_path: orig,
+            title: t.title.clone(),
+            artist: t.artist.clone(),
+            bpm: t.bpm.clone(),
+            key: t.key.clone(),
+            genre: t.genre.clone(),
+            source: "serato".into(),
+            playlists,
+            file_exists,
+        })
+    }).collect();
+
+    // 7. Build playlist diff previews
+    let mut playlist_diffs: Vec<PlaylistSyncPreview> = Vec::new();
+
+    // RB playlists: check if matching Serato crate exists
+    for (name, members) in &rb_playlist_members {
+        let target_match = sr_playlist_members.keys()
+            .find(|sn| sn.to_lowercase() == name.to_lowercase())
+            .cloned();
+        let missing_in_target = members.iter()
+            .filter(|p| !sr_paths.contains(p.as_str()))
+            .count();
+        if missing_in_target > 0 || target_match.is_none() {
+            playlist_diffs.push(PlaylistSyncPreview {
+                source_name: name.clone(),
+                source_platform: "rekordbox".into(),
+                target_match,
+                track_count: members.len(),
+                missing_in_target,
+            });
+        }
+    }
+
+    // Serato crates: check if matching RB playlist exists
+    for (name, members) in &sr_playlist_members {
+        let target_match = rb_playlist_members.keys()
+            .find(|rn| rn.to_lowercase() == name.to_lowercase())
+            .cloned();
+        let missing_in_target = members.iter()
+            .filter(|p| !rb_paths.contains(p.as_str()))
+            .count();
+        if missing_in_target > 0 || target_match.is_none() {
+            // Avoid duplicate entry if we already have this from the RB side
+            let already_listed = playlist_diffs.iter().any(|d| {
+                d.source_name.to_lowercase() == name.to_lowercase()
+                    && d.target_match.as_ref().map(|m| m.to_lowercase()) == Some(name.to_lowercase())
+            });
+            if !already_listed {
+                playlist_diffs.push(PlaylistSyncPreview {
+                    source_name: name.clone(),
+                    source_platform: "serato".into(),
+                    target_match,
+                    track_count: members.len(),
+                    missing_in_target,
+                });
+            }
+        }
+    }
+
+    Ok(SyncPreview {
+        to_add_to_rekordbox,
+        to_add_to_serato,
+        already_synced,
+        playlist_diffs,
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct SyncExecuteRequest {
+    direction: String,       // "serato_to_rb", "rb_to_serato", "bidirectional"
+    sync_playlists: bool,
+    file_paths: Vec<String>, // optional subset; empty = sync all missing
+}
+
+#[derive(serde::Serialize)]
+struct SyncExecuteResult {
+    added_to_rekordbox: usize,
+    added_to_serato: usize,
+    playlists_synced: usize,
+    skipped_no_file: usize,
+    errors: Vec<String>,
+    rb_backup_path: Option<String>,
+    sr_backup_path: Option<String>,
+}
+
+/// Build a Serato otrk block from metadata fields.
+fn build_serato_otrk_block(file_path: &str, title: &str, artist: &str, bpm: &str, key: &str, genre: &str) -> Vec<u8> {
+    let mut inner = Vec::new();
+
+    // pfil — file path (strip leading / for Serato format)
+    let pfil_path = if file_path.starts_with('/') { &file_path[1..] } else { file_path };
+    let pfil_data = encode_utf16be(pfil_path);
+    inner.extend_from_slice(b"pfil");
+    inner.extend_from_slice(&(pfil_data.len() as u32).to_be_bytes());
+    inner.extend_from_slice(&pfil_data);
+
+    // tsng — title
+    if !title.is_empty() {
+        let data = encode_utf16be(title);
+        inner.extend_from_slice(b"tsng");
+        inner.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        inner.extend_from_slice(&data);
+    }
+
+    // tart — artist
+    if !artist.is_empty() {
+        let data = encode_utf16be(artist);
+        inner.extend_from_slice(b"tart");
+        inner.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        inner.extend_from_slice(&data);
+    }
+
+    // tbpm — bpm
+    if !bpm.is_empty() {
+        let data = encode_utf16be(bpm);
+        inner.extend_from_slice(b"tbpm");
+        inner.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        inner.extend_from_slice(&data);
+    }
+
+    // tkey — key
+    if !key.is_empty() {
+        let data = encode_utf16be(key);
+        inner.extend_from_slice(b"tkey");
+        inner.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        inner.extend_from_slice(&data);
+    }
+
+    // tgen — genre
+    if !genre.is_empty() {
+        let data = encode_utf16be(genre);
+        inner.extend_from_slice(b"tgen");
+        inner.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        inner.extend_from_slice(&data);
+    }
+
+    // Wrap in otrk block
+    let mut block = Vec::with_capacity(8 + inner.len());
+    block.extend_from_slice(b"otrk");
+    block.extend_from_slice(&(inner.len() as u32).to_be_bytes());
+    block.extend_from_slice(&inner);
+    block
+}
+
+/// Build a Serato crate otrk block (uses ptrk instead of pfil)
+fn build_serato_crate_entry(file_path: &str) -> Vec<u8> {
+    let ptrk_path = if file_path.starts_with('/') { &file_path[1..] } else { file_path };
+    let ptrk_data = encode_utf16be(ptrk_path);
+    let inner_len = 8 + ptrk_data.len();
+    let mut block = Vec::with_capacity(8 + inner_len);
+    block.extend_from_slice(b"otrk");
+    block.extend_from_slice(&(inner_len as u32).to_be_bytes());
+    block.extend_from_slice(b"ptrk");
+    block.extend_from_slice(&(ptrk_data.len() as u32).to_be_bytes());
+    block.extend_from_slice(&ptrk_data);
+    block
+}
+
+/// Build a new Serato .crate file with a vrsn header + track entries
+fn build_serato_crate_file(track_paths: &[String]) -> Vec<u8> {
+    // vrsn header: "81.0" in UTF-16BE followed by path "/Serato ScratchLive Crate"
+    let version_str = "81.0";
+    let path_str = "/Serato ScratchLive Crate";
+    let version_data = encode_utf16be(version_str);
+    let path_data = encode_utf16be(path_str);
+
+    let mut file = Vec::new();
+    file.extend_from_slice(b"vrsn");
+    let vrsn_len = version_data.len() + path_data.len();
+    file.extend_from_slice(&(vrsn_len as u32).to_be_bytes());
+    file.extend_from_slice(&version_data);
+    file.extend_from_slice(&path_data);
+
+    // Append otrk blocks with ptrk tags
+    for path in track_paths {
+        file.extend_from_slice(&build_serato_crate_entry(path));
+    }
+
+    file
+}
+
+#[tauri::command]
+async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteRequest) -> Result<SyncExecuteResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+
+    let do_to_rb = request.direction == "serato_to_rb" || request.direction == "bidirectional";
+    let do_to_sr = request.direction == "rb_to_serato" || request.direction == "bidirectional";
+
+    // Get the preview data to know what to sync
+    let preview = cross_library_sync_preview()?;
+
+    // Filter tracks if specific file_paths were provided
+    let filter_set: HashSet<String> = if request.file_paths.is_empty() {
+        HashSet::new()
+    } else {
+        request.file_paths.iter().map(|p| normalize_path(p)).collect()
+    };
+
+    let mut result = SyncExecuteResult {
+        added_to_rekordbox: 0,
+        added_to_serato: 0,
+        playlists_synced: 0,
+        skipped_no_file: 0,
+        errors: Vec::new(),
+        rb_backup_path: None,
+        sr_backup_path: None,
+    };
+
+    let _ = app.emit("sync-progress", ScanProgress { phase: "Preparing sync…".to_string(), progress: 5.0 });
+
+    // ── Add tracks to Serato (RB → Serato) ──────────────────────
+    if do_to_sr {
+        let tracks_to_add: Vec<&SyncTrackPreview> = preview.to_add_to_serato.iter()
+            .filter(|t| t.file_exists)
+            .filter(|t| filter_set.is_empty() || filter_set.contains(&normalize_path(&t.file_path)))
+            .collect();
+
+        let skipped = preview.to_add_to_serato.iter().filter(|t| !t.file_exists).count();
+        result.skipped_no_file += skipped;
+
+        let _ = app.emit("sync-progress", ScanProgress { phase: "Adding tracks to Serato…".to_string(), progress: 15.0 });
+
+        if !tracks_to_add.is_empty() {
+            // Backup Serato first
+            match backup_serato(&home) {
+                Ok(path) => result.sr_backup_path = Some(path),
+                Err(e) => return Err(format!("Serato backup failed — aborting: {}", e)),
+            }
+
+            // Read existing database V2
+            let db_path = format!("{}/database V2", serato_dir(&home));
+            let mut db_data = std::fs::read(&db_path)
+                .map_err(|e| format!("Read Serato database: {}", e))?;
+
+            // Build and append otrk blocks
+            for t in &tracks_to_add {
+                let block = build_serato_otrk_block(
+                    &t.file_path, &t.title, &t.artist, &t.bpm, &t.key, &t.genre
+                );
+                db_data.extend_from_slice(&block);
+            }
+
+            // Write atomically
+            let tmp_path = format!("{}.tmp", db_path);
+            std::fs::write(&tmp_path, &db_data)
+                .map_err(|e| format!("Write Serato temp: {}", e))?;
+            std::fs::rename(&tmp_path, &db_path)
+                .map_err(|e| format!("Rename Serato temp: {}", e))?;
+
+            result.added_to_serato = tracks_to_add.len();
+        }
+
+        // ── Playlist sync: RB playlists → Serato crates ──
+        let _ = app.emit("sync-progress", ScanProgress { phase: "Syncing playlists to Serato…".to_string(), progress: 35.0 });
+        if request.sync_playlists && !preview.playlist_diffs.is_empty() {
+            let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
+            let _ = std::fs::create_dir_all(&subcrates_dir);
+
+            for diff in &preview.playlist_diffs {
+                if diff.source_platform != "rekordbox" { continue; }
+                if diff.missing_in_target == 0 && diff.target_match.is_some() { continue; }
+
+                // Get RB playlist members
+                let rb_data_ref = get_rekordbox_data(&home);
+                if let Some(ref data) = rb_data_ref {
+                    let node = data.playlists.iter().find(|n| n.name == diff.source_name && n.node_type == 1);
+                    if let Some(node) = node {
+                        let track_paths: Vec<String> = node.track_keys.iter()
+                            .filter(|k| std::path::Path::new(k.as_str()).exists())
+                            .cloned()
+                            .collect();
+
+                        if track_paths.is_empty() { continue; }
+
+                        let crate_name = diff.target_match.as_ref().unwrap_or(&diff.source_name);
+                        let crate_path = format!("{}/{}.crate", subcrates_dir, crate_name);
+
+                        if std::path::Path::new(&crate_path).exists() {
+                            // Append to existing crate
+                            let existing = parse_serato_crate(&crate_path);
+                            let existing_norm: HashSet<String> = existing.iter().map(|p| normalize_path(p)).collect();
+                            let new_tracks: Vec<&String> = track_paths.iter()
+                                .filter(|p| !existing_norm.contains(&normalize_path(p)))
+                                .collect();
+                            if !new_tracks.is_empty() {
+                                let mut crate_data = std::fs::read(&crate_path).unwrap_or_default();
+                                for path in &new_tracks {
+                                    crate_data.extend_from_slice(&build_serato_crate_entry(path));
+                                }
+                                let tmp = format!("{}.tmp", crate_path);
+                                let _ = std::fs::write(&tmp, &crate_data);
+                                let _ = std::fs::rename(&tmp, &crate_path);
+                                result.playlists_synced += 1;
+                            }
+                        } else {
+                            // Create new crate
+                            let crate_data = build_serato_crate_file(&track_paths);
+                            let tmp = format!("{}.tmp", crate_path);
+                            let _ = std::fs::write(&tmp, &crate_data);
+                            let _ = std::fs::rename(&tmp, &crate_path);
+                            result.playlists_synced += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── Add tracks to Rekordbox (Serato → RB) ──────────────────
+    let _ = app.emit("sync-progress", ScanProgress { phase: "Adding tracks to rekordbox…".to_string(), progress: 50.0 });
+    if do_to_rb {
+        let tracks_to_add: Vec<&SyncTrackPreview> = preview.to_add_to_rekordbox.iter()
+            .filter(|t| t.file_exists)
+            .filter(|t| filter_set.is_empty() || filter_set.contains(&normalize_path(&t.file_path)))
+            .collect();
+
+        let skipped = preview.to_add_to_rekordbox.iter().filter(|t| !t.file_exists).count();
+        result.skipped_no_file += skipped;
+
+        if !tracks_to_add.is_empty() {
+            let master_db = format!("{}/master.db", rb_dir(&home));
+            if !std::path::Path::new(&master_db).exists() {
+                result.errors.push("Rekordbox master.db not found".into());
+            } else {
+                let sqlcipher_bin = find_sqlcipher()
+                    .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
+
+                // Backup RB first
+                match backup_rekordbox(&home) {
+                    Ok(path) => result.rb_backup_path = Some(path),
+                    Err(e) => return Err(format!("Rekordbox backup failed — aborting: {}", e)),
+                }
+
+                let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+                let now = rb_datetime_now();
+
+                // Batch in groups of 100 to avoid CLI arg limits
+                for chunk in tracks_to_add.chunks(100) {
+                    let mut stmts: Vec<String> = Vec::new();
+
+                    for t in chunk {
+                        let id = uuid_v4_simple();
+                        let uuid = rb_generate_uuid();
+                        let title = t.title.replace('\'', "''");
+                        let artist = t.artist.replace('\'', "''");
+                        let genre = t.genre.replace('\'', "''");
+                        let key = t.key.replace('\'', "''");
+                        let bpm_str = &t.bpm;
+                        let file_path = t.file_path.replace('\'', "''");
+                        let filename = std::path::Path::new(&t.file_path)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("")
+                            .replace('\'', "''");
+
+                        // Ensure lookup entries exist
+                        ensure_rb_lookup(&mut stmts, "djmdArtist", &artist);
+                        ensure_rb_lookup(&mut stmts, "djmdGenre", &genre);
+                        ensure_rb_lookup(&mut stmts, "djmdKey", &key);
+
+                        // BPM: Serato stores as string (e.g. "128.00"), RB stores as float * 100
+                        let bpm_val: f64 = bpm_str.parse::<f64>().unwrap_or(0.0) * 100.0;
+
+                        // INSERT new track via INSERT...SELECT clone pattern
+                        let sql = format!(
+                            "INSERT INTO djmdContent (ID, FolderPath, FileNameL, Title, ArtistID, AlbumID, GenreID, BPM, KeyID, BitRate, SampleRate, Length, FileSize, FileType, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, UUID, created_at, updated_at, StockDate, DJPlayCount, Rating, Commnt, ReleaseYear, LabelID, RemixerID) \
+                             SELECT '{id}', '{file_path}', '{filename}', '{title}', \
+                             COALESCE((SELECT ID FROM djmdArtist WHERE Name = '{artist}' LIMIT 1), ''), \
+                             '', \
+                             COALESCE((SELECT ID FROM djmdGenre WHERE Name = '{genre}' LIMIT 1), ''), \
+                             {bpm_val}, \
+                             COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = '{key}' LIMIT 1), ''), \
+                             0, 0, 0, 0, 0, \
+                             rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, \
+                             '{uuid}', '{now}', '{now}', '{now}', 0, 0, '', 0, '', '' \
+                             FROM djmdContent \
+                             WHERE NOT EXISTS (SELECT 1 FROM djmdContent WHERE FolderPath = '{file_path}' COLLATE NOCASE) \
+                             LIMIT 1;",
+                        );
+                        stmts.push(sql);
+                    }
+
+                    if !stmts.is_empty() {
+                        let full_sql = format!(
+                            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT; SELECT total_changes();",
+                            compat, RB_KEY, stmts.join(" ")
+                        );
+
+                        let r = std::process::Command::new(&sqlcipher_bin)
+                            .arg(&master_db)
+                            .arg(&full_sql)
+                            .stdout(std::process::Stdio::piped())
+                            .stderr(std::process::Stdio::piped())
+                            .output()
+                            .map_err(|e| format!("sqlcipher exec: {}", e))?;
+
+                        if !r.status.success() {
+                            let stderr = String::from_utf8_lossy(&r.stderr);
+                            result.errors.push(format!("RB batch error: {}", stderr));
+                        } else {
+                            let stdout = String::from_utf8_lossy(&r.stdout);
+                            for line in stdout.lines() {
+                                if let Ok(n) = line.trim().parse::<usize>() {
+                                    result.added_to_rekordbox += n;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Clear RB cache so next read picks up new tracks
+                clear_rb_cache();
+            }
+        }
+
+        // ── Playlist sync: Serato crates → RB playlists ──
+        let _ = app.emit("sync-progress", ScanProgress { phase: "Syncing playlists to rekordbox…".to_string(), progress: 75.0 });
+        if request.sync_playlists && !preview.playlist_diffs.is_empty() {
+            let master_db = format!("{}/master.db", rb_dir(&home));
+            if std::path::Path::new(&master_db).exists() {
+                if let Some(ref sqlcipher_bin) = find_sqlcipher() {
+                    let compat = detect_rb_cipher_compat(sqlcipher_bin, &master_db);
+                    let now = rb_datetime_now();
+
+                    for diff in &preview.playlist_diffs {
+                        if diff.source_platform != "serato" { continue; }
+                        if diff.missing_in_target == 0 && diff.target_match.is_some() { continue; }
+
+                        let playlist_name = diff.target_match.as_ref().unwrap_or(&diff.source_name).replace('\'', "''");
+
+                        // Get Serato crate members
+                        let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
+                        let crate_path = format!("{}/{}.crate", subcrates_dir, diff.source_name);
+                        let track_paths = parse_serato_crate(&crate_path);
+                        if track_paths.is_empty() { continue; }
+
+                        let mut stmts: Vec<String> = Vec::new();
+
+                        // Create playlist if not exists
+                        let pl_id = uuid_v4_simple();
+                        let pl_uuid = rb_generate_uuid();
+                        stmts.push(format!(
+                            "INSERT INTO djmdPlaylist (ID, Name, ParentID, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+                             SELECT '{pl_id}', '{playlist_name}', 'root', \
+                             COALESCE((SELECT MAX(Seq)+1 FROM djmdPlaylist WHERE ParentID = 'root'), 1), \
+                             '{pl_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
+                             FROM djmdPlaylist \
+                             WHERE NOT EXISTS (SELECT 1 FROM djmdPlaylist WHERE Name = '{playlist_name}') \
+                             LIMIT 1;",
+                        ));
+
+                        // Add tracks to playlist
+                        for path in &track_paths {
+                            let fp = path.replace('\'', "''");
+                            let sp_id = uuid_v4_simple();
+                            let sp_uuid = rb_generate_uuid();
+                            stmts.push(format!(
+                                "INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+                                 SELECT '{sp_id}', \
+                                 (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1), \
+                                 (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1), \
+                                 COALESCE((SELECT MAX(TrackNo)+1 FROM djmdSongPlaylist WHERE PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1)), 1), \
+                                 '{sp_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
+                                 FROM djmdSongPlaylist \
+                                 WHERE (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1) IS NOT NULL \
+                                 AND NOT EXISTS ( \
+                                     SELECT 1 FROM djmdSongPlaylist sp \
+                                     JOIN djmdContent c ON sp.ContentID = c.ID \
+                                     WHERE sp.PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1) \
+                                     AND c.FolderPath = '{fp}' COLLATE NOCASE \
+                                 ) \
+                                 LIMIT 1;",
+                            ));
+                        }
+
+                        let full_sql = format!(
+                            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT;",
+                            compat, RB_KEY, stmts.join(" ")
+                        );
+
+                        let r = std::process::Command::new(sqlcipher_bin)
+                            .arg(&master_db)
+                            .arg(&full_sql)
+                            .stdout(std::process::Stdio::piped())
+                            .stderr(std::process::Stdio::piped())
+                            .output();
+
+                        match r {
+                            Ok(output) if output.status.success() => {
+                                result.playlists_synced += 1;
+                            }
+                            Ok(output) => {
+                                let stderr = String::from_utf8_lossy(&output.stderr);
+                                result.errors.push(format!("Playlist '{}' sync error: {}", diff.source_name, stderr));
+                            }
+                            Err(e) => {
+                                result.errors.push(format!("Playlist '{}' exec error: {}", diff.source_name, e));
+                            }
+                        }
+                    }
+
+                    clear_rb_cache();
+                }
+            }
+        }
+    }
+
+    let _ = app.emit("sync-progress", ScanProgress { phase: "Finalizing…".to_string(), progress: 95.0 });
+
+    // Invalidate membership cache
+    {
+        let mut mc = MEMBERSHIP_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        *mc = None;
+    }
+
+    Ok(result)
+}
+
 /// Percent-encode a file path for a file:// URL (spaces → %20, etc.)
 fn percent_encode_path(path: &str) -> String {
     let mut out = String::with_capacity(path.len() * 2);
@@ -6239,6 +6926,8 @@ pub fn run() {
             export_rekordbox_cleanup_xml,
             consolidation_preview,
             consolidation_execute,
+            cross_library_sync_preview,
+            cross_library_sync_execute,
             restore_serato_backup,
             restore_rekordbox_backup,
             list_backups,

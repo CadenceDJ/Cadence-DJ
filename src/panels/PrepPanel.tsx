@@ -95,6 +95,9 @@ export default function PrepPanel() {
           <PrepIcon />
         </div>
 
+        {/* Badge */}
+        <div className="pp-badge">Coming Soon</div>
+
         {/* Title */}
         <div className="pp-title">AI-Powered Prep</div>
 

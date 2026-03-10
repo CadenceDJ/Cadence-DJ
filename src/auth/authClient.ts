@@ -125,7 +125,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     });
 
     if (!res.ok) {
-      await clearRefreshToken();
+      clearRefreshToken().catch(() => {});
       return false;
     }
 
@@ -149,7 +149,8 @@ async function doRefreshAccessToken(): Promise<boolean> {
 
     const activeRefreshToken = data.refreshToken ?? refreshToken;
     persistProfile(profile);
-    await persistRefreshToken(activeRefreshToken);
+    // Don't block on keychain — persist in background
+    persistRefreshToken(activeRefreshToken).catch(() => {});
 
     setState({
       status: "signedIn",
@@ -167,10 +168,13 @@ async function doRefreshAccessToken(): Promise<boolean> {
 // ── Deep-link callback handler ───────────────────────────────
 
 async function handleDeepLink(url: string) {
+  if (import.meta.env.DEV) console.warn("[auth] handleDeepLink called with:", url);
+
   if (
     !url.startsWith("cadence://auth/callback") &&
     !url.startsWith("cadence://oauth/callback")
   ) {
+    if (import.meta.env.DEV) console.warn("[auth] URL not recognized, ignoring");
     return; // Not for us
   }
 
@@ -180,6 +184,7 @@ async function handleDeepLink(url: string) {
     const error = parsed.searchParams.get("error");
 
     if (error) {
+      if (import.meta.env.DEV) console.warn("[auth] callback error:", error);
       browserSignInActive = false;
       setState({ status: "signedOut", lastError: error });
       return;
@@ -188,6 +193,8 @@ async function handleDeepLink(url: string) {
     const accessToken  = parsed.searchParams.get("access_token");
     const refreshToken = parsed.searchParams.get("refresh_token");
     const expiresIn    = parsed.searchParams.get("expires_in");
+
+    if (import.meta.env.DEV) console.warn("[auth] tokens present:", { hasAccess: !!accessToken, hasRefresh: !!refreshToken, expiresIn });
 
     if (accessToken && refreshToken) {
       const expNum = Number(expiresIn);
@@ -210,11 +217,14 @@ async function handleDeepLink(url: string) {
             avatarUrl:   parsed.searchParams.get("user_avatar") || null,
           }
         : undefined;
-      await persistRefreshToken(refreshToken);
       persistProfile(profile);
       browserSignInActive = false;
 
+      if (import.meta.env.DEV) console.warn("[auth] Setting state to signedIn, profile:", profile);
       setState({ status: "signedIn", token, profile });
+
+      // Persist refresh token in background — don't block sign-in on keychain
+      persistRefreshToken(refreshToken).catch(() => {});
       fetchEntitlements().catch(() => {});
 
       // Close the browser auth tab and bring app to front
@@ -273,8 +283,31 @@ export function initAuthListener() {
   }
 
   listen<string>("deep-link-oauth", (event) => {
+    if (import.meta.env.DEV) console.warn("[auth] deep-link-oauth event received:", event.payload);
     handleDeepLink(event.payload);
+  }).then(() => {
+    if (import.meta.env.DEV) console.warn("[auth] deep-link-oauth listener registered");
+  }).catch((e) => {
+    if (import.meta.env.DEV) console.error("[auth] Failed to register deep-link listener:", e);
   });
+
+  // Dev-mode fallback: poll sessionStorage for auth callback data
+  // (in case deep-link event doesn't fire)
+  if (import.meta.env.DEV) {
+    const POLL_KEY = "cadence_auth_callback_url";
+    const pollInterval = setInterval(() => {
+      try {
+        const url = sessionStorage.getItem(POLL_KEY);
+        if (url) {
+          sessionStorage.removeItem(POLL_KEY);
+          console.warn("[auth] Found auth callback in sessionStorage fallback:", url);
+          handleDeepLink(url);
+        }
+      } catch { /* ignore */ }
+    }, 500);
+    // Stop polling after 5 minutes
+    setTimeout(() => clearInterval(pollInterval), 300_000);
+  }
 }
 
 /**

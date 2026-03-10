@@ -2940,6 +2940,9 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 
 #[tauri::command]
 fn open_url_fallback(url: String) -> Result<(), String> {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("Only http:// and https:// URLs are allowed".to_string());
+    }
     Command::new("open")
         .arg(&url)
         .spawn()
@@ -3713,7 +3716,11 @@ fn remove_serato_track_refs_inner(
             Ok(data) => {
                 let (new_data, removed) = remove_otrk_blocks(&data, &paths_set, b"pfil");
                 if removed > 0 {
-                    if let Err(e) = std::fs::write(&db_path, &new_data) {
+                    let tmp_path = format!("{}.tmp", db_path);
+                    if let Err(e) = std::fs::write(&tmp_path, &new_data)
+                        .and_then(|_| std::fs::rename(&tmp_path, &db_path))
+                    {
+                        let _ = std::fs::remove_file(&tmp_path);
                         result.errors.push(format!("Write database V2: {}", e));
                     } else {
                         result.serato_db_removed = removed;
@@ -3747,7 +3754,11 @@ fn remove_serato_track_refs_inner(
                     Ok(data) => {
                         let (new_data, removed) = remove_otrk_blocks(&data, &paths_set, b"ptrk");
                         if removed > 0 {
-                            if let Err(e) = std::fs::write(&path, &new_data) {
+                            let tmp_path = path.with_extension("crate.tmp");
+                            if let Err(e) = std::fs::write(&tmp_path, &new_data)
+                                .and_then(|_| std::fs::rename(&tmp_path, &path))
+                            {
+                                let _ = std::fs::remove_file(&tmp_path);
                                 result.errors.push(format!(
                                     "Write crate {}: {}",
                                     path.display(),
@@ -4664,8 +4675,13 @@ fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResu
     let (new_data, updated) = rewrite_serato_tags(&data, &paths_set, &request);
 
     if updated > 0 {
-        std::fs::write(&db_path, &new_data)
-            .map_err(|e| format!("Failed to write Serato database: {}", e))?;
+        let tmp_path = format!("{}.tmp", db_path);
+        std::fs::write(&tmp_path, &new_data)
+            .and_then(|_| std::fs::rename(&tmp_path, &db_path))
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&tmp_path);
+                format!("Failed to write Serato database: {}", e)
+            })?;
     }
 
     let not_found = paths_set.len().saturating_sub(updated);
@@ -4916,28 +4932,34 @@ fn rb_datetime_now() -> String {
 
 /// Generate a v4-style UUID string for Rekordbox lookup records
 fn rb_generate_uuid() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed) as u128;
     let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let nanos = ts.as_nanos();
     let pid = std::process::id() as u128;
-    // Mix timestamp + pid to create pseudo-random bytes
-    let a = ((nanos ^ (pid << 16)) & 0xFFFF_FFFF) as u32;
-    let b = ((nanos >> 32) ^ pid) as u16;
+    // Mix timestamp + pid + counter to create pseudo-random bytes
+    let a = ((nanos ^ (pid << 16) ^ (seq << 8)) & 0xFFFF_FFFF) as u32;
+    let b = ((nanos >> 32) ^ pid ^ seq) as u16;
     let c = (((nanos >> 48) & 0x0FFF) | 0x4000) as u16; // version 4
     let d = (((nanos >> 60) & 0x3FFF) | 0x8000) as u16; // variant 1
-    let e = ((nanos.wrapping_mul(6364136223846793005)) & 0xFFFF_FFFF_FFFF) as u64;
+    let e = ((nanos.wrapping_mul(6364136223846793005).wrapping_add(seq)) & 0xFFFF_FFFF_FFFF) as u64;
     format!("{:08x}-{:04x}-{:04x}-{:04x}-{:012x}", a, b, c, d, e)
 }
 
 /// Simple UUID-like ID generator for Rekordbox records
 fn uuid_v4_simple() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let seq = COUNTER.fetch_add(1, Ordering::Relaxed) as u128;
     let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
     let nanos = ts.as_nanos();
     // RB IDs appear to be numeric strings, so generate a large-ish numeric ID
-    // based on timestamp + random-ish offset to avoid collisions
+    // based on timestamp + counter + pid to avoid collisions
     let pid = std::process::id() as u128;
-    format!("{}", (nanos % 1_000_000_000_000) * 1000 + pid % 1000)
+    format!("{}", (nanos % 1_000_000_000_000) * 1000 + pid % 1000 + seq)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -5348,8 +5370,16 @@ fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
         if let Ok(data) = std::fs::read(&db_path) {
             let new_data = rewrite_serato_paths(&data, &old_to_new, b"pfil");
             if new_data.1 > 0 {
-                let _ = std::fs::write(&db_path, &new_data.0);
-                updated += new_data.1;
+                let tmp_path = format!("{}.tmp", db_path);
+                if std::fs::write(&tmp_path, &new_data.0)
+                    .and_then(|_| std::fs::rename(&tmp_path, &db_path))
+                    .is_ok()
+                {
+                    updated += new_data.1;
+                } else {
+                    let _ = std::fs::remove_file(&tmp_path);
+                    eprintln!("Failed to write Serato database V2");
+                }
             }
         }
     }
@@ -5366,7 +5396,14 @@ fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
                 if let Ok(data) = std::fs::read(&path) {
                     let new_data = rewrite_serato_paths(&data, &old_to_new, b"ptrk");
                     if new_data.1 > 0 {
-                        let _ = std::fs::write(&path, &new_data.0);
+                        let tmp_path = path.with_extension("crate.tmp");
+                        if std::fs::write(&tmp_path, &new_data.0)
+                            .and_then(|_| std::fs::rename(&tmp_path, &path))
+                            .is_err()
+                        {
+                            let _ = std::fs::remove_file(&tmp_path);
+                            eprintln!("Failed to write crate {}", path.display());
+                        }
                     }
                 }
             }

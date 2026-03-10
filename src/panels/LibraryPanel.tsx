@@ -674,6 +674,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const [batchEditTracks, setBatchEditTracks] = useState<Track[] | null>(null);
   const [batchSaving, setBatchSaving] = useState(false);
   const [pendingPublish, setPendingPublish] = useState<{ paths: string[]; edits: BatchEditEdits; sources: Set<string> } | null>(null);
+  const [publishing, setPublishing] = useState(false);
 
 
   // Deck state
@@ -723,6 +724,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // Reset scroll and selection when library switches
   useEffect(() => {
     setSelectedIdx(null);
+    setSelectedIdxs(new Set());
     setScrollTop(0);
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [activeLibrary]);
@@ -1811,7 +1813,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               </p>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {pendingPublish.sources.has("rb") && pendingPublish.sources.has("sr") && (
-                  <button className="lp-publish-btn lp-publish-both" onClick={async () => {
+                  <button className="lp-publish-btn lp-publish-both" disabled={publishing} onClick={async () => {
+                    setPublishing(true);
+                    try {
                     type PRes = { updated: number; not_found: number; errors: string[] };
                     const results = await Promise.allSettled([
                       invoke<PRes>("publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }),
@@ -1830,12 +1834,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     if (rbOk?.errors.length) toast.error(`RB: ${rbOk.errors[0]}`);
                     if (srOk?.errors.length) toast.error(`SR: ${srOk.errors[0]}`);
                     setPendingPublish(null);
+                    } finally { setPublishing(false); }
                   }}>
                     Publish to Both
                   </button>
                 )}
                 {pendingPublish.sources.has("rb") && (
-                  <button className="lp-publish-btn lp-publish-rb" onClick={async () => {
+                  <button className="lp-publish-btn lp-publish-rb" disabled={publishing} onClick={async () => {
+                    setPublishing(true);
                     try {
                       const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
                         "publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
@@ -1845,7 +1851,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       if (res.errors.length > 0) toast.error(res.errors[0]);
                     } catch (e: unknown) {
                       toast.error(`Rekordbox publish failed: ${e instanceof Error ? e.message : String(e)}`);
-                    }
+                    } finally { setPublishing(false); }
                     setPendingPublish(prev => {
                       if (!prev) return null;
                       const next = new Set(prev.sources);
@@ -1857,7 +1863,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   </button>
                 )}
                 {pendingPublish.sources.has("sr") && (
-                  <button className="lp-publish-btn lp-publish-sr" onClick={async () => {
+                  <button className="lp-publish-btn lp-publish-sr" disabled={publishing} onClick={async () => {
+                    setPublishing(true);
                     try {
                       const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
                         "publish_tags_to_serato", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
@@ -1867,7 +1874,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       if (res.errors.length > 0) toast.error(res.errors[0]);
                     } catch (e: unknown) {
                       toast.error(`Serato publish failed: ${e instanceof Error ? e.message : String(e)}`);
-                    }
+                    } finally { setPublishing(false); }
                     setPendingPublish(prev => {
                       if (!prev) return null;
                       const next = new Set(prev.sources);

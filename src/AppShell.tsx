@@ -847,9 +847,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               className={`nav-item nav-item-account${view === "account" ? " active" : ""}`}
               onClick={() => setView("account")}
             >
-              <span className="nav-account-initials">
-                {(auth.profile?.displayName || "?")[0].toUpperCase()}
-              </span>
+              {auth.profile?.avatarUrl
+                ? <img className="nav-account-avatar" src={auth.profile.avatarUrl} alt="" />
+                : <span className="nav-account-initials">
+                    {(auth.profile?.displayName || "?")[0].toUpperCase()}
+                  </span>
+              }
               <span className="nav-account-name">{auth.profile?.displayName || "Account"}</span>
               <span className={`plan-badge plan-badge-${plan}`}>
                 {(plan === "max" || plan === "friends_family") && <span style={{ marginRight: 1 }}>✦</span>}

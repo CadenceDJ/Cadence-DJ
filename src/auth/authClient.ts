@@ -193,7 +193,6 @@ function handleDeepLink(url: string) {
             avatarUrl:   parsed.searchParams.get("user_avatar") || null,
           }
         : undefined;
-
       persistRefreshToken(refreshToken);
       persistProfile(profile);
       browserSignInActive = false;

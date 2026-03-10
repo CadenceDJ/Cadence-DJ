@@ -92,6 +92,10 @@
   color: var(--text-1);
 }
 .sp-theme-icon { font-size: 14px; }
+.sp-seg-btn.sp-seg-disabled {
+  opacity: 0.28; cursor: not-allowed;
+}
+.sp-seg-btn.sp-seg-disabled:hover { color: var(--text-3); }
 
 /* Danger button */
 .sp-danger-btn {

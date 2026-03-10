@@ -163,15 +163,21 @@ export default function SettingsPanel({ theme: _, onThemeChange, defaultSource, 
               <div className="sp-row-label">Theme</div>
               <div className="sp-row-desc">Dark mode only for now. Light and Auto themes coming soon.</div>
             </div>
-            <SegmentedControl
-              options={[
-                { value: "dark" as const, label: "Dark", icon: "\u25CF" },
-                { value: "light" as const, label: "Soon" },
-                { value: "auto" as const, label: "Soon" },
-              ]}
-              value="dark"
-              onChange={(v) => { if (v === "dark") onThemeChange(v); }}
-            />
+            <div className="sp-theme-group">
+              <div
+                className="sp-seg-slider sp-seg-animated"
+                style={{ left: 3, width: 58 }}
+              />
+              <button className="sp-seg-btn active">
+                <span className="sp-theme-icon">{"\u25CF"}</span>Dark
+              </button>
+              <button className="sp-seg-btn sp-seg-disabled" disabled title="Coming soon">
+                Light
+              </button>
+              <button className="sp-seg-btn sp-seg-disabled" disabled title="Coming soon">
+                Auto
+              </button>
+            </div>
           </div>
           <div className="sp-row">
             <div className="sp-row-text">

@@ -97,9 +97,9 @@ const NAV_HEALTH_SUB: NavItem[] = [
 ];
 
 const NAV_TOOLS: NavItem[] = [
-  { id: "organize",            label: "File Consolidator", icon: "⇄" },
-  { id: "sync",                label: "Library Sync",      icon: "⟷" },
-  { id: "backups",             label: "Backups",           icon: "🛡" },
+  { id: "organize",            label: "File Consolidator", icon: "⊞" },
+  { id: "sync",                label: "Library Sync",      icon: "⇄" },
+  { id: "backups",             label: "Backups",           icon: "◈" },
 ];
 
 // Hidden for beta — all Prep features are Coming Soon
@@ -921,7 +921,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                             New Playlist
                           </button>
                           <button className="nav-item nav-item-new-playlist" onClick={() => setSmartEditor({ id: null, name: "Smart Playlist", rules: [{ field: "bpm", op: "range", value: "120-130" }], matchMode: "all" })}>
-                            <span className="nav-icon">⚡</span>
+                            <span className="nav-icon">✦</span>
                             New Smart Playlist
                           </button>
                         </>
@@ -1431,7 +1431,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v0.7.2</span>
+            <span className="app-statusbar-version">Cadence v0.7.3</span>
           </div>
         )}
       </div>

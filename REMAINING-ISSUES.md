@@ -60,14 +60,14 @@ Full QA audit completed (3 passes). All actionable issues resolved.
 | 24 | Hardcoded system command paths | FIXED — full paths |
 | 25 | `.expect()` on tray setup | FIXED — error propagation |
 | 26 | Module-level `_splashSoundPlayed` | FIXED — useRef |
-| 27 | OrganizePanel fake progress | Open — pragmatic UX |
+| 27 | OrganizePanel fake progress | FIXED — real backend events (v0.7.3) |
 | 28 | Splash shimmer animation perf | FIXED — transform: translateX() |
 | 29 | Inconsistent green accent | FIXED — standardized #4ade80 |
 | 30 | Quick Menu decorative shortcuts | FIXED |
 | 74–76 | Dead code cleanup | FIXED |
 | 77 | SQL injection in format!() | FIXED — single-quote escaping |
 | 78 | Dev HTTP server no CSRF | FIXED — documented, path-validated |
-| 79 | Light theme incomplete | Open — dark-only for launch |
+| 79 | Light theme incomplete | FIXED — all panels themed (v0.7.3) |
 | 106 | `normalize_key` stub | FIXED — full Camelot lookup table |
 | 107 | Dead Sidebar.tsx | FIXED — deleted |
 | 108 | Dead Toolbar.tsx | FIXED — deleted |
@@ -82,10 +82,8 @@ Full QA audit completed (3 passes). All actionable issues resolved.
 | P0 | 3 | 3 | 0 |
 | P1 | 25 | 23 | 2 |
 | P2 | 40+ | 40+ | 0 |
-| P3 | 18 | 15 | 3 |
-| **Total** | **86+** | **81+** | **5** |
+| P3 | 18 | 17 | 1 |
+| **Total** | **86+** | **83+** | **3** |
 
-**Remaining open (5):**
+**Remaining open (3):**
 - P1 #3, #4: `thread::sleep` in window resize (macOS limitation, no clean async alt)
-- P3 #27: OrganizePanel fake progress (pragmatic UX choice)
-- P3 #79: Light theme incomplete (dark-only for launch)

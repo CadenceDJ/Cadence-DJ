@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { RekordboxLogo, SeratoLogo } from "./components/DJLogos";
 import "./TrayApp.css";
 
 interface DetectedLibrary {
@@ -144,11 +145,8 @@ export default function TrayApp() {
           <div className="tray-section-label">Libraries</div>
           <div className="tray-lib-grid">
             <div className="tray-lib-card">
-              <div className="tray-lib-icon" style={{ background: "rgba(232,169,62,0.12)", borderColor: "rgba(232,169,62,0.20)", color: "#E8A93E" }}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.3"/>
-                  <path d="M6 5L6 11L11.5 8Z" fill="currentColor"/>
-                </svg>
+              <div className="tray-lib-icon" style={{ background: "rgba(232,169,62,0.12)", borderColor: "rgba(232,169,62,0.20)" }}>
+                <RekordboxLogo size={22} />
               </div>
               <div className="tray-lib-info">
                 <div className="tray-lib-name">rekordbox</div>
@@ -160,12 +158,8 @@ export default function TrayApp() {
               {rbLib && <span className="tray-lib-status tray-lib-connected">Connected</span>}
             </div>
             <div className="tray-lib-card">
-              <div className="tray-lib-icon" style={{ background: "rgba(0,212,255,0.10)", borderColor: "rgba(0,212,255,0.18)", color: "#00d4ff" }}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                  <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.3"/>
-                  <path d="M5.5 7Q5.5 4.5 8 4.5Q10.5 4.5 10.5 7Q10.5 9 8 9Q5.5 9 5.5 10.5Q5.5 12 8 12Q10.5 12 10.5 10.5"
-                    stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
-                </svg>
+              <div className="tray-lib-icon" style={{ background: "rgba(0,212,255,0.10)", borderColor: "rgba(0,212,255,0.18)" }}>
+                <SeratoLogo size={22} />
               </div>
               <div className="tray-lib-info">
                 <div className="tray-lib-name">Serato DJ</div>

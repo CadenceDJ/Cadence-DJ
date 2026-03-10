@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
+import UpgradeGate from "../components/UpgradeGate";
 import "./SyncPanel.css";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -220,9 +221,11 @@ export default function SyncPanel() {
             <div className="sync-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Close Rekordbox and Serato before syncing</span></div>
           </div>
 
-          <button className="sync-primary-btn" onClick={handleScan}>
-            Scan Libraries
-          </button>
+          <UpgradeGate feature="crossLibrarySync" plan="max">
+            <button className="sync-primary-btn" onClick={handleScan}>
+              Scan Libraries
+            </button>
+          </UpgradeGate>
         </div>
       )}
 

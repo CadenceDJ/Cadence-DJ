@@ -5,6 +5,7 @@ import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
 import { useEntitlements } from "./auth/useEntitlements.ts";
 import { camelotColor, toMusical } from "./camelot";
+import { RekordboxLogo, SeratoLogo } from "./components/DJLogos";
 
 
 // ── Types (consumed by App.tsx) ───────────────────────────
@@ -311,15 +312,17 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
             </div>
             <div style={{ display: "flex", gap: 12, width: "100%", maxWidth: 380, justifyContent: "center" }}>
               {hasRb && (
-                <div style={{ backdropFilter: "blur(40px)", borderRadius: 14, padding: "20px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flex: 1, background: "linear-gradient(135deg, rgba(232,169,62,0.12), rgba(232,169,62,0.04))", border: "1px solid rgba(232,169,62,0.18)" }}>
+                <div style={{ backdropFilter: "blur(40px)", borderRadius: 14, padding: "20px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flex: 1, background: "linear-gradient(135deg, rgba(232,169,62,0.12), rgba(232,169,62,0.04))", border: "1px solid rgba(232,169,62,0.18)" }}>
+                  <RekordboxLogo size={36} />
                   <span style={{ fontSize: 24, fontWeight: 800, fontVariantNumeric: "tabular-nums", background: "linear-gradient(90deg, #E8A93E, #EFC06A, #E8A93E, #E8A93E)", backgroundSize: "200% 100%", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", animation: "orangeShine 3s ease-in-out infinite" }}>{rbCount}</span>
-                  <span style={{ fontSize: 15, color: c.sub, fontWeight: 600 }}>rekordbox</span>
+                  <span style={{ fontSize: 13, color: c.sub, fontWeight: 600 }}>rekordbox</span>
                 </div>
               )}
               {hasSr && (
-                <div style={{ backdropFilter: "blur(40px)", borderRadius: 14, padding: "20px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flex: 1, background: "linear-gradient(135deg, rgba(0,212,255,0.12), rgba(0,212,255,0.04))", border: "1px solid rgba(0,212,255,0.18)" }}>
+                <div style={{ backdropFilter: "blur(40px)", borderRadius: 14, padding: "20px 24px", display: "flex", flexDirection: "column", alignItems: "center", gap: 8, flex: 1, background: "linear-gradient(135deg, rgba(0,212,255,0.12), rgba(0,212,255,0.04))", border: "1px solid rgba(0,212,255,0.18)" }}>
+                  <SeratoLogo size={36} />
                   <span style={{ fontSize: 24, fontWeight: 800, fontVariantNumeric: "tabular-nums", background: "linear-gradient(90deg, #00d4ff, #5ce1ff, #a0ecff, #00d4ff)", backgroundSize: "200% 100%", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", animation: "blueShine 3s ease-in-out infinite" }}>{srCount}</span>
-                  <span style={{ fontSize: 15, color: c.sub, fontWeight: 600 }}>Serato DJ</span>
+                  <span style={{ fontSize: 13, color: c.sub, fontWeight: 600 }}>Serato DJ</span>
                 </div>
               )}
             </div>
@@ -347,11 +350,13 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 const off = !s.found || proLocked;
                 return (
                 <div key={s.id} role="button" tabIndex={0} style={{ ...glass, padding: "18px 20px", display: "flex", gap: 16, alignItems: "center", cursor: off ? "not-allowed" : "pointer", opacity: off ? (proLocked ? 0.5 : 0.4) : 1, minHeight: 64, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === s.id && !off ? { border: `1px solid ${s.clr}50`, background: `${s.clr}0a` } : {}) }} onClick={(e) => { e.stopPropagation(); if (!off) selectSource(s.id); }}>
-                  <div style={{ width: 44, height: 44, borderRadius: 11, border: `1.5px solid ${s.clr}40`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: s.clr, pointerEvents: "none" }}>
+                  <div style={{ width: 44, height: 44, borderRadius: 11, border: `1.5px solid ${s.clr}40`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: s.clr, pointerEvents: "none", overflow: "hidden" }}>
                     {s.id === "all" ? (
-                      <svg width="22" height="22" viewBox="0 0 20 20" fill="none"><circle cx="7" cy="10" r="5" stroke="#E8A93E" strokeWidth="1.3" opacity="0.7"/><circle cx="13" cy="10" r="5" stroke="#00d4ff" strokeWidth="1.3" opacity="0.7"/></svg>
+                      <div style={{ display: "flex", gap: 2 }}><RekordboxLogo size={20} /><SeratoLogo size={20} /></div>
+                    ) : s.id === "rekordbox" ? (
+                      <RekordboxLogo size={32} />
                     ) : (
-                      <svg width="22" height="22" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5"/><circle cx="10" cy="10" r="3" fill="currentColor"/></svg>
+                      <SeratoLogo size={32} />
                     )}
                   </div>
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "none" }}>

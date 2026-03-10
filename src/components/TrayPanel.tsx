@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DetectedLibrary } from "../Onboarding";
 import { HealthCounts, Job, ScanState } from "../AppShell";
+import { RekordboxLogo, SeratoLogo } from "./DJLogos";
 
 interface Props {
   open:         boolean;
@@ -96,10 +97,7 @@ export default function TrayPanel({
         <div className="tp-grid">
           <div className="tp-card">
             <div className="tp-card-icon tp-card-icon-rb">
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.3"/>
-                <path d="M5 4.5L5 9.5L10 7Z" fill="currentColor"/>
-              </svg>
+              <RekordboxLogo size={20} />
             </div>
             <div className="tp-card-body">
               <div className="tp-card-label">rekordbox</div>
@@ -112,11 +110,7 @@ export default function TrayPanel({
 
           <div className="tp-card">
             <div className="tp-card-icon tp-card-icon-sr">
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-                <circle cx="7" cy="7" r="5.5" stroke="currentColor" strokeWidth="1.3"/>
-                <path d="M4.5 6Q4.5 3.5 7 3.5Q9.5 3.5 9.5 6Q9.5 8 7 8Q4.5 8 4.5 9.5Q4.5 11 7 11Q9.5 11 9.5 9.5"
-                  stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" fill="none"/>
-              </svg>
+              <SeratoLogo size={20} />
             </div>
             <div className="tp-card-body">
               <div className="tp-card-label">Serato DJ</div>

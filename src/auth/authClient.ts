@@ -127,7 +127,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     const expiresAt = new Date(Date.now() + expNum * 1000).toISOString();
 
     const profile: UserProfile | undefined = data.user
-      ? { id: data.user.id, displayName: data.user.name || "Cadence User", avatarUrl: null }
+      ? { id: data.user.id, displayName: data.user.name || "Cadence User", avatarUrl: data.user.avatarUrl || null }
       : state.profile;
 
     const activeRefreshToken = data.refreshToken ?? refreshToken;

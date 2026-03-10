@@ -115,6 +115,21 @@
   opacity: 0.5; cursor: default;
 }
 
+.sp-secondary-btn {
+  padding: 5px 14px; border-radius: 6px;
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  color: var(--text-1); font-family: var(--font); font-size: 11px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; white-space: nowrap;
+}
+.sp-secondary-btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); }
+
+.sp-row-path { flex-wrap: wrap; }
+.sp-path-value {
+  max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: "SF Mono", "Menlo", monospace; font-size: 10px;
+}
+.sp-path-actions { display: flex; gap: 6px; }
+
 /* About */
 .sp-about {
   display: flex; align-items: baseline; gap: 8px;
@@ -143,4 +158,10 @@
 [data-theme="light"] .sp-danger-btn {
   background: rgba(239,68,68,0.06);
   border-color: rgba(239,68,68,0.15);
+}
+[data-theme="light"] .sp-secondary-btn {
+  background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1);
+}
+[data-theme="light"] .sp-secondary-btn:hover {
+  background: rgba(0,0,0,0.08); border-color: rgba(0,0,0,0.15);
 }

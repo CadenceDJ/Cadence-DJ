@@ -13,6 +13,109 @@ use base64::Engine;
 extern crate objc;
 
 // ─────────────────────────────────────────────────────────────
+//  PATH CONFIG — configurable library paths with defaults
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+struct PathConfig {
+    #[serde(default)]
+    rekordbox_dir: Option<String>,  // overrides ~/Library/Pioneer/rekordbox
+    #[serde(default)]
+    serato_dir: Option<String>,     // overrides ~/Music/_Serato_
+}
+
+fn config_path() -> std::path::PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence", home));
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("config.json")
+}
+
+fn load_path_config() -> PathConfig {
+    let path = config_path();
+    match std::fs::read_to_string(&path) {
+        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
+        Err(_) => PathConfig::default(),
+    }
+}
+
+fn save_path_config(config: &PathConfig) -> Result<(), String> {
+    let path = config_path();
+    let json = serde_json::to_string_pretty(config)
+        .map_err(|e| format!("Failed to serialize config: {e}"))?;
+    let tmp = format!("{}.tmp", path.display());
+    std::fs::write(&tmp, &json).map_err(|e| format!("Failed to write config: {e}"))?;
+    std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to save config: {e}"))?;
+    Ok(())
+}
+
+static PATH_CONFIG_CACHE: Mutex<Option<PathConfig>> = Mutex::new(None);
+
+fn get_cached_path_config() -> PathConfig {
+    let guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(config) = guard.as_ref() {
+        return config.clone();
+    }
+    drop(guard);
+    let config = load_path_config();
+    if let Ok(mut guard) = PATH_CONFIG_CACHE.lock() {
+        *guard = Some(config.clone());
+    }
+    config
+}
+
+fn invalidate_path_config_cache() {
+    if let Ok(mut guard) = PATH_CONFIG_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+/// Get the rekordbox directory path (custom or default).
+fn rb_dir(home: &str) -> String {
+    let config = get_cached_path_config();
+    config.rekordbox_dir.unwrap_or_else(|| format!("{}/Library/Pioneer/rekordbox", home))
+}
+
+/// Get the Serato directory path (custom or default).
+fn serato_dir(home: &str) -> String {
+    let config = get_cached_path_config();
+    config.serato_dir.unwrap_or_else(|| format!("{}/Music/_Serato_", home))
+}
+
+#[tauri::command]
+fn get_library_paths() -> HashMap<String, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_default = format!("{}/Library/Pioneer/rekordbox", home);
+    let sr_default = format!("{}/Music/_Serato_", home);
+    let config = load_path_config();
+    let mut map = HashMap::new();
+    map.insert("rekordbox".to_string(), config.rekordbox_dir.unwrap_or_else(|| rb_default.clone()));
+    map.insert("serato".to_string(), config.serato_dir.unwrap_or_else(|| sr_default.clone()));
+    map.insert("rekordbox_default".to_string(), rb_default);
+    map.insert("serato_default".to_string(), sr_default);
+    map
+}
+
+#[tauri::command]
+fn set_library_paths(rekordbox: Option<String>, serato: Option<String>) -> Result<(), String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_default = format!("{}/Library/Pioneer/rekordbox", home);
+    let sr_default = format!("{}/Music/_Serato_", home);
+
+    let config = PathConfig {
+        rekordbox_dir: rekordbox.filter(|p| p != &rb_default && !p.is_empty()),
+        serato_dir: serato.filter(|p| p != &sr_default && !p.is_empty()),
+    };
+    save_path_config(&config)?;
+    invalidate_path_config_cache();
+    // Clear caches so next load picks up new paths
+    clear_rb_cache();
+    if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() { *guard = None; }
+    if let Ok(mut guard) = HEALTH_TRACK_CACHE.lock() { *guard = None; }
+    Ok(())
+}
+
+// ─────────────────────────────────────────────────────────────
 //  ENTITLEMENT VERIFICATION (Rust-side anti-tamper)
 // ─────────────────────────────────────────────────────────────
 
@@ -365,8 +468,8 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
     let limit = if limit == 0 { 10 } else { limit };
     match source.as_str() {
         "serato" => {
-            let db_path = format!("{}/Music/_Serato_/database V2", home);
-            let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
+            let db_path = format!("{}/database V2", serato_dir(&home));
+            let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
             let mut track_map = parse_serato_main_db(&db_path);
             let play_counts = count_serato_plays(&sessions_dir);
             for (fp, count) in &play_counts {
@@ -406,7 +509,7 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                     .collect()
             } else {
                 // Fallback: networkAnalyze6.db only has file paths
-                let db_path = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+                let db_path = format!("{}/networkAnalyze6.db", rb_dir(&home));
                 let conn = match rusqlite::Connection::open_with_flags(
                     &db_path,
                     rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -612,7 +715,7 @@ impl Drop for TempFileGuard {
 
 fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
     let sqlcipher_bin = find_sqlcipher()?;
-    let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
+    let master_db = format!("{}/master.db", rb_dir(&home));
     if !std::path::Path::new(&master_db).exists() {
         return None;
     }
@@ -981,7 +1084,7 @@ fn detect_libraries() -> Vec<DetectedLibrary> {
     let mut results = Vec::new();
 
     // Rekordbox: prefer XML for track count (master.db is encrypted)
-    let rb_dir = format!("{}/Library/Pioneer/rekordbox", home);
+    let rb_dir = rb_dir(&home);
     let rb_db = format!("{}/master.db", rb_dir);
     if std::path::Path::new(&rb_db).exists() {
         let track_count = if let Some(data) = get_rekordbox_data(&home) {
@@ -996,7 +1099,7 @@ fn detect_libraries() -> Vec<DetectedLibrary> {
         });
     }
 
-    let serato_path = format!("{}/Music/_Serato_/database V2", home);
+    let serato_path = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_path).exists() {
         results.push(DetectedLibrary {
             kind: "serato".into(),
@@ -1116,7 +1219,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
         }
     } else {
         // Fallback: networkAnalyze6.db only has file paths
-        let rb_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+        let rb_db = format!("{}/networkAnalyze6.db", rb_dir(&home));
         if std::path::Path::new(&rb_db).exists() {
             if let Ok(conn) = rusqlite::Connection::open_with_flags(
                 &rb_db,
@@ -1156,7 +1259,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
     emit("Parsing Serato…", 20.0);
 
     // ── Serato (binary DB) ──
-    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
         let sr_total = track_map.len();
@@ -1320,7 +1423,7 @@ async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String
 
     // Enrich Serato tracks with play counts from session files
     let serato_play_counts: HashMap<String, u32> = {
-        let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
+        let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
         if std::path::Path::new(&sessions_dir).exists() {
             count_serato_plays(&sessions_dir)
         } else {
@@ -1440,10 +1543,10 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     }
 
     // serato — enrich with play counts from session files
-    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
-        let sessions_dir = format!("{}/Music/_Serato_/History/Sessions", home);
+        let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
         let play_counts = if std::path::Path::new(&sessions_dir).exists() {
             count_serato_plays(&sessions_dir)
         } else {
@@ -1578,7 +1681,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
     }
 
     if lib_filter != "rekordbox" {
-    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
         for (fp, sr) in &track_map {
@@ -1820,7 +1923,7 @@ async fn detect_duplicates() -> Result<DuplicateResult, String> {
 
     // ── Serato (binary DB) ──
     if lib_filter != "rekordbox" {
-    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
         for (fp, t) in &track_map {
@@ -2151,7 +2254,7 @@ fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
         }
     } else {
         // Fallback: networkAnalyze6.db has file paths + duration only
-        let rb_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+        let rb_db = format!("{}/networkAnalyze6.db", rb_dir(&home));
         if std::path::Path::new(&rb_db).exists() {
             if let Ok(conn) = rusqlite::Connection::open_with_flags(
                 &rb_db,
@@ -2201,7 +2304,7 @@ fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
     }
 
     // ── Serato (binary DB) ──
-    let serato_db = format!("{}/Music/_Serato_/database V2", home);
+    let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
         let track_map = parse_serato_main_db(&serato_db);
         for (fp, t) in &track_map {
@@ -2342,7 +2445,7 @@ fn list_library_playlists() -> PlaylistResult {
     }
 
     // ── Serato crates (Subcrates directory) ──────────────────
-    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
     if std::path::Path::new(&subcrates_dir).exists() {
         let mut folder_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
 
@@ -2444,7 +2547,7 @@ fn get_playlist_counts() -> PlaylistCounts {
     }
 
     // ── Serato: count .crate files in Subcrates ──
-    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
     if std::path::Path::new(&subcrates_dir).exists() {
         if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
             sr_count = entries
@@ -2559,7 +2662,7 @@ fn list_playlists() -> PlaylistTree {
     }
 
     // ── Serato: scan .crate files, derive hierarchy from %% ──
-    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
     if std::path::Path::new(&subcrates_dir).exists() {
         if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
             let mut crate_names: Vec<String> = entries
@@ -2773,8 +2876,8 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
             }
 
             let crate_path = format!(
-                "{}/Music/_Serato_/Subcrates/{}.crate",
-                home, crate_name
+                "{}/Subcrates/{}.crate",
+                serato_dir(&home), crate_name
             );
             parse_serato_crate(&crate_path)
                 .into_iter()
@@ -3492,6 +3595,14 @@ fn pick_library_file(_window: tauri::Window) -> Option<String> {
 }
 
 #[tauri::command]
+fn pick_directory() -> Option<String> {
+    let result = rfd::FileDialog::new()
+        .set_title("Select Library Directory")
+        .pick_folder();
+    result.map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 fn toggle_maximize(window: tauri::Window) {
     if window.is_maximized().unwrap_or(false) {
         let _ = window.unmaximize();
@@ -3639,7 +3750,7 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
 #[tauri::command]
 fn restore_serato_backup(backup_dir: String) -> Result<serde_json::Value, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let serato_root = format!("{}/Music/_Serato_", home);
+    let serato_root = serato_dir(&home);
     let backup_path = std::path::Path::new(&backup_dir);
     if !backup_path.exists() {
         return Err(format!("Backup dir not found: {}", backup_dir));
@@ -3726,7 +3837,7 @@ fn backup_serato(home: &str) -> Result<String, String> {
     let backup_dir = format!("{}/serato-{}", backup_root, ts);
     std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
 
-    let serato_root = format!("{}/Music/_Serato_", home);
+    let serato_root = serato_dir(&home);
     // database V2
     let db_src = format!("{}/database V2", serato_root);
     if std::path::Path::new(&db_src).exists() {
@@ -3759,7 +3870,7 @@ fn backup_rekordbox(home: &str) -> Result<String, String> {
     let backup_dir = format!("{}/rekordbox-{}", backup_root, ts);
     std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
 
-    let rb_root = format!("{}/Library/Pioneer/rekordbox", home);
+    let rb_root = rb_dir(&home);
     for fname in &["master.db", "networkAnalyze6.db"] {
         let src = format!("{}/{}", rb_root, fname);
         if std::path::Path::new(&src).exists() {
@@ -3788,9 +3899,9 @@ fn backup_cadence_snapshot(
         "version": env!("CARGO_PKG_VERSION"),
         "context": context,
         "affected_tracks": affected_paths,
-        "serato_db": format!("{}/Music/_Serato_/database V2", home),
-        "rekordbox_db": format!("{}/Library/Pioneer/rekordbox/master.db", home),
-        "rekordbox_analyze": format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home),
+        "serato_db": format!("{}/database V2", serato_dir(&home)),
+        "rekordbox_db": format!("{}/master.db", rb_dir(&home)),
+        "rekordbox_analyze": format!("{}/networkAnalyze6.db", rb_dir(&home)),
     });
     std::fs::write(
         &snapshot_path,
@@ -3951,7 +4062,7 @@ fn delete_backup(path: String) -> Result<(), String> {
 #[tauri::command]
 fn restore_rekordbox_backup(backup_dir: String) -> Result<serde_json::Value, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let rb_root = format!("{}/Library/Pioneer/rekordbox", home);
+    let rb_root = rb_dir(&home);
     let backup_path = std::path::Path::new(&backup_dir);
     if !backup_path.exists() {
         return Err(format!("Backup dir not found: {}", backup_dir));
@@ -4100,7 +4211,7 @@ struct RemovalResult {
 
 /// Collect all file paths currently referenced in Serato database V2
 fn collect_serato_paths(home: &str) -> HashSet<String> {
-    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    let db_path = format!("{}/database V2", serato_dir(&home));
     let track_map = parse_serato_main_db(&db_path);
     track_map.keys().map(|p| normalize_path(p)).collect()
 }
@@ -4108,7 +4219,7 @@ fn collect_serato_paths(home: &str) -> HashSet<String> {
 /// Collect all file paths currently referenced in Rekordbox
 fn collect_rekordbox_paths(home: &str) -> HashSet<String> {
     let mut paths = HashSet::new();
-    let rb_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+    let rb_db = format!("{}/networkAnalyze6.db", rb_dir(&home));
     if let Ok(conn) =
         rusqlite::Connection::open_with_flags(&rb_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
     {
@@ -4161,7 +4272,7 @@ fn remove_serato_track_refs_inner(
     }
 
     // 2. Remove from database V2 (pfil tag)
-    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    let db_path = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&db_path).exists() {
         match std::fs::read(&db_path) {
             Ok(data) => {
@@ -4183,7 +4294,7 @@ fn remove_serato_track_refs_inner(
     }
 
     // 3. Remove from Subcrates (ptrk tag)
-    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
     if std::path::Path::new(&subcrates_dir).exists() {
         if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
             for entry in entries.flatten() {
@@ -4470,7 +4581,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
     let paths_set: HashSet<String> = paths.iter().map(|p| normalize_path(p)).collect();
 
     // 2. Remove from networkAnalyze6.db (unencrypted)
-    let analyze_db = format!("{}/Library/Pioneer/rekordbox/networkAnalyze6.db", home);
+    let analyze_db = format!("{}/networkAnalyze6.db", rb_dir(&home));
     if std::path::Path::new(&analyze_db).exists() {
         if let Ok(conn) = rusqlite::Connection::open(&analyze_db) {
             for p in &paths_set {
@@ -4487,7 +4598,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
     // 3. In-place sqlcipher CLI execution on master.db (no decrypt/re-encrypt roundtrip)
     let sqlcipher_bin = find_sqlcipher()
         .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
-    let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
+    let master_db = format!("{}/master.db", rb_dir(&home));
     if std::path::Path::new(&master_db).exists() {
         let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
 
@@ -5103,7 +5214,7 @@ fn rewrite_serato_tags(
 #[tauri::command]
 fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResult, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    let db_path = format!("{}/database V2", serato_dir(&home));
 
     if !std::path::Path::new(&db_path).exists() {
         return Err("Serato database not found".to_string());
@@ -5148,7 +5259,7 @@ fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResu
 #[tauri::command]
 fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsResult, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
+    let master_db = format!("{}/master.db", rb_dir(&home));
 
     if !std::path::Path::new(&master_db).exists() {
         return Err("Rekordbox master.db not found".to_string());
@@ -5516,7 +5627,7 @@ fn consolidation_preview(source: String) -> Result<ConsolidationPreview, String>
         }
     } else {
         // Serato
-        let db_path = format!("{}/Music/_Serato_/database V2", home);
+        let db_path = format!("{}/database V2", serato_dir(&home));
         let track_map = parse_serato_main_db(&db_path);
         for (fp, t) in track_map {
             all_tracks.push(TrackInfo {
@@ -5807,7 +5918,7 @@ fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
         .collect();
 
     // Update database V2
-    let db_path = format!("{}/Music/_Serato_/database V2", home);
+    let db_path = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&db_path).exists() {
         if let Ok(data) = std::fs::read(&db_path) {
             let new_data = rewrite_serato_paths(&data, &old_to_new, b"pfil");
@@ -5827,7 +5938,7 @@ fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
     }
 
     // Update Subcrates
-    let subcrates_dir = format!("{}/Music/_Serato_/Subcrates", home);
+    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
     if std::path::Path::new(&subcrates_dir).exists() {
         if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
             for entry in entries.flatten() {
@@ -6087,6 +6198,8 @@ pub fn run() {
             create_smart_playlist,
             update_smart_playlist_rules,
             evaluate_smart_playlist,
+            get_library_paths,
+            set_library_paths,
             activate_app,
             show_window_gentle,
             set_window_size,
@@ -6095,6 +6208,7 @@ pub fn run() {
             do_maximize,
             detect_libraries,
             pick_library_file,
+            pick_directory,
             play_completion_sound,
             clear_cache,
             get_top_tracks,

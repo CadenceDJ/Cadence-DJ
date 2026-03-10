@@ -158,23 +158,6 @@ interface Props {
   onPlaylistsChanged?: () => void;
 }
 
-// ═══════════════════════════════════════════════════════════════
-//  MOCK DATA — comprehensive fields (DEV only, tree-shaken in production)
-// ═══════════════════════════════════════════════════════════════
-const MOCK: Track[] = import.meta.env.DEV ? [
-  { title: "Red Lights",       artist: "Tiësto",        album: "A Town Called Paradise", bpm: "128.00", key: "8A", musicalKey: "Am",  duration: "5:43", source: "rb", quality: "FLAC", genre: "Progressive House", rating: 5, dateAdded: "2024-12-15", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 82, danceability: 71, cueCount: 4, loopCount: 1, gridStatus: "analyzed", label: "Musical Freedom", year: "2014", fileType: "FLAC", fileSize: "42.1 MB", seed: 1 },
-  { title: "Miracle Maker",    artist: "Mark Ronson",   album: "Barbie OST", bpm: "122.00", key: "5B", musicalKey: "Db",  duration: "6:12", source: "sr", quality: "320",  genre: "Disco",             rating: 4, dateAdded: "2024-11-20", bitrate: 320, sampleRate: 44100, channels: 2, energy: 68, danceability: 85, cueCount: 2, gridStatus: "analyzed", label: "Columbia", year: "2023", fileType: "MP3", fileSize: "14.9 MB", seed: 2 },
-  { title: "New Gold",         artist: "Gorillaz",      album: "Cracker Island", bpm: "118.00", key: "11A", musicalKey: "F#m", duration: "4:58", source: "rb", quality: "AIFF", genre: "Alternative",       rating: 3, dateAdded: "2024-10-05", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 74, danceability: 62, cueCount: 3, gridStatus: "analyzed", label: "Parlophone", year: "2022", fileType: "AIFF", fileSize: "51.3 MB", seed: 3 },
-  { title: "Rhyme Dust",       artist: "MK & Dom Dolla", album: "Rhyme Dust", bpm: "126.00", key: "3A",  musicalKey: "Cm", duration: "7:22", source: "rb", quality: "WAV",  genre: "Tech House",        rating: 5, dateAdded: "2025-01-08", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 88, danceability: 91, cueCount: 6, loopCount: 2, gridStatus: "analyzed", label: "Defected", year: "2022", fileType: "WAV", fileSize: "76.2 MB", seed: 4 },
-  { title: "Padam Padam",      artist: "Kylie Minogue", album: "Tension", bpm: "124.00", key: "6B", musicalKey: "Gb",  duration: "3:41", source: "sr", quality: "192",  genre: "Pop / Dance",       rating: 4, dateAdded: "2024-09-12", bitrate: 192, sampleRate: 44100, channels: 2, energy: 76, danceability: 80, gridStatus: "none", warn: true, label: "BMG", year: "2023", fileType: "MP3", fileSize: "5.4 MB", seed: 5 },
-  { title: "Actual Life",      artist: "Fred again..",  album: "Actual Life 3", bpm: "132.00", key: "9B", musicalKey: "A",   duration: "5:07", source: "rb", quality: "FLAC", genre: "Electronic",        rating: 5, dateAdded: "2025-02-01", bitrate: 1411, sampleRate: 48000, channels: 2, energy: 65, danceability: 58, cueCount: 5, loopCount: 3, gridStatus: "analyzed", label: "Atlantic", year: "2023", fileType: "FLAC", fileSize: "48.8 MB", seed: 6 },
-  { title: "Escapism",         artist: "RAYE",          album: "My 21st Century Blues", bpm: "140.00", key: "1A", musicalKey: "Abm", duration: "4:33", source: "sr", quality: "WAV",  genre: "Drum & Bass",       rating: 3, dateAdded: "2024-08-22", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 92, danceability: 44, gridStatus: "partial", label: "Human Re Sources", year: "2022", fileType: "WAV", fileSize: "46.7 MB", seed: 7 },
-  { title: "Barricade",        artist: "Underworld",    album: "DRIFT Series 1", bpm: "136.00", key: "4A", musicalKey: "Fm",  duration: "8:15", source: "rb", quality: "320",  genre: "Techno",            rating: 4, dateAdded: "2024-07-14", bitrate: 320, sampleRate: 44100, channels: 2, energy: 85, danceability: 73, cueCount: 8, loopCount: 4, gridStatus: "analyzed", label: "Smith Hyde", year: "2019", fileType: "MP3", fileSize: "19.8 MB", seed: 8 },
-  { title: "Push The Feeling", artist: "Nightcrawlers",  album: "Lets Push It", bpm: "132.00", key: "7B", musicalKey: "B",   duration: "6:54", source: "sr", quality: "128",  genre: "House",             rating: 2, dateAdded: "2024-06-30", bitrate: 128, sampleRate: 44100, channels: 2, energy: 72, danceability: 86, gridStatus: "none", warn: true, label: "ffrr", year: "1995", fileType: "MP3", fileSize: "6.5 MB", seed: 9 },
-  { title: "French Kiss",      artist: "Lil Louis",     album: "French Kiss EP", bpm: "120.00", key: "2A", musicalKey: "Bbm", duration: "7:08", source: "rb", quality: "FLAC", genre: "Deep House",        rating: 5, dateAdded: "2024-05-18", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 55, danceability: 78, cueCount: 3, gridStatus: "analyzed", label: "Diamond", year: "1989", fileType: "FLAC", fileSize: "68.4 MB", seed: 10 },
-  { title: "Saturn",           artist: "Stevie Wonder", album: "Songs in the Key", bpm: "94.00",  key: "6A", musicalKey: "F#m", duration: "4:49", source: "sr", quality: "AIFF", genre: "Soul / Funk",       rating: 4, dateAdded: "2024-04-02", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 60, danceability: 55, gridStatus: "none", label: "Tamla", year: "1976", fileType: "AIFF", fileSize: "49.1 MB", seed: 11 },
-  { title: "One More Time",    artist: "Daft Punk",     album: "Discovery", bpm: "123.00", key: "7A", musicalKey: "Bm",  duration: "5:20", source: "rb", quality: "FLAC", genre: "French House",      rating: 5, dateAdded: "2024-03-10", bitrate: 1411, sampleRate: 44100, channels: 2, energy: 78, danceability: 90, cueCount: 4, loopCount: 2, gridStatus: "analyzed", label: "Virgin", year: "2000", fileType: "FLAC", fileSize: "51.9 MB", seed: 12 },
-] : [];
 
 // ═══════════════════════════════════════════════════════════════
 //  UTILITIES
@@ -704,7 +687,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
   // Real library from backend
   const [libraryTracks, setLibraryTracks] = useState<Track[]>([]);
-  const [libLoaded, setLibLoaded] = useState(false);
+  const [, setLibLoaded] = useState(false);
 
   // Virtual scrolling
   const listRef = useRef<HTMLDivElement>(null);
@@ -967,7 +950,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const activeSourceKey = activeLibrary === "all" ? "all"
     : activeLibrary === "rekordbox" ? "rb" : "sr";
   const allTracks = isRecentView && realTracks.length > 0 ? realTracks
-    : libLoaded && libraryTracks.length > 0 ? libraryTracks : MOCK;
+    : libraryTracks;
 
   // Source filtering + deduplication for "All Libraries" mode
   const sourceList = useMemo(() => {

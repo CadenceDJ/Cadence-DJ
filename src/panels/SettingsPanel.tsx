@@ -66,6 +66,65 @@ function SegmentedControl<T extends string>({
   );
 }
 
+function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox" | "serato" }) {
+  const [path, setPath] = useState("");
+  const [defaultPath, setDefaultPath] = useState("");
+  const toast = useToast();
+
+  useEffect(() => {
+    invoke<Record<string, string>>("get_library_paths")
+      .then(paths => {
+        setPath(paths[pathKey] || "");
+        setDefaultPath(paths[`${pathKey}_default`] || "");
+      })
+      .catch(() => {});
+  }, [pathKey]);
+
+  const handleBrowse = async () => {
+    try {
+      const selected = await invoke<string | null>("pick_directory");
+      if (!selected) return;
+      const args: Record<string, string | null> = { rekordbox: null, serato: null };
+      // Get current other path
+      const paths = await invoke<Record<string, string>>("get_library_paths");
+      args.rekordbox = paths.rekordbox || null;
+      args.serato = paths.serato || null;
+      args[pathKey] = selected;
+      await invoke("set_library_paths", args);
+      setPath(selected);
+      toast.success(`${label} path updated`);
+    } catch {}
+  };
+
+  const handleReset = async () => {
+    const args: Record<string, string | null> = { rekordbox: null, serato: null };
+    const paths = await invoke<Record<string, string>>("get_library_paths");
+    args.rekordbox = paths.rekordbox || null;
+    args.serato = paths.serato || null;
+    args[pathKey] = defaultPath;
+    await invoke("set_library_paths", args);
+    setPath(defaultPath);
+    toast.success(`${label} path reset to default`);
+  };
+
+  const isCustom = path && defaultPath && path !== defaultPath;
+
+  return (
+    <div className="sp-row sp-row-path">
+      <div className="sp-row-text">
+        <div className="sp-row-label">{label}</div>
+        <div className="sp-row-desc sp-path-value" title={path}>{path || "Not configured"}</div>
+      </div>
+      <div className="sp-path-actions">
+        {isCustom && (
+          <button className="sp-secondary-btn" onClick={handleReset}>Reset</button>
+        )}
+        <button className="sp-secondary-btn" onClick={handleBrowse}>Browse</button>
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsPanel({ theme, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
   const toast = useToast();
   const [clearing, setClearing] = useState(false);
@@ -226,6 +285,13 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           </div>
         </div>
 
+        {/* Library Paths */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Library Paths</h3>
+          <LibraryPathRow label="Rekordbox" pathKey="rekordbox" />
+          <LibraryPathRow label="Serato" pathKey="serato" />
+        </div>
+
         {/* Data */}
         <div className="sp-section">
           <h3 className="sp-section-title">Data</h3>
@@ -249,7 +315,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <h3 className="sp-section-title">About</h3>
           <div className="sp-about">
             <span className="sp-about-name">Cadence</span>
-            <span className="sp-about-version">v0.7.1</span>
+            <span className="sp-about-version">v0.7.2</span>
           </div>
         </div>
       </div>

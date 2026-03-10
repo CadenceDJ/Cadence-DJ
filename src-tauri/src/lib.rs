@@ -551,9 +551,21 @@ fn clear_rb_cache() {
 #[tauri::command]
 fn clear_cache() {
     clear_rb_cache();
-    // Clear membership cache if it exists
+    // Clear membership cache
     if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() {
         *guard = None;
+    }
+    // Clear health track cache (analysis drill-down data)
+    if let Ok(mut guard) = HEALTH_TRACK_CACHE.lock() {
+        *guard = None;
+    }
+    // Reset quality threshold to default
+    if let Ok(mut t) = QUALITY_THRESHOLD.lock() {
+        *t = 320;
+    }
+    // Reset active library filter
+    if let Ok(mut f) = ACTIVE_LIBRARY_FILTER.lock() {
+        f.clear();
     }
 }
 
@@ -2952,6 +2964,42 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
         high: high_out,
         duration_secs,
     })
+}
+
+// ─────────────────────────────────────────────────────────────
+//  KEYCHAIN — secure credential storage via OS keychain
+// ─────────────────────────────────────────────────────────────
+
+const KEYCHAIN_SERVICE: &str = "com.cadencedj.app";
+
+#[tauri::command]
+fn keychain_store(key: String, value: String) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+        .map_err(|e| format!("keychain init error: {e}"))?;
+    entry.set_password(&value)
+        .map_err(|e| format!("keychain store error: {e}"))
+}
+
+#[tauri::command]
+fn keychain_load(key: String) -> Result<Option<String>, String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+        .map_err(|e| format!("keychain init error: {e}"))?;
+    match entry.get_password() {
+        Ok(val) => Ok(Some(val)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(e) => Err(format!("keychain load error: {e}")),
+    }
+}
+
+#[tauri::command]
+fn keychain_delete(key: String) -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
+        .map_err(|e| format!("keychain init error: {e}"))?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()), // already gone
+        Err(e) => Err(format!("keychain delete error: {e}")),
+    }
 }
 
 #[tauri::command]
@@ -5679,6 +5727,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_url_fallback,
             close_browser_auth_tab,
+            keychain_store,
+            keychain_load,
+            keychain_delete,
             activate_app,
             show_window_gentle,
             set_window_size,

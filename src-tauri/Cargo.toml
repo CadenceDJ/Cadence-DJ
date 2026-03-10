@@ -30,6 +30,7 @@ sha2 = "0.10"
 base64 = "0.22"
 rfd = "0.15"
 lofty = "0.22"
+keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 window-vibrancy = "0.5"

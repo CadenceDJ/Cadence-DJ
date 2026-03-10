@@ -56,33 +56,50 @@ function loadCachedProfile(): UserProfile | undefined {
   return undefined;
 }
 
-// Refresh token persisted in localStorage so sessions survive app restarts.
-// Tauri's webview localStorage is sandboxed to the app — not shared with browsers.
-// TODO: Replace with OS keychain integration (e.g. keyring crate on Rust side)
-// for proper secure credential storage.
-function persistRefreshToken(token: string) {
-  try { localStorage.setItem(REFRESH_KEY, token); } catch { /* non-fatal */ }
+// Refresh token stored in OS keychain via Rust keyring crate.
+// Falls back to localStorage if keychain is unavailable (dev, older installs).
+const KEYCHAIN_KEY = "refresh_token";
+
+async function persistRefreshToken(token: string) {
+  try {
+    await invoke("keychain_store", { key: KEYCHAIN_KEY, value: token });
+    // Clean up old localStorage token if present (migration)
+    try { localStorage.removeItem(REFRESH_KEY); } catch {}
+    try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
+  } catch {
+    // Fallback to localStorage if keychain unavailable
+    try { localStorage.setItem(REFRESH_KEY, token); } catch {}
+  }
 }
 
-function loadRefreshToken(): string | null {
+async function loadRefreshToken(): Promise<string | null> {
   try {
-    // Check localStorage first, then sessionStorage (migrate old installs)
+    const val = await invoke<string | null>("keychain_load", { key: KEYCHAIN_KEY });
+    if (val) return val;
+  } catch { /* keychain unavailable — try fallback */ }
+
+  // Migrate from localStorage / sessionStorage
+  try {
     const local = localStorage.getItem(REFRESH_KEY);
-    if (local) return local;
-    // Migrate from sessionStorage if present (old behavior)
+    if (local) {
+      // Migrate to keychain
+      persistRefreshToken(local).catch(() => {});
+      return local;
+    }
     const session = sessionStorage.getItem(REFRESH_KEY);
     if (session) {
-      localStorage.setItem(REFRESH_KEY, session);
-      sessionStorage.removeItem(REFRESH_KEY);
+      persistRefreshToken(session).catch(() => {});
+      try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
       return session;
     }
-    return null;
-  } catch { return null; }
+  } catch {}
+  return null;
 }
 
-function clearRefreshToken() {
-  try { sessionStorage.removeItem(REFRESH_KEY); } catch { /* non-fatal */ }
-  try { localStorage.removeItem(REFRESH_KEY); } catch { /* non-fatal — cleanup old storage */ }
+async function clearRefreshToken() {
+  try { await invoke("keychain_delete", { key: KEYCHAIN_KEY }); } catch {}
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
+  try { localStorage.removeItem(REFRESH_KEY); } catch {}
 }
 
 // ── Token refresh ────────────────────────────────────────────
@@ -97,7 +114,7 @@ async function refreshAccessToken(): Promise<boolean> {
 }
 
 async function doRefreshAccessToken(): Promise<boolean> {
-  const refreshToken = loadRefreshToken();
+  const refreshToken = await loadRefreshToken();
   if (!refreshToken) return false;
 
   try {
@@ -108,7 +125,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     });
 
     if (!res.ok) {
-      clearRefreshToken();
+      await clearRefreshToken();
       return false;
     }
 
@@ -132,7 +149,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
 
     const activeRefreshToken = data.refreshToken ?? refreshToken;
     persistProfile(profile);
-    persistRefreshToken(activeRefreshToken);
+    await persistRefreshToken(activeRefreshToken);
 
     setState({
       status: "signedIn",
@@ -149,7 +166,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
 
 // ── Deep-link callback handler ───────────────────────────────
 
-function handleDeepLink(url: string) {
+async function handleDeepLink(url: string) {
   if (
     !url.startsWith("cadence://auth/callback") &&
     !url.startsWith("cadence://oauth/callback")
@@ -193,7 +210,7 @@ function handleDeepLink(url: string) {
             avatarUrl:   parsed.searchParams.get("user_avatar") || null,
           }
         : undefined;
-      persistRefreshToken(refreshToken);
+      await persistRefreshToken(refreshToken);
       persistProfile(profile);
       browserSignInActive = false;
 
@@ -239,22 +256,20 @@ export function initAuthListener() {
   // Restore cached profile for fast first-paint
   const cached = loadCachedProfile();
   if (cached) {
-    const storedRefresh = loadRefreshToken();
-    if (storedRefresh) {
-      // Show cached profile immediately, refresh in background
-      // Use "signedOut" with profile — NOT "signingIn" (that blocks UI)
-      state = { status: "signedOut", profile: cached };
+    // Show cached profile immediately while checking keychain in background
+    state = { status: "signedOut", profile: cached };
 
-      refreshAccessToken().then((ok) => {
-        if (!ok && state.status !== "signedIn") {
+    loadRefreshToken().then((storedRefresh) => {
+      if (storedRefresh) {
+        refreshAccessToken().then((ok) => {
+          if (!ok && state.status !== "signedIn") {
+            setState({ status: "signedOut", profile: cached });
+          }
+        }).catch(() => {
           setState({ status: "signedOut", profile: cached });
-        }
-      }).catch(() => {
-        setState({ status: "signedOut", profile: cached });
-      });
-    } else {
-      state = { status: "signedOut", profile: cached };
-    }
+        });
+      }
+    }).catch(() => {});
   }
 
   listen<string>("deep-link-oauth", (event) => {
@@ -304,11 +319,11 @@ export function cancelSignIn() {
 /**
  * Sign out: clear everything.
  */
-export function signOut() {
+export async function signOut() {
   browserSignInActive = false;
   if (signInTimeoutId) { clearTimeout(signInTimeoutId); signInTimeoutId = null; }
   persistProfile(undefined);
-  clearRefreshToken();
+  await clearRefreshToken();
   resetEntitlements();
   setState({ status: "signedOut" });
 }

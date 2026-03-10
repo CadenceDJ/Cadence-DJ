@@ -189,6 +189,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // Lightweight playlist tree (names + hierarchy, no track membership)
   const [playlistTree, setPlaylistTree] = useState<PlaylistTree>({ rekordbox: [], serato: [] });
 
+  // Cadence-native playlists (user-created, stored locally)
+  interface SmartRule { field: string; op: string; value: string; }
+  interface CadencePlaylist { id: string; name: string; tracks: string[]; created_at: string; smart_rules: SmartRule[]; match_mode: string; }
+  const [cadencePlaylists, setCadencePlaylists] = useState<CadencePlaylist[]>([]);
+  const [renamingPlaylistId, setRenamingPlaylistId] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+  const [smartEditor, setSmartEditor] = useState<{ id: string | null; name: string; rules: SmartRule[]; matchMode: string } | null>(null);
+
   // Playlist folder open/closed state — persisted per library in cadence_prefs
   const [folderOpen, setFolderOpen] = useState<Record<string, Record<string, boolean>>>(() => {
     try {
@@ -424,6 +432,43 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       .catch(() => {});
   }, [detected]);
 
+  // Load Cadence-native playlists
+  const refreshCadencePlaylists = useCallback(() => {
+    invoke<CadencePlaylist[]>("list_cadence_playlists")
+      .then(setCadencePlaylists)
+      .catch(() => {});
+  }, []);
+  useEffect(() => { refreshCadencePlaylists(); }, [refreshCadencePlaylists]);
+
+  const handleCreatePlaylist = useCallback(async () => {
+    try {
+      const pl = await invoke<CadencePlaylist>("create_cadence_playlist", { name: "New Playlist" });
+      refreshCadencePlaylists();
+      setRenamingPlaylistId(pl.id);
+      setRenameValue(pl.name);
+    } catch {}
+  }, [refreshCadencePlaylists]);
+
+  const handleRenamePlaylist = useCallback(async (id: string, name: string) => {
+    if (!name.trim()) return;
+    try {
+      await invoke("rename_cadence_playlist", { playlistId: id, newName: name.trim() });
+      refreshCadencePlaylists();
+    } catch {}
+    setRenamingPlaylistId(null);
+  }, [refreshCadencePlaylists]);
+
+  const handleDeletePlaylist = useCallback(async (id: string) => {
+    try {
+      await invoke("delete_cadence_playlist", { playlistId: id });
+      refreshCadencePlaylists();
+      if (activePlaylistId === id) {
+        setActivePlaylistId(null);
+        setView("library-all");
+      }
+    } catch {}
+  }, [refreshCadencePlaylists, activePlaylistId]);
+
   // Fetch playlist membership on-demand when a playlist is selected
   useEffect(() => {
     if (!activePlaylistId || view !== "library-playlist") {
@@ -431,9 +476,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       setMembershipLoading(false);
       return;
     }
+    // Cadence-native playlists
+    if (activePlaylistId.startsWith("cd:")) {
+      const cdPl = cadencePlaylists.find(p => p.id === activePlaylistId);
+      if (cdPl && cdPl.smart_rules.length > 0) {
+        // Smart playlist — evaluate rules against library
+        setMembershipLoading(true);
+        invoke<string[]>("evaluate_smart_playlist", { playlistId: activePlaylistId })
+          .then(paths => { setMembershipPaths(new Set(paths)); setMembershipLoading(false); })
+          .catch(() => { setMembershipPaths(new Set()); setMembershipLoading(false); });
+      } else {
+        setMembershipPaths(new Set(cdPl?.tracks || []));
+        setMembershipLoading(false);
+      }
+      return;
+    }
     setMembershipLoading(true);
     if (activeLib === "all") {
-      // Fetch from both libraries and merge
       Promise.all([
         invoke<string[]>("get_playlist_membership", { source: "rekordbox", playlistId: activePlaylistId }).catch(() => []),
         invoke<string[]>("get_playlist_membership", { source: "serato", playlistId: activePlaylistId }).catch(() => []),
@@ -452,7 +511,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           setMembershipLoading(false);
         });
     }
-  }, [activePlaylistId, view, activeLib]);
+  }, [activePlaylistId, view, activeLib, cadencePlaylists]);
 
   // DEV sanity log — fires once per data/library change
   useEffect(() => {
@@ -462,9 +521,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     );
   }, [rbPlaylistCount, srPlaylistCount, activeLib, activePlaylistCount, playlists.length]);
 
-  // Active playlist object
+  // Active playlist object (check imported playlists + Cadence-native)
   const activePlaylist = activePlaylistId
-    ? playlists.find(p => p.id === activePlaylistId) ?? null
+    ? playlists.find(p => p.id === activePlaylistId)
+      ?? (activePlaylistId.startsWith("cd:")
+        ? (() => { const cp = cadencePlaylists.find(p => p.id === activePlaylistId); return cp ? { id: cp.id, name: cp.name, source: "cadence" as const, kind: "playlist" as const, trackIds: cp.tracks } : null; })()
+        : null)
     : null;
 
   // Dynamic view title for playlists
@@ -806,9 +868,59 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                               View All...
                             </button>
                           )}
-                          {activeNodes.length === 0 && (
+                          {activeNodes.length === 0 && cadencePlaylists.length === 0 && (
                             <div className="nav-item nav-item-empty">No playlists found</div>
                           )}
+
+                          {/* Cadence-native playlists */}
+                          {cadencePlaylists.length > 0 && activeNodes.length > 0 && (
+                            <div className="nav-pl-divider" />
+                          )}
+                          {cadencePlaylists.map(cp => (
+                            <button
+                              key={cp.id}
+                              className={`nav-item nav-item-playlist${view === "library-playlist" && activePlaylistId === cp.id ? " active" : ""}`}
+                              onClick={() => {
+                                if (renamingPlaylistId === cp.id) return;
+                                setView("library-playlist"); setActivePlaylistId(cp.id);
+                              }}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                setPlCtxMenu({
+                                  x: e.clientX, y: e.clientY,
+                                  node: { id: cp.id, name: cp.name, source: "cadence" as any, parent_id: null, kind: "playlist", depth: 0 },
+                                  trackCount: cp.tracks.length,
+                                });
+                              }}
+                            >
+                              <span className="nav-icon">{cp.smart_rules?.length > 0 ? "⚡" : "♫"}</span>
+                              {renamingPlaylistId === cp.id ? (
+                                <input
+                                  className="nav-rename-input"
+                                  value={renameValue}
+                                  autoFocus
+                                  onClick={e => e.stopPropagation()}
+                                  onChange={e => setRenameValue(e.target.value)}
+                                  onBlur={() => handleRenamePlaylist(cp.id, renameValue)}
+                                  onKeyDown={e => {
+                                    if (e.key === "Enter") handleRenamePlaylist(cp.id, renameValue);
+                                    if (e.key === "Escape") setRenamingPlaylistId(null);
+                                  }}
+                                />
+                              ) : cp.name}
+                              {cp.tracks.length > 0 && <span className="nav-count">{cp.tracks.length}</span>}
+                            </button>
+                          ))}
+
+                          {/* New Playlist buttons */}
+                          <button className="nav-item nav-item-new-playlist" onClick={handleCreatePlaylist}>
+                            <span className="nav-icon">+</span>
+                            New Playlist
+                          </button>
+                          <button className="nav-item nav-item-new-playlist" onClick={() => setSmartEditor({ id: null, name: "Smart Playlist", rules: [{ field: "bpm", op: "range", value: "120-130" }], matchMode: "all" })}>
+                            <span className="nav-icon">⚡</span>
+                            New Smart Playlist
+                          </button>
                         </>
                       )}
                     </>
@@ -1113,6 +1225,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               totalLibraryTracks={totalTracks}
               showStats={showStats}
               onCloseStats={() => setShowStats(false)}
+              cadencePlaylists={cadencePlaylists}
+              onPlaylistsChanged={refreshCadencePlaylists}
             />
           </div>
         ) : view === "library-health" ? (
@@ -1312,7 +1426,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v0.7.1</span>
+            <span className="app-statusbar-version">Cadence v0.7.2</span>
           </div>
         )}
       </div>
@@ -1381,9 +1495,149 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           {plCtxMenu.node.kind === "playlist" && plCtxMenu.trackCount > 0 && (
             <>
               <div className="pl-ctx-divider"/>
-              <div className="pl-ctx-meta">{plCtxMenu.trackCount} track{plCtxMenu.trackCount !== 1 ? "s" : ""} · {plCtxMenu.node.source}</div>
+              <button className="pl-ctx-item" onClick={async () => {
+                const { node } = plCtxMenu;
+                setPlCtxMenu(null);
+                try {
+                  const path = await invoke<string>("export_playlist", {
+                    source: node.source, playlistId: node.id,
+                    playlistName: node.name, format: "m3u",
+                  });
+                  toast.success(`Exported to ${path.split("/").pop()}`);
+                } catch (e: any) {
+                  if (!String(e).includes("cancelled")) toast.error(String(e));
+                }
+              }}>
+                Export as M3U
+              </button>
+              <button className="pl-ctx-item" onClick={async () => {
+                const { node } = plCtxMenu;
+                setPlCtxMenu(null);
+                try {
+                  const path = await invoke<string>("export_playlist", {
+                    source: node.source, playlistId: node.id,
+                    playlistName: node.name, format: "csv",
+                  });
+                  toast.success(`Exported to ${path.split("/").pop()}`);
+                } catch (e: any) {
+                  if (!String(e).includes("cancelled")) toast.error(String(e));
+                }
+              }}>
+                Export as CSV
+              </button>
+              <div className="pl-ctx-divider"/>
+              <div className="pl-ctx-meta">{plCtxMenu.trackCount} track{plCtxMenu.trackCount !== 1 ? "s" : ""} · {(plCtxMenu.node.source as string) === "cadence" ? "Cadence" : plCtxMenu.node.source}</div>
             </>
           )}
+          {/* Cadence playlist actions */}
+          {plCtxMenu.node.id.startsWith("cd:") && (
+            <>
+              <div className="pl-ctx-divider"/>
+              {plCtxMenu.node.id.startsWith("cd:smart:") && (
+                <button className="pl-ctx-item" onClick={() => {
+                  const cp = cadencePlaylists.find(p => p.id === plCtxMenu.node.id);
+                  if (cp) setSmartEditor({ id: cp.id, name: cp.name, rules: [...cp.smart_rules], matchMode: cp.match_mode });
+                  setPlCtxMenu(null);
+                }}>
+                  Edit Rules
+                </button>
+              )}
+              <button className="pl-ctx-item" onClick={() => {
+                setRenamingPlaylistId(plCtxMenu.node.id);
+                setRenameValue(plCtxMenu.node.name);
+                setPlCtxMenu(null);
+              }}>
+                Rename
+              </button>
+              <button className="pl-ctx-item pl-ctx-item-danger" onClick={() => {
+                handleDeletePlaylist(plCtxMenu.node.id);
+                setPlCtxMenu(null);
+              }}>
+                Delete Playlist
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* ── Smart Playlist Editor ── */}
+      {smartEditor && (
+        <div className="smart-editor-overlay" onClick={() => setSmartEditor(null)}>
+          <div className="smart-editor" onClick={e => e.stopPropagation()}>
+            <div className="smart-editor-title">{smartEditor.id ? "Edit Smart Playlist" : "New Smart Playlist"}</div>
+            <div className="smart-editor-field">
+              <label>Name</label>
+              <input value={smartEditor.name} onChange={e => setSmartEditor(s => s ? { ...s, name: e.target.value } : s)} />
+            </div>
+            <div className="smart-editor-field">
+              <label>Match</label>
+              <select value={smartEditor.matchMode} onChange={e => setSmartEditor(s => s ? { ...s, matchMode: e.target.value } : s)}>
+                <option value="all">All rules</option>
+                <option value="any">Any rule</option>
+              </select>
+            </div>
+            <div className="smart-editor-rules">
+              {smartEditor.rules.map((rule, i) => (
+                <div key={i} className="smart-editor-rule">
+                  <select value={rule.field} onChange={e => {
+                    const rules = [...smartEditor.rules];
+                    rules[i] = { ...rule, field: e.target.value };
+                    setSmartEditor(s => s ? { ...s, rules } : s);
+                  }}>
+                    <option value="bpm">BPM</option>
+                    <option value="key">Key</option>
+                    <option value="genre">Genre</option>
+                    <option value="artist">Artist</option>
+                    <option value="title">Title</option>
+                    <option value="album">Album</option>
+                    <option value="label">Label</option>
+                    <option value="year">Year</option>
+                    <option value="rating">Rating</option>
+                    <option value="source">Source</option>
+                  </select>
+                  <select value={rule.op} onChange={e => {
+                    const rules = [...smartEditor.rules];
+                    rules[i] = { ...rule, op: e.target.value };
+                    setSmartEditor(s => s ? { ...s, rules } : s);
+                  }}>
+                    <option value="contains">contains</option>
+                    <option value="eq">equals</option>
+                    <option value="gte">≥</option>
+                    <option value="lte">≤</option>
+                    <option value="range">range</option>
+                  </select>
+                  <input value={rule.value} placeholder={rule.op === "range" ? "min-max" : "value"} onChange={e => {
+                    const rules = [...smartEditor.rules];
+                    rules[i] = { ...rule, value: e.target.value };
+                    setSmartEditor(s => s ? { ...s, rules } : s);
+                  }} />
+                  <button className="smart-editor-remove" onClick={() => {
+                    const rules = smartEditor.rules.filter((_, j) => j !== i);
+                    setSmartEditor(s => s ? { ...s, rules } : s);
+                  }}>×</button>
+                </div>
+              ))}
+              <button className="smart-editor-add" onClick={() => {
+                setSmartEditor(s => s ? { ...s, rules: [...s.rules, { field: "bpm", op: "range", value: "" }] } : s);
+              }}>+ Add Rule</button>
+            </div>
+            <div className="smart-editor-actions">
+              <button className="smart-editor-cancel" onClick={() => setSmartEditor(null)}>Cancel</button>
+              <button className="smart-editor-save" onClick={async () => {
+                if (!smartEditor.name.trim() || smartEditor.rules.length === 0) return;
+                try {
+                  if (smartEditor.id) {
+                    await invoke("update_smart_playlist_rules", { playlistId: smartEditor.id, rules: smartEditor.rules, matchMode: smartEditor.matchMode });
+                    await invoke("rename_cadence_playlist", { playlistId: smartEditor.id, newName: smartEditor.name.trim() });
+                  } else {
+                    await invoke<CadencePlaylist>("create_smart_playlist", { name: smartEditor.name.trim(), rules: smartEditor.rules, matchMode: smartEditor.matchMode });
+                  }
+                  refreshCadencePlaylists();
+                } catch {}
+                setSmartEditor(null);
+              }}>Save</button>
+            </div>
+          </div>
         </div>
       )}
 

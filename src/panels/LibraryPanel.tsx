@@ -139,6 +139,8 @@ interface DeckState {
   loading: boolean; playing: boolean; currentTime: number;
 }
 
+export interface CadencePlaylistRef { id: string; name: string; tracks: string[]; }
+
 interface Props {
   activeView: ActiveView; search: string;
   prefs: UserPreferences; topTracks?: TopTrack[];
@@ -152,6 +154,8 @@ interface Props {
   totalLibraryTracks?: number;         // total tracks in active library (from detection)
   showStats?: boolean;
   onCloseStats?: () => void;
+  cadencePlaylists?: CadencePlaylistRef[];
+  onPlaylistsChanged?: () => void;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -612,7 +616,7 @@ function BatchEditModal({ tracks, initVals, ratingInit, saving, onSave, onClose 
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats }: Props) {
+export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged }: Props) {
   const toast = useToast();
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
@@ -1699,6 +1703,26 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           }}>
             Reveal in Finder
           </button>
+          {cadencePlaylists.length > 0 && (
+            <>
+              <div className="lp-ctx-divider"/>
+              <div className="lp-ctx-sub-label">Add to Playlist</div>
+              {cadencePlaylists.map(cp => (
+                <button key={cp.id} className="lp-ctx-item lp-ctx-item-indent" onClick={async () => {
+                  const tracks = getSelectedTracks();
+                  const paths = tracks.map(t => t.filePath || t.file_path || "").filter(Boolean);
+                  if (paths.length === 0) { setCtxMenu(null); return; }
+                  try {
+                    const added = await invoke<number>("add_tracks_to_cadence_playlist", { playlistId: cp.id, filePaths: paths });
+                    if (added > 0) onPlaylistsChanged?.();
+                  } catch {}
+                  setCtxMenu(null);
+                }}>
+                  ♫ {cp.name}
+                </button>
+              ))}
+            </>
+          )}
         </div>
       )}
 

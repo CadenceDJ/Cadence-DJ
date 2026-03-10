@@ -685,6 +685,28 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 .nav-item-viewall:hover { color: rgba(216,92,116,0.85); background: rgba(216,92,116,0.06); }
 
+.nav-item-new-playlist {
+  display: flex; align-items: center; width: 100%;
+  text-align: left; padding: 5px 10px 5px 22px; border-radius: 7px;
+  border: none; background: none; cursor: pointer;
+  font-family: var(--font); font-size: 11px; font-weight: 600;
+  color: rgba(255,255,255,0.3); transition: all 0.15s;
+}
+.nav-item-new-playlist:hover { color: rgba(232,169,62,0.85); background: rgba(232,169,62,0.06); }
+.nav-item-new-playlist .nav-icon { margin-right: 6px; font-size: 12px; }
+
+.nav-pl-divider {
+  height: 1px; margin: 4px 12px; background: rgba(255,255,255,0.06);
+}
+
+.nav-rename-input {
+  flex: 1; min-width: 0; background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.15); border-radius: 4px;
+  color: var(--text-1); font-family: var(--font); font-size: 11px;
+  padding: 2px 6px; outline: none;
+}
+.nav-rename-input:focus { border-color: rgba(232,169,62,0.5); }
+
 /* ── Health tray (topbar) ─────────────────────────────── */
 .health-quick-wrap { position: relative; }
 
@@ -1059,6 +1081,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   transition: background 0.1s;
 }
 .pl-ctx-item:hover { background: rgba(255,255,255,0.06); color: var(--text-1); }
+.pl-ctx-item-danger { color: rgba(239,68,68,0.8); }
+.pl-ctx-item-danger:hover { background: rgba(239,68,68,0.08); color: rgba(239,68,68,1); }
 .pl-ctx-divider { height: 1px; margin: 4px 10px; background: rgba(255,255,255,0.06); }
 .pl-ctx-meta {
   padding: 4px 14px 6px; font-size: 10px; color: rgba(255,255,255,0.3);
@@ -1230,6 +1254,96 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 
 /* Nav viewall */
 [data-theme="light"] .nav-item-viewall:hover { background: rgba(216,92,116,0.06); }
+[data-theme="light"] .nav-item-new-playlist { color: rgba(0,0,20,0.3); }
+[data-theme="light"] .nav-item-new-playlist:hover { color: rgba(232,169,62,0.85); background: rgba(232,169,62,0.06); }
+[data-theme="light"] .nav-pl-divider { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .nav-rename-input { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.12); color: var(--text-1); }
+[data-theme="light"] .nav-rename-input:focus { border-color: rgba(232,169,62,0.5); }
+[data-theme="light"] .pl-ctx-item-danger { color: rgba(220,38,38,0.8); }
+[data-theme="light"] .pl-ctx-item-danger:hover { background: rgba(220,38,38,0.06); color: rgba(220,38,38,1); }
+
+/* ── Smart Playlist Editor ──────────────────────────── */
+.smart-editor-overlay {
+  position: fixed; inset: 0; z-index: 9600;
+  background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+}
+.smart-editor {
+  background: rgba(20,20,30,0.98); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 16px; padding: 24px; width: 440px; max-height: 80vh;
+  overflow-y: auto; font-family: var(--font);
+}
+.smart-editor-title {
+  font-size: 16px; font-weight: 700; color: var(--text-1); margin-bottom: 16px;
+}
+.smart-editor-field {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+}
+.smart-editor-field label {
+  font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.5); min-width: 48px;
+}
+.smart-editor-field input,
+.smart-editor-field select {
+  flex: 1; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px; padding: 6px 10px; color: var(--text-1);
+  font-family: var(--font); font-size: 12px; outline: none;
+}
+.smart-editor-field input:focus,
+.smart-editor-field select:focus { border-color: rgba(232,169,62,0.5); }
+.smart-editor-rules { margin-bottom: 16px; }
+.smart-editor-rule {
+  display: flex; gap: 6px; margin-bottom: 6px; align-items: center;
+}
+.smart-editor-rule select,
+.smart-editor-rule input {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 6px; padding: 5px 8px; color: var(--text-1);
+  font-family: var(--font); font-size: 11px; outline: none;
+}
+.smart-editor-rule select { width: 90px; }
+.smart-editor-rule input { flex: 1; min-width: 0; }
+.smart-editor-rule select:focus,
+.smart-editor-rule input:focus { border-color: rgba(232,169,62,0.5); }
+.smart-editor-remove {
+  background: none; border: none; color: rgba(255,255,255,0.3); cursor: pointer;
+  font-size: 16px; padding: 2px 6px; border-radius: 4px;
+}
+.smart-editor-remove:hover { color: rgba(239,68,68,0.8); background: rgba(239,68,68,0.1); }
+.smart-editor-add {
+  background: none; border: 1px dashed rgba(255,255,255,0.12); border-radius: 6px;
+  color: rgba(255,255,255,0.4); cursor: pointer; font-family: var(--font);
+  font-size: 11px; padding: 5px 12px; margin-top: 4px; width: 100%;
+}
+.smart-editor-add:hover { border-color: rgba(232,169,62,0.3); color: rgba(232,169,62,0.7); }
+.smart-editor-actions {
+  display: flex; justify-content: flex-end; gap: 8px;
+}
+.smart-editor-cancel {
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  border-radius: 999px; padding: 7px 20px; color: var(--text-1);
+  font-family: var(--font); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.smart-editor-cancel:hover { background: rgba(255,255,255,0.1); }
+.smart-editor-save {
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
+  border: none; border-radius: 999px; padding: 7px 24px; color: #fff;
+  font-family: var(--font); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.smart-editor-save:hover { opacity: 0.9; }
+
+[data-theme="light"] .smart-editor {
+  background: rgba(255,255,255,0.98); border-color: rgba(0,0,0,0.1);
+}
+[data-theme="light"] .smart-editor-field label { color: rgba(0,0,20,0.5); }
+[data-theme="light"] .smart-editor-field input,
+[data-theme="light"] .smart-editor-field select,
+[data-theme="light"] .smart-editor-rule select,
+[data-theme="light"] .smart-editor-rule input {
+  background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.1); color: var(--text-1);
+}
+[data-theme="light"] .smart-editor-remove { color: rgba(0,0,20,0.3); }
+[data-theme="light"] .smart-editor-add { border-color: rgba(0,0,0,0.1); color: rgba(0,0,20,0.4); }
+[data-theme="light"] .smart-editor-cancel { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1); }
 
 /* Nav empty */
 [data-theme="light"] .nav-item-empty { color: rgba(0,0,20,0.25); }

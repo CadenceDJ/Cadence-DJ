@@ -525,6 +525,11 @@
 .lp-ctx-danger { color: rgba(255,90,90,0.85); }
 .lp-ctx-danger:hover { background: rgba(255,60,60,0.1); color: #ff5a5a; }
 .lp-ctx-divider { height: 1px; margin: 4px 10px; background: rgba(255,255,255,0.06); }
+.lp-ctx-sub-label {
+  padding: 4px 14px 2px; font-size: 10px; font-weight: 600;
+  color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.5px;
+}
+.lp-ctx-item-indent { padding-left: 20px; }
 
 /* ── Dialog overlay ───────────────────────────────────── */
 .lp-dialog-overlay {
@@ -970,6 +975,7 @@
 [data-theme="light"] .lp-ctx-header { color: rgba(0,0,20,0.5); }
 [data-theme="light"] .lp-ctx-item:hover { background: rgba(0,0,0,0.04); }
 [data-theme="light"] .lp-ctx-divider { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .lp-ctx-sub-label { color: rgba(0,0,20,0.35); }
 
 /* Dialogs */
 [data-theme="light"] .lp-dialog-overlay { background: rgba(0,0,0,0.2); }

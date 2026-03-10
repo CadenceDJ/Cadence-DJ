@@ -2115,13 +2115,11 @@ pub struct LibraryTrack {
     pub file_size: Option<i64>,
 }
 
-#[tauri::command]
-fn list_library_tracks() -> Vec<LibraryTrack> {
-    let home = std::env::var("HOME").unwrap_or_default();
+fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
     let mut tracks: Vec<LibraryTrack> = Vec::new();
 
     // ── rekordbox (XML export — master.db is encrypted) ──
-    if let Some(result) = get_rekordbox_data(&home) {
+    if let Some(result) = get_rekordbox_data(home) {
         for t in result.tracks {
             let mins = t.total_time / 60;
             let secs = t.total_time % 60;
@@ -2226,6 +2224,12 @@ fn list_library_tracks() -> Vec<LibraryTrack> {
     }
 
     tracks
+}
+
+#[tauri::command]
+fn list_library_tracks() -> Vec<LibraryTrack> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    list_library_tracks_inner(&home)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2787,6 +2791,349 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
     }
 
     paths
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PLAYLIST EXPORT — M3U + CSV
+// ─────────────────────────────────────────────────────────────
+
+/// Export a playlist as M3U or CSV.
+/// `format` is "m3u" or "csv". Prompts user for save location via rfd.
+#[tauri::command]
+fn export_playlist(
+    source: String,
+    playlist_id: String,
+    playlist_name: String,
+    format: String,
+) -> Result<String, String> {
+    // Get the track paths for this playlist
+    let paths = get_playlist_membership(source.clone(), playlist_id.clone());
+    if paths.is_empty() {
+        return Err("Playlist is empty — nothing to export".to_string());
+    }
+
+    let extension = match format.as_str() {
+        "m3u" => "m3u8",
+        "csv" => "csv",
+        _ => return Err(format!("Unsupported format: {}", format)),
+    };
+
+    let sanitized = playlist_name.replace(['/', '\\', ':', '*', '?', '"', '<', '>', '|'], "_");
+    let default_name = format!("{}.{}", sanitized, extension);
+
+    // Show save dialog
+    let dialog = rfd::FileDialog::new()
+        .set_file_name(&default_name)
+        .add_filter(
+            if format == "m3u" { "M3U Playlist" } else { "CSV File" },
+            &[extension],
+        );
+
+    let save_path = dialog.save_file();
+    let save_path = match save_path {
+        Some(p) => p,
+        None => return Err("Export cancelled".to_string()),
+    };
+
+    match format.as_str() {
+        "m3u" => {
+            let mut content = String::from("#EXTM3U\n");
+            // Try to enrich with track metadata
+            let home = std::env::var("HOME").unwrap_or_default();
+            let tracks = list_library_tracks_inner(&home);
+            let track_map: HashMap<String, &LibraryTrack> = tracks
+                .iter()
+                .map(|t| (normalize_path(&t.file_path), t))
+                .collect();
+
+            for path in &paths {
+                let norm = normalize_path(path);
+                if let Some(t) = track_map.get(&norm) {
+                    let dur_secs: i64 = parse_duration_secs(&t.duration).unwrap_or(0);
+                    content.push_str(&format!(
+                        "#EXTINF:{},{} - {}\n{}\n",
+                        dur_secs, t.artist, t.title, path
+                    ));
+                } else {
+                    content.push_str(&format!("{}\n", path));
+                }
+            }
+            std::fs::write(&save_path, content)
+                .map_err(|e| format!("Failed to write M3U: {}", e))?;
+        }
+        "csv" => {
+            let home = std::env::var("HOME").unwrap_or_default();
+            let tracks = list_library_tracks_inner(&home);
+            let track_map: HashMap<String, &LibraryTrack> = tracks
+                .iter()
+                .map(|t| (normalize_path(&t.file_path), t))
+                .collect();
+
+            let mut csv = String::from("Title,Artist,BPM,Key,Duration,Genre,Album,File Path\n");
+            for path in &paths {
+                let norm = normalize_path(path);
+                if let Some(t) = track_map.get(&norm) {
+                    csv.push_str(&format!(
+                        "{},{},{},{},{},{},{},{}\n",
+                        csv_escape(&t.title),
+                        csv_escape(&t.artist),
+                        csv_escape(&t.bpm),
+                        csv_escape(&t.key),
+                        csv_escape(&t.duration),
+                        csv_escape(&t.genre),
+                        csv_escape(t.album.as_deref().unwrap_or("")),
+                        csv_escape(path),
+                    ));
+                } else {
+                    csv.push_str(&format!(",,,,,,,,{}\n", csv_escape(path)));
+                }
+            }
+            std::fs::write(&save_path, csv)
+                .map_err(|e| format!("Failed to write CSV: {}", e))?;
+        }
+        _ => {}
+    }
+
+    Ok(save_path.to_string_lossy().to_string())
+}
+
+fn csv_escape(s: &str) -> String {
+    if s.contains(',') || s.contains('"') || s.contains('\n') {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+//  CADENCE PLAYLISTS — user-created playlists stored locally
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct SmartRule {
+    field: String,    // "bpm", "key", "genre", "source", "artist", "rating", "title"
+    op: String,       // "eq", "contains", "gte", "lte", "range"
+    value: String,    // single value or "min-max" for range
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+struct CadencePlaylist {
+    id: String,
+    name: String,
+    tracks: Vec<String>,           // normalized file paths (static playlists)
+    created_at: String,
+    #[serde(default)]
+    smart_rules: Vec<SmartRule>,   // empty = static playlist, non-empty = smart playlist
+    #[serde(default = "default_match_all")]
+    match_mode: String,            // "all" or "any"
+}
+
+fn default_match_all() -> String { "all".to_string() }
+
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+struct CadencePlaylistStore {
+    playlists: Vec<CadencePlaylist>,
+}
+
+fn cadence_playlists_path() -> std::path::PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = std::path::PathBuf::from(format!(
+        "{}/Library/Application Support/Cadence",
+        home
+    ));
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join("playlists.json")
+}
+
+fn load_cadence_playlists() -> CadencePlaylistStore {
+    let path = cadence_playlists_path();
+    match std::fs::read_to_string(&path) {
+        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
+        Err(_) => CadencePlaylistStore::default(),
+    }
+}
+
+fn save_cadence_playlists(store: &CadencePlaylistStore) -> Result<(), String> {
+    let path = cadence_playlists_path();
+    let json = serde_json::to_string_pretty(store)
+        .map_err(|e| format!("Failed to serialize playlists: {e}"))?;
+    let tmp = format!("{}.tmp", path.display());
+    std::fs::write(&tmp, &json)
+        .map_err(|e| format!("Failed to write playlists: {e}"))?;
+    std::fs::rename(&tmp, &path)
+        .map_err(|e| format!("Failed to save playlists: {e}"))?;
+    Ok(())
+}
+
+#[tauri::command]
+fn list_cadence_playlists() -> Vec<CadencePlaylist> {
+    load_cadence_playlists().playlists
+}
+
+#[tauri::command]
+fn create_cadence_playlist(name: String) -> Result<CadencePlaylist, String> {
+    let mut store = load_cadence_playlists();
+    let id = format!("cd:{}", chrono::Utc::now().timestamp_millis());
+    let pl = CadencePlaylist {
+        id: id.clone(),
+        name,
+        tracks: vec![],
+        created_at: chrono::Utc::now().to_rfc3339(),
+        smart_rules: vec![],
+        match_mode: "all".to_string(),
+    };
+    store.playlists.push(pl.clone());
+    save_cadence_playlists(&store)?;
+    Ok(pl)
+}
+
+#[tauri::command]
+fn rename_cadence_playlist(playlist_id: String, new_name: String) -> Result<(), String> {
+    let mut store = load_cadence_playlists();
+    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
+        .ok_or("Playlist not found")?;
+    pl.name = new_name;
+    save_cadence_playlists(&store)
+}
+
+#[tauri::command]
+fn delete_cadence_playlist(playlist_id: String) -> Result<(), String> {
+    let mut store = load_cadence_playlists();
+    store.playlists.retain(|p| p.id != playlist_id);
+    save_cadence_playlists(&store)
+}
+
+#[tauri::command]
+fn add_tracks_to_cadence_playlist(playlist_id: String, file_paths: Vec<String>) -> Result<usize, String> {
+    let mut store = load_cadence_playlists();
+    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
+        .ok_or("Playlist not found")?;
+    let mut added = 0usize;
+    for fp in &file_paths {
+        let norm = normalize_path(fp);
+        if !pl.tracks.contains(&norm) {
+            pl.tracks.push(norm);
+            added += 1;
+        }
+    }
+    save_cadence_playlists(&store)?;
+    Ok(added)
+}
+
+#[tauri::command]
+fn remove_tracks_from_cadence_playlist(playlist_id: String, file_paths: Vec<String>) -> Result<usize, String> {
+    let mut store = load_cadence_playlists();
+    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
+        .ok_or("Playlist not found")?;
+    let norms: Vec<String> = file_paths.iter().map(|fp| normalize_path(fp)).collect();
+    let before = pl.tracks.len();
+    pl.tracks.retain(|t| !norms.contains(t));
+    let removed = before - pl.tracks.len();
+    save_cadence_playlists(&store)?;
+    Ok(removed)
+}
+
+#[tauri::command]
+fn create_smart_playlist(name: String, rules: Vec<SmartRule>, match_mode: String) -> Result<CadencePlaylist, String> {
+    let mut store = load_cadence_playlists();
+    let id = format!("cd:smart:{}", chrono::Utc::now().timestamp_millis());
+    let pl = CadencePlaylist {
+        id: id.clone(),
+        name,
+        tracks: vec![],
+        created_at: chrono::Utc::now().to_rfc3339(),
+        smart_rules: rules,
+        match_mode,
+    };
+    store.playlists.push(pl.clone());
+    save_cadence_playlists(&store)?;
+    Ok(pl)
+}
+
+#[tauri::command]
+fn update_smart_playlist_rules(playlist_id: String, rules: Vec<SmartRule>, match_mode: String) -> Result<(), String> {
+    let mut store = load_cadence_playlists();
+    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
+        .ok_or("Playlist not found")?;
+    pl.smart_rules = rules;
+    pl.match_mode = match_mode;
+    save_cadence_playlists(&store)
+}
+
+/// Evaluate smart playlist rules against the full library and return matching file paths.
+#[tauri::command]
+fn evaluate_smart_playlist(playlist_id: String) -> Result<Vec<String>, String> {
+    let store = load_cadence_playlists();
+    let pl = store.playlists.iter().find(|p| p.id == playlist_id)
+        .ok_or("Playlist not found")?;
+    if pl.smart_rules.is_empty() {
+        return Ok(pl.tracks.clone()); // Static playlist — just return tracks
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tracks = list_library_tracks_inner(&home);
+    let match_all = pl.match_mode != "any";
+
+    let matched: Vec<String> = tracks.iter()
+        .filter(|t| {
+            let results: Vec<bool> = pl.smart_rules.iter()
+                .map(|rule| evaluate_rule(rule, t))
+                .collect();
+            if match_all { results.iter().all(|r| *r) }
+            else { results.iter().any(|r| *r) }
+        })
+        .map(|t| t.file_path.clone())
+        .collect();
+
+    Ok(matched)
+}
+
+fn evaluate_rule(rule: &SmartRule, track: &LibraryTrack) -> bool {
+    let field_val = match rule.field.as_str() {
+        "bpm" => track.bpm.clone(),
+        "key" => track.key.clone(),
+        "genre" => track.genre.clone(),
+        "source" => track.source.clone(),
+        "artist" => track.artist.clone(),
+        "title" => track.title.clone(),
+        "rating" => track.rating.map(|r| r.to_string()).unwrap_or_default(),
+        "album" => track.album.clone().unwrap_or_default(),
+        "label" => track.label.clone().unwrap_or_default(),
+        "year" => track.year.clone().unwrap_or_default(),
+        _ => String::new(),
+    };
+
+    match rule.op.as_str() {
+        "eq" => field_val.to_lowercase() == rule.value.to_lowercase(),
+        "contains" => field_val.to_lowercase().contains(&rule.value.to_lowercase()),
+        "gte" => {
+            let v: f64 = parse_bpm_or_num(&field_val);
+            let r: f64 = parse_bpm_or_num(&rule.value);
+            v >= r
+        }
+        "lte" => {
+            let v: f64 = parse_bpm_or_num(&field_val);
+            let r: f64 = parse_bpm_or_num(&rule.value);
+            v <= r
+        }
+        "range" => {
+            // value format: "min-max"
+            let parts: Vec<&str> = rule.value.split('-').collect();
+            if parts.len() == 2 {
+                let v: f64 = parse_bpm_or_num(&field_val);
+                let lo: f64 = parse_bpm_or_num(parts[0]);
+                let hi: f64 = parse_bpm_or_num(parts[1]);
+                v >= lo && v <= hi
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
+fn parse_bpm_or_num(s: &str) -> f64 {
+    s.trim().parse::<f64>().unwrap_or(0.0)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -5730,6 +6077,16 @@ pub fn run() {
             keychain_store,
             keychain_load,
             keychain_delete,
+            export_playlist,
+            list_cadence_playlists,
+            create_cadence_playlist,
+            rename_cadence_playlist,
+            delete_cadence_playlist,
+            add_tracks_to_cadence_playlist,
+            remove_tracks_from_cadence_playlist,
+            create_smart_playlist,
+            update_smart_playlist_rules,
+            evaluate_smart_playlist,
             activate_app,
             show_window_gentle,
             set_window_size,

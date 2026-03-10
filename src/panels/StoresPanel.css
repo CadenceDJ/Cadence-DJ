@@ -74,7 +74,11 @@
   display: flex; gap: 2px; margin-bottom: 16px;
   border-bottom: 1px solid rgba(255,255,255,0.05);
   padding-bottom: 0;
+  overflow-x: auto; overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
+.stores-tabs::-webkit-scrollbar { display: none; }
 .stores-tab {
   display: flex; align-items: center; gap: 5px;
   padding: 8px 14px; border: none; background: none;
@@ -108,19 +112,74 @@
 
 /* ── Empty / loading states ────────────────────────────── */
 .stores-empty-state {
-  text-align: center; padding: 40px 20px;
-}
-.stores-empty-icon { margin-bottom: 12px; }
-.stores-empty-dot {
-  width: 24px; height: 24px; border-radius: 50%;
-  display: inline-block; opacity: 0.3;
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center; padding: 48px 20px 40px;
 }
 .stores-empty-label {
-  font-size: 16px; font-weight: 700; margin-bottom: 6px;
+  font-size: 17px; font-weight: 700; margin-bottom: 6px;
+  color: var(--text-1);
 }
 .stores-empty-sub {
   font-size: 13px; color: var(--text-3); max-width: 340px;
-  margin: 0 auto; line-height: 1.5;
+  margin: 0 auto; line-height: 1.55;
+}
+
+/* ── Hero Logo — CleanMyMac-style floating icon ───────── */
+.stores-hero {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  width: 160px; height: 160px;
+  margin-bottom: 24px;
+  animation: heroFloat 4s ease-in-out infinite;
+}
+
+/* Large atmospheric ambient glow */
+.stores-hero-glow {
+  position: absolute;
+  width: 140px; height: 140px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    var(--svc-color) 0%,
+    color-mix(in srgb, var(--svc-color) 40%, transparent) 35%,
+    transparent 70%
+  );
+  opacity: 0.12;
+  filter: blur(20px);
+  animation: heroGlowPulse 4s ease-in-out infinite;
+}
+
+/* Subtle outer ring — barely visible orbit line */
+.stores-hero-ring {
+  position: absolute;
+  width: 120px; height: 120px;
+  border-radius: 50%;
+  border: 1px solid var(--svc-color);
+  opacity: 0.06;
+}
+
+/* Glass disc holding the logo */
+.stores-hero-disc {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  width: 88px; height: 88px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.08);
+  box-shadow:
+    0 0 0 1px rgba(255,255,255,0.03) inset,
+    0 8px 32px rgba(0,0,0,0.3),
+    0 2px 8px rgba(0,0,0,0.2);
+  backdrop-filter: blur(12px);
+}
+
+@keyframes heroFloat {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+@keyframes heroGlowPulse {
+  0%, 100% { opacity: 0.08; transform: scale(0.92); }
+  50%      { opacity: 0.18; transform: scale(1.08); }
 }
 .stores-loading {
   display: flex; flex-direction: column; align-items: center;
@@ -161,10 +220,9 @@
               0 8px 32px rgba(0,0,0,0.25);
   backdrop-filter: blur(20px);
 }
-.stores-connect-icon-wrap { margin-bottom: 20px; }
-.stores-connect-logo-glow {
-  border-radius: 50%; padding: 6px;
-  box-shadow: 0 0 24px var(--svc-color, rgba(255,255,255,0.15));
+/* Hero logo inside connect card — tighter spacing */
+.stores-connect-card .stores-hero {
+  margin-bottom: 16px;
 }
 .stores-connect-body { margin-bottom: 24px; }
 .stores-connect-title {
@@ -224,7 +282,7 @@
   object-fit: cover; flex-shrink: 0;
 }
 .stores-conn-avatar-placeholder {
-  width: 38px; height: 38px; border-radius: 50%;
+  width: 36px; height: 36px;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
@@ -394,13 +452,11 @@
    ═══════════════════════════════════════════════════════════ */
 .stores-external {
   display: flex; flex-direction: column; align-items: center;
-  text-align: center; padding: 48px 32px;
+  text-align: center; padding: 48px 32px 40px;
 }
-.stores-ext-logo {
-  display: flex; align-items: center; gap: 10px;
-  font-size: 18px; font-weight: 700; margin-bottom: 14px;
+.stores-ext-name {
+  font-size: 18px; font-weight: 700; margin-bottom: 8px;
 }
-.stores-ext-logo-icon { display: flex; align-items: center; }
 .stores-ext-desc {
   font-size: 13px; color: var(--text-3); line-height: 1.55;
   max-width: 380px; margin-bottom: 24px;

@@ -2,12 +2,21 @@ import { useState, useEffect, useRef } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_BASE } from "../config";
+import { getAccessToken } from "../auth/authClient";
+import appleMusicLogo from "../assets/logos/apple-music.svg";
+import spotifyLogo from "../assets/logos/spotify.svg";
+import soundcloudLogo from "../assets/logos/soundcloud.png";
+import tidalLogo from "../assets/logos/tidal.svg";
+import deezerLogo from "../assets/logos/deezer.png";
+import musicbrainzLogo from "../assets/logos/musicbrainz.svg";
+import beatportLogo from "../assets/logos/beatport.svg";
+import beatsourceLogo from "../assets/logos/beatsource.svg";
 import "./StoresPanel.css";
 
 // ── Types ─────────────────────────────────────────────────────
 interface Profile { display_name: string; avatar_url?: string; plan?: string; followers?: number; }
 interface OAuthStatus { connected: boolean; profile?: Profile; }
-interface AllStatus { spotify: OAuthStatus; soundcloud: OAuthStatus; apple: OAuthStatus; }
+interface AllStatus { spotify: OAuthStatus; soundcloud: OAuthStatus; tidal: OAuthStatus; apple: OAuthStatus; [key: string]: OAuthStatus; }
 
 interface TrackResult {
   source: string; title: string; artist: string; album: string; genre: string;
@@ -30,12 +39,23 @@ interface AnalysisResult {
 
 const API = API_BASE;
 
+/** Build headers with optional auth token. */
+async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { ...extra };
+  const token = await getAccessToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
 const PLATFORMS = [
-  { id: "apple",      label: "Apple Music", color: "#FC3C44", hasApi: true,  alwaysOn: true  },
-  { id: "spotify",    label: "Spotify",     color: "#1DB954", hasApi: true,  alwaysOn: false },
-  { id: "soundcloud", label: "SoundCloud",  color: "#FF5500", hasApi: true,  alwaysOn: false },
-  { id: "beatport",   label: "Beatport",    color: "#01FF95", hasApi: false, alwaysOn: false },
-  { id: "beatsource", label: "BeatSource",  color: "#FF6B35", hasApi: false, alwaysOn: false },
+  { id: "beatport",    label: "Beatport",     color: "#01FF95", hasApi: false, alwaysOn: false },
+  { id: "beatsource",  label: "BeatSource",   color: "#FF6B35", hasApi: false, alwaysOn: false },
+  { id: "apple",       label: "Apple Music",  color: "#FC3C44", hasApi: true,  alwaysOn: true  },
+  { id: "spotify",     label: "Spotify",      color: "#1DB954", hasApi: true,  alwaysOn: false },
+  { id: "soundcloud",  label: "SoundCloud",   color: "#FF5500", hasApi: true,  alwaysOn: false },
+  { id: "tidal",       label: "TIDAL",        color: "#00FFFF", hasApi: true,  alwaysOn: false },
+  { id: "deezer",      label: "Deezer",       color: "#A238FF", hasApi: true,  alwaysOn: true  },
+  { id: "musicbrainz", label: "MusicBrainz",  color: "#BA478F", hasApi: true,  alwaysOn: true  },
 ];
 
 const FIELD_LABELS: Record<string,string> = {
@@ -44,10 +64,13 @@ const FIELD_LABELS: Record<string,string> = {
 };
 
 const PLATFORM_DESCS: Record<string,string> = {
-  spotify:    "Spotify has the deepest catalog worldwide. Connecting gives you live search, audio features (BPM, key, energy), and cross-analysis.",
-  soundcloud: "SoundCloud is essential for DJ culture — underground tracks, unreleased edits, and exclusive uploads not found anywhere else.",
-  beatport:   "Beatport is the DJ store of record. Opening Beatport from here searches their full catalog in your default browser.",
-  beatsource: "BeatSource is Beatport's open-format platform covering hip-hop, pop, latin, and more — perfect for open-format DJs.",
+  spotify:     "Spotify has the deepest catalog worldwide. Connecting gives you live search, audio features (BPM, key, energy), and cross-analysis.",
+  soundcloud:  "SoundCloud is essential for DJ culture — underground tracks, unreleased edits, and exclusive uploads not found anywhere else.",
+  tidal:       "TIDAL provides lossless audio and is one of the few services that returns BPM and musical key natively. Connect to search and access your library.",
+  deezer:      "Deezer has a massive global catalog with 90M+ tracks. Great for track matching and metadata enrichment.",
+  musicbrainz: "MusicBrainz is an open music encyclopedia — community-maintained metadata, ISRCs, labels, and release info.",
+  beatport:    "Beatport is the DJ store of record. Opening Beatport from here searches their full catalog in your default browser.",
+  beatsource:  "BeatSource is Beatport's open-format platform covering hip-hop, pop, latin, and more — perfect for open-format DJs.",
 };
 
 // ── Icons ─────────────────────────────────────────────────────
@@ -56,68 +79,61 @@ const ExternalIcon = () => <svg width="10" height="10" viewBox="0 0 10 10" fill=
 const SparkIcon    = () => <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1 L7 5 L11 6 L7 7 L6 11 L5 7 L1 6 L5 5 Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" fill="none"/></svg>;
 const CheckIcon    = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M2.5 5.5 L4.5 7.5 L8.5 3.5" stroke="var(--green)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 
-// ── Service logos (SVG) ────────────────────────────────────────
+// ── Service logos — official brand assets ──
+const logoMap: Record<string, string> = {
+  apple: appleMusicLogo,
+  spotify: spotifyLogo,
+  soundcloud: soundcloudLogo,
+  tidal: tidalLogo,
+  deezer: deezerLogo,
+  musicbrainz: musicbrainzLogo,
+  beatport: beatportLogo,
+  beatsource: beatsourceLogo,
+};
+
+// Logos that are white/transparent marks and need a dark background
+const needsBg: Record<string, string> = { tidal: "#000", soundcloud: "#FF5500", beatport: "#01FF95", beatsource: "#000" };
+
 function ServiceLogo({ id, size = 40 }: { id: string; size?: number }) {
-  const s = size;
-  switch (id) {
-    case "spotify":
-      return (
-        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="20" fill="#1DB954"/>
-          {/* Three arcs — the Spotify soundwave mark */}
-          <path d="M11 15.5c4.8-1.9 10.3-1.9 15.1 0" stroke="#fff" strokeWidth="2.6" strokeLinecap="round"/>
-          <path d="M12.5 20.5c3.9-1.5 8.3-1.5 12.2 0" stroke="#fff" strokeWidth="2.4" strokeLinecap="round"/>
-          <path d="M14 25c2.8-1.1 5.8-1.1 8.6 0"    stroke="#fff" strokeWidth="2.2" strokeLinecap="round"/>
-        </svg>
-      );
-    case "soundcloud":
-      return (
-        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="20" fill="#FF5500"/>
-          {/* SoundCloud waveform bars + cloud */}
-          <rect x="9"  y="22" width="2.5" height="7" rx="1.2" fill="#fff" opacity="0.55"/>
-          <rect x="13" y="19" width="2.5" height="10" rx="1.2" fill="#fff" opacity="0.70"/>
-          <rect x="17" y="16" width="2.5" height="13" rx="1.2" fill="#fff"/>
-          <rect x="21" y="18" width="2.5" height="11" rx="1.2" fill="#fff"/>
-          <rect x="25" y="20" width="2.5" height="9"  rx="1.2" fill="#fff" opacity="0.80"/>
-          <rect x="29" y="22" width="2.5" height="7"  rx="1.2" fill="#fff" opacity="0.55"/>
-        </svg>
-      );
-    case "apple":
-      return (
-        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="20" fill="#FC3C44"/>
-          {/* Music note */}
-          <path d="M16 27V15l11-2.5V24" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-          <circle cx="14" cy="27" r="3" fill="#fff"/>
-          <circle cx="25" cy="24" r="3" fill="#fff"/>
-        </svg>
-      );
-    case "beatport":
-      return (
-        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="20" fill="#01FF95"/>
-          {/* Stylised B */}
-          <path d="M14 12h8a4 4 0 0 1 0 8h-8V12z" fill="#000"/>
-          <path d="M14 20h9a4 4 0 0 1 0 8h-9V20z" fill="#000"/>
-          <rect x="14" y="12" width="2.5" height="16" rx="1" fill="#000"/>
-        </svg>
-      );
-    case "beatsource":
-      return (
-        <svg width={s} height={s} viewBox="0 0 40 40" fill="none">
-          <circle cx="20" cy="20" r="20" fill="#FF6B35"/>
-          {/* Waveform / equalizer mark */}
-          <rect x="10" y="18" width="3" height="8"  rx="1.5" fill="#fff"/>
-          <rect x="15" y="14" width="3" height="12" rx="1.5" fill="#fff"/>
-          <rect x="20" y="17" width="3" height="9"  rx="1.5" fill="#fff"/>
-          <rect x="25" y="12" width="3" height="14" rx="1.5" fill="#fff"/>
-          <rect x="30" y="16" width="3" height="10" rx="1.5" fill="#fff" opacity="0.7"/>
-        </svg>
-      );
-    default:
-      return <div style={{ width: s, height: s, borderRadius: "50%", background: "#444" }}/>;
+  const src = logoMap[id];
+  if (src) {
+    const bg = needsBg[id];
+    const r = size * 0.22;
+    const pad = bg ? size * 0.15 : 0;
+    return (
+      <div style={{
+        width: size, height: size, borderRadius: r, background: bg || "transparent",
+        display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+      }}>
+        <img src={src} width={size - pad * 2} height={size - pad * 2} alt="" style={{ objectFit: "contain" }} />
+      </div>
+    );
   }
+  // Fallback for logos not yet added (Beatport)
+  const p = PLATFORMS.find(x => x.id === id);
+  return (
+    <div style={{
+      width: size, height: size, borderRadius: size * 0.22,
+      background: p?.color ? `${p.color}22` : "#333",
+      border: `1.5px solid ${p?.color || "#555"}`,
+      display: "flex", alignItems: "center", justifyContent: "center",
+      color: p?.color || "#fff", fontSize: size * 0.35, fontWeight: 700, letterSpacing: -0.5,
+    }}>
+      {(p?.label || "?")[0]}
+    </div>
+  );
+}
+
+function HeroLogo({ id, color }: { id: string; color: string }) {
+  return (
+    <div className="stores-hero" style={{ "--svc-color": color } as any}>
+      <div className="stores-hero-glow" />
+      <div className="stores-hero-ring" />
+      <div className="stores-hero-disc">
+        <ServiceLogo id={id} size={56} />
+      </div>
+    </div>
+  );
 }
 
 
@@ -153,11 +169,7 @@ function ConnectCard({ provider, onConnect }: { provider: typeof PLATFORMS[0]; o
 
   return (
     <div className="stores-connect-card">
-      <div className="stores-connect-icon-wrap">
-        <div className="stores-connect-logo-glow" style={{ "--svc-color": provider.color } as any}>
-          <ServiceLogo id={provider.id} size={56} />
-        </div>
-      </div>
+      <HeroLogo id={provider.id} color={provider.color} />
       <div className="stores-connect-body">
         <div className="stores-connect-title">Connect your {provider.label} account</div>
         <div className="stores-connect-desc">{PLATFORM_DESCS[provider.id]}</div>
@@ -197,10 +209,8 @@ function ConnectedHeader({ provider, status, onDisconnect }: {
     <div className="stores-conn-header">
       {status.profile?.avatar_url
         ? <img src={status.profile.avatar_url} className="stores-conn-avatar" alt="" />
-        : <div className="stores-conn-avatar-placeholder" style={{ background: provider.color + "33" }}>
-            <div style={{ color: provider.color, fontSize: 14, fontWeight: 800 }}>
-              {(status.profile?.display_name || "?")[0].toUpperCase()}
-            </div>
+        : <div className="stores-conn-avatar-placeholder">
+            <ServiceLogo id={provider.id} size={36} />
           </div>}
       <div className="stores-conn-info">
         <div className="stores-conn-name">{status.profile?.display_name || "Connected"}</div>
@@ -424,15 +434,15 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
 
 // ── Main component ────────────────────────────────────────────
 export default function StoresPanel() {
-  const [tab,        setTab]       = useState("apple");
+  const [tab,        setTab]       = useState("beatport");
   const [query,      setQuery]     = useState("");
   const [loading,    setLoading]   = useState(false);
   const [results,    setResults]   = useState<TrackResult[]>([]);
-  const [links,      setLinks]     = useState<Record<string,any>>({});
   const [appliedIdx, setAppliedIdx]= useState<number|null>(null);
   const [authStatus, setAuthStatus]= useState<AllStatus>({
     spotify:    { connected: false },
     soundcloud: { connected: false },
+    tidal:      { connected: false },
     apple:      { connected: true  },
   });
   // Track which services we're currently polling for (waiting for user to approve in browser)
@@ -468,9 +478,10 @@ export default function StoresPanel() {
         if (!code || !state || !provider) return;
 
         // POST to backend to exchange the code for tokens
+        const hdrs = await authHeaders({ "Content-Type": "application/json" });
         const res  = await fetch(`${API}/oauth/exchange`, {
           method:  "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: hdrs,
           body:    JSON.stringify({ provider, code, state }),
         });
         const data = await res.json();
@@ -478,7 +489,7 @@ export default function StoresPanel() {
         if (data.ok) {
           setPolling(p => ({ ...p, [provider]: false }));
           // Refresh status to get profile info
-          const statusRes = await fetch(`${API}/oauth/${provider}/status`);
+          const statusRes = await fetch(`${API}/oauth/${provider}/status`, { headers: await authHeaders() });
           const status    = await statusRes.json();
           setAuthStatus(prev => ({ ...prev, [provider]: status }));
         } else {
@@ -498,7 +509,7 @@ export default function StoresPanel() {
 
   async function loadStatus() {
     try {
-      const res  = await fetch(`${API}/oauth/status`);
+      const res  = await fetch(`${API}/oauth/status`, { headers: await authHeaders() });
       const data = await res.json();
       setAuthStatus(data);
     } catch {}
@@ -518,7 +529,7 @@ export default function StoresPanel() {
         return;
       }
       try {
-        const res  = await fetch(`${API}/oauth/${provider}/status`);
+        const res  = await fetch(`${API}/oauth/${provider}/status`, { headers: await authHeaders() });
         const data: OAuthStatus = await res.json();
         if (data.connected) {
           clearInterval(id);
@@ -532,7 +543,8 @@ export default function StoresPanel() {
 
   async function handleConnect(provider: string) {
     try {
-      const res  = await fetch(`${API}/oauth/${provider}/start`);
+      const devParam = import.meta.env.DEV ? "?dev=1" : "";
+      const res  = await fetch(`${API}/oauth/${provider}/start${devParam}`);
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       if (data.url) {
@@ -547,9 +559,14 @@ export default function StoresPanel() {
   }
 
   async function handleDisconnect(provider: string) {
-    await fetch(`${API}/oauth/${provider}`, { method: "DELETE" });
+    // Update UI immediately — don't block on API response
     setAuthStatus(prev => ({ ...prev, [provider]: { connected: false } }));
     setResults([]);
+    try {
+      await fetch(`${API}/oauth/${provider}`, { method: "DELETE", headers: await authHeaders() });
+    } catch {
+      // Token cleanup is best-effort; UI already reflects disconnected state
+    }
   }
 
   const currentPlatform = PLATFORMS.find(p => p.id === tab)!;
@@ -571,17 +588,13 @@ export default function StoresPanel() {
     if (!q || activeTab === "analyze" || !activePlatform?.hasApi) return;
     setLoading(true); setResults([]);
     try {
-      const [searchRes, linksRes] = await Promise.all([
-        fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`).then(r=>r.json()),
-        fetch(`${API}/metadata/store-links?q=${encodeURIComponent(q)}`).then(r=>r.json()),
-      ]);
+      const hdrs = await authHeaders();
+      const searchRes = await fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`, { headers: hdrs }).then(r=>r.json());
       if (searchRes.error === "not_connected") {
-        // Token expired — reload status and show reconnect
         await loadStatus();
         setResults([]);
       } else {
         setResults(searchRes.results || []);
-        setLinks(linksRes || {});
       }
     } catch (err) {
       if (import.meta.env.DEV) console.error("Search failed:", err);
@@ -669,7 +682,7 @@ export default function StoresPanel() {
           <div className="stores-apple">
             {!query && !loading && (
               <div className="stores-empty-state">
-                <div className="stores-empty-icon"><div className="stores-empty-dot" style={{ background: "#FC3C44" }}/></div>
+                <HeroLogo id="apple" color="#FC3C44" />
                 <div className="stores-empty-label">Search Apple Music</div>
                 <div className="stores-empty-sub">Live search from the iTunes catalog — no sign-in needed.</div>
               </div>
@@ -688,8 +701,8 @@ export default function StoresPanel() {
           </div>
         )}
 
-        {/* Spotify and SoundCloud — require OAuth */}
-        {(tab === "spotify" || tab === "soundcloud") && (
+        {/* OAuth services (Spotify, SoundCloud, TIDAL) — require sign-in */}
+        {(tab === "spotify" || tab === "soundcloud" || tab === "tidal") && (
           <>
             {isConnected(tab) ? (
               <div>
@@ -701,10 +714,7 @@ export default function StoresPanel() {
                 {!query && !loading && (
                   <div className="stores-empty-state">
                     <div className="stores-empty-label">Search {currentPlatform.label}</div>
-                    <div className="stores-empty-sub">
-                      {tab === "spotify" && "Search Spotify's catalog. Results include audio features for DJ analysis."}
-                      {tab === "soundcloud" && "Discover underground and unreleased music from the SoundCloud community."}
-                    </div>
+                    <div className="stores-empty-sub">{PLATFORM_DESCS[tab]}</div>
                   </div>
                 )}
                 {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching {currentPlatform.label}…</div></div>}
@@ -744,22 +754,51 @@ export default function StoresPanel() {
           </>
         )}
 
-        {/* External platforms */}
-        {(tab === "beatport" || tab === "beatsource") && (
-          <div className="stores-external">
-            <div className="stores-ext-logo">
-              <div className="stores-ext-logo-icon"><ServiceLogo id={currentPlatform.id} size={28}/></div>
-              <span style={{ color: currentPlatform.color }}>{currentPlatform.label}</span>
-            </div>
-            <div className="stores-ext-desc">{PLATFORM_DESCS[tab]}</div>
-            {query && links[tab]
-              ? <a className="stores-ext-btn" style={{"--btn-color": currentPlatform.color} as any}
-                  href={links[tab].search_url} target="_blank" rel="noreferrer">
-                  <ExternalIcon/> Search "{query}" on {currentPlatform.label}
-                </a>
-              : <div className="stores-ext-hint">Enter a search term above to open {currentPlatform.label}</div>}
+        {/* Always-on API services (Deezer, MusicBrainz) — no sign-in needed */}
+        {(tab === "deezer" || tab === "musicbrainz") && (
+          <div className="stores-apple">
+            {!query && !loading && (
+              <div className="stores-empty-state">
+                <HeroLogo id={tab} color={currentPlatform.color} />
+                <div className="stores-empty-label">Search {currentPlatform.label}</div>
+                <div className="stores-empty-sub">{PLATFORM_DESCS[tab]}</div>
+              </div>
+            )}
+            {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching {currentPlatform.label}…</div></div>}
+            {!loading && query && results.length === 0 && <div className="stores-empty-state"><div className="stores-empty-label">No results for "{query}"</div></div>}
+            {results.length > 0 && !loading && (
+              <div className="stores-results">
+                {results.map((r,i) => (
+                  <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}
+                    onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
+                    applied={appliedIdx === i}/>
+                ))}
+              </div>
+            )}
           </div>
         )}
+
+        {/* External platforms — open search in browser */}
+        {(tab === "beatport" || tab === "beatsource") && (() => {
+          const searchUrls: Record<string, string> = {
+            beatport: "https://www.beatport.com/search?q=",
+            beatsource: "https://www.beatsource.com/search?q=",
+          };
+          const q = query.trim();
+          return (
+            <div className="stores-external">
+              <HeroLogo id={currentPlatform.id} color={currentPlatform.color} />
+              <div className="stores-ext-name" style={{ color: currentPlatform.color }}>{currentPlatform.label}</div>
+              <div className="stores-ext-desc">{PLATFORM_DESCS[tab]}</div>
+              {q
+                ? <button className="stores-ext-btn" style={{"--btn-color": currentPlatform.color} as any}
+                    onClick={() => openUrl(`${searchUrls[tab]}${encodeURIComponent(q)}`)}>
+                    <ExternalIcon/> Search "{q}" on {currentPlatform.label}
+                  </button>
+                : <div className="stores-ext-hint">Enter a search term above to open {currentPlatform.label}</div>}
+            </div>
+          );
+        })()}
 
       </div>
     </div>

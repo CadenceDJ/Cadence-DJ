@@ -897,21 +897,23 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const trackPathSet = new Set(libSourceTracks.map(t => normalizePath(t.file_path || t.filePath)));
     const matchedCount = [...membershipPaths].filter(p => trackPathSet.has(p)).length;
     const unmatched = [...membershipPaths].filter(p => !trackPathSet.has(p));
-    console.log(
-      `[Cadence] Playlist membership: ${membershipCount} paths, ${matchedCount} matched, ${unmatched.length} unmatched`
-    );
-    if (unmatched.length > 0) {
-      console.log("[Cadence] First 10 unmatched membership paths:", unmatched.slice(0, 10));
-    }
-    if (matchedCount === 0 && membershipCount > 0) {
-      console.warn(
-        "[Cadence] ⚠ likely normalization mismatch — 0 tracks matched from",
-        membershipCount,
-        "membership paths. Sample Track.file_path values:",
-        libSourceTracks.slice(0, 5).map(t => t.file_path || t.filePath),
-        "Sample membership paths:",
-        [...membershipPaths].slice(0, 5)
+    if (import.meta.env.DEV) {
+      console.log(
+        `[Cadence] Playlist membership: ${membershipCount} paths, ${matchedCount} matched, ${unmatched.length} unmatched`
       );
+      if (unmatched.length > 0) {
+        console.log("[Cadence] First 10 unmatched membership paths:", unmatched.slice(0, 10));
+      }
+      if (matchedCount === 0 && membershipCount > 0) {
+        console.warn(
+          "[Cadence] ⚠ likely normalization mismatch — 0 tracks matched from",
+          membershipCount,
+          "membership paths. Sample Track.file_path values:",
+          libSourceTracks.slice(0, 5).map(t => t.file_path || t.filePath),
+          "Sample membership paths:",
+          [...membershipPaths].slice(0, 5)
+        );
+      }
     }
   }, [membershipPaths, membershipLoading, allTracks, activeSourceKey]);
 
@@ -1441,7 +1443,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
         {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
         <div className="lp-statusbar-divider"/>
-        <span>Cadence v0.6.0</span>
+        <span>Cadence v0.6.2</span>
       </div>
 
       {/* ══ COLUMN PICKER (right-click overlay) ══ */}

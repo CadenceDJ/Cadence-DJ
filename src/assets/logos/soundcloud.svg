@@ -1,0 +1,9 @@
+<svg width="40" height="40" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- SoundCloud waveform + cloud mark -->
+  <rect x="4" y="22" width="2.8" height="8" rx="1.4" fill="#FF5500" opacity="0.55"/>
+  <rect x="8.5" y="18" width="2.8" height="12" rx="1.4" fill="#FF5500" opacity="0.7"/>
+  <rect x="13" y="14" width="2.8" height="16" rx="1.4" fill="#FF5500"/>
+  <rect x="17.5" y="16" width="2.8" height="14" rx="1.4" fill="#FF5500"/>
+  <!-- Cloud shape over right bars -->
+  <path d="M22 18c0-3.3 2.7-6 6-6 2.8 0 5.1 1.9 5.8 4.4A4.5 4.5 0 0 1 36 25H22.5a3.5 3.5 0 0 1-3.5-3.5c0-1.5 1-2.8 2.3-3.3z" fill="#FF5500"/>
+</svg>

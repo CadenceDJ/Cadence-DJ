@@ -693,10 +693,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   const startDupScan = useCallback(async () => {
     setDupPhase("scanning");
     setDupError(null);
-    console.log("[dup-scan] starting invoke...");
+    if (import.meta.env.DEV) console.log("[dup-scan] starting invoke...");
     try {
       const r = await invoke<DuplicateResult>("detect_duplicates");
-      console.log("[dup-scan] got result:", r.clusters.length, "clusters,", r.totalScanned, "scanned");
+      if (import.meta.env.DEV) console.log("[dup-scan] got result:", r.clusters.length, "clusters,", r.totalScanned, "scanned");
       setDupClusters(r.clusters);
       setDupTotalScanned(r.totalScanned);
       // Initialize actions with recommended defaults
@@ -718,7 +718,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setSelCluster(0);
       setDupPhase(r.clusters.length > 0 ? "review" : "done");
     } catch (e: unknown) {
-      console.error("[dup-scan] error:", e);
+      if (import.meta.env.DEV) console.error("[dup-scan] error:", e);
       setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("idle");
     }

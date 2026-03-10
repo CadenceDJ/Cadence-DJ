@@ -61,15 +61,20 @@ export interface PlaylistResultRaw {
 
 // ── Error Boundary ───────────────────────────────────────
 class ErrorBoundary extends React.Component<
-  { children: React.ReactNode },
+  { children: React.ReactNode; resetKey?: string },
   { hasError: boolean }
 > {
-  constructor(props: { children: React.ReactNode }) {
+  constructor(props: { children: React.ReactNode; resetKey?: string }) {
     super(props);
     this.state = { hasError: false };
   }
   static getDerivedStateFromError(): { hasError: boolean } {
     return { hasError: true };
+  }
+  componentDidUpdate(prevProps: { resetKey?: string }) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
@@ -84,16 +89,28 @@ class ErrorBoundary extends React.Component<
         }}>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong</h2>
           <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>An unexpected error occurred.</p>
-          <button
-            onClick={() => window.location.reload()}
-            style={{
-              marginTop: 8, padding: "10px 28px", borderRadius: 999,
-              background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
-              color: "#fff", border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer",
-            }}
-          >
-            Reload
-          </button>
+          <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
+            <button
+              onClick={() => this.setState({ hasError: false })}
+              style={{
+                padding: "10px 28px", borderRadius: 999,
+                background: "rgba(255,255,255,0.08)",
+                color: "#fff", border: "1px solid rgba(255,255,255,0.15)", fontSize: 14, fontWeight: 600, cursor: "pointer",
+              }}
+            >
+              Try Again
+            </button>
+            <button
+              onClick={() => window.location.reload()}
+              style={{
+                padding: "10px 28px", borderRadius: 999,
+                background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
+                color: "#fff", border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer",
+              }}
+            >
+              Reload
+            </button>
+          </div>
         </div>
       );
     }

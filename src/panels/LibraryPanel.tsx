@@ -1825,7 +1825,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
       {/* ══ PUBLISH TAGS DIALOG ══ */}
       {pendingPublish && (
-        <div className="lp-dialog-overlay" onClick={() => setPendingPublish(null)}>
+        <div className="lp-dialog-overlay" onClick={() => !publishing && setPendingPublish(null)}>
           <div className="lp-dialog lp-publish-dialog" onClick={e => e.stopPropagation()}>
             <div className="lp-dialog-title">Publish Tags to DJ Libraries</div>
             <div className="lp-dialog-body">

@@ -457,6 +457,7 @@ export default function StoresPanel() {
     let aborted = false;
     let unlisten: (() => void) | null = null;
     listen<string>("deep-link-oauth", async (event) => {
+      if (aborted) return;
       const url = event.payload;
       // Parse cadence://oauth/spotify/callback?code=...&state=...
       //      or cadence://oauth/soundcloud/callback?code=...&state=...

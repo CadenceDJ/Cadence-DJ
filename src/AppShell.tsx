@@ -1300,7 +1300,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v0.6.2</span>
+            <span className="app-statusbar-version">Cadence v0.6.3</span>
           </div>
         )}
       </div>

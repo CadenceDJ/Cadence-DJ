@@ -10,6 +10,11 @@
   z-index: 1000;
   overflow: hidden;
   cursor: default;
+  -webkit-app-region: drag;
+}
+
+/* Interactive elements need no-drag so they're clickable */
+.splash-enter {
   -webkit-app-region: no-drag;
 }
 
@@ -146,6 +151,26 @@
 
 .splash-mark svg {
   display: block;
+}
+
+/* ── Bar gradient shimmer (matches wordmark shimmer) ── */
+.splash-bar-shimmer {
+  animation: barShimmerIn 2s ease 2.4s forwards;
+}
+@keyframes barShimmerIn {
+  0%   { opacity: 0; }
+  50%  { opacity: 0.6; }
+  100% { opacity: 0; }
+}
+.splash.splash-ready .splash-bar-shimmer {
+  animation: barShimmerLoop 5.4s linear infinite;
+}
+@keyframes barShimmerLoop {
+  0%   { opacity: 0; }
+  25%  { opacity: 0.5; }
+  50%  { opacity: 0; }
+  75%  { opacity: 0.5; }
+  100% { opacity: 0; }
 }
 
 /* ── Wordmark ── */

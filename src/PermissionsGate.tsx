@@ -84,10 +84,10 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
             >
               {/* Mini bars logo tile */}
               <svg viewBox="0 0 72 72" fill="none">
-                <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/>
-                <rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/>
-                <rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/>
-                <rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
+                <rect x="9" y="16.7" width="10.5" height="38.5" rx="5.2" fill="#E8A93E"/>
+                <rect x="23.6" y="24.9" width="10.5" height="22.2" rx="5.2" fill="#D85C74"/>
+                <rect x="38.2" y="10.5" width="10.5" height="50.9" rx="5.2" fill="#C47AAC"/>
+                <rect x="52.9" y="20.1" width="10.5" height="31.8" rx="5.2" fill="#6656B2"/>
               </svg>
             </div>
           ))}
@@ -108,10 +108,10 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
               </defs>
               <rect width="72" height="72" rx="16" fill="url(#pgBg)"/>
               <rect x=".5" y=".5" width="71" height="71" rx="15.5" stroke="rgba(255,255,255,0.08)"/>
-              <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/>
-              <rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/>
-              <rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/>
-              <rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
+              <rect x="9" y="16.7" width="10.5" height="38.5" rx="5.2" fill="#E8A93E"/>
+              <rect x="23.6" y="24.9" width="10.5" height="22.2" rx="5.2" fill="#D85C74"/>
+              <rect x="38.2" y="10.5" width="10.5" height="50.9" rx="5.2" fill="#C47AAC"/>
+              <rect x="52.9" y="20.1" width="10.5" height="31.8" rx="5.2" fill="#6656B2"/>
             </svg>
             <div style={{ position: "absolute", bottom: -3, right: -3, width: 22, height: 22, borderRadius: 7, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(20px)" }}>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="rgba(255,255,255,0.5)" strokeWidth="2" strokeLinecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 019.9-1"/></svg>

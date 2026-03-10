@@ -122,11 +122,28 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
 
       <div className="splash-content">
         <div className="splash-mark">
-          <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
-            <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/>
-            <rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/>
-            <rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/>
-            <rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
+          <svg width="72" height="72" viewBox="0 0 512 512" fill="none">
+            <defs>
+              <linearGradient id="bar-shimmer" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+                <stop offset="0%" stopColor="#E8A93E"/>
+                <stop offset="33%" stopColor="#D85C74"/>
+                <stop offset="66%" stopColor="#C47AAC"/>
+                <stop offset="100%" stopColor="#6656B2"/>
+              </linearGradient>
+              <mask id="bar-mask">
+                <rect x="64" y="119" width="75" height="274" rx="37" fill="white"/>
+                <rect x="168" y="177" width="75" height="158" rx="37" fill="white"/>
+                <rect x="272" y="75" width="75" height="362" rx="37" fill="white"/>
+                <rect x="376" y="143" width="75" height="226" rx="37" fill="white"/>
+              </mask>
+            </defs>
+            {/* Base colored bars */}
+            <rect x="64" y="119" width="75" height="274" rx="37" fill="#E8A93E"/>
+            <rect x="168" y="177" width="75" height="158" rx="37" fill="#D85C74"/>
+            <rect x="272" y="75" width="75" height="362" rx="37" fill="#C47AAC"/>
+            <rect x="376" y="143" width="75" height="226" rx="37" fill="#6656B2"/>
+            {/* Animated gradient overlay */}
+            <rect className="splash-bar-shimmer" x="0" y="0" width="512" height="512" fill="url(#bar-shimmer)" mask="url(#bar-mask)" opacity="0"/>
           </svg>
         </div>
         <div className="splash-wordmark">Cadence</div>

@@ -1208,10 +1208,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {!deck ? (
           <div className="lp-deck-dropzone">
             <svg width="24" height="24" viewBox="0 0 20 20" fill="none" aria-hidden>
-              <rect x="1"  y="4"  width="3" height="12" rx="1.5" fill="#E8A93E" opacity="0.45"/>
-              <rect x="6"  y="7"  width="3" height="7"  rx="1.5" fill="#D85C74" opacity="0.45"/>
-              <rect x="11" y="2"  width="3" height="16" rx="1.5" fill="#C47AAC" opacity="0.45"/>
-              <rect x="16" y="5"  width="3" height="10" rx="1.5" fill="#6656B2" opacity="0.45"/>
+              <rect x="2.5" y="4.6" width="2.9" height="10.7" rx="1.4" fill="#E8A93E" opacity="0.45"/>
+              <rect x="6.6" y="6.9" width="2.9" height="6.2"  rx="1.4" fill="#D85C74" opacity="0.45"/>
+              <rect x="10.6" y="2.9" width="2.9" height="14.1" rx="1.4" fill="#C47AAC" opacity="0.45"/>
+              <rect x="14.7" y="5.6" width="2.9" height="8.8"  rx="1.4" fill="#6656B2" opacity="0.45"/>
             </svg>
             <span>Double-click a track or drag here to load deck</span>
           </div>

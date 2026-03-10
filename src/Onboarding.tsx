@@ -301,7 +301,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 <svg width="72" height="72" viewBox="0 0 72 72" fill="none">
                   <defs><linearGradient id="ib" x1="0" y1="0" x2="72" y2="72" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#1a1428"/><stop offset="100%" stopColor="#0d0a14"/></linearGradient></defs>
                   <rect width="72" height="72" rx="16" fill="url(#ib)"/><rect x=".5" y=".5" width="71" height="71" rx="15.5" stroke="rgba(255,255,255,0.08)"/>
-                  <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/><rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/><rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/><rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
+                  <rect x="9" y="16.7" width="10.5" height="38.5" rx="5.2" fill="#E8A93E"/><rect x="23.6" y="24.9" width="10.5" height="22.2" rx="5.2" fill="#D85C74"/><rect x="38.2" y="10.5" width="10.5" height="50.9" rx="5.2" fill="#C47AAC"/><rect x="52.9" y="20.1" width="10.5" height="31.8" rx="5.2" fill="#6656B2"/>
                 </svg>
               </div>
               <p style={{ fontSize: 11, color: c.muted, fontWeight: 600, letterSpacing: 4, margin: "0 0 6px" }}>WELCOME TO</p>
@@ -739,7 +739,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 {/* Small Cadence branding — anchored lower */}
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: 48, opacity: 0.4 }}>
                   <svg width="28" height="28" viewBox="0 0 72 72" fill="none">
-                    <rect x="16" y="24" width="7" height="24" rx="3.5" fill="#E8A93E" opacity=".9"/><rect x="27" y="30" width="7" height="14" rx="3.5" fill="#D85C74" opacity=".6"/><rect x="38" y="18" width="7" height="32" rx="3.5" fill="#C47AAC"/><rect x="49" y="26" width="7" height="20" rx="3.5" fill="#6656B2" opacity=".75"/>
+                    <rect x="9" y="16.7" width="10.5" height="38.5" rx="5.2" fill="#E8A93E"/><rect x="23.6" y="24.9" width="10.5" height="22.2" rx="5.2" fill="#D85C74"/><rect x="38.2" y="10.5" width="10.5" height="50.9" rx="5.2" fill="#C47AAC"/><rect x="52.9" y="20.1" width="10.5" height="31.8" rx="5.2" fill="#6656B2"/>
                   </svg>
                 </div>
               </div>

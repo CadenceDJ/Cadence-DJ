@@ -107,7 +107,7 @@ fn set_entitlement_token(
                     device_active: true,
                     expires_at: 0,
                 };
-                let mut lock = state.0.lock().map_err(|e| e.to_string())?;
+                let mut lock = state.0.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
                 *lock = verified.clone();
                 eprintln!("[entitlements] JWT verification failed in dev, using plan_hint: {:?}", verified.plan);
                 return Ok(verified);
@@ -597,32 +597,33 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
 
         // ── Query tracks with JOINs for names ──
         let mut stmt = conn.prepare(
-            "SELECT c.ID, c.FolderPath, c.FileName, c.Title,
+            "SELECT c.ID, c.FolderPath, c.FileNameL, c.Title,
                     COALESCE(a.Name, '') as ArtistName,
                     COALESCE(al.Name, '') as AlbumName,
                     COALESCE(g.Name, '') as GenreName,
                     c.BPM, COALESCE(k.ScaleName, '') as KeyName,
-                    c.BitRate, c.SampleRate, c.Duration,
-                    c.PlayCount, c.Rating, c.StockDate,
+                    c.BitRate, c.SampleRate, c.Length,
+                    c.DJPlayCount, c.Rating, c.StockDate,
                     c.FileSize, COALESCE(l.Name, '') as LabelName,
-                    COALESCE(c.Remixer, '') as Remixer,
-                    COALESCE(c.Year, '') as Year,
+                    COALESCE(rmx.Name, '') as Remixer,
+                    COALESCE(c.ReleaseYear, 0) as Year,
                     COALESCE(c.Commnt, '') as Comment,
-                    COALESCE(c.Kind, '') as Kind
+                    COALESCE(c.FileType, 0) as Kind
              FROM djmdContent c
              LEFT JOIN djmdArtist a ON c.ArtistID = a.ID
              LEFT JOIN djmdAlbum al ON c.AlbumID = al.ID
              LEFT JOIN djmdGenre g ON c.GenreID = g.ID
              LEFT JOIN djmdKey k ON c.KeyID = k.ID
              LEFT JOIN djmdLabel l ON c.LabelID = l.ID
+             LEFT JOIN djmdArtist rmx ON c.RemixerID = rmx.ID
              WHERE c.FolderPath IS NOT NULL AND c.FolderPath != ''"
         ).map_err(|e| format!("prepare tracks query: {}", e))?;
 
         let tracks: Vec<RbXmlTrack> = stmt.query_map([], |row| {
             let id: String = row.get::<_, String>(0).unwrap_or_default();
             let folder: String = row.get::<_, String>(1).unwrap_or_default();
-            let filename: String = row.get::<_, String>(2).unwrap_or_default();
-            let file_path = format!("{}{}", folder, filename);
+            let _filename: String = row.get::<_, String>(2).unwrap_or_default();
+            let file_path = folder.clone(); // FolderPath already contains the full path including filename
             let duration_ms: i64 = row.get::<_, i64>(11).unwrap_or(0);
             let bpm_raw: f64 = row.get::<_, f64>(7).unwrap_or(0.0);
             let bpm_str = if bpm_raw > 0.0 {
@@ -641,7 +642,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
                 tonality: row.get::<_, String>(8).unwrap_or_default(),
                 bitrate: row.get::<_, i64>(9).unwrap_or(0),
                 sample_rate: row.get::<_, i64>(10).unwrap_or(0),
-                total_time: duration_ms / 1000, // ms → seconds
+                total_time: duration_ms, // Length is already in seconds
                 play_count: row.get::<_, u32>(12).unwrap_or(0),
                 rating: row.get::<_, u32>(13).unwrap_or(0),
                 date_added: row.get::<_, String>(14).unwrap_or_default(),
@@ -649,9 +650,9 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
                 file_path,
                 label: row.get::<_, String>(16).unwrap_or_default(),
                 remixer: row.get::<_, String>(17).unwrap_or_default(),
-                year: row.get::<_, String>(18).unwrap_or_default(),
+                year: row.get::<_, i64>(18).map(|y| if y > 0 { y.to_string() } else { String::new() }).unwrap_or_default(),
                 comment: row.get::<_, String>(19).unwrap_or_default(),
-                kind: row.get::<_, String>(20).unwrap_or_default(),
+                kind: row.get::<_, i64>(20).map(|k| k.to_string()).unwrap_or_default(),
                 size: row.get::<_, i64>(15).unwrap_or(0),
             })
         }).map_err(|e| format!("query tracks: {}", e))?
@@ -679,7 +680,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
 
         // ── Query playlist memberships ──
         let mut mem_stmt = conn.prepare(
-            "SELECT sp.PlaylistID, c.FolderPath || c.FileName as FilePath
+            "SELECT sp.PlaylistID, c.FolderPath as FilePath
              FROM djmdSongPlaylist sp
              JOIN djmdContent c ON sp.ContentID = c.ID
              ORDER BY sp.TrackNo"
@@ -3778,6 +3779,7 @@ const RB_KEY: &str = match option_env!("RB_KEY") {
 };
 
 /// Decrypt master.db → temp plain SQLite using sqlcipher CLI
+/// Based on https://github.com/djpitnick/rekordbox-relocator approach
 fn decrypt_master_db(
     sqlcipher_bin: &str,
     encrypted_path: &str,
@@ -3788,22 +3790,15 @@ fn decrypt_master_db(
     }
     let safe_plain = plain_path.replace("'", "''");
     let sql = format!(
-        "PRAGMA key = \"x'{}'\";\nATTACH DATABASE '{}' AS d KEY '';\nSELECT sqlcipher_export('d');\nDETACH DATABASE d;\n.quit\n",
+        "PRAGMA key = \"{}\"; ATTACH DATABASE '{}' AS plaintext KEY ''; SELECT sqlcipher_export('plaintext'); DETACH DATABASE plaintext;",
         RB_KEY, safe_plain
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(encrypted_path)
-        .stdin(std::process::Stdio::piped())
+        .arg(&sql)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .spawn()
-        .and_then(|mut child| {
-            use std::io::Write;
-            if let Some(ref mut stdin) = child.stdin {
-                stdin.write_all(sql.as_bytes())?;
-            }
-            child.wait_with_output()
-        })
+        .output()
         .map_err(|e| format!("sqlcipher decrypt: {}", e))?;
     if !r.status.success() {
         return Err(format!(
@@ -3829,22 +3824,15 @@ fn encrypt_master_db(
     }
     let safe_encrypted = encrypted_path.replace("'", "''");
     let sql = format!(
-        "ATTACH DATABASE '{}' AS encrypted KEY \"x'{}'\";\nSELECT sqlcipher_export('encrypted');\nDETACH DATABASE encrypted;\n.quit\n",
+        "ATTACH DATABASE '{}' AS encrypted KEY \"{}\"; SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;",
         safe_encrypted, RB_KEY
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(plain_path)
-        .stdin(std::process::Stdio::piped())
+        .arg(&sql)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .spawn()
-        .and_then(|mut child| {
-            use std::io::Write;
-            if let Some(ref mut stdin) = child.stdin {
-                stdin.write_all(sql.as_bytes())?;
-            }
-            child.wait_with_output()
-        })
+        .output()
         .map_err(|e| format!("sqlcipher encrypt: {}", e))?;
     if !r.status.success() {
         return Err(format!(
@@ -3867,22 +3855,15 @@ fn encrypt_master_db(
 /// Verify the re-encrypted DB can be read with the key
 fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str) -> Result<(), String> {
     let sql = format!(
-        "PRAGMA key = \"x'{}'\";\nSELECT COUNT(*) FROM sqlite_master;\n.quit\n",
+        "PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
         RB_KEY
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(encrypted_path)
-        .stdin(std::process::Stdio::piped())
+        .arg(&sql)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
-        .spawn()
-        .and_then(|mut child| {
-            use std::io::Write;
-            if let Some(ref mut stdin) = child.stdin {
-                stdin.write_all(sql.as_bytes())?;
-            }
-            child.wait_with_output()
-        })
+        .output()
         .map_err(|e| format!("verify: {}", e))?;
     if !r.status.success() {
         return Err(format!(
@@ -3950,7 +3931,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
     if std::path::Path::new(&analyze_db).exists() {
         if let Ok(conn) = rusqlite::Connection::open(&analyze_db) {
             for p in &paths_set {
-                match conn.execute("DELETE FROM manage_tbl WHERE SongFilePath = ?1", [p]) {
+                match conn.execute("DELETE FROM manage_tbl WHERE SongFilePath = ?1 COLLATE NOCASE", [p]) {
                     Ok(n) => result.rekordbox_removed += n,
                     Err(e) => result
                         .errors
@@ -3982,7 +3963,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
                 // First get content IDs for cascade
                 let content_ids: Vec<String> = {
                     let mut stmt = conn
-                        .prepare("SELECT ID FROM djmdContent WHERE FolderPath || FileName = ?1")
+                        .prepare("SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE")
                         .map_err(|e| format!("prepare: {}", e))?;
                     stmt.query_map([p.as_str()], |row| row.get::<_, String>(0))
                         .map(|rows| rows.flatten().collect())
@@ -4071,7 +4052,9 @@ fn remove_rekordbox_track_refs(paths: Vec<String>, entitlements: State<'_, Entit
 
 #[tauri::command]
 fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementState>) -> Result<RemovalResult, String> {
-    require_plan(&entitlements, "pro")?;
+    if let Err(e) = require_plan(&entitlements, "pro") {
+        return Err(e);
+    }
     let home = std::env::var("HOME").unwrap_or_default();
     let mut result = RemovalResult {
         serato_backup_dir: None,
@@ -4116,7 +4099,9 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
                     result.rekordbox_removed = rb.rekordbox_removed;
                     result.errors.extend(rb.errors);
                 }
-                Err(e) => result.errors.push(format!("rekordbox removal: {}", e)),
+                Err(e) => {
+                    result.errors.push(format!("rekordbox removal: {}", e));
+                }
             }
         }
     }
@@ -4142,17 +4127,24 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
                 ));
                 continue;
             }
-            if std::path::Path::new(p).exists() {
-                to_trash.push(p.clone());
+            let real_path = std::fs::canonicalize(p)
+                .map(|pb| pb.to_string_lossy().into_owned())
+                .ok();
+            if let Some(rp) = real_path {
+                to_trash.push(rp);
             } else {
                 result.errors.push(format!("File not found (already removed?): {}", p));
             }
         }
     } else {
         // User requested full removal — trash all existing files
+        // Resolve real paths via canonicalize (fixes lowercase paths on case-insensitive APFS)
         for p in &request.paths {
-            if std::path::Path::new(p).exists() {
-                to_trash.push(p.clone());
+            let real_path = std::fs::canonicalize(p)
+                .map(|pb| pb.to_string_lossy().into_owned())
+                .ok();
+            if let Some(rp) = real_path {
+                to_trash.push(rp);
             } else {
                 result.errors.push(format!("File not found (already removed?): {}", p));
             }
@@ -5049,15 +5041,15 @@ pub fn run() {
             });
 
             // ── Tray icon ────────────────────────────────────────
-            let tray_image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))
+            let tray_image = tauri::image::Image::from_bytes(include_bytes!("../icons/tray@2x.png"))
                 .or_else(|_| {
-                    tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+                    tauri::image::Image::from_bytes(include_bytes!("../icons/tray.png"))
                 })
                 .map_err(|e| format!("Failed to load tray icon: {e}"))?;
 
             let _tray = tauri::tray::TrayIconBuilder::new()
                 .icon(tray_image)
-                .icon_as_template(true)
+                .icon_as_template(false)
                 .tooltip("Cadence")
                 .on_tray_icon_event(|tray, event| {
                     if let tauri::tray::TrayIconEvent::Click {
@@ -5131,8 +5123,9 @@ pub fn run() {
                         let req = String::from_utf8_lossy(&buf[..n]);
                         // Parse GET /auth/callback?... HTTP/1.1
                         if let Some(path) = req.split_whitespace().nth(1) {
-                            // Validate exact path (with optional query string)
-                            if path == "/auth/callback" || path.starts_with("/auth/callback?") {
+                            // Validate path: /auth/callback (user login) or /oauth/*/callback (service OAuth)
+                            if path == "/auth/callback" || path.starts_with("/auth/callback?")
+                               || path.starts_with("/oauth/") {
                                 let deep_url = format!("cadence:/{path}");
                                 eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
                                 let _ = app_handle.emit("deep-link-oauth", &deep_url);

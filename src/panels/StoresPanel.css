@@ -701,3 +701,116 @@
 .stores-extras-pill-val {
   font-size: 14px; font-weight: 700; color: var(--text-1);
 }
+
+/* ══════════════════════════════════════════════════════════
+   LIGHT THEME — StoresPanel overrides
+   ══════════════════════════════════════════════════════════ */
+[data-theme="light"] .stores-header-pill {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}
+
+/* Search */
+[data-theme="light"] .stores-search-input {
+  border-color: rgba(0,0,0,0.08);
+  background: rgba(0,0,0,0.03);
+}
+[data-theme="light"] .stores-search-input:focus {
+  border-color: rgba(216,92,116,0.3);
+  background: rgba(0,0,0,0.04);
+}
+
+/* Tabs */
+[data-theme="light"] .stores-tabs { border-bottom-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .stores-content::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
+
+/* Spinners */
+[data-theme="light"] .stores-spinner { border-color: rgba(0,0,0,0.08); border-top-color: var(--accent-pink); }
+[data-theme="light"] .stores-spinner-lg { border-color: rgba(0,0,0,0.06); border-top-color: var(--accent-pink); }
+
+/* Hero disc */
+[data-theme="light"] .stores-hero-disc {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.08);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.06);
+}
+
+/* Connect card */
+[data-theme="light"] .stores-connect-card {
+  box-shadow: 0 8px 32px rgba(0,0,0,0.06);
+}
+[data-theme="light"] .stores-step-num {
+  background: rgba(0,0,0,0.04);
+  border-color: rgba(0,0,0,0.08);
+}
+
+/* Waiting card */
+[data-theme="light"] .stores-waiting-card {
+  box-shadow: 0 8px 32px rgba(0,0,0,0.06);
+}
+[data-theme="light"] .stores-waiting-spinner {
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .stores-waiting-cancel {
+  border-color: rgba(0,0,0,0.08);
+}
+[data-theme="light"] .stores-waiting-cancel:hover {
+  border-color: rgba(0,0,0,0.15);
+  background: rgba(0,0,0,0.03);
+}
+
+/* Connected header */
+[data-theme="light"] .stores-conn-divider { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .stores-disconnect-btn {
+  border-color: rgba(0,0,0,0.08);
+}
+
+/* Results */
+[data-theme="light"] .stores-result-row:hover { background: rgba(0,0,0,0.02); }
+[data-theme="light"] .stores-artwork-placeholder { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .stores-open-link {
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .stores-open-link:hover {
+  border-color: rgba(0,0,0,0.12);
+  background: rgba(0,0,0,0.03);
+}
+
+/* Analyze */
+[data-theme="light"] .stores-analyze-input {
+  border-color: rgba(0,0,0,0.06);
+  background: rgba(0,0,0,0.03);
+}
+[data-theme="light"] .stores-analyze-input:focus {
+  background: rgba(0,0,0,0.04);
+}
+[data-theme="light"] .stores-analyze-results {
+  box-shadow: 0 8px 32px rgba(0,0,0,0.06);
+}
+
+/* Diff */
+[data-theme="light"] .stores-diff-label { border-top-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .stores-diff-row.changed { background: rgba(0,0,0,0.02); }
+[data-theme="light"] .stores-diff-toggle-track { background: rgba(0,0,0,0.1); }
+[data-theme="light"] .stores-diff-actions { border-top-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .stores-diff-same-badge {
+  background: rgba(0,0,0,0.03);
+}
+
+/* Extras */
+[data-theme="light"] .stores-extras-pill {
+  background: rgba(0,0,0,0.02);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .stores-extras-bar { background: rgba(0,0,0,0.06); }
+
+/* Service chips */
+[data-theme="light"] .stores-service-chip {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}
+
+/* Audio preview */
+[data-theme="light"] .stores-preview-audio::-webkit-media-controls-panel {
+  background: rgba(0,0,0,0.04);
+}

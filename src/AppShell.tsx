@@ -498,6 +498,15 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     document.documentElement.setAttribute("data-theme", resolved);
   }, []);
 
+  // Auto theme — listen for system preference changes
+  useEffect(() => {
+    if (settingsTheme !== "auto") return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const h = () => document.documentElement.setAttribute("data-theme", mq.matches ? "dark" : "light");
+    mq.addEventListener("change", h);
+    return () => mq.removeEventListener("change", h);
+  }, [settingsTheme]);
+
   const handleDefaultSourceChange = useCallback((s: "all" | "rekordbox" | "serato") => {
     setSettingsSource(s);
     updatePrefs(p => { p.importSource = s; });

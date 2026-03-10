@@ -137,3 +137,10 @@
   background: rgba(216,92,116,0.1);
   border-color: rgba(216,92,116,0.18);
 }
+[data-theme="light"] .sp-row + .sp-row {
+  border-top-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .sp-danger-btn {
+  background: rgba(239,68,68,0.06);
+  border-color: rgba(239,68,68,0.15);
+}

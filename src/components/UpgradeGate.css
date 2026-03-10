@@ -95,3 +95,11 @@
 .upgrade-gate-badge:hover {
   opacity: 0.85;
 }
+
+/* Light theme */
+[data-theme="light"] .upgrade-gate-prompt {
+  background: rgba(255,255,255,0.9);
+  border-color: rgba(0,0,0,0.08);
+}
+[data-theme="light"] .upgrade-gate-label { color: rgba(0,0,20,0.65); }
+[data-theme="light"] .upgrade-gate-label strong { color: rgba(0,0,20,0.9); }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_BASE } from "../config";
@@ -33,8 +34,14 @@ interface DiffField {
 }
 interface AnalysisResult {
   track_id: number; track_title: string; track_artist: string;
+  track_file_path?: string;
   best_match: TrackResult | null; best_score: number; diff: DiffField[];
   service_counts: Record<string,number>; top_results: TrackResult[];
+}
+
+interface LibraryTrack {
+  title: string; artist: string; file_path: string; source: string;
+  [key: string]: unknown;
 }
 
 const API = API_BASE;
@@ -229,8 +236,8 @@ function ConnectedHeader({ provider, status, onDisconnect }: {
 }
 
 // ── Result row ────────────────────────────────────────────────
-function ResultRow({ result, onApply, applied }: {
-  result: TrackResult; onApply: () => void; applied: boolean;
+function ResultRow({ result }: {
+  result: TrackResult;
 }) {
   return (
     <div className="stores-result-row">
@@ -254,9 +261,6 @@ function ResultRow({ result, onApply, applied }: {
         {result.preview_url && (
           <audio controls src={result.preview_url} className="stores-preview-audio" title="Preview"/>
         )}
-        <button className={`stores-apply-btn ${applied ? "stores-apply-done" : ""}`} onClick={onApply}>
-          {applied ? <><CheckIcon /> Applied</> : "Apply Metadata"}
-        </button>
         {result.store_url && (
           <a className="stores-open-link" href={result.store_url} target="_blank" rel="noreferrer">
             <ExternalIcon /> Open
@@ -292,6 +296,17 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
       const data: AnalysisResult = await res.json();
       if ("error" in (data as any)) { setError((data as any).error); }
       else {
+        // If the backend didn't return a file path, look it up locally
+        if (!data.track_file_path) {
+          try {
+            const allTracks = await invoke<LibraryTrack[]>("list_library_tracks");
+            const match = allTracks.find(t => {
+              // Match by title + artist since we don't have a stable numeric ID from the local library
+              return t.title === data.track_title && t.artist === data.track_artist;
+            });
+            if (match) data.track_file_path = match.file_path;
+          } catch { /* library lookup failed — apply will still work via backend API */ }
+        }
         setAnalysis(data);
         const flags: Record<string,boolean> = {};
         data.diff.forEach(d => { flags[d.field] = d.apply; });
@@ -303,23 +318,41 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
 
   async function handleApplySelected() {
     if (!analysis) return;
-    const payload: Record<string,any> = {};
+    const payload: Record<string,string|number> = {};
     analysis.diff.forEach(d => {
       if (fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
     });
     if (!Object.keys(payload).length) return;
-    try {
-    const res  = await fetch(`${API}/metadata/apply/${analysis.track_id}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
-    });
-    if (!res.ok) { setError(`Apply failed: HTTP ${res.status}`); return; }
-    const data = await res.json();
-    if (data.ok) {
-      const done: Record<string,boolean> = {};
-      Object.keys(payload).forEach(k => { done[k] = true; });
-      setApplyDone(done);
+
+    const filePath = analysis.track_file_path;
+    if (!filePath) {
+      setError("No local file path found for this track. Cannot write tags.");
+      return;
     }
-    } catch { setError("Could not reach backend."); }
+
+    try {
+      // Convert numeric values to strings for batch_write_tags (it expects Option<String> for all fields)
+      const tagEdits: Record<string, string> = {};
+      for (const [k, v] of Object.entries(payload)) {
+        tagEdits[k] = String(v);
+      }
+
+      const res = await invoke<{ succeeded: number; failed: string[]; errors: string[] }>(
+        "batch_write_tags", { request: { file_paths: [filePath], ...tagEdits } }
+      );
+
+      if (res.succeeded > 0) {
+        const done: Record<string,boolean> = {};
+        Object.keys(payload).forEach(k => { done[k] = true; });
+        setApplyDone(done);
+      } else if (res.errors.length > 0) {
+        setError(`Tag write failed: ${res.errors[0]}`);
+      } else if (res.failed.length > 0) {
+        setError(`Failed to write tags to: ${res.failed[0]}`);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to write tags to file.");
+    }
   }
 
   const changedFields  = analysis?.diff.filter(d => d.changed) ?? [];
@@ -438,7 +471,6 @@ export default function StoresPanel() {
   const [query,      setQuery]     = useState("");
   const [loading,    setLoading]   = useState(false);
   const [results,    setResults]   = useState<TrackResult[]>([]);
-  const [appliedIdx, setAppliedIdx]= useState<number|null>(null);
   const [authStatus, setAuthStatus]= useState<AllStatus>({
     spotify:    { connected: false },
     soundcloud: { connected: false },
@@ -695,9 +727,7 @@ export default function StoresPanel() {
             {results.length > 0 && !loading && (
               <div className="stores-results">
                 {results.map((r,i) => (
-                  <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}
-                    onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
-                    applied={appliedIdx === i}/>
+                  <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}/>
                 ))}
               </div>
             )}
@@ -725,9 +755,7 @@ export default function StoresPanel() {
                 {results.length > 0 && !loading && (
                   <div className="stores-results">
                     {results.map((r,i) => (
-                      <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}
-                        onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
-                        applied={appliedIdx === i}/>
+                      <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}/>
                     ))}
                   </div>
                 )}
@@ -772,9 +800,7 @@ export default function StoresPanel() {
             {results.length > 0 && !loading && (
               <div className="stores-results">
                 {results.map((r,i) => (
-                  <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}
-                    onApply={() => { setAppliedIdx(i); setTimeout(()=>setAppliedIdx(null), 2000); }}
-                    applied={appliedIdx === i}/>
+                  <ResultRow key={r.store_url || r.spotify_id || `${r.source}-${r.title}-${r.artist}-${i}`} result={r}/>
                 ))}
               </div>
             )}

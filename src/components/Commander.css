@@ -175,3 +175,14 @@
   font-size: 10px; font-weight: 600;
   color: var(--text-3, rgba(255,255,255,0.4));
 }
+
+/* Light theme */
+[data-theme="light"] .cmd-overlay { background: rgba(0,0,0,0.2); }
+[data-theme="light"] .cmd-panel {
+  box-shadow: 0 24px 64px rgba(0,0,0,0.15);
+}
+[data-theme="light"] .cmd-list {
+  scrollbar-color: rgba(0,0,0,0.1) transparent;
+}
+[data-theme="light"] .cmd-list::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); }
+[data-theme="light"] .cmd-item-icon { background: rgba(0,0,0,0.04); }

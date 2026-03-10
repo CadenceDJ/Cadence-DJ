@@ -73,6 +73,7 @@
   --bg-glass: rgba(0,0,0,0.03);
   --bg-glass-hover: rgba(0,0,0,0.06);
   --bg-surface: rgba(255,255,255,0.92);
+  --border: rgba(0,0,0,0.06);
   --border-glass: rgba(0,0,0,0.08);
   --border-glass-strong: rgba(0,0,0,0.12);
   --text-1: rgba(0,0,20,0.90);
@@ -80,6 +81,8 @@
   --text-3: rgba(0,0,20,0.38);
   --text-4: rgba(0,0,20,0.25);
   --text-muted: rgba(0,0,20,0.14);
+  --hover-bg: rgba(0,0,0,0.04);
+  --accent-dim: rgba(216,92,116,0.08);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -1060,6 +1063,176 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .pl-ctx-meta {
   padding: 4px 14px 6px; font-size: 10px; color: rgba(255,255,255,0.3);
 }
+
+/* ══════════════════════════════════════════════════════════
+   LIGHT THEME — AppShell component overrides
+   ══════════════════════════════════════════════════════════ */
+
+/* Sidebar ambient gradient */
+[data-theme="light"] .sidebar::before {
+  background: linear-gradient(180deg, rgba(232,169,62,0.04) 0%, transparent 40%);
+}
+
+/* Nav items */
+[data-theme="light"] .nav-item {
+  color: rgba(0,0,20,0.55);
+}
+[data-theme="light"] .nav-item:hover {
+  background: rgba(0,0,0,0.04); color: rgba(0,0,20,0.75);
+}
+[data-theme="light"] .nav-item.active {
+  background: rgba(216,92,116,0.08);
+  color: rgba(0,0,20,0.90);
+  border-color: rgba(216,92,116,0.12);
+}
+
+/* Topbar */
+[data-theme="light"] .topbar {
+  border-bottom-color: rgba(0,0,0,0.06);
+}
+
+/* Search bar */
+[data-theme="light"] .search-bar {
+  border-color: rgba(0,0,0,0.08);
+  background: rgba(0,0,0,0.04);
+}
+[data-theme="light"] .search-bar::placeholder { color: rgba(0,0,20,0.3); }
+[data-theme="light"] .search-bar:focus {
+  border-color: rgba(216,92,116,0.3);
+  background: rgba(0,0,0,0.06);
+  box-shadow: 0 0 0 3px rgba(216,92,116,0.08);
+}
+[data-theme="light"] .search-icon { color: rgba(0,0,20,0.3); }
+
+/* Quick button */
+[data-theme="light"] .quick-btn .kbd {
+  background: rgba(0,0,0,0.04); color: rgba(0,0,20,0.35);
+}
+
+/* Topbar pill */
+[data-theme="light"] .topbar-pill {
+  background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.06);
+  color: rgba(0,0,20,0.5);
+}
+[data-theme="light"] .topbar-pill span { color: rgba(0,0,20,0.75); }
+
+/* Content scrollbar */
+[data-theme="light"] .content::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
+
+/* Glass card */
+[data-theme="light"] .glass-card {
+  box-shadow:
+    0 0 0 0.5px rgba(0,0,0,0.04) inset,
+    0 1px 0 rgba(255,255,255,0.5) inset,
+    0 8px 32px rgba(0,0,0,0.08);
+}
+[data-theme="light"] .glass-card.interactive:hover {
+  border-color: rgba(0,0,0,0.12);
+}
+
+/* Health card */
+[data-theme="light"] .health-card-label { color: rgba(0,0,20,0.4); }
+[data-theme="light"] .health-card--clean .health-card-val { color: rgba(0,0,20,0.3); }
+
+/* Section title */
+[data-theme="light"] .section-title { color: rgba(0,0,20,0.65); }
+
+/* Mini track table */
+[data-theme="light"] .mini-track-table th {
+  border-bottom-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .mini-track-table td {
+  border-bottom-color: rgba(0,0,0,0.04);
+}
+[data-theme="light"] .mini-track-table tr:hover td { background: rgba(0,0,0,0.02); }
+
+/* Status bar */
+[data-theme="light"] .app-statusbar {
+  color: rgba(0,0,20,0.45);
+  border-top-color: rgba(0,0,0,0.06);
+  background: rgba(245,245,250,0.8);
+}
+[data-theme="light"] .app-statusbar-divider { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .app-statusbar-version { color: rgba(0,0,20,0.3); }
+
+/* Health tray */
+[data-theme="light"] .health-tray {
+  background: rgba(255,255,255,0.96);
+  box-shadow: 0 20px 60px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06) inset;
+}
+[data-theme="light"] .ht-issues { border-top-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ht-issue-row:hover { background: rgba(0,0,0,0.03); }
+[data-theme="light"] .ht-footer { border-top-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ht-footer-btn {
+  border-color: rgba(0,0,0,0.08);
+  background: rgba(0,0,0,0.03);
+}
+[data-theme="light"] .ht-footer-btn:hover { background: rgba(0,0,0,0.06); }
+
+/* Account button */
+[data-theme="light"] .account-btn {
+  border-color: rgba(0,0,0,0.06);
+  background: rgba(0,0,0,0.04);
+  color: rgba(0,0,20,0.5);
+}
+[data-theme="light"] .account-btn:hover {
+  background: rgba(0,0,0,0.07); color: rgba(0,0,20,0.65);
+}
+
+/* Sidebar account */
+[data-theme="light"] .account-sidebar .account-btn {
+  border-color: rgba(216,92,116,0.15);
+  background: linear-gradient(135deg, rgba(232,169,62,0.06) 0%, rgba(216,92,116,0.06) 50%, rgba(102,86,178,0.06) 100%);
+  color: rgba(0,0,20,0.5);
+  box-shadow: 0 1px 4px rgba(0,0,0,0.06), 0 0 0 0.5px rgba(0,0,0,0.04) inset;
+}
+[data-theme="light"] .account-sidebar .account-btn:hover {
+  color: rgba(0,0,20,0.7);
+}
+
+/* Context menu */
+[data-theme="light"] .pl-ctx-menu {
+  background: rgba(255,255,255,0.96);
+  border-color: rgba(0,0,0,0.1);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+}
+[data-theme="light"] .pl-ctx-header { color: rgba(0,0,20,0.5); }
+[data-theme="light"] .pl-ctx-item:hover { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .pl-ctx-divider { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .pl-ctx-meta { color: rgba(0,0,20,0.3); }
+
+/* Sidebar scrollbar */
+[data-theme="light"] .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
+
+/* Vinyl mini */
+[data-theme="light"] .vinyl-mini {
+  background: conic-gradient(
+    rgba(0,0,0,0.04) 0deg, rgba(0,0,0,0.07) 90deg,
+    rgba(0,0,0,0.03) 180deg, rgba(0,0,0,0.06) 270deg,
+    rgba(0,0,0,0.04) 360deg
+  );
+  box-shadow: 0 0 30px rgba(216,92,116,0.06);
+}
+[data-theme="light"] .vinyl-mini::after {
+  background: var(--bg-base);
+  border-color: rgba(0,0,0,0.08);
+}
+
+/* Lib switcher */
+[data-theme="light"] .lib-switcher { border-bottom-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .lib-switch-btn:hover { background: rgba(0,0,0,0.04); }
+
+/* Nav label */
+[data-theme="light"] .nav-label-toggle:hover { color: rgba(0,0,20,0.6); }
+
+/* Nav settings group */
+[data-theme="light"] .nav-group-settings { border-top-color: rgba(0,0,0,0.06); }
+
+/* Nav viewall */
+[data-theme="light"] .nav-item-viewall:hover { background: rgba(216,92,116,0.06); }
+
+/* Nav empty */
+[data-theme="light"] .nav-item-empty { color: rgba(0,0,20,0.25); }
 
 @media (prefers-reduced-motion: reduce) {
   .orb, .splash-ring, .shell::before {

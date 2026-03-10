@@ -342,3 +342,28 @@
   font-size: 12px; color: var(--accent-orange);
   overflow: hidden; text-overflow: ellipsis;
 }
+
+/* ══════════════════════════════════════════════════════════
+   LIGHT THEME — OrganizePanel overrides
+   ══════════════════════════════════════════════════════════ */
+[data-theme="light"] .org-spinner {
+  border-color: rgba(0,0,0,0.06);
+  border-top-color: var(--accent-pink);
+}
+[data-theme="light"] .org-thead {
+  background: rgba(0,0,0,0.02);
+}
+[data-theme="light"] .org-row {
+  border-bottom-color: rgba(0,0,0,0.04);
+}
+[data-theme="light"] .org-row:hover { background: rgba(0,0,0,0.02); }
+[data-theme="light"] .org-row-warn { background: rgba(232,169,62,0.04); }
+[data-theme="light"] .org-row-conflict { background: rgba(239,68,68,0.03); }
+[data-theme="light"] .org-loc-badge {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .org-idle-desc code {
+  background: rgba(0,0,0,0.04);
+}
+[data-theme="light"] .org-progress-track { background: rgba(0,0,0,0.06); }

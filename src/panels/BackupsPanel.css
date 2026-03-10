@@ -140,3 +140,21 @@
   max-height: 300px;
   overflow-y: auto;
 }
+
+/* ══════════════════════════════════════════════════════════
+   LIGHT THEME — BackupsPanel overrides
+   ══════════════════════════════════════════════════════════ */
+[data-theme="light"] .bp-row {
+  background: rgba(0,0,0,0.015);
+}
+[data-theme="light"] .bp-row:hover { background: rgba(0,0,0,0.03); }
+[data-theme="light"] .bp-btn {
+  background: rgba(0,0,0,0.03);
+}
+[data-theme="light"] .bp-btn:hover {
+  background: rgba(0,0,0,0.06);
+  border-color: rgba(0,0,0,0.15);
+}
+[data-theme="light"] .bp-log {
+  background: rgba(0,0,0,0.03);
+}

@@ -66,7 +66,7 @@ function SegmentedControl<T extends string>({
   );
 }
 
-export default function SettingsPanel({ theme: _, onThemeChange: _otc, defaultSource, onDefaultSourceChange }: Props) {
+export default function SettingsPanel({ theme, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
   const toast = useToast();
   const [clearing, setClearing] = useState(false);
   // Parse prefs once for both initial values
@@ -161,23 +161,17 @@ export default function SettingsPanel({ theme: _, onThemeChange: _otc, defaultSo
           <div className="sp-row">
             <div className="sp-row-text">
               <div className="sp-row-label">Theme</div>
-              <div className="sp-row-desc">Dark mode only for now. Light and Auto themes coming soon.</div>
+              <div className="sp-row-desc">Choose a color scheme for the interface</div>
             </div>
-            <div className="sp-theme-group">
-              <div
-                className="sp-seg-slider sp-seg-animated"
-                style={{ left: 3, width: 58 }}
-              />
-              <button className="sp-seg-btn active">
-                <span className="sp-theme-icon">{"\u25CF"}</span>Dark
-              </button>
-              <button className="sp-seg-btn sp-seg-disabled" disabled title="Coming soon">
-                Light
-              </button>
-              <button className="sp-seg-btn sp-seg-disabled" disabled title="Coming soon">
-                Auto
-              </button>
-            </div>
+            <SegmentedControl
+              options={[
+                { value: "dark" as const, label: "Dark" },
+                { value: "light" as const, label: "Light" },
+                { value: "auto" as const, label: "Auto" },
+              ]}
+              value={theme}
+              onChange={onThemeChange}
+            />
           </div>
           <div className="sp-row">
             <div className="sp-row-text">

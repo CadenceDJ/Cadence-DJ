@@ -182,3 +182,22 @@
     padding: 40px 20px;
   }
 }
+
+/* ══════════════════════════════════════════════════════════
+   LIGHT THEME — PrepPanel overrides
+   ══════════════════════════════════════════════════════════ */
+[data-theme="light"] .pp-feature-card {
+  background: rgba(0,0,0,0.02);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .pp-feature-card:hover {
+  border-color: rgba(0,0,0,0.1);
+  background: rgba(0,0,0,0.04);
+}
+[data-theme="light"] .pp-icon {
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .pp-plan-note {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}

@@ -248,7 +248,7 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
             let tag = &data[j..j + 4];
             let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 { j += 8; continue; }
-            let val = &data[(j + 8)..(j + 8 + tlen).min(data.len())];
+            let val = &data[(j + 8)..(j + 8 + tlen).min(end)];
             match tag {
                 b"pfil" => {
                     let mut fp = decode_utf16be(val);
@@ -295,7 +295,11 @@ fn parse_serato_session(path: &str) -> Vec<String> {
     };
     let mut played = Vec::new();
     let mut i = 0usize;
+    let max_iter = data.len() + 1;
+    let mut iter_count = 0usize;
     while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter { break; }
         let tag = &data[i..i + 4];
         let length = u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
         if length == 0 { i += 8; continue; }
@@ -2257,7 +2261,7 @@ fn parse_serato_crate(path: &str) -> Vec<String> {
             let tag = &data[j..j + 4];
             let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 { j += 8; continue; }
-            let val = &data[(j + 8)..(j + 8 + tlen).min(data.len())];
+            let val = &data[(j + 8)..(j + 8 + tlen).min(end)];
             if tag == b"ptrk" {
                 let mut fp = decode_utf16be(val);
                 if !fp.starts_with('/') {
@@ -4927,9 +4931,10 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
         return Ok(PublishTagsResult { updated: 0, not_found: paths_set.len(), errors });
     }
 
-    // Execute: key pragma → begin → inserts → updates → commit
+    // Execute: key pragma → begin → inserts → updates → commit → report total changes
+    // SELECT total_changes() returns cumulative rows modified across all statements
     let full_sql = format!(
-        "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} {} COMMIT;",
+        "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} {} COMMIT; SELECT total_changes();",
         compat, RB_KEY,
         insert_stmts.join(" "),
         update_stmts.join(" ")
@@ -4948,22 +4953,14 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
         return Err(format!("Rekordbox publish failed: {}", stderr));
     }
 
-    // Count how many paths matched
-    let count_sql = format!(
-        "{}PRAGMA key = \"{}\"; SELECT COUNT(*) FROM djmdContent WHERE FolderPath COLLATE NOCASE IN ({});",
-        compat, RB_KEY,
-        paths_set.iter().map(|p| format!("'{}'", p.replace('\'', "''"))).collect::<Vec<_>>().join(",")
-    );
-    if let Ok(count_r) = std::process::Command::new(&sqlcipher_bin)
-        .arg(&master_db)
-        .arg(&count_sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-    {
-        let out = String::from_utf8_lossy(&count_r.stdout);
-        updated = out.trim().parse::<usize>().unwrap_or(0);
-    }
+    // Parse total_changes() from stdout — includes INSERT + UPDATE row counts
+    let stdout = String::from_utf8_lossy(&r.stdout);
+    let total_changes: usize = stdout.lines()
+        .filter_map(|l| l.trim().parse::<usize>().ok())
+        .last()
+        .unwrap_or(0);
+    // Subtract insert statements (lookup records) to get actual content updates
+    updated = total_changes.saturating_sub(insert_stmts.len()).min(paths_set.len());
 
     clear_rb_cache();
 

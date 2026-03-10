@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "../components/Toast";
+import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import "./BackupsPanel.css";
 
 interface BackupEntry {
@@ -13,17 +14,17 @@ interface BackupEntry {
   detail: string | null;
 }
 
-const KIND_ICONS: Record<string, string> = {
-  serato: "◆",
-  rekordbox: "●",
-  snapshot: "◇",
-};
-
 const KIND_COLORS: Record<string, string> = {
   serato: "#00d4ff",
   rekordbox: "#E8A93E",
   snapshot: "#C47AAC",
 };
+
+function KindIcon({ kind }: { kind: string }) {
+  if (kind === "rekordbox") return <RekordboxLogo size={22} />;
+  if (kind === "serato") return <SeratoLogo size={22} />;
+  return <span className="bp-snapshot-icon">◇</span>;
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -149,7 +150,7 @@ export default function BackupsPanel() {
 
       {!loading && backups.length === 0 && (
         <div className="bp-empty">
-          <div className="bp-empty-icon">🛡</div>
+          <div className="bp-empty-icon">◈</div>
           <div className="bp-empty-title">No backups yet</div>
           <div className="bp-empty-desc">
             Backups are created automatically when you clean up duplicates, remove tracks, or consolidate files.
@@ -164,7 +165,7 @@ export default function BackupsPanel() {
             {dbBackups.map(entry => (
               <div key={entry.id} className="bp-row">
                 <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                  {KIND_ICONS[entry.kind]}
+                  <KindIcon kind={entry.kind} />
                 </div>
                 <div className="bp-row-info">
                   <div className="bp-row-label">{entry.label}</div>
@@ -206,7 +207,7 @@ export default function BackupsPanel() {
             {snapshots.map(entry => (
               <div key={entry.id} className={`bp-row bp-row--snapshot${logContent?.id === entry.id ? " bp-row--expanded" : ""}`}>
                 <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                  {KIND_ICONS[entry.kind]}
+                  <KindIcon kind={entry.kind} />
                 </div>
                 <div className="bp-row-info">
                   <div className="bp-row-label">{entry.detail || entry.label}</div>

@@ -17,6 +17,7 @@ import PrepPanel from "./panels/PrepPanel";
 import BackupsPanel from "./panels/BackupsPanel";
 import SettingsPanel from "./panels/SettingsPanel";
 import { useToast } from "./components/Toast";
+import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
 import TooltipSystem from "./components/TooltipSystem";
 import type { TooltipId } from "./lib/tooltips";
@@ -91,7 +92,7 @@ const NAV_HEALTH_SUB: NavItem[] = [
   { id: "health-missing-files", label: "Missing Files",    icon: "⚠" },
   { id: "health-duplicates",    label: "Duplicates",       icon: "⧉" },
   { id: "health-quality",       label: "Low Quality",      icon: "▽" },
-  { id: "health-missing-tags",  label: "Missing Tags",     icon: "⊘" },
+  { id: "health-missing-tags",  label: "Tag Gaps",          icon: "⊘" },
   { id: "health-orphans",       label: "Stale Tracks",     icon: "◇" },
   { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄" },
 ];
@@ -126,7 +127,7 @@ const VIEW_TITLES: Record<string, string> = {
   "health-overview": "Health Overview",
   "health-duplicates": "Duplicates",
   "health-quality": "Low Quality",
-  "health-missing-tags": "Missing Tags",
+  "health-missing-tags": "Tag Gaps",
   "health-missing-files": "Missing Files",
   "health-orphans": "Stale Tracks",
   "health-metadata": "Sync Conflicts",
@@ -139,7 +140,7 @@ const VIEW_TITLES: Record<string, string> = {
 const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: keyof HealthCounts; color: string }[] = [
   { label: "Duplicates",    id: "health-duplicates",    icon: "⧉", key: "duplicates",   color: "#E8A93E" },
   { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "#D85C74" },
-  { label: "Missing Tags",  id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
+  { label: "Tag Gaps",      id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
   { label: "Missing Files", id: "health-missing-files", icon: "⚠", key: "missingFiles",  color: "#ef4444" },
   { label: "Stale",         id: "health-orphans",       icon: "◇", key: "orphans",       color: "#00d4ff" },
   { label: "Sync",          id: "health-metadata",      icon: "⇄", key: "metadata",      color: "#C47AAC" },
@@ -1210,6 +1211,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
         </header>
 
+        <UpdateBanner />
+
         {/* ── Content routing ── */}
         {isLibraryView ? (
           <div className="content-bleed" key="panel-library">
@@ -1431,7 +1434,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v0.7.3</span>
+            <span className="app-statusbar-version">Cadence v{__APP_VERSION__}</span>
           </div>
         )}
       </div>

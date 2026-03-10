@@ -183,7 +183,7 @@ export default function Home() {
           <div className="mx-auto max-w-5xl">
             <AppScreenshot
               src="/screenshots/app-health.png"
-              alt="Cadence — Library Health Overview showing health score, duplicate count, low quality audio, missing tags, and missing files analysis"
+              alt="Cadence — Library Health Overview showing health score, duplicate count, low quality audio, tag gaps, and missing files analysis"
               width={3680}
               height={2224}
               className="ring-1 ring-white/5"

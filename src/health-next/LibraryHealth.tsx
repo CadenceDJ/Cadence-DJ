@@ -47,7 +47,7 @@ const MODULES: Module[] = [
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass",
   },
   {
-    key: "missingTags", label: "Missing Tags", desc: "Spot gaps in artist, title, genre, and key",
+    key: "missingTags", label: "Tag Gaps", desc: "Spot gaps in artist, title, genre, and key",
     icon: "\u2298", color: "#6656B2",
     view: "health-missing-tags", scanLabel: "Scanning metadata fields...",
     action: "Fix Tags",

@@ -186,7 +186,7 @@ const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; 
   { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠", action: "Locate", resultFn: (n) => n > 0 ? `${n.toLocaleString()} unresolved` : "All files found" },
   { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", resultFn: (n) => n > 0 ? `${n.toLocaleString()} groups` : "No duplicates" },
   { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass" },
-  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged" },
+  { view: "health-missing-tags",  label: "Tag Gaps",          key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged" },
   { view: "health-orphans",       label: "Stale Tracks",     key: "orphans",       color: "#00d4ff", icon: "◇", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} stale` : "No stale tracks" },
   { view: "health-metadata",     label: "Sync Conflicts",   key: "metadata",     color: "#C47AAC", icon: "⇄", action: "Review", resultFn: (n) => n > 0 ? `${n.toLocaleString()} conflicts` : "Libraries in sync" },
 ];
@@ -318,7 +318,7 @@ function HealthDrilldown({ activeView, onBack }: {
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyMsg: "All tracks meet quality standards", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
-    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",             icon: "\u2298", color: "#6656B2", emptyMsg: "All tracks have complete metadata", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
+    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Tag Gaps",                 icon: "\u2298", color: "#6656B2", emptyMsg: "All tracks have complete metadata", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
     "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyMsg: "All file references are valid", description: "Tracks in your library that point to files no longer on disk." },
     "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u25C7", color: "#00d4ff", emptyMsg: "All tracks have been played", description: "Tracks in your library that have never been played." },
     "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyMsg: "rekordbox and Serato metadata match", description: "Tracks where rekordbox and Serato have different metadata values." },
@@ -1676,7 +1676,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
             {/* What gets checked — 3x2 balanced grid */}
             <div className="hp-welcome-checks">
-              {["Missing Files", "Duplicates", "Low Quality", "Missing Tags", "Stale Tracks", "Sync Conflicts"].map(label => (
+              {["Missing Files", "Duplicates", "Low Quality", "Tag Gaps", "Stale Tracks", "Sync Conflicts"].map(label => (
                 <div key={label} className="hp-check-row">
                   <div className="hp-check-dot" />
                   <span>{label}</span>

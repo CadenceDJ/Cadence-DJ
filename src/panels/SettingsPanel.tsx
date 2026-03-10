@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 // Display size uses CSS zoom on documentElement
 import { useToast } from "../components/Toast";
+import { getCurrentVersion } from "../lib/updateChecker";
 import "./SettingsPanel.css";
 
 type DisplaySize = "compact" | "default" | "large";
@@ -141,6 +142,12 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
       return raw ? (JSON.parse(raw).displaySize ?? "default") : "default";
     } catch { return "default" as DisplaySize; }
   });
+  const [autoCheckUpdates, setAutoCheckUpdates] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      return raw ? (JSON.parse(raw).autoCheckUpdates ?? true) : true;
+    } catch { return true; }
+  });
 
   const handleDisplaySize = (s: DisplaySize) => {
     setDisplaySize(s);
@@ -175,6 +182,16 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
       const raw = localStorage.getItem("cadence_prefs");
       const stored = raw ? JSON.parse(raw) : {};
       stored.qualityThreshold = clamped;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+    } catch {}
+  };
+
+  const handleAutoCheckUpdates = (enabled: boolean) => {
+    setAutoCheckUpdates(enabled);
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.autoCheckUpdates = enabled;
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
     } catch {}
   };
@@ -292,6 +309,24 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <LibraryPathRow label="Serato" pathKey="serato" />
         </div>
 
+        {/* Updates */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Updates</h3>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Check for Updates Automatically</div>
+              <div className="sp-row-desc">Cadence will periodically check for new versions</div>
+            </div>
+            <button
+              className={`sp-toggle${autoCheckUpdates ? " sp-toggle--on" : ""}`}
+              onClick={() => handleAutoCheckUpdates(!autoCheckUpdates)}
+              aria-pressed={autoCheckUpdates}
+            >
+              <span className="sp-toggle-knob" />
+            </button>
+          </div>
+        </div>
+
         {/* Data */}
         <div className="sp-section">
           <h3 className="sp-section-title">Data</h3>
@@ -315,7 +350,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <h3 className="sp-section-title">About</h3>
           <div className="sp-about">
             <span className="sp-about-name">Cadence</span>
-            <span className="sp-about-version">v0.7.3</span>
+            <span className="sp-about-version">v{getCurrentVersion()}</span>
           </div>
         </div>
       </div>

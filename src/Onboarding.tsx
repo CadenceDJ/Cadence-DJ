@@ -43,7 +43,7 @@ interface OnboardingProps {
 const FEATURES: { id: string; label: string; sub: string; color: string; icon: string; minPlan?: "pro" | "max"; comingSoon?: boolean }[] = [
   { id: "duplicates",    label: "Duplicate Detection",  sub: "Find and safely remove duplicate tracks",                  color: "#E8A93E", icon: "⧉" },
   { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#4ade80", icon: "▽" },
-  { id: "missing-tags",  label: "Missing Tags",         sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
+  { id: "missing-tags",  label: "Tag Gaps",              sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
   { id: "missing-files", label: "Missing Files",        sub: "Locate tracks whose audio files have moved or vanished",   color: "#fb923c", icon: "⚠" },
   { id: "orphans",       label: "Stale Tracks",         sub: "Find tracks that have never been played",                  color: "#c084fc", icon: "◇" },
   { id: "organize",      label: "File Consolidator",    sub: "Move scattered audio files into a clean folder structure", color: "#ff6b6b", icon: "⇄", minPlan: "pro" },
@@ -80,6 +80,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const [density, setDensity] = useState<"compact" | "comfortable" | "spacious">("comfortable");
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
   const [systemDark, setSystemDark] = useState(true);
+  const [autoUpdate, setAutoUpdate] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const titleBarRef = useRef<HTMLDivElement>(null);
   const { auth, signIn: authSignIn, cancelSignIn, inFlight: authInFlight } = useAuth();
@@ -194,6 +195,13 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const handleFinish = () => {
     // Map track density to CSS zoom display size
     const displaySize = density === "compact" ? "compact" as const : density === "spacious" ? "large" as const : "default" as const;
+    // Persist auto-update preference
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.autoCheckUpdates = autoUpdate;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+    } catch {}
     onComplete({
       exportFormat: keyFormat,
       theme,
@@ -576,6 +584,27 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 );
               })}
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 8, padding: "12px 16px", ...glass, width: "100%", boxSizing: "border-box" }}>
+              <div style={{ flex: 1 }}>
+                <div style={{ fontSize: 14, fontWeight: 600 }}>Check for updates automatically</div>
+                <div style={{ fontSize: 12, color: c.muted, marginTop: 2 }}>Get notified when a new version is available</div>
+              </div>
+              <button
+                onClick={() => setAutoUpdate(!autoUpdate)}
+                style={{
+                  position: "relative", width: 40, height: 22, borderRadius: 11, border: "none",
+                  background: autoUpdate ? "rgba(74,222,128,0.25)" : (isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"),
+                  cursor: "pointer", padding: 0, flexShrink: 0, transition: "background 0.2s",
+                }}
+              >
+                <span style={{
+                  position: "absolute", top: 3, left: autoUpdate ? 20 : 3,
+                  width: 16, height: 16, borderRadius: "50%",
+                  background: autoUpdate ? "#4ade80" : (isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.25)"),
+                  transition: "all 0.2s",
+                }} />
+              </button>
+            </div>
           </div>
         )}
 
@@ -875,6 +904,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                 ...selectedFeatures.map(fId => { const f = FEATURES.find(x => x.id === fId); return f ? { text: `${f.label} prioritized`, detail: f.sub, color: f.color } : null; }).filter((x): x is { text: string; detail: string; color: string } => x !== null),
                 { text: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Auto"} appearance${theme === "auto" ? " — follows macOS" : ""}`, detail: theme === "auto" ? "Switches automatically with your system" : `Locked to ${theme} mode regardless of system preference`, color: "#D85C74" },
                 { text: `${density === "compact" ? "Compact" : density === "spacious" ? "Large" : "Regular"} display density`, detail: density === "compact" ? "Maximum tracks visible at once" : density === "spacious" ? "Extra breathing room between rows" : "Balanced view for everyday use", color: "#6656B2" },
+                { text: autoUpdate ? "Automatic update checks enabled" : "Automatic update checks disabled", detail: autoUpdate ? "You'll be notified when a new version is available" : "You can check manually in Settings", color: autoUpdate ? "#4ade80" : c.muted },
                 { text: "Nothing is modified without your approval", detail: "Every change is explicit, reversible, and confirmed by you", color: c.muted },
               ].map((item, i) => (
                 <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>

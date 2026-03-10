@@ -96,7 +96,7 @@ export const TOOLTIP_REGISTRY: Record<TooltipId, Tooltip> = {
   },
   "missing-tags": {
     id: "missing-tags",
-    title: "Missing Tags",
+    title: "Tag Gaps",
     body: "Surfaces tracks with incomplete metadata — missing title, artist, BPM, or key. Fix them inline or in batch.",
     anchor: "nav-health-missing-tags",
   },

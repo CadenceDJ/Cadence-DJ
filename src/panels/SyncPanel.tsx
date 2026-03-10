@@ -379,15 +379,17 @@ export default function SyncPanel() {
 
           {/* CTA */}
           <div className="sync-cta-row">
-            <button
-              className="sync-primary-btn"
-              onClick={handleSync}
-              disabled={!canSync}
-            >
-              {canSync
-                ? `Sync ${direction === "bidirectional" ? (toRbCount + toSrCount) : direction === "serato_to_rb" ? toRbCount : toSrCount} Tracks`
-                : "Nothing to Sync"}
-            </button>
+            <UpgradeGate feature="crossLibrarySync" plan="max">
+              <button
+                className="sync-primary-btn"
+                onClick={handleSync}
+                disabled={!canSync}
+              >
+                {canSync
+                  ? `Sync ${direction === "bidirectional" ? (toRbCount + toSrCount) : direction === "serato_to_rb" ? toRbCount : toSrCount} Tracks`
+                  : "Nothing to Sync"}
+              </button>
+            </UpgradeGate>
             <button className="sync-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
               Cancel
             </button>

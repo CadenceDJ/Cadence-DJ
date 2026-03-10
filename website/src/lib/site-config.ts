@@ -62,7 +62,7 @@ export const features = [
     slug: "health",
     icon: "heart-pulse",
     title: "Library Health Checks",
-    tagline: "Missing files. Bad tags. Low quality. Found.",
+    tagline: "Missing files. Tag gaps. Low quality. Found.",
     description:
       "Run health scans to surface missing files, incomplete metadata, low-quality audio, and orphaned entries. Fix issues one by one or in bulk — always with preview and undo.",
   },

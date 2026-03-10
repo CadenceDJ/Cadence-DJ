@@ -186,7 +186,7 @@ export default function Commander({
       action: () => { onNavigate("health-quality"); onClose(); },
     },
     {
-      id: "nav-tags",      label: "Missing Tags",     subtitle: "Tracks with incomplete metadata",
+      id: "nav-tags",      label: "Tag Gaps",          subtitle: "Tracks with incomplete metadata",
       icon: <IconTag />, iconColor: "amber", category: "Navigate",
       keywords: ["tags","metadata","missing","genre","artist","bpm"],
       action: () => { onNavigate("health-missing-tags"); onClose(); },

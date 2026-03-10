@@ -401,7 +401,7 @@ function EnergyBar({ value }: { value?: number | null }) {
   if (value == null) return <span className="lp-dim">—</span>;
   return (
     <div className="lp-energy-bar" title={`${value}%`}>
-      <div className="lp-energy-fill" style={{ width: `${value}%` }}/>
+      <div className="lp-energy-fill" style={{ transform: `scaleX(${value / 100})` }}/>
     </div>
   );
 }
@@ -1210,10 +1210,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {!deck ? (
           <div className="lp-deck-dropzone">
             <svg width="24" height="24" viewBox="0 0 20 20" fill="none" aria-hidden>
-              <rect x="2.5" y="4.6" width="2.9" height="10.7" rx="1.4" fill="#E8A93E" opacity="0.45"/>
-              <rect x="6.6" y="6.9" width="2.9" height="6.2"  rx="1.4" fill="#D85C74" opacity="0.45"/>
-              <rect x="10.6" y="2.9" width="2.9" height="14.1" rx="1.4" fill="#C47AAC" opacity="0.45"/>
-              <rect x="14.7" y="5.6" width="2.9" height="8.8"  rx="1.4" fill="#6656B2" opacity="0.45"/>
+              <rect x="2.5" y="4.6" width="2.9" height="10.7" rx="1.4" fill="#E8A93E"/>
+              <rect x="6.6" y="6.9" width="2.9" height="6.2"  rx="1.4" fill="#D85C74"/>
+              <rect x="10.6" y="2.9" width="2.9" height="14.1" rx="1.4" fill="#C47AAC"/>
+              <rect x="14.7" y="5.6" width="2.9" height="8.8"  rx="1.4" fill="#6656B2"/>
             </svg>
             <span>Double-click a track or drag here to load deck</span>
           </div>

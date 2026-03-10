@@ -4,7 +4,7 @@
    Smooth theme crossfade. Reduced-motion respected.
    ═══════════════════════════════════════════════════════════ */
 
-*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+/* box-sizing reset is in AppShell.css — not duplicated here */
 
 /* ── Design tokens ───────────────────────────────────────── */
 :root {

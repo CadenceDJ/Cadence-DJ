@@ -218,5 +218,15 @@ html {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, .app::before { animation: none !important; transition: none !important; }
+  .screen-transition,
+  .splash, .splash-orb, .splash-ring, .splash-mark, .splash-wordmark,
+  .splash-tagline, .splash-bar, .splash-enter, .splash-glare,
+  .pgate, .pgate-orb, .pgate-card, .pgate-logo-tile,
+  .vinyl-mini, .score-ring,
+  [class*="spinner"], [class*="spin"],
+  [class*="progress"], [class*="bar-fill"],
+  .orb, .app::before {
+    animation: none !important;
+    transition: none !important;
+  }
 }

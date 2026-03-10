@@ -217,7 +217,10 @@ fn decode_utf16be(bytes: &[u8]) -> String {
 fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
     let data = match std::fs::read(path) {
         Ok(d) => d,
-        Err(_) => return HashMap::new(),
+        Err(e) => {
+            eprintln!("[serato] Failed to read database at {}: {}", path, e);
+            return HashMap::new();
+        }
     };
     let mut tracks: HashMap<String, TopTrack> = HashMap::new();
     let mut i = 0usize;
@@ -285,7 +288,10 @@ fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
 fn parse_serato_session(path: &str) -> Vec<String> {
     let data = match std::fs::read(path) {
         Ok(d) => d,
-        Err(_) => return vec![],
+        Err(e) => {
+            eprintln!("[serato] Failed to read session file at {}: {}", path, e);
+            return vec![];
+        }
     };
     let mut played = Vec::new();
     let mut i = 0usize;
@@ -333,7 +339,10 @@ fn count_serato_plays(sessions_dir: &str) -> HashMap<String, u32> {
     let mut counts: HashMap<String, u32> = HashMap::new();
     let read_dir = match std::fs::read_dir(sessions_dir) {
         Ok(d) => d,
-        Err(_) => return counts,
+        Err(e) => {
+            eprintln!("[serato] Failed to read sessions directory {}: {}", sessions_dir, e);
+            return counts;
+        }
     };
     for entry in read_dir.flatten() {
         let path = entry.path();
@@ -3220,6 +3229,15 @@ fn restore_serato_backup(backup_dir: String) -> Result<serde_json::Value, String
     if !backup_path.exists() {
         return Err(format!("Backup dir not found: {}", backup_dir));
     }
+    // Safety: canonicalize to prevent path traversal
+    let expected_prefix = format!("{}/Music/Cadence/Backups", home);
+    let canonical = backup_path.canonicalize().map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let canonical_prefix = std::path::Path::new(&expected_prefix)
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve Backups directory: {}", e))?;
+    if !canonical.starts_with(&canonical_prefix) {
+        return Err("Cannot restore from outside Backups directory".into());
+    }
     let mut restored: Vec<String> = vec![];
     let mut errors: Vec<String> = vec![];
 
@@ -3484,6 +3502,15 @@ fn restore_rekordbox_backup(backup_dir: String) -> Result<serde_json::Value, Str
     let backup_path = std::path::Path::new(&backup_dir);
     if !backup_path.exists() {
         return Err(format!("Backup dir not found: {}", backup_dir));
+    }
+    // Safety: canonicalize to prevent path traversal
+    let expected_prefix = format!("{}/Music/Cadence/Backups", home);
+    let canonical = backup_path.canonicalize().map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let canonical_prefix = std::path::Path::new(&expected_prefix)
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve Backups directory: {}", e))?;
+    if !canonical.starts_with(&canonical_prefix) {
+        return Err("Cannot restore from outside Backups directory".into());
     }
     let mut restored: Vec<String> = vec![];
     let mut errors: Vec<String> = vec![];
@@ -4811,6 +4838,13 @@ pub fn run() {
         "ENTITLEMENT_SECRET env var must be set for release builds"
     );
 
+    // P0: In release builds, panic if RB_KEY was not set at compile time
+    #[cfg(not(debug_assertions))]
+    assert!(
+        RB_KEY != "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497",
+        "RB_KEY env var must be set for release builds"
+    );
+
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 // Focus existing window when a second instance tries to launch
@@ -5123,9 +5157,10 @@ pub fn run() {
                         let req = String::from_utf8_lossy(&buf[..n]);
                         // Parse GET /auth/callback?... HTTP/1.1
                         if let Some(path) = req.split_whitespace().nth(1) {
-                            // Validate path: /auth/callback (user login) or /oauth/*/callback (service OAuth)
+                            // Validate path: /auth/callback (user login) or /oauth/{spotify,soundcloud}/callback (service OAuth)
+                            let is_oauth_provider = path.starts_with("/oauth/spotify/") || path.starts_with("/oauth/soundcloud/");
                             if path == "/auth/callback" || path.starts_with("/auth/callback?")
-                               || path.starts_with("/oauth/") {
+                               || is_oauth_provider {
                                 let deep_url = format!("cadence:/{path}");
                                 eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
                                 let _ = app_handle.emit("deep-link-oauth", &deep_url);

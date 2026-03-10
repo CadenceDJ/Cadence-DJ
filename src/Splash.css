@@ -180,10 +180,10 @@
   letter-spacing: -0.058em;
   line-height: 0.90;
   background: linear-gradient(135deg,
-    #E8A93E  0%,
-    #D85C74  40%,
-    #6656B2  60%,
-    #E8A93E  100%
+    var(--accent-orange, #E8A93E)  0%,
+    var(--accent-pink, #D85C74)  40%,
+    var(--accent-purple, #6656B2)  60%,
+    var(--accent-orange, #E8A93E)  100%
   );
   background-size: 200% 100%;
   -webkit-background-clip: text;
@@ -244,7 +244,7 @@
 .splash-bar {
   height: 100%;
   border-radius: 2px;
-  background: linear-gradient(90deg, #E8A93E, #D85C74, #6656B2);
+  background: linear-gradient(90deg, var(--accent-orange, #E8A93E), var(--accent-pink, #D85C74), var(--accent-purple, #6656B2));
   box-shadow: 0 0 8px rgba(216, 92, 116, 0.6);
   animation: barFill 14s cubic-bezier(0.1, 0, 0.2, 1) 1200ms both;
 }

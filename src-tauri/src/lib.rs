@@ -599,6 +599,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
         let _ = std::fs::remove_file(&plain_path);
         return None;
     }
+    // compat string not needed for read-only path
 
     let result = (|| -> Result<RbXmlResult, String> {
         let conn = rusqlite::Connection::open(&plain_path)
@@ -3805,20 +3806,69 @@ const RB_KEY: &str = match option_env!("RB_KEY") {
     None => "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497",
 };
 
-/// Decrypt master.db → temp plain SQLite using sqlcipher CLI
-/// Based on https://github.com/djpitnick/rekordbox-relocator approach
+/// Detect which SQLCipher format Rekordbox master.db uses.
+/// RB 6.7+/7.x = SC4 defaults, RB 6.0–6.6 = SC3 defaults.
+/// Returns "" for SC4 (native) or "PRAGMA cipher_compatibility = 3; " for SC3.
+fn detect_rb_cipher_compat(sqlcipher_bin: &str, encrypted_path: &str) -> String {
+    // Try SC4 first (no compat pragma needed — native defaults)
+    let sql_sc4 = format!(
+        "PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
+        RB_KEY
+    );
+    if let Ok(r) = std::process::Command::new(sqlcipher_bin)
+        .arg(encrypted_path)
+        .arg(&sql_sc4)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .output()
+    {
+        if r.status.success() {
+            let out = String::from_utf8_lossy(&r.stdout);
+            if out.lines().any(|l| l.trim().parse::<i64>().unwrap_or(0) > 0) {
+                eprintln!("[rb] detected SQLCipher 4 format");
+                return String::new();
+            }
+        }
+    }
+    // Fall back to SC3
+    let sql_sc3 = format!(
+        "PRAGMA cipher_compatibility = 3; PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
+        RB_KEY
+    );
+    if let Ok(r) = std::process::Command::new(sqlcipher_bin)
+        .arg(encrypted_path)
+        .arg(&sql_sc3)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .output()
+    {
+        if r.status.success() {
+            let out = String::from_utf8_lossy(&r.stdout);
+            if out.lines().any(|l| l.trim().parse::<i64>().unwrap_or(0) > 0) {
+                eprintln!("[rb] detected SQLCipher 3 format");
+                return "PRAGMA cipher_compatibility = 3; ".to_string();
+            }
+        }
+    }
+    eprintln!("[rb] could not detect cipher format, defaulting to SC4");
+    String::new()
+}
+
+/// Decrypt master.db → temp plain SQLite using sqlcipher CLI.
+/// Auto-detects SC3 vs SC4 cipher format.
 fn decrypt_master_db(
     sqlcipher_bin: &str,
     encrypted_path: &str,
     plain_path: &str,
-) -> Result<(), String> {
+) -> Result<String, String> {
     if std::path::Path::new(plain_path).exists() {
         let _ = std::fs::remove_file(plain_path);
     }
+    let compat = detect_rb_cipher_compat(sqlcipher_bin, encrypted_path);
     let safe_plain = plain_path.replace("'", "''");
     let sql = format!(
-        "PRAGMA key = \"{}\"; ATTACH DATABASE '{}' AS plaintext KEY ''; SELECT sqlcipher_export('plaintext'); DETACH DATABASE plaintext;",
-        RB_KEY, safe_plain
+        "{}PRAGMA key = \"{}\"; ATTACH DATABASE '{}' AS plaintext KEY ''; SELECT sqlcipher_export('plaintext'); DETACH DATABASE plaintext;",
+        compat, RB_KEY, safe_plain
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(encrypted_path)
@@ -3837,22 +3887,24 @@ fn decrypt_master_db(
     if !std::path::Path::new(plain_path).exists() {
         return Err("Decrypted DB not created".into());
     }
-    Ok(())
+    Ok(compat)
 }
 
-/// Re-encrypt plain SQLite → master.db using sqlcipher CLI
+/// Re-encrypt plain SQLite → encrypted DB using sqlcipher CLI.
+/// `compat` must match the format used by the original DB (from decrypt_master_db).
 fn encrypt_master_db(
     sqlcipher_bin: &str,
     plain_path: &str,
     encrypted_path: &str,
+    compat: &str,
 ) -> Result<(), String> {
     if std::path::Path::new(encrypted_path).exists() {
         let _ = std::fs::remove_file(encrypted_path);
     }
     let safe_encrypted = encrypted_path.replace("'", "''");
     let sql = format!(
-        "ATTACH DATABASE '{}' AS encrypted KEY \"{}\"; SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;",
-        safe_encrypted, RB_KEY
+        "{}ATTACH DATABASE '{}' AS encrypted KEY '{}'; SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;",
+        compat, safe_encrypted, RB_KEY
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(plain_path)
@@ -3879,11 +3931,11 @@ fn encrypt_master_db(
     Ok(())
 }
 
-/// Verify the re-encrypted DB can be read with the key
-fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str) -> Result<(), String> {
+/// Verify the re-encrypted DB can be read with the key.
+fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str, compat: &str) -> Result<(), String> {
     let sql = format!(
-        "PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
-        RB_KEY
+        "{}PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
+        compat, RB_KEY
     );
     let r = std::process::Command::new(sqlcipher_bin)
         .arg(encrypted_path)
@@ -3978,8 +4030,8 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
         let plain_path = format!("{}/master_plain.db", tmp_dir);
         let reencrypted_path = format!("{}/master_reencrypted.db", tmp_dir);
 
-        // Decrypt
-        decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path)?;
+        // Decrypt (returns compat pragma string for re-encryption)
+        let compat = decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path)?;
 
         // Modify the decrypted DB
         {
@@ -4008,14 +4060,14 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
             }
         }
 
-        // Re-encrypt
-        if let Err(e) = encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path) {
+        // Re-encrypt with same cipher format
+        if let Err(e) = encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path, &compat) {
             let _ = std::fs::remove_dir_all(&tmp_dir);
             return Err(e);
         }
 
         // Verify the re-encrypted DB
-        if let Err(e) = verify_encrypted_db(&sqlcipher_bin, &reencrypted_path) {
+        if let Err(e) = verify_encrypted_db(&sqlcipher_bin, &reencrypted_path, &compat) {
             // Cleanup decrypted DB before propagating the error
             let _ = std::fs::remove_dir_all(&tmp_dir);
             return Err(e);
@@ -4204,6 +4256,630 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
 
     clear_rb_cache(); // Invalidate after file operations
     Ok(result)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  BATCH TAG EDITING — write metadata to audio file tags
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Deserialize)]
+struct BatchTagEdit {
+    file_paths: Vec<String>,
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    genre: Option<String>,
+    bpm: Option<String>,
+    key: Option<String>,
+    comment: Option<String>,
+    label: Option<String>,
+    remixer: Option<String>,
+    year: Option<String>,
+    rating: Option<u32>,   // 0-5 stars
+}
+
+#[derive(serde::Serialize)]
+struct BatchTagResult {
+    succeeded: usize,
+    failed: Vec<String>,
+    errors: Vec<String>,
+}
+
+#[tauri::command]
+fn batch_write_tags(request: BatchTagEdit) -> Result<BatchTagResult, String> {
+    use lofty::prelude::*;
+    use lofty::config::WriteOptions;
+
+    let mut result = BatchTagResult {
+        succeeded: 0,
+        failed: vec![],
+        errors: vec![],
+    };
+
+    if request.file_paths.is_empty() {
+        return Ok(result);
+    }
+
+    for lowered_path in &request.file_paths {
+        // Resolve the real-case path via canonicalize (our paths are lowercased)
+        let real_path = match std::fs::canonicalize(lowered_path) {
+            Ok(p) => p,
+            Err(e) => {
+                result.failed.push(lowered_path.clone());
+                result.errors.push(format!("{}: canonicalize failed — {}", lowered_path, e));
+                continue;
+            }
+        };
+
+        let mut tagged_file = match lofty::read_from_path(&real_path) {
+            Ok(f) => f,
+            Err(e) => {
+                result.failed.push(lowered_path.clone());
+                result.errors.push(format!("{}: read failed — {}", real_path.display(), e));
+                continue;
+            }
+        };
+
+        // Get the primary tag, or create one if none exists
+        let tag = match tagged_file.primary_tag_mut() {
+            Some(t) => t,
+            None => {
+                // Insert a tag type appropriate for the file
+                let tag_type = tagged_file.primary_tag_type();
+                tagged_file.insert_tag(lofty::tag::Tag::new(tag_type));
+                match tagged_file.primary_tag_mut() {
+                    Some(t) => t,
+                    None => {
+                        result.failed.push(lowered_path.clone());
+                        result.errors.push(format!("{}: could not create tag", real_path.display()));
+                        continue;
+                    }
+                }
+            }
+        };
+
+        // Apply only the fields that were provided (Some = set/clear, None = skip)
+        if let Some(ref title) = request.title {
+            if title.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::TrackTitle);
+            } else {
+                tag.set_title(title.clone());
+            }
+        }
+
+        if let Some(ref artist) = request.artist {
+            if artist.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::TrackArtist);
+            } else {
+                tag.set_artist(artist.clone());
+            }
+        }
+
+        if let Some(ref album) = request.album {
+            if album.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::AlbumTitle);
+            } else {
+                tag.set_album(album.clone());
+            }
+        }
+
+        if let Some(ref genre) = request.genre {
+            if genre.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::Genre);
+            } else {
+                tag.set_genre(genre.clone());
+            }
+        }
+
+        if let Some(ref bpm) = request.bpm {
+            if bpm.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::Bpm);
+            } else {
+                tag.insert(lofty::tag::TagItem::new(
+                    lofty::tag::ItemKey::Bpm,
+                    lofty::tag::ItemValue::Text(bpm.clone()),
+                ));
+            }
+        }
+
+        if let Some(ref key) = request.key {
+            if key.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::InitialKey);
+            } else {
+                tag.insert(lofty::tag::TagItem::new(
+                    lofty::tag::ItemKey::InitialKey,
+                    lofty::tag::ItemValue::Text(key.clone()),
+                ));
+            }
+        }
+
+        if let Some(ref comment) = request.comment {
+            if comment.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::Comment);
+            } else {
+                tag.set_comment(comment.clone());
+            }
+        }
+
+        if let Some(ref label) = request.label {
+            if label.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::Label);
+            } else {
+                tag.insert(lofty::tag::TagItem::new(
+                    lofty::tag::ItemKey::Label,
+                    lofty::tag::ItemValue::Text(label.clone()),
+                ));
+            }
+        }
+
+        if let Some(ref remixer) = request.remixer {
+            if remixer.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::Remixer);
+            } else {
+                tag.insert(lofty::tag::TagItem::new(
+                    lofty::tag::ItemKey::Remixer,
+                    lofty::tag::ItemValue::Text(remixer.clone()),
+                ));
+            }
+        }
+
+        if let Some(ref year) = request.year {
+            if year.is_empty() {
+                tag.remove_key(&lofty::tag::ItemKey::Year);
+            } else {
+                if let Ok(y) = year.parse::<u32>() {
+                    tag.set_year(y);
+                } else {
+                    tag.insert(lofty::tag::TagItem::new(
+                        lofty::tag::ItemKey::Year,
+                        lofty::tag::ItemValue::Text(year.clone()),
+                    ));
+                }
+            }
+        }
+
+        if let Some(rating) = request.rating {
+            // Map 0-5 stars to POPM rating byte: 0=0, 1=1, 2=64, 3=128, 4=196, 5=255
+            // POPM is binary: null-terminated email + rating byte + 4-byte counter
+            if rating == 0 {
+                tag.remove_key(&lofty::tag::ItemKey::Popularimeter);
+            } else {
+                let popm_byte = match rating {
+                    1 => 1u8, 2 => 64, 3 => 128, 4 => 196, _ => 255,
+                };
+                // Build POPM binary: empty email (just null terminator) + rating + 4-byte counter
+                let mut popm_data = Vec::new();
+                popm_data.push(0u8); // empty email, null terminated
+                popm_data.push(popm_byte);
+                popm_data.extend_from_slice(&[0u8; 4]); // play counter = 0
+                tag.insert(lofty::tag::TagItem::new(
+                    lofty::tag::ItemKey::Popularimeter,
+                    lofty::tag::ItemValue::Binary(popm_data),
+                ));
+            }
+        }
+
+        // Write changes back to file
+        match tagged_file.save_to_path(&real_path, WriteOptions::default()) {
+            Ok(()) => result.succeeded += 1,
+            Err(e) => {
+                result.failed.push(lowered_path.clone());
+                result.errors.push(format!("{}: write failed — {}", real_path.display(), e));
+            }
+        }
+    }
+
+    Ok(result)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PUBLISH TAGS TO SERATO — update otrk metadata in database V2
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Deserialize)]
+struct PublishTagsRequest {
+    file_paths: Vec<String>,
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    genre: Option<String>,
+    bpm: Option<String>,
+    key: Option<String>,
+    comment: Option<String>,
+    label: Option<String>,
+    remixer: Option<String>,
+    year: Option<String>,
+    rating: Option<u32>,
+}
+
+#[derive(serde::Serialize)]
+struct PublishTagsResult {
+    updated: usize,
+    not_found: usize,
+    errors: Vec<String>,
+}
+
+/// Rewrite metadata sub-tags inside otrk blocks for tracks matching given file paths.
+/// Serato binary tags: tsng=title, tart=artist, talb=album, tgen=genre,
+/// tbpm=bpm, tkey=key, tcmt=comment, tlbl=label, trmx=remixer, ttyr=year
+fn rewrite_serato_tags(
+    data: &[u8],
+    paths_set: &HashSet<String>,
+    edits: &PublishTagsRequest,
+) -> (Vec<u8>, usize) {
+    let mut result = Vec::with_capacity(data.len() + 4096);
+    let mut updated = 0usize;
+
+    // Build a map of tag_id -> new UTF-16BE value for each field that was provided
+    let mut field_edits: Vec<(&[u8; 4], Vec<u8>)> = Vec::new();
+    if let Some(ref v) = edits.title   { field_edits.push((b"tsng", encode_utf16be(v))); }
+    if let Some(ref v) = edits.artist  { field_edits.push((b"tart", encode_utf16be(v))); }
+    if let Some(ref v) = edits.album   { field_edits.push((b"talb", encode_utf16be(v))); }
+    if let Some(ref v) = edits.genre   { field_edits.push((b"tgen", encode_utf16be(v))); }
+    if let Some(ref v) = edits.bpm     { field_edits.push((b"tbpm", encode_utf16be(v))); }
+    if let Some(ref v) = edits.key     { field_edits.push((b"tkey", encode_utf16be(v))); }
+    if let Some(ref v) = edits.comment { field_edits.push((b"tcmt", encode_utf16be(v))); }
+    if let Some(ref v) = edits.label   { field_edits.push((b"tlbl", encode_utf16be(v))); }
+    if let Some(ref v) = edits.remixer { field_edits.push((b"trmx", encode_utf16be(v))); }
+    if let Some(ref v) = edits.year    { field_edits.push((b"ttyr", encode_utf16be(v))); }
+
+    if field_edits.is_empty() {
+        return (data.to_vec(), 0);
+    }
+
+    // Build a set of tag IDs we want to edit for quick lookup
+    let edit_tags: HashSet<[u8; 4]> = field_edits.iter().map(|(t, _)| **t).collect();
+
+    // Find first otrk
+    let mut first_otrk = None;
+    {
+        let mut scan = 0;
+        while scan + 8 <= data.len() {
+            if &data[scan..scan + 4] == b"otrk" {
+                first_otrk = Some(scan);
+                break;
+            }
+            scan += 1;
+        }
+    }
+    let mut i = if let Some(start) = first_otrk {
+        result.extend_from_slice(&data[..start]);
+        start
+    } else {
+        return (data.to_vec(), 0);
+    };
+
+    while i + 8 <= data.len() {
+        if &data[i..i + 4] != b"otrk" {
+            result.push(data[i]);
+            i += 1;
+            continue;
+        }
+
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 { result.extend_from_slice(&data[i..i + 8]); i += 8; continue; }
+        let end = (i + 8 + block_len).min(data.len());
+        let block_data = &data[i..end];
+
+        // Extract pfil to check if this block is in our target set
+        let mut file_path = String::new();
+        let mut j = 8usize;
+        while j + 8 <= block_data.len() {
+            let tag = &block_data[j..j + 4];
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 { j += 8; continue; }
+            if tag == b"pfil" {
+                let val = &block_data[(j + 8)..(j + 8 + tlen).min(block_data.len())];
+                let mut fp = decode_utf16be(val);
+                if !fp.starts_with('/') {
+                    fp.insert(0, '/');
+                }
+                file_path = fp;
+                break;
+            }
+            j += 8 + tlen;
+        }
+
+        let normalized = normalize_path(&file_path);
+        if !paths_set.contains(&normalized) {
+            // Not a target track — copy as-is
+            result.extend_from_slice(block_data);
+            i = end;
+            continue;
+        }
+
+        // This block matches — rebuild with updated sub-tags
+        let mut new_block = Vec::with_capacity(block_data.len() + 512);
+        new_block.extend_from_slice(b"otrk");
+        new_block.extend_from_slice(&[0u8; 4]); // placeholder for length
+
+        let mut tags_replaced: HashSet<[u8; 4]> = HashSet::new();
+        let mut sj = 8usize;
+        while sj + 8 <= block_data.len() {
+            let stag: [u8; 4] = block_data[sj..sj + 4].try_into().unwrap_or([0; 4]);
+            let stlen = u32::from_be_bytes(
+                block_data[sj + 4..sj + 8].try_into().unwrap_or([0; 4]),
+            ) as usize;
+
+            if edit_tags.contains(&stag) {
+                // Replace this tag with the new value
+                if let Some((_, new_val)) = field_edits.iter().find(|(t, _)| **t == stag) {
+                    new_block.extend_from_slice(&stag);
+                    new_block.extend_from_slice(&(new_val.len() as u32).to_be_bytes());
+                    new_block.extend_from_slice(new_val);
+                    tags_replaced.insert(stag);
+                }
+            } else {
+                // Copy as-is
+                let tag_end = (sj + 8 + stlen).min(block_data.len());
+                new_block.extend_from_slice(&block_data[sj..tag_end]);
+            }
+            sj += 8 + stlen;
+        }
+
+        // Append any edited tags that didn't already exist in the block
+        for (tag_id, new_val) in &field_edits {
+            if !tags_replaced.contains(*tag_id) {
+                new_block.extend_from_slice(*tag_id);
+                new_block.extend_from_slice(&(new_val.len() as u32).to_be_bytes());
+                new_block.extend_from_slice(new_val);
+            }
+        }
+
+        // Fix block length
+        let content_len = (new_block.len() - 8) as u32;
+        new_block[4..8].copy_from_slice(&content_len.to_be_bytes());
+
+        result.extend_from_slice(&new_block);
+        updated += 1;
+        i = end;
+    }
+
+    if i < data.len() {
+        result.extend_from_slice(&data[i..]);
+    }
+
+    (result, updated)
+}
+
+#[tauri::command]
+fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let db_path = format!("{}/Music/_Serato_/database V2", home);
+
+    if !std::path::Path::new(&db_path).exists() {
+        return Err("Serato database not found".to_string());
+    }
+
+    // Backup first
+    backup_serato(&home).map_err(|e| format!("Backup failed — aborting: {}", e))?;
+
+    let data = std::fs::read(&db_path)
+        .map_err(|e| format!("Failed to read Serato database: {}", e))?;
+
+    let paths_set: HashSet<String> = request.file_paths.iter().map(|p| normalize_path(p)).collect();
+
+    let (new_data, updated) = rewrite_serato_tags(&data, &paths_set, &request);
+
+    if updated > 0 {
+        std::fs::write(&db_path, &new_data)
+            .map_err(|e| format!("Failed to write Serato database: {}", e))?;
+    }
+
+    let not_found = paths_set.len().saturating_sub(updated);
+    Ok(PublishTagsResult {
+        updated,
+        not_found,
+        errors: vec![],
+    })
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PUBLISH TAGS TO REKORDBOX — update djmdContent in master.db
+// ─────────────────────────────────────────────────────────────
+
+#[tauri::command]
+fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let master_db = format!("{}/Library/Pioneer/rekordbox/master.db", home);
+
+    if !std::path::Path::new(&master_db).exists() {
+        return Err("Rekordbox master.db not found".to_string());
+    }
+
+    let sqlcipher_bin = find_sqlcipher()
+        .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
+
+    // Backup first
+    backup_rekordbox(&home).map_err(|e| format!("Backup failed — aborting: {}", e))?;
+
+    let tmp_dir = format!("{}/Music/Cadence/Backups/.tmp-rb-edit", home);
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir tmp: {}", e))?;
+    let plain_path = format!("{}/master_plain.db", tmp_dir);
+    let reencrypted_path = format!("{}/master_reencrypted.db", tmp_dir);
+
+    // Decrypt (returns compat pragma for re-encryption)
+    let compat = decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path)?;
+
+    let paths_set: HashSet<String> = request.file_paths.iter().map(|p| normalize_path(p)).collect();
+    let mut updated = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+
+    {
+        let conn = rusqlite::Connection::open(&plain_path)
+            .map_err(|e| format!("open decrypted: {}", e))?;
+
+        // Safety check: verify djmdContent has data before proceeding
+        let row_count: i64 = conn.query_row("SELECT COUNT(*) FROM djmdContent", [], |r| r.get(0))
+            .unwrap_or(0);
+        if row_count == 0 {
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            return Err("Rekordbox database could not be fully decrypted — use Reload Tags in Rekordbox to sync changes".to_string());
+        }
+
+        for p in &paths_set {
+            // Build dynamic UPDATE for direct fields on djmdContent
+            let mut set_clauses: Vec<String> = Vec::new();
+            let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+
+            if let Some(ref v) = request.title {
+                set_clauses.push("Title = ?".to_string());
+                params.push(Box::new(v.clone()));
+            }
+            if let Some(ref v) = request.bpm {
+                // Rekordbox stores BPM * 100 as float
+                let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
+                set_clauses.push("BPM = ?".to_string());
+                params.push(Box::new(bpm_val));
+            }
+            if let Some(ref v) = request.comment {
+                set_clauses.push("Commnt = ?".to_string());
+                params.push(Box::new(v.clone()));
+            }
+            if let Some(ref v) = request.year {
+                let yr: i64 = v.parse::<i64>().unwrap_or(0);
+                set_clauses.push("ReleaseYear = ?".to_string());
+                params.push(Box::new(yr));
+            }
+            if let Some(rating) = request.rating {
+                set_clauses.push("Rating = ?".to_string());
+                params.push(Box::new(rating));
+            }
+
+            // For foreign-key fields (Artist, Album, Genre, Key, Label, Remixer),
+            // find or create the lookup record, then update the FK
+            if let Some(ref v) = request.artist {
+                match upsert_rb_lookup(&conn, "djmdArtist", v) {
+                    Ok(id) => { set_clauses.push("ArtistID = ?".to_string()); params.push(Box::new(id)); }
+                    Err(e) => errors.push(format!("Artist lookup: {}", e)),
+                }
+            }
+            if let Some(ref v) = request.album {
+                match upsert_rb_lookup(&conn, "djmdAlbum", v) {
+                    Ok(id) => { set_clauses.push("AlbumID = ?".to_string()); params.push(Box::new(id)); }
+                    Err(e) => errors.push(format!("Album lookup: {}", e)),
+                }
+            }
+            if let Some(ref v) = request.genre {
+                match upsert_rb_lookup(&conn, "djmdGenre", v) {
+                    Ok(id) => { set_clauses.push("GenreID = ?".to_string()); params.push(Box::new(id)); }
+                    Err(e) => errors.push(format!("Genre lookup: {}", e)),
+                }
+            }
+            if let Some(ref v) = request.key {
+                match upsert_rb_key_lookup(&conn, v) {
+                    Ok(id) => { set_clauses.push("KeyID = ?".to_string()); params.push(Box::new(id)); }
+                    Err(e) => errors.push(format!("Key lookup: {}", e)),
+                }
+            }
+            if let Some(ref v) = request.label {
+                match upsert_rb_lookup(&conn, "djmdLabel", v) {
+                    Ok(id) => { set_clauses.push("LabelID = ?".to_string()); params.push(Box::new(id)); }
+                    Err(e) => errors.push(format!("Label lookup: {}", e)),
+                }
+            }
+            if let Some(ref v) = request.remixer {
+                // Remixer uses djmdArtist table (RemixerID -> djmdArtist.ID)
+                match upsert_rb_lookup(&conn, "djmdArtist", v) {
+                    Ok(id) => { set_clauses.push("RemixerID = ?".to_string()); params.push(Box::new(id)); }
+                    Err(e) => errors.push(format!("Remixer lookup: {}", e)),
+                }
+            }
+
+            if set_clauses.is_empty() {
+                continue;
+            }
+
+            // Add the WHERE path param
+            params.push(Box::new(p.clone()));
+
+            let sql = format!(
+                "UPDATE djmdContent SET {} WHERE FolderPath = ? COLLATE NOCASE",
+                set_clauses.join(", ")
+            );
+
+            let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|b| b.as_ref()).collect();
+            match conn.execute(&sql, param_refs.as_slice()) {
+                Ok(n) if n > 0 => updated += n,
+                Ok(_) => {} // path not found in RB — that's okay
+                Err(e) => errors.push(format!("{}: {}", p, e)),
+            }
+        }
+    }
+
+    // Re-encrypt
+    if updated > 0 {
+        if let Err(e) = encrypt_master_db(&sqlcipher_bin, &plain_path, &reencrypted_path, &compat) {
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            return Err(e);
+        }
+        if let Err(e) = verify_encrypted_db(&sqlcipher_bin, &reencrypted_path, &compat) {
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+            return Err(e);
+        }
+        std::fs::copy(&reencrypted_path, &master_db)
+            .map_err(|e| format!("replace master.db: {}", e))?;
+    }
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    clear_rb_cache();
+
+    let not_found = paths_set.len().saturating_sub(updated);
+    Ok(PublishTagsResult {
+        updated,
+        not_found,
+        errors,
+    })
+}
+
+/// Find or create a lookup record in a Rekordbox table (djmdArtist, djmdAlbum, etc.)
+/// These tables have (ID, Name) — returns the ID.
+fn upsert_rb_lookup(conn: &rusqlite::Connection, table: &str, name: &str) -> Result<String, String> {
+    if name.is_empty() {
+        return Ok(String::new()); // Empty = clear the FK
+    }
+    // Try to find existing
+    let sql_find = format!("SELECT ID FROM {} WHERE Name = ? LIMIT 1", table);
+    if let Ok(id) = conn.query_row(&sql_find, [name], |row| row.get::<_, String>(0)) {
+        return Ok(id);
+    }
+    // Generate a new UUID-style ID
+    let new_id = format!("{}", uuid_v4_simple());
+    let sql_insert = format!("INSERT INTO {} (ID, Name) VALUES (?, ?)", table);
+    conn.execute(&sql_insert, [&new_id, name])
+        .map_err(|e| format!("insert into {}: {}", table, e))?;
+    Ok(new_id)
+}
+
+/// Rekordbox key table uses ScaleName instead of Name
+fn upsert_rb_key_lookup(conn: &rusqlite::Connection, key: &str) -> Result<String, String> {
+    if key.is_empty() {
+        return Ok(String::new());
+    }
+    if let Ok(id) = conn.query_row(
+        "SELECT ID FROM djmdKey WHERE ScaleName = ? LIMIT 1", [key],
+        |row| row.get::<_, String>(0),
+    ) {
+        return Ok(id);
+    }
+    let new_id = format!("{}", uuid_v4_simple());
+    conn.execute(
+        "INSERT INTO djmdKey (ID, ScaleName) VALUES (?, ?)", [&new_id, key],
+    ).map_err(|e| format!("insert djmdKey: {}", e))?;
+    Ok(new_id)
+}
+
+/// Simple UUID-like ID generator for Rekordbox records
+fn uuid_v4_simple() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let ts = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let nanos = ts.as_nanos();
+    // RB IDs appear to be numeric strings, so generate a large-ish numeric ID
+    // based on timestamp + random-ish offset to avoid collisions
+    let pid = std::process::id() as u128;
+    format!("{}", (nanos % 1_000_000_000_000) * 1000 + pid % 1000)
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -4892,6 +5568,9 @@ pub fn run() {
             remove_rekordbox_track_refs,
             check_cross_references,
             trash_audio_files,
+            batch_write_tags,
+            publish_tags_to_serato,
+            publish_tags_to_rekordbox,
             detect_duplicates,
             export_rekordbox_cleanup_xml,
             consolidation_preview,

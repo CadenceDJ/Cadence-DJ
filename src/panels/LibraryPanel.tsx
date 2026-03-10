@@ -512,6 +512,104 @@ function SortArrow({ col, sortCol, sortDir }: { col: string; sortCol: string; so
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  BATCH TAG EDIT MODAL
+// ═══════════════════════════════════════════════════════════════
+type BFieldKey = "title" | "artist" | "album" | "genre" | "bpm" | "key" | "comment" | "label" | "remixer" | "year";
+interface BatchEditEdits {
+  title?: string; artist?: string; album?: string;
+  genre?: string; bpm?: string; key?: string;
+  comment?: string; label?: string; remixer?: string; year?: string;
+  rating?: number;
+}
+
+function BatchEditModal({ tracks, initVals, ratingInit, saving, onSave, onClose }: {
+  tracks: Track[];
+  initVals: Record<BFieldKey, { mixed: boolean; value: string }>;
+  ratingInit: { mixed: boolean; value: number };
+  saving: boolean;
+  onSave: (edits: BatchEditEdits) => void;
+  onClose: () => void;
+}) {
+  const fields: BFieldKey[] = ["title", "artist", "album", "genre", "bpm", "key", "label", "remixer", "year", "comment"];
+  const fieldLabels: Record<BFieldKey, string> = { title: "Title", artist: "Artist", album: "Album", genre: "Genre", bpm: "BPM", key: "Key", comment: "Comment", label: "Label", remixer: "Remixer", year: "Year" };
+  const [values, setValues] = useState<Record<BFieldKey, string>>(() => {
+    const v: Record<string, string> = {};
+    for (const f of fields) v[f] = initVals[f].value;
+    return v as Record<BFieldKey, string>;
+  });
+  const [dirty, setDirty] = useState<Set<BFieldKey>>(new Set());
+  const [rating, setRating] = useState(ratingInit.value);
+  const [ratingDirty, setRatingDirty] = useState(false);
+
+  const handleChange = (field: BFieldKey, val: string) => {
+    setValues(prev => ({ ...prev, [field]: val }));
+    setDirty(prev => new Set(prev).add(field));
+  };
+
+  const handleSave = () => {
+    const edits: BatchEditEdits = {};
+    for (const f of fields) {
+      if (dirty.has(f)) (edits as Record<string, string>)[f] = values[f];
+    }
+    if (ratingDirty) edits.rating = rating;
+    // Only save if something changed
+    if (Object.keys(edits).length === 0) { onClose(); return; }
+    onSave(edits);
+  };
+
+  const hasChanges = dirty.size > 0 || ratingDirty;
+
+  return (
+    <div className="lp-dialog-overlay" onClick={() => !saving && onClose()}>
+      <div className="lp-dialog lp-batch-dialog" onClick={e => e.stopPropagation()}>
+        <div className="lp-dialog-title">
+          Edit Tags — {tracks.length} track{tracks.length !== 1 ? "s" : ""}
+        </div>
+        <div className="lp-batch-body">
+          {fields.map(f => (
+            <div key={f} className="lp-batch-field">
+              <label className="lp-batch-label">{fieldLabels[f]}</label>
+              <div className="lp-batch-input-wrap">
+                <input
+                  className="lp-batch-input"
+                  type="text"
+                  value={values[f]}
+                  placeholder={initVals[f].mixed ? "Mixed values" : ""}
+                  onChange={e => handleChange(f, e.target.value)}
+                />
+                {initVals[f].mixed && !dirty.has(f) && (
+                  <span className="lp-batch-mixed">mixed</span>
+                )}
+              </div>
+            </div>
+          ))}
+          <div className="lp-batch-field">
+            <label className="lp-batch-label">Rating</label>
+            <div className="lp-batch-stars">
+              {[1,2,3,4,5].map(i => (
+                <button key={i} className={`lp-batch-star ${i <= rating ? "on" : ""}`}
+                  onClick={() => { setRating(prev => prev === i ? 0 : i); setRatingDirty(true); }}>
+                  ★
+                </button>
+              ))}
+              {ratingInit.mixed && !ratingDirty && (
+                <span className="lp-batch-mixed">mixed</span>
+              )}
+            </div>
+          </div>
+        </div>
+        <div className="lp-dialog-actions">
+          <button className="lp-dialog-btn-cancel" onClick={onClose} disabled={saving}>Cancel</button>
+          <button className="lp-dialog-btn-confirm" disabled={saving || !hasChanges} onClick={handleSave}>
+            {saving ? "Saving…" : "Save Changes"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
 export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats }: Props) {
@@ -571,6 +669,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
   // Track info slide-out
   const [infoTrack, setInfoTrack] = useState<Track | null>(null);
+
+  // Batch tag editing
+  const [batchEditTracks, setBatchEditTracks] = useState<Track[] | null>(null);
+  const [batchSaving, setBatchSaving] = useState(false);
+  const [pendingPublish, setPendingPublish] = useState<{ paths: string[]; edits: BatchEditEdits; sources: Set<string> } | null>(null);
 
 
   // Deck state
@@ -1557,6 +1660,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             Load in Deck
           </button>
           <div className="lp-ctx-divider"/>
+          <button className="lp-ctx-item" onClick={() => {
+            setBatchEditTracks(getSelectedTracks());
+            setCtxMenu(null);
+          }}>
+            Edit Tags{selectedIdxs.size > 1 ? ` (${selectedIdxs.size})` : ""}
+          </button>
           <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
             Track Info
           </button>
@@ -1610,6 +1719,169 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 }}>
                 {removing ? "Working…" : removeDialog.action === "both" ? "Move to Trash" : "Remove"}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ══ BATCH TAG EDIT MODAL ══ */}
+      {batchEditTracks && batchEditTracks.length > 0 && (() => {
+        const fields: BFieldKey[] = ["title","artist","album","genre","bpm","key","label","remixer","year","comment"];
+        // Compute initial values: uniform or mixed
+        const initVals: Record<BFieldKey, { mixed: boolean; value: string }> = {} as Record<BFieldKey, { mixed: boolean; value: string }>;
+        for (const f of fields) {
+          const vals = new Set(batchEditTracks.map(t => {
+            const v = t[f as keyof Track];
+            return String(v ?? "");
+          }));
+          initVals[f] = vals.size === 1 ? { mixed: false, value: [...vals][0] } : { mixed: true, value: "" };
+        }
+        // Compute rating
+        const ratingVals = new Set(batchEditTracks.map(t => t.rating ?? 0));
+        const ratingInit = ratingVals.size === 1 ? { mixed: false, value: [...ratingVals][0] } : { mixed: true, value: 0 };
+        return <BatchEditModal
+          tracks={batchEditTracks}
+          initVals={initVals}
+          ratingInit={ratingInit}
+          saving={batchSaving}
+          onSave={async (edits) => {
+            const paths = batchEditTracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
+            if (paths.length === 0) return;
+            setBatchSaving(true);
+            try {
+              const res = await invoke<{ succeeded: number; failed: string[]; errors: string[] }>(
+                "batch_write_tags", { request: { file_paths: paths, ...edits } }
+              );
+              if (res.succeeded > 0) {
+                // Determine which sources these tracks belong to
+                const sources = new Set<string>();
+                for (const t of batchEditTracks) {
+                  if (t.source === "rb" || t.source === "rb+sr") sources.add("rb");
+                  if (t.source === "sr" || t.source === "rb+sr") sources.add("sr");
+                }
+                if (sources.size > 0) {
+                  setPendingPublish({ paths, edits, sources });
+                  toast.success(`Updated tags on ${res.succeeded} file${res.succeeded !== 1 ? "s" : ""} — Publish to sync with DJ libraries`);
+                } else {
+                  toast.success(`Updated tags on ${res.succeeded} file${res.succeeded !== 1 ? "s" : ""}`);
+                }
+                // Update in-memory state
+                const pathSet = new Set(paths);
+                setLibraryTracks(prev => prev.map(t => {
+                  const p = t.file_path || t.filePath || "";
+                  if (!pathSet.has(p)) return t;
+                  const updated = { ...t };
+                  if (edits.title !== undefined) updated.title = edits.title || "";
+                  if (edits.artist !== undefined) updated.artist = edits.artist || "";
+                  if (edits.album !== undefined) updated.album = edits.album || undefined;
+                  if (edits.genre !== undefined) updated.genre = edits.genre || undefined;
+                  if (edits.bpm !== undefined) updated.bpm = edits.bpm || "";
+                  if (edits.key !== undefined) updated.key = edits.key || "";
+                  if (edits.comment !== undefined) updated.comment = edits.comment || undefined;
+                  if (edits.label !== undefined) updated.label = edits.label || undefined;
+                  if (edits.remixer !== undefined) updated.remixer = edits.remixer || undefined;
+                  if (edits.year !== undefined) updated.year = edits.year || undefined;
+                  if (edits.rating !== undefined) updated.rating = edits.rating;
+                  return updated;
+                }));
+              }
+              if (res.failed.length > 0) {
+                const detail = res.errors.length > 0 ? `: ${res.errors[0]}` : "";
+                toast.error(`Failed on ${res.failed.length} file${res.failed.length !== 1 ? "s" : ""}${detail}`);
+              }
+              setBatchEditTracks(null);
+            } catch (e: unknown) {
+              toast.error(`Tag write failed: ${e instanceof Error ? e.message : String(e)}`);
+            } finally {
+              setBatchSaving(false);
+            }
+          }}
+          onClose={() => setBatchEditTracks(null)}
+        />;
+      })()}
+
+      {/* ══ PUBLISH TAGS DIALOG ══ */}
+      {pendingPublish && (
+        <div className="lp-dialog-overlay" onClick={() => setPendingPublish(null)}>
+          <div className="lp-dialog lp-publish-dialog" onClick={e => e.stopPropagation()}>
+            <div className="lp-dialog-title">Publish Tags to DJ Libraries</div>
+            <div className="lp-dialog-body">
+              <p style={{ margin: "0 0 12px", color: "var(--text-2)", fontSize: 13 }}>
+                File tags updated. Publish these changes to your DJ software databases?
+              </p>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {pendingPublish.sources.has("rb") && pendingPublish.sources.has("sr") && (
+                  <button className="lp-publish-btn lp-publish-both" onClick={async () => {
+                    type PRes = { updated: number; not_found: number; errors: string[] };
+                    const results = await Promise.allSettled([
+                      invoke<PRes>("publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }),
+                      invoke<PRes>("publish_tags_to_serato", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }),
+                    ]);
+                    const rbOk = results[0].status === "fulfilled" ? results[0].value : null;
+                    const srOk = results[1].status === "fulfilled" ? results[1].value : null;
+                    if (rbOk && srOk) {
+                      toast.success(`Published to Rekordbox (${rbOk.updated}) & Serato (${srOk.updated})`);
+                    } else {
+                      if (rbOk) toast.success(`Published to Rekordbox (${rbOk.updated})`);
+                      if (srOk) toast.success(`Published to Serato (${srOk.updated})`);
+                    }
+                    if (results[0].status === "rejected") toast.error(`Rekordbox: ${results[0].reason}`);
+                    if (results[1].status === "rejected") toast.error(`Serato: ${results[1].reason}`);
+                    if (rbOk?.errors.length) toast.error(`RB: ${rbOk.errors[0]}`);
+                    if (srOk?.errors.length) toast.error(`SR: ${srOk.errors[0]}`);
+                    setPendingPublish(null);
+                  }}>
+                    Publish to Both
+                  </button>
+                )}
+                {pendingPublish.sources.has("rb") && (
+                  <button className="lp-publish-btn lp-publish-rb" onClick={async () => {
+                    try {
+                      const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
+                        "publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
+                      );
+                      if (res.updated > 0) toast.success(`Published to Rekordbox (${res.updated} track${res.updated !== 1 ? "s" : ""})`);
+                      if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found in Rekordbox`);
+                      if (res.errors.length > 0) toast.error(res.errors[0]);
+                    } catch (e: unknown) {
+                      toast.error(`Rekordbox publish failed: ${e instanceof Error ? e.message : String(e)}`);
+                    }
+                    setPendingPublish(prev => {
+                      if (!prev) return null;
+                      const next = new Set(prev.sources);
+                      next.delete("rb");
+                      return next.size === 0 ? null : { ...prev, sources: next };
+                    });
+                  }}>
+                    Publish to Rekordbox
+                  </button>
+                )}
+                {pendingPublish.sources.has("sr") && (
+                  <button className="lp-publish-btn lp-publish-sr" onClick={async () => {
+                    try {
+                      const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
+                        "publish_tags_to_serato", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
+                      );
+                      if (res.updated > 0) toast.success(`Published to Serato (${res.updated} track${res.updated !== 1 ? "s" : ""})`);
+                      if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found in Serato`);
+                      if (res.errors.length > 0) toast.error(res.errors[0]);
+                    } catch (e: unknown) {
+                      toast.error(`Serato publish failed: ${e instanceof Error ? e.message : String(e)}`);
+                    }
+                    setPendingPublish(prev => {
+                      if (!prev) return null;
+                      const next = new Set(prev.sources);
+                      next.delete("sr");
+                      return next.size === 0 ? null : { ...prev, sources: next };
+                    });
+                  }}>
+                    Publish to Serato
+                  </button>
+                )}
+              </div>
+            </div>
+            <div className="lp-dialog-actions">
+              <button className="lp-dialog-btn-cancel" onClick={() => setPendingPublish(null)}>Skip</button>
             </div>
           </div>
         </div>

@@ -800,3 +800,71 @@
   width: 36px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
   color: var(--text-3); text-align: right; flex-shrink: 0;
 }
+
+/* ── Batch Tag Edit Modal ─────────────────────────────── */
+.lp-batch-dialog { width: 480px; }
+.lp-batch-body {
+  padding: 16px 20px; display: flex; flex-direction: column; gap: 10px;
+  max-height: 60vh; overflow-y: auto;
+}
+.lp-batch-field {
+  display: flex; align-items: center; gap: 12px;
+}
+.lp-batch-label {
+  width: 72px; flex-shrink: 0;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--text-3);
+}
+.lp-batch-input-wrap {
+  flex: 1; position: relative;
+}
+.lp-batch-input {
+  width: 100%; height: 32px; padding: 0 10px;
+  border-radius: 6px; border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-1); font-size: 13px; font-family: var(--font);
+  outline: none; transition: border-color 0.15s, box-shadow 0.15s;
+}
+.lp-batch-input::placeholder { color: rgba(255,255,255,0.2); font-style: italic; }
+.lp-batch-input:focus {
+  border-color: rgba(216,92,116,0.3);
+  box-shadow: 0 0 0 2px rgba(216,92,116,0.08);
+}
+.lp-batch-mixed {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  font-size: 10px; font-weight: 600; color: rgba(232,169,62,0.5);
+  letter-spacing: 0.04em; pointer-events: none;
+}
+.lp-batch-stars {
+  display: flex; align-items: center; gap: 2px;
+}
+.lp-batch-star {
+  background: none; border: none; cursor: pointer;
+  font-size: 16px; color: rgba(255,255,255,0.15);
+  transition: color 0.1s; padding: 2px;
+}
+.lp-batch-star.on { color: #E8A93E; }
+.lp-batch-star:hover { color: rgba(232,169,62,0.6); }
+
+/* ── Publish Tags Dialog ─────────────────────────────────── */
+.lp-publish-dialog { width: 400px; }
+.lp-publish-btn {
+  width: 100%; padding: 10px 16px;
+  border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.04);
+  color: var(--text-1); font-size: 13px; font-weight: 600;
+  font-family: var(--font); cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  text-align: left;
+}
+.lp-publish-btn:hover {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.18);
+}
+.lp-publish-both {
+  background: linear-gradient(135deg, rgba(74,144,217,0.12), rgba(232,169,62,0.12));
+  border-color: rgba(255,255,255,0.15);
+}
+.lp-publish-both::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: linear-gradient(135deg, #4a90d9, #E8A93E); margin-right: 8px; }
+.lp-publish-rb::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #4a90d9; margin-right: 8px; }
+.lp-publish-sr::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #E8A93E; margin-right: 8px; }

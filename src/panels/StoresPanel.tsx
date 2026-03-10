@@ -105,7 +105,7 @@ function ServiceLogo({ id, size = 40 }: { id: string; size?: number }) {
         width: size, height: size, borderRadius: r, background: bg || "transparent",
         display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
       }}>
-        <img src={src} width={size - pad * 2} height={size - pad * 2} alt="" style={{ objectFit: "contain" }} />
+        <img src={src} width={size - pad * 2} height={size - pad * 2} alt={`${id} logo`} style={{ objectFit: "contain" }} />
       </div>
     );
   }
@@ -208,7 +208,7 @@ function ConnectedHeader({ provider, status, onDisconnect }: {
   return (
     <div className="stores-conn-header">
       {status.profile?.avatar_url
-        ? <img src={status.profile.avatar_url} className="stores-conn-avatar" alt="" />
+        ? <img src={status.profile.avatar_url} className="stores-conn-avatar" alt={`${provider.label} profile`} />
         : <div className="stores-conn-avatar-placeholder">
             <ServiceLogo id={provider.id} size={36} />
           </div>}
@@ -235,7 +235,7 @@ function ResultRow({ result, onApply, applied }: {
   return (
     <div className="stores-result-row">
       {result.artwork_url
-        ? <img className="stores-artwork" src={result.artwork_url} alt="" loading="lazy"/>
+        ? <img className="stores-artwork" src={result.artwork_url} alt="Track artwork" loading="lazy"/>
         : <div className="stores-artwork-placeholder"/>}
       <div className="stores-result-meta">
         <div className="stores-result-title">{result.title}</div>
@@ -349,7 +349,7 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
           <div className="stores-analyze-head">
             <div className="stores-analyze-track">
               {analysis.best_match?.artwork_url && (
-                <img src={analysis.best_match.artwork_url} alt="" className="stores-analyze-art"/>
+                <img src={analysis.best_match.artwork_url} alt="Match artwork" className="stores-analyze-art"/>
               )}
               <div>
                 <div className="stores-analyze-track-title">{analysis.track_title}</div>

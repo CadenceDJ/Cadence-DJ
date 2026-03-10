@@ -1140,7 +1140,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
             {/* Prep */}
             {["prep-sets", "prep-suggestions", "prep-setlist"].includes(view) && (
-              <PrepPanel activeView={view as ActiveView} />
+              <PrepPanel />
             )}
 
             {/* Account */}

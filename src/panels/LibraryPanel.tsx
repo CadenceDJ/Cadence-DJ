@@ -342,7 +342,7 @@ function renderCell(colId: string, t: Track): React.ReactNode {
       return <HealthDot level={level} tip={tip}/>;
     }
     case "artwork":    return t.artwork_url
-      ? <img className="lp-artwork" src={t.artwork_url} alt="" loading="lazy"/>
+      ? <img className="lp-artwork" src={t.artwork_url} alt="Artwork" loading="lazy"/>
       : <div className="lp-artwork-placeholder"/>;
     case "title":      return <span className="lp-title">{t.title}</span>;
     case "artist":     return <span className="lp-artist">{t.artist}</span>;
@@ -1550,7 +1550,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             {/* Artwork + title block */}
             <div className="lp-info-hero">
               {infoTrack.artwork_url
-                ? <img className="lp-info-art" src={infoTrack.artwork_url} alt=""/>
+                ? <img className="lp-info-art" src={infoTrack.artwork_url} alt="Album artwork"/>
                 : <div className="lp-info-art-placeholder">♫</div>}
               <div className="lp-info-title-block">
                 <div className="lp-info-title">{infoTrack.title}</div>

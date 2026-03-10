@@ -267,15 +267,6 @@
   border: 1px solid rgba(255,255,255,0.06);
 }
 
-/* Source indicator dot */
-.lp-src-dot {
-  width: 5px; height: 5px; border-radius: 50%;
-  margin: 0 auto; flex-shrink: 0;
-}
-.lp-src-rb { background: #ff9f0a; }
-.lp-src-sr { background: #0a84ff; }
-.lp-src-none { background: var(--text-muted); }
-
 /* Health indicator dot (status column) */
 .lp-health-dot {
   width: 7px; height: 7px; border-radius: 50%;

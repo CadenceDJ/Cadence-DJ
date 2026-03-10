@@ -90,24 +90,6 @@
   animation: th-fade-in 0.4s ease both;
 }
 
-/* Welcome banner */
-.th-welcome-banner {
-  display: flex; align-items: center; gap: 14px;
-  margin-bottom: 8px;
-  opacity: 0.55;
-}
-.th-welcome-logo {
-  display: flex; gap: 3px; align-items: flex-end;
-}
-.th-welcome-logo-bar {
-  border-radius: 3px;
-}
-.th-welcome-text {
-  font-size: 13px; font-weight: 600;
-  letter-spacing: 0.04em;
-  color: rgba(255,255,255,0.7);
-}
-
 /* Vinyl scene for idle state */
 .th-vinyl-wrap {
   position: relative;

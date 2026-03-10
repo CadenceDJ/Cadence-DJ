@@ -3,7 +3,7 @@
 .pgate {
   position: fixed; inset: 0;
   display: flex; align-items: center; justify-content: center;
-  background: #0c0c14;
+  background: var(--bg-base, #07070d);
   overflow: hidden;
   -webkit-app-region: no-drag;
   border-radius: 12px;

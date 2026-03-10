@@ -1,9 +1,6 @@
 import { useState, useEffect } from "react";
-import { ActiveView } from "../AppShell";
 import { useToast } from "../components/Toast";
 import "./PrepPanel.css";
-
-interface Props { activeView: ActiveView; onNavigate?: (v: ActiveView) => void; }
 
 /* ── SVG icons for feature cards ── */
 
@@ -81,7 +78,7 @@ function getUserPlan(): string | null {
 
 /* ── Component ── */
 
-export default function PrepPanel({ activeView: _ }: Props) {
+export default function PrepPanel() {
   const toast = useToast();
   const [isMax, setIsMax] = useState(false);
 

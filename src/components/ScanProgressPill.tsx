@@ -38,7 +38,7 @@ export default function ScanProgressPill({ scan, isOnHealthScreen, onClickReady 
   // If user navigates to health screen while toast is up, remove it
   useEffect(() => {
     if (isOnHealthScreen && toastVisible) dismiss();
-  }, [isOnHealthScreen]);
+  }, [isOnHealthScreen, toastVisible]);
 
   const dismiss = () => {
     if (timerRef.current) clearInterval(timerRef.current);

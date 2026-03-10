@@ -66,7 +66,7 @@ function SegmentedControl<T extends string>({
   );
 }
 
-export default function SettingsPanel({ theme: _, onThemeChange, defaultSource, onDefaultSourceChange }: Props) {
+export default function SettingsPanel({ theme: _, onThemeChange: _otc, defaultSource, onDefaultSourceChange }: Props) {
   const toast = useToast();
   const [clearing, setClearing] = useState(false);
   // Parse prefs once for both initial values

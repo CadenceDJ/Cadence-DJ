@@ -320,6 +320,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
             <button
               className={`sp-toggle${autoCheckUpdates ? " sp-toggle--on" : ""}`}
               onClick={() => handleAutoCheckUpdates(!autoCheckUpdates)}
+              aria-label="Toggle automatic update checks"
               aria-pressed={autoCheckUpdates}
             >
               <span className="sp-toggle-knob" />
@@ -345,12 +346,37 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           </div>
         </div>
 
+        {/* Known Issues (Beta) */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Known Issues (Beta)</h3>
+          <div className="sp-known-issues">
+            <ul className="sp-issues-list">
+              <li>Light theme has visual inconsistencies in some panels — dark mode recommended</li>
+              <li>Prep features (AI Set Builder, Suggestions, Gig Prep) are coming soon</li>
+              <li>Cloud backup is not yet available</li>
+            </ul>
+          </div>
+        </div>
+
+        {/* Legal */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Legal</h3>
+          <div className="sp-row sp-row-links">
+            <a href="https://cadencedj.com/terms" target="_blank" rel="noopener noreferrer" className="sp-link">Terms of Service</a>
+            <span className="sp-link-sep">·</span>
+            <a href="https://cadencedj.com/privacy" target="_blank" rel="noopener noreferrer" className="sp-link">Privacy Policy</a>
+          </div>
+        </div>
+
         {/* About */}
         <div className="sp-section">
           <h3 className="sp-section-title">About</h3>
           <div className="sp-about">
             <span className="sp-about-name">Cadence</span>
-            <span className="sp-about-version">v{getCurrentVersion()}</span>
+            <span className="sp-about-version">v{getCurrentVersion()} (Beta)</span>
+          </div>
+          <div className="sp-about-shortcuts">
+            <span className="sp-shortcut-hint">⌘⇧F — Quick Bug Report</span>
           </div>
         </div>
       </div>

@@ -134,6 +134,47 @@ export default function BackupsPanel() {
   const dbBackups = backups.filter(b => b.kind !== "snapshot");
   const snapshots = backups.filter(b => b.kind === "snapshot");
 
+  // Storage stats
+  const totalBytes = backups.reduce((sum, b) => sum + b.size_bytes, 0);
+  const STORAGE_CAP = 2 * 1024 * 1024 * 1024; // 2 GB visual cap
+  const storagePct = Math.min((totalBytes / STORAGE_CAP) * 100, 100);
+
+  // Cleanup: keep only the 3 most recent per kind, delete the rest
+  const KEEP_PER_KIND = 3;
+  const getCleanupTargets = () => {
+    const grouped: Record<string, BackupEntry[]> = {};
+    for (const b of backups) {
+      (grouped[b.kind] ??= []).push(b);
+    }
+    const toDelete: BackupEntry[] = [];
+    for (const kind of Object.keys(grouped)) {
+      const sorted = grouped[kind].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      toDelete.push(...sorted.slice(KEEP_PER_KIND));
+    }
+    return toDelete;
+  };
+
+  const cleanupTargets = getCleanupTargets();
+  const cleanupBytes = cleanupTargets.reduce((sum, b) => sum + b.size_bytes, 0);
+
+  const [cleaning, setCleaning] = useState(false);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
+
+  const handleCleanup = async () => {
+    setCleaning(true);
+    let deleted = 0;
+    for (const entry of cleanupTargets) {
+      try {
+        await invoke("delete_backup", { path: entry.path });
+        deleted++;
+      } catch { /* skip failed */ }
+    }
+    setConfirmCleanup(false);
+    setCleaning(false);
+    toast.success(`Cleaned up ${deleted} old backup${deleted !== 1 ? "s" : ""}, freed ${formatSize(cleanupBytes)}`);
+    loadBackups();
+  };
+
   return (
     <div className="bp-root">
       <div className="bp-header">
@@ -144,100 +185,131 @@ export default function BackupsPanel() {
         </p>
       </div>
 
-      {loading && (
-        <div className="bp-loading">Loading backups...</div>
-      )}
-
-      {!loading && backups.length === 0 && (
-        <div className="bp-empty">
-          <div className="bp-empty-icon">◈</div>
-          <div className="bp-empty-title">No backups yet</div>
-          <div className="bp-empty-desc">
-            Backups are created automatically when you clean up duplicates, remove tracks, or consolidate files.
+      {/* Storage summary */}
+      {!loading && backups.length > 0 && (
+        <div className="bp-storage">
+          <div className="bp-storage-info">
+            <div className="bp-storage-label">{formatSize(totalBytes)} used</div>
+            <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ width: `${storagePct}%` }} /></div>
+            <div className="bp-storage-meta">
+              {cleanupTargets.length > 0
+                ? `${cleanupTargets.length} old backup${cleanupTargets.length !== 1 ? "s" : ""} can be removed (${formatSize(cleanupBytes)})`
+                : `Keeping ${KEEP_PER_KIND} most recent per library`}
+            </div>
           </div>
+          {cleanupTargets.length > 0 && (
+            confirmCleanup ? (
+              <div style={{ display: "flex", gap: 6 }}>
+                <button className="bp-btn bp-btn--danger" disabled={cleaning} onClick={handleCleanup}>
+                  {cleaning ? "Cleaning..." : "Confirm"}
+                </button>
+                <button className="bp-btn" onClick={() => setConfirmCleanup(false)}>Cancel</button>
+              </div>
+            ) : (
+              <button className="bp-btn bp-btn--cleanup" onClick={() => setConfirmCleanup(true)}>
+                Clean Up
+              </button>
+            )
+          )}
         </div>
       )}
 
-      {!loading && dbBackups.length > 0 && (
-        <div className="bp-section">
-          <h3 className="bp-section-title">Library Backups</h3>
-          <div className="bp-list">
-            {dbBackups.map(entry => (
-              <div key={entry.id} className="bp-row">
-                <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                  <KindIcon kind={entry.kind} />
-                </div>
-                <div className="bp-row-info">
-                  <div className="bp-row-label">{entry.label}</div>
-                  <div className="bp-row-meta">
-                    {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+      <div className="bp-scroll">
+        {loading && (
+          <div className="bp-loading">Loading backups...</div>
+        )}
+
+        {!loading && backups.length === 0 && (
+          <div className="bp-empty">
+            <div className="bp-empty-icon">◈</div>
+            <div className="bp-empty-title">No backups yet</div>
+            <div className="bp-empty-desc">
+              Backups are created automatically when you clean up duplicates, remove tracks, or consolidate files.
+            </div>
+          </div>
+        )}
+
+        {!loading && dbBackups.length > 0 && (
+          <div className="bp-section">
+            <h3 className="bp-section-title">Library Backups</h3>
+            <div className="bp-list">
+              {dbBackups.map(entry => (
+                <div key={entry.id} className="bp-row">
+                  <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
+                    <KindIcon kind={entry.kind} />
+                  </div>
+                  <div className="bp-row-info">
+                    <div className="bp-row-label">{entry.label}</div>
+                    <div className="bp-row-meta">
+                      {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+                    </div>
+                  </div>
+                  <div className="bp-row-actions">
+                    {confirmDelete === entry.id ? (
+                      <>
+                        <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
+                        <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="bp-btn bp-btn--restore"
+                          disabled={restoring === entry.id}
+                          onClick={() => handleRestore(entry)}
+                        >
+                          {restoring === entry.id ? "Restoring..." : "Restore"}
+                        </button>
+                        <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
+                          Delete
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="bp-row-actions">
-                  {confirmDelete === entry.id ? (
-                    <>
-                      <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
-                      <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="bp-btn bp-btn--restore"
-                        disabled={restoring === entry.id}
-                        onClick={() => handleRestore(entry)}
-                      >
-                        {restoring === entry.id ? "Restoring..." : "Restore"}
-                      </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!loading && snapshots.length > 0 && (
+          <div className="bp-section">
+            <h3 className="bp-section-title">Change Logs</h3>
+            <div className="bp-list">
+              {snapshots.map(entry => (
+                <div key={entry.id} className={`bp-row bp-row--snapshot${logContent?.id === entry.id ? " bp-row--expanded" : ""}`}>
+                  <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
+                    <KindIcon kind={entry.kind} />
+                  </div>
+                  <div className="bp-row-info">
+                    <div className="bp-row-label">{entry.detail || entry.label}</div>
+                    <div className="bp-row-meta">
+                      {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+                    </div>
+                  </div>
+                  <div className="bp-row-actions">
+                    <button className="bp-btn" onClick={() => handleViewLog(entry)}>
+                      {logContent?.id === entry.id ? "Hide" : "View Log"}
+                    </button>
+                    {confirmDelete === entry.id ? (
+                      <>
+                        <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
+                        <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                      </>
+                    ) : (
                       <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
                         Delete
                       </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {!loading && snapshots.length > 0 && (
-        <div className="bp-section">
-          <h3 className="bp-section-title">Change Logs</h3>
-          <div className="bp-list">
-            {snapshots.map(entry => (
-              <div key={entry.id} className={`bp-row bp-row--snapshot${logContent?.id === entry.id ? " bp-row--expanded" : ""}`}>
-                <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                  <KindIcon kind={entry.kind} />
-                </div>
-                <div className="bp-row-info">
-                  <div className="bp-row-label">{entry.detail || entry.label}</div>
-                  <div className="bp-row-meta">
-                    {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+                    )}
                   </div>
-                </div>
-                <div className="bp-row-actions">
-                  <button className="bp-btn" onClick={() => handleViewLog(entry)}>
-                    {logContent?.id === entry.id ? "Hide" : "View Log"}
-                  </button>
-                  {confirmDelete === entry.id ? (
-                    <>
-                      <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
-                      <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                    </>
-                  ) : (
-                    <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
-                      Delete
-                    </button>
+                  {logContent?.id === entry.id && (
+                    <pre className="bp-log">{logContent.text}</pre>
                   )}
                 </div>
-                {logContent?.id === entry.id && (
-                  <pre className="bp-log">{logContent.text}</pre>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

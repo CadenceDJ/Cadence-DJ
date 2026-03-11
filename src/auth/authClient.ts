@@ -56,50 +56,45 @@ function loadCachedProfile(): UserProfile | undefined {
   return undefined;
 }
 
-// Refresh token stored in OS keychain via Rust keyring crate.
-// Falls back to localStorage if keychain is unavailable (dev, older installs).
-const KEYCHAIN_KEY = "refresh_token";
+// Refresh token stored in localStorage.
+// (Keychain was removed — unsigned apps trigger macOS password prompts.)
 
 async function persistRefreshToken(token: string) {
-  try {
-    await invoke("keychain_store", { key: KEYCHAIN_KEY, value: token });
-    // Clean up old localStorage token if present (migration)
-    try { localStorage.removeItem(REFRESH_KEY); } catch {}
-    try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
-  } catch {
-    // Fallback to localStorage if keychain unavailable
-    try { localStorage.setItem(REFRESH_KEY, token); } catch {}
-  }
+  try { localStorage.setItem(REFRESH_KEY, token); } catch {}
+  // Clean up old sessionStorage if present
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
 }
 
 async function loadRefreshToken(): Promise<string | null> {
   try {
-    const val = await invoke<string | null>("keychain_load", { key: KEYCHAIN_KEY });
-    if (val) return val;
-  } catch { /* keychain unavailable — try fallback */ }
-
-  // Migrate from localStorage / sessionStorage
-  try {
     const local = localStorage.getItem(REFRESH_KEY);
-    if (local) {
-      // Migrate to keychain
-      persistRefreshToken(local).catch(() => {});
-      return local;
-    }
+    if (local) return local;
+    // Migrate from sessionStorage if present
     const session = sessionStorage.getItem(REFRESH_KEY);
     if (session) {
-      persistRefreshToken(session).catch(() => {});
+      try { localStorage.setItem(REFRESH_KEY, session); } catch {}
       try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
       return session;
+    }
+  } catch {}
+  // Migrate from keychain if user had tokens stored there
+  try {
+    const val = await invoke<string | null>("keychain_load", { key: "refresh_token" });
+    if (val) {
+      try { localStorage.setItem(REFRESH_KEY, val); } catch {}
+      // Clean up keychain entry
+      invoke("keychain_delete", { key: "refresh_token" }).catch(() => {});
+      return val;
     }
   } catch {}
   return null;
 }
 
 async function clearRefreshToken() {
-  try { await invoke("keychain_delete", { key: KEYCHAIN_KEY }); } catch {}
-  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
   try { localStorage.removeItem(REFRESH_KEY); } catch {}
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
+  // Also clear keychain in case old token exists there
+  invoke("keychain_delete", { key: "refresh_token" }).catch(() => {});
 }
 
 // ── Token refresh ────────────────────────────────────────────
@@ -300,7 +295,7 @@ export function initAuthListener() {
         const url = sessionStorage.getItem(POLL_KEY);
         if (url) {
           sessionStorage.removeItem(POLL_KEY);
-          console.warn("[auth] Found auth callback in sessionStorage fallback:", url);
+          if (import.meta.env.DEV) console.warn("[auth] Found auth callback in sessionStorage fallback:", url);
           handleDeepLink(url);
         }
       } catch { /* ignore */ }

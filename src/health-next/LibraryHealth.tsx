@@ -47,7 +47,7 @@ const MODULES: Module[] = [
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass",
   },
   {
-    key: "missingTags", label: "Tag Gaps", desc: "Spot gaps in artist, title, genre, and key",
+    key: "missingTags", label: "Missing Tags", desc: "Find tracks with incomplete metadata",
     icon: "\u2298", color: "#6656B2",
     view: "health-missing-tags", scanLabel: "Scanning metadata fields...",
     action: "Fix Tags",
@@ -55,7 +55,7 @@ const MODULES: Module[] = [
   },
   {
     key: "orphans", label: "Stale Tracks", desc: "Find tracks no longer in any playlist or crate",
-    icon: "\u25C7", color: "#00d4ff",
+    icon: "\u29D6", color: "#00d4ff",
     view: "health-orphans", scanLabel: "Checking for stale tracks...",
     action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} stale` : "No stale tracks",

@@ -80,9 +80,9 @@ export default function TrayApp() {
   const healthItems = [
     { label: "Duplicates",    val: state.healthCounts.duplicates,    icon: "⧉", color: "#FF9F0A" },
     { label: "Low Quality",   val: state.healthCounts.quality,       icon: "▽", color: "#FF453A" },
-    { label: "Tag Gaps",       val: state.healthCounts.missingTags,   icon: "⊘", color: "#0A84FF" },
+    { label: "Missing Tags",       val: state.healthCounts.missingTags,   icon: "⊘", color: "#0A84FF" },
     { label: "Missing Files", val: state.healthCounts.missingFiles,  icon: "⚠", color: "#FF9F0A" },
-    { label: "Stale",          val: state.healthCounts.orphans,       icon: "◇", color: "#00d4ff" },
+    { label: "Stale",          val: state.healthCounts.orphans,       icon: "⧖", color: "#00d4ff" },
   ];
 
   const hasIssues = healthItems.some(h => h.val > 0);

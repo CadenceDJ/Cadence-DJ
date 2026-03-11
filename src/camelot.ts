@@ -28,18 +28,6 @@ const KEY_TO_CAMELOT: Record<string, string> = {
   "C#":  "12B", "Db":  "12B",
 };
 
-// Open Key mapping from musical key
-const KEY_TO_OPENKEY: Record<string, string> = {
-  "Abm": "1m", "G#m": "1m", "Ebm": "2m", "D#m": "2m",
-  "Bbm": "3m", "A#m": "3m", "Fm":  "4m", "Cm":  "5m",
-  "Gm":  "6m", "Dm":  "7m", "Am":  "8m", "Em":  "9m",
-  "Bm":  "10m","F#m": "11m","C#m": "12m",
-  "Ab":  "1d", "G#":  "1d", "Eb":  "2d", "D#":  "2d",
-  "Bb":  "3d", "A#":  "3d", "F":   "4d", "C":   "5d",
-  "G":   "6d", "D":   "7d", "A":   "8d", "E":   "9d",
-  "B":   "10d","F#":  "11d","C#":  "12d",
-};
-
 // Color per Camelot position — bright pastels that mesh with dark UI palette
 const CAMELOT_COLORS: Record<number, string> = {
   1:  "#c084fc",  // Violet
@@ -86,11 +74,6 @@ export function toMusical(key: string): string {
     if (CAMELOT_TO_KEY[camelot]) return CAMELOT_TO_KEY[camelot];
   }
   return k;
-}
-
-export function toOpenKey(key: string): string {
-  if (!key) return "";
-  return KEY_TO_OPENKEY[key] || key;
 }
 
 // Open Key → Camelot number mapping
@@ -143,20 +126,3 @@ export function camelotColor(key: string): string {
   return "#ff9f0a";
 }
 
-// Format a key for display based on user preference
-export function formatKey(
-  key: string,
-  format: "camelot" | "musical" | "openkey" | "both"
-): string {
-  if (!key) return "—";
-  switch (format) {
-    case "camelot":  return KEY_TO_CAMELOT[key] || key;
-    case "musical":  return key;
-    case "openkey":  return KEY_TO_OPENKEY[key] || key;
-    case "both": {
-      const camelot = KEY_TO_CAMELOT[key] || "";
-      return camelot ? `${camelot} · ${key}` : key;
-    }
-    default: return key;
-  }
-}

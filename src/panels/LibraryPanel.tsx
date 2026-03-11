@@ -139,7 +139,7 @@ interface DeckState {
   loading: boolean; playing: boolean; currentTime: number;
 }
 
-export interface CadencePlaylistRef { id: string; name: string; tracks: string[]; }
+interface CadencePlaylistRef { id: string; name: string; tracks: string[]; }
 
 interface Props {
   activeView: ActiveView; search: string;
@@ -1626,7 +1626,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
         {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
         <div className="lp-statusbar-divider"/>
-        <span>Cadence v0.7.1</span>
+        <span>Cadence v{__APP_VERSION__}</span>
       </div>
 
       {/* ══ COLUMN PICKER (right-click overlay) ══ */}

@@ -518,14 +518,21 @@ export default function StoresPanel() {
           headers: hdrs,
           body:    JSON.stringify({ provider, code, state }),
         });
+        if (!res.ok) {
+          if (import.meta.env.DEV) console.error("Token exchange HTTP error:", res.status);
+          setPolling(p => ({ ...p, [provider]: false }));
+          return;
+        }
         const data = await res.json();
 
         if (data.ok) {
           setPolling(p => ({ ...p, [provider]: false }));
           // Refresh status to get profile info
           const statusRes = await fetch(`${API}/oauth/${provider}/status`, { headers: await authHeaders() });
-          const status    = await statusRes.json();
-          setAuthStatus(prev => ({ ...prev, [provider]: status }));
+          if (statusRes.ok) {
+            const status = await statusRes.json();
+            setAuthStatus(prev => ({ ...prev, [provider]: status }));
+          }
         } else {
           if (import.meta.env.DEV) console.error("Token exchange failed:", data.error);
           setPolling(p => ({ ...p, [provider]: false }));

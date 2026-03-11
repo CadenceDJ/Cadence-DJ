@@ -31,20 +31,6 @@ export interface DuplicateResult {
   totalScanned: number;
 }
 
-/** Per-cluster user decisions (what to do with each candidate) */
-export interface ClusterAction {
-  clusterId:   string;
-  keepIdx:     number;            // index of track to keep
-  removals:    CandidateRemoval[];
-}
-
-export interface CandidateRemoval {
-  trackIdx:       number;
-  file_path:      string;
-  removeFromRb:   boolean;
-  removeFromSr:   boolean;
-  moveToTrash:    boolean;
-}
 
 /** A single item staged in the delete bucket */
 export interface BucketItem {

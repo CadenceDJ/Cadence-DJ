@@ -4039,7 +4039,17 @@ fn list_backups() -> Vec<BackupEntry> {
 
 #[tauri::command]
 fn get_backup_log(path: String) -> Result<String, String> {
-    std::fs::read_to_string(&path).map_err(|e| format!("Read backup log: {}", e))
+    // Safety: only allow reading files within the Backups directory
+    let home = std::env::var("HOME").unwrap_or_default();
+    let expected_prefix = format!("{}/Music/Cadence/Backups", home);
+    let p = std::path::Path::new(&path);
+    let canonical = p.canonicalize().map_err(|e| format!("Cannot resolve path: {}", e))?;
+    if let Ok(prefix) = std::path::Path::new(&expected_prefix).canonicalize() {
+        if !canonical.starts_with(&prefix) {
+            return Err("Cannot read files outside Backups directory".into());
+        }
+    }
+    std::fs::read_to_string(&canonical).map_err(|e| format!("Read backup log: {}", e))
 }
 
 #[tauri::command]
@@ -5281,8 +5291,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
     let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
 
     let paths_set: HashSet<String> = request.file_paths.iter().map(|p| normalize_path(p)).collect();
-    let mut updated = 0usize;
-    let mut errors: Vec<String> = Vec::new();
+    let errors: Vec<String> = Vec::new();
 
     // Build SQL to execute directly on the encrypted DB via sqlcipher CLI.
     // This avoids the decrypt→export→re-encrypt roundtrip which corrupts the DB format.
@@ -5438,7 +5447,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
         .last()
         .unwrap_or(0);
     // Subtract insert statements (lookup records) to get actual content updates
-    updated = total_changes.saturating_sub(insert_stmts.len()).min(paths_set.len());
+    let updated = total_changes.saturating_sub(insert_stmts.len()).min(paths_set.len());
 
     clear_rb_cache();
 

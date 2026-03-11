@@ -299,3 +299,9 @@
 [data-theme="light"] .pp-cta:hover {
   color: #fff;
 }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .pp-feature-card,
+  .pp-coming-soon { animation: none !important; }
+}

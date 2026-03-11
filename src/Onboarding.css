@@ -55,6 +55,20 @@ html {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
 
+/* ── Feature card hover ─────────────────────────────────── */
+.ob-feature-card {
+  transition: all 0.25s ease;
+}
+.ob-feature-card:not([data-disabled="true"]):hover {
+  border-color: rgba(255,255,255,0.18) !important;
+  background: rgba(255,255,255,0.05) !important;
+  transform: translateY(-1px);
+}
+[data-theme="light"] .ob-feature-card:not([data-disabled="true"]):hover {
+  border-color: rgba(0,0,0,0.15) !important;
+  background: rgba(0,0,0,0.04) !important;
+}
+
 /* ── Shell ───────────────────────────────────────────────── */
 .ob {
   position: fixed; inset: 0;

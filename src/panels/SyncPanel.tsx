@@ -187,8 +187,7 @@ export default function SyncPanel() {
           </div>
 
           <p className="sync-idle-desc">
-            Compare your Rekordbox and Serato libraries to find tracks that exist
-            in one but not the other. Sync them across with their playlist memberships.
+            Find tracks that exist in one library but not the other, and sync them across.
           </p>
 
           {/* Direction picker */}
@@ -216,9 +215,7 @@ export default function SyncPanel() {
           </label>
 
           <div className="sync-checks">
-            <div className="sync-check"><CheckCircle /><span>Both libraries backed up before any writes</span></div>
-            <div className="sync-check"><CheckCircle /><span>Preview every change before committing</span></div>
-            <div className="sync-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Close Rekordbox and Serato before syncing</span></div>
+            <div className="sync-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Close rekordbox and Serato before syncing</span></div>
           </div>
 
           <UpgradeGate feature="crossLibrarySync" plan="max">

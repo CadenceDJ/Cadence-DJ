@@ -6,7 +6,7 @@ import { UserPreferences, DetectedLibrary } from "./Onboarding";
 import { useAuth } from "./auth/useAuth.ts";
 import { useEntitlements } from "./auth/useEntitlements.ts";
 import { getAccessToken } from "./auth/authClient.ts";
-import { CADENCE_DOMAIN, API_BASE } from "./config.ts";
+import { API_BASE } from "./config.ts";
 import HealthPanel from "./panels/HealthPanel";
 import LibraryHealth from "./health-next/LibraryHealth";
 import LibraryPanel from "./panels/LibraryPanel";
@@ -16,6 +16,8 @@ import StoresPanel from "./panels/StoresPanel";
 import PrepPanel from "./panels/PrepPanel";
 import BackupsPanel from "./panels/BackupsPanel";
 import SettingsPanel from "./panels/SettingsPanel";
+import FeedbackPanel from "./panels/FeedbackPanel";
+import AccountPanel from "./panels/AccountPanel";
 import { useToast } from "./components/Toast";
 import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
@@ -23,6 +25,8 @@ import TooltipSystem from "./components/TooltipSystem";
 import type { TooltipId } from "./lib/tooltips";
 import type { Playlist, PlaylistTree } from "./types/playlist";
 import type { RawLibraryTrack, PlaylistResultRaw, PlaylistDTO } from "./App";
+import { useOffline } from "./lib/offlineDetect";
+import { trackEvent } from "./lib/analytics";
 
 /* ── Prefs helper — single read-parse-update-write for localStorage ── */
 function updatePrefs(updater: (prefs: Record<string, unknown>) => void) {
@@ -41,7 +45,7 @@ export type ActiveView =
   | "health-overview" | "health-duplicates" | "health-quality"
   | "health-missing-tags" | "health-missing-files" | "health-orphans"
   | "health-metadata" | "library-health"
-  | "organize" | "sync" | "backups" | "stores" | "account" | "settings";
+  | "organize" | "sync" | "backups" | "stores" | "feedback" | "account" | "settings";
 
 export type ActiveLibrary = "all" | "rekordbox" | "serato";
 
@@ -76,31 +80,32 @@ interface Props {
 }
 
 /* ── Nav data ────────────────────────────────────────── */
-type NavItem = { id: ActiveView; label: string; icon: string };
+type NavItem = { id: ActiveView; label: string; icon: string; iconColor?: string };
 
 const NAV_LIBRARY: NavItem[] = [
-  { id: "library-recent",   label: "Recently Added",  icon: "◷" },
-  { id: "library-all",      label: "All Tracks",      icon: "♫" },
+  { id: "library-recent",   label: "Recently Added",  icon: "◷",  iconColor: "#38bdf8" },
+  { id: "library-all",      label: "All Tracks",      icon: "♫",  iconColor: "#a78bfa" },
 ];
 
 const NAV_HEALTH_TOP: NavItem[] = [
-  { id: "library-health",        label: "Library Health",  icon: "◉" },
-  { id: "health-overview",      label: "Overview",        icon: "♥" },
+  { id: "library-health",        label: "Library Health",  icon: "◉",  iconColor: "#4ade80" },
+  { id: "health-overview",      label: "Overview",        icon: "♥",  iconColor: "#f472b6" },
 ];
 
 const NAV_HEALTH_SUB: NavItem[] = [
-  { id: "health-missing-files", label: "Missing Files",    icon: "⚠" },
-  { id: "health-duplicates",    label: "Duplicates",       icon: "⧉" },
-  { id: "health-quality",       label: "Low Quality",      icon: "▽" },
-  { id: "health-missing-tags",  label: "Tag Gaps",          icon: "⊘" },
-  { id: "health-orphans",       label: "Stale Tracks",     icon: "◇" },
-  { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄" },
+  { id: "health-missing-files", label: "Missing Files",    icon: "⚠",  iconColor: "#ef4444" },
+  { id: "health-duplicates",    label: "Duplicates",       icon: "⧉",  iconColor: "#E8A93E" },
+  { id: "health-quality",       label: "Low Quality",      icon: "▽",  iconColor: "#D85C74" },
+  { id: "health-missing-tags",  label: "Missing Tags",          icon: "⊘",  iconColor: "#6656B2" },
+  { id: "health-orphans",       label: "Stale Tracks",     icon: "⧖",  iconColor: "#00d4ff" },
+  { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄",  iconColor: "#C47AAC" },
 ];
 
 const NAV_TOOLS: NavItem[] = [
-  { id: "organize",            label: "File Consolidator", icon: "⊞" },
-  { id: "sync",                label: "Library Sync",      icon: "⇄" },
-  { id: "backups",             label: "Backups",           icon: "◈" },
+  { id: "stores",              label: "Music Stores",      icon: "♪",  iconColor: "#E8A93E" },
+  { id: "organize",            label: "File Consolidator", icon: "⊞",  iconColor: "#34d399" },
+  { id: "sync",                label: "Library Sync",      icon: "⇄",  iconColor: "#60a5fa" },
+  { id: "backups",             label: "Backups",           icon: "◈",  iconColor: "#a78bfa" },
 ];
 
 // Hidden for beta — all Prep features are Coming Soon
@@ -127,10 +132,11 @@ const VIEW_TITLES: Record<string, string> = {
   "health-overview": "Health Overview",
   "health-duplicates": "Duplicates",
   "health-quality": "Low Quality",
-  "health-missing-tags": "Tag Gaps",
+  "health-missing-tags": "Missing Tags",
   "health-missing-files": "Missing Files",
   "health-orphans": "Stale Tracks",
   "health-metadata": "Sync Conflicts",
+  "feedback": "Feedback",
   "account": "Account",
   "settings": "Settings",
 };
@@ -140,9 +146,9 @@ const VIEW_TITLES: Record<string, string> = {
 const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: keyof HealthCounts; color: string }[] = [
   { label: "Duplicates",    id: "health-duplicates",    icon: "⧉", key: "duplicates",   color: "#E8A93E" },
   { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "#D85C74" },
-  { label: "Tag Gaps",      id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
+  { label: "Missing Tags",      id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
   { label: "Missing Files", id: "health-missing-files", icon: "⚠", key: "missingFiles",  color: "#ef4444" },
-  { label: "Stale",         id: "health-orphans",       icon: "◇", key: "orphans",       color: "#00d4ff" },
+  { label: "Stale",         id: "health-orphans",       icon: "⧖", key: "orphans",       color: "#00d4ff" },
   { label: "Sync",          id: "health-metadata",      icon: "⇄", key: "metadata",      color: "#C47AAC" },
 ];
 
@@ -168,6 +174,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [showStats, setShowStats]   = useState(false);
   const [quickOpen, setQuickOpen]   = useState(false);
   const [dismissedTooltipIds, setDismissedTooltipIds] = useState<TooltipId[]>(prefs.dismissedTooltipIds ?? []);
+  const [feedbackInitCat, setFeedbackInitCat] = useState<"bug" | undefined>(undefined);
+  const isOffline = useOffline();
+  // Clear feedback pre-fill when navigating away
+  useEffect(() => { if (view !== "feedback") setFeedbackInitCat(undefined); }, [view]);
+
   const [settingsTheme, setSettingsTheme] = useState<"dark" | "light" | "auto">(prefs.theme ?? "auto");
   const [settingsSource, setSettingsSource] = useState(prefs.importSource);
   const [activeLib, setActiveLib]   = useState<ActiveLibrary>(() => {
@@ -269,7 +280,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Auth
   const { auth, signIn: authSignIn, signOut: authSignOut, cancelSignIn: authCancelSignIn } = useAuth();
-  const { plan, entitlements } = useEntitlements();
+  const { plan } = useEntitlements();
 
   // Devices — fire-and-forget registration ping when account view opens
   const fetchDevices = useCallback(async () => {
@@ -323,14 +334,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     : activeLib === "rekordbox" ? rbTrackCount : srTrackCount;
 
   // Nav counts (dynamic based on active library)
+  // Health counts only reveal after choreography finishes (user lands on overview or sub-panel)
+  const scanDone = scanState.status === "done" && view !== "library-health";
   const navCounts: Record<string, string> = {
     "library-all": totalTracks > 0 ? totalTracks.toLocaleString() : "",
-    "health-duplicates": healthCounts.duplicates > 0 ? String(healthCounts.duplicates) : "",
-    "health-quality": healthCounts.quality > 0 ? String(healthCounts.quality) : "",
-    "health-missing-tags": healthCounts.missingTags > 0 ? String(healthCounts.missingTags) : "",
-    "health-missing-files": healthCounts.missingFiles > 0 ? String(healthCounts.missingFiles) : "",
-    "health-orphans": healthCounts.orphans > 0 ? String(healthCounts.orphans) : "",
-    "health-metadata": healthCounts.metadata > 0 ? String(healthCounts.metadata) : "",
+    "health-duplicates": scanDone && healthCounts.duplicates > 0 ? String(healthCounts.duplicates) : "",
+    "health-quality": scanDone && healthCounts.quality > 0 ? String(healthCounts.quality) : "",
+    "health-missing-tags": scanDone && healthCounts.missingTags > 0 ? String(healthCounts.missingTags) : "",
+    "health-missing-files": scanDone && healthCounts.missingFiles > 0 ? String(healthCounts.missingFiles) : "",
+    "health-orphans": scanDone && healthCounts.orphans > 0 ? String(healthCounts.orphans) : "",
+    "health-metadata": scanDone && healthCounts.metadata > 0 ? String(healthCounts.metadata) : "",
   };
 
   // Badge count — sourced from lightweight backend command
@@ -584,6 +597,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const handleStartScan = useCallback(async () => {
     if (isScanningRef.current) return;
     isScanningRef.current = true;
+    trackEvent("scan_started", { source: activeLib });
     setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
     setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
 
@@ -612,8 +626,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       // while the scan ring is still animating to completion
       setHealthCounts(finalCounts);
       setScanState({ status: "done", progress: 100, phase: "Complete" });
-      const total = Object.values(finalCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
-      toast.success(`Analysis complete — ${total} issue${total !== 1 ? "s" : ""} found`);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       if (import.meta.env.DEV) console.error("Health scan failed:", msg);
@@ -706,6 +718,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
       // Cmd+Shift shortcuts — navigation
       if (meta && e.shiftKey && !inInput) {
+        if (e.key === "F") { e.preventDefault(); setFeedbackInitCat("bug"); setView("feedback"); return; }
         if (e.key === "S") { e.preventDefault(); setView("stores" as ActiveView); return; }
         if (e.key === "O") { e.preventDefault(); setView("organize" as ActiveView); return; }
         if (e.key === "B") { e.preventDefault(); setView("backups" as ActiveView); return; }
@@ -723,7 +736,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       {/* ── Sidebar ── */}
       <nav className="sidebar" style={{ width: sidebarWidth }}>
         <div className="sidebar-resize" onMouseDown={handleResizeStart} />
-        <div className="sidebar-top">
+        <div className="sidebar-top" onMouseDown={(e) => {
+          if (e.button !== 0) return;
+          const t = e.target as HTMLElement;
+          if (t.closest("input,button,select,a")) return;
+          invoke("start_window_drag").catch(() => {});
+        }}>
           <div className="logo-row">
             <BarsLogo size={26} />
             <span className="logo-text">Cadence</span>
@@ -734,15 +752,15 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         <div className="lib-switcher">
           <button
             className={`lib-switch-btn lib-btn-all ${activeLib === "all" ? "active" : ""}`}
-            onClick={() => { setActiveLib("all"); if (!view.startsWith("library-")) setView("library-all"); }}
+            onClick={() => { setActiveLib("all"); if (!isLibraryView) setView("library-all"); }}
           >
             <span className="lib-dot lib-dot-all"/>
             All Libraries
-            <span className="lib-count"><span className="lib-dedup-hint">unique</span> {allTrackCount.toLocaleString()}</span>
+            <span className="lib-count">{allTrackCount.toLocaleString()}</span>
           </button>
           <button
             className={`lib-switch-btn lib-btn-rb ${activeLib === "rekordbox" ? "active" : ""}`}
-            onClick={() => { setActiveLib("rekordbox"); if (!view.startsWith("library-")) setView("library-all"); }}
+            onClick={() => { setActiveLib("rekordbox"); if (!isLibraryView) setView("library-all"); }}
           >
             <span className="lib-dot lib-dot-rb"/>
             rekordbox
@@ -750,7 +768,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </button>
           <button
             className={`lib-switch-btn lib-btn-sr ${activeLib === "serato" ? "active" : ""}`}
-            onClick={() => { setActiveLib("serato"); if (!view.startsWith("library-")) setView("library-all"); }}
+            onClick={() => { setActiveLib("serato"); if (!isLibraryView) setView("library-all"); }}
           >
             <span className="lib-dot lib-dot-sr"/>
             Serato
@@ -765,27 +783,37 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               Health
             </div>
             <div className="nav-section-body">
-              {NAV_HEALTH_TOP.map(it => (
+              {NAV_HEALTH_TOP.map(it => {
+                const hasScanData = scanState.status !== "idle" || Object.values(healthCounts).some(v => v > 0);
+                const disabled = it.id === "health-overview" && !hasScanData;
+                return (
                 <button key={it.id}
                   data-nav-id={`nav-${it.id}`}
-                  className={`nav-item${view === it.id ? " active" : ""}`}
-                  onClick={() => selectNavItem(it.id, "Health")}>
-                  <span className="nav-icon">{it.icon}</span>
+                  className={`nav-item${view === it.id ? " active" : ""}${disabled ? " nav-item-disabled" : ""}`}
+                  onClick={() => { if (!disabled) selectNavItem(it.id, "Health"); }}>
+                  <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                   {it.label}
                   {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
                 </button>
-              ))}
-              {/* Sub-items under Overview — always visible */}
-              {NAV_HEALTH_SUB.map(it => (
+                );
+              })}
+              {/* Sub-items — grouped with accent border */}
+              <div className="nav-health-subs">
+              {NAV_HEALTH_SUB.map(it => {
+                const hasScanData = scanState.status !== "idle" || Object.values(healthCounts).some(v => v > 0);
+                const disabled = !hasScanData;
+                return (
                 <button key={it.id}
                   data-nav-id={`nav-${it.id}`}
-                  className={`nav-item nav-item-sub${view === it.id ? " active" : ""}`}
-                  onClick={() => selectNavItem(it.id, "Health")}>
-                  <span className="nav-icon">{it.icon}</span>
+                  className={`nav-item nav-item-sub${view === it.id ? " active" : ""}${disabled ? " nav-item-disabled" : ""}`}
+                  onClick={() => { if (!disabled) selectNavItem(it.id, "Health"); }}>
+                  <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                   {it.label}
                   {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
                 </button>
-              ))}
+                );
+              })}
+              </div>
             </div>
           </div>
 
@@ -802,9 +830,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     data-nav-id={`nav-${it.id}`}
                     className={`nav-item${view === it.id ? " active" : ""}`}
                     onClick={() => selectNavItem(it.id, "Library")}>
-                    <span className="nav-icon">{it.icon}</span>
+                    <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                     {it.label}
-                    {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
+                    {it.id === "library-all" ? (
+                      totalTracks > 0 && <span className="nav-count">{totalTracks.toLocaleString()}</span>
+                    ) : (
+                      navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>
+                    )}
                   </button>
                 ))}
 
@@ -931,15 +963,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   );
                 })()}
 
-                {/* Music Stores — after playlists */}
-                <button
-                  data-nav-id="nav-stores"
-                  className={`nav-item${view === "stores" ? " active" : ""}`}
-                  onClick={() => selectNavItem("stores", "Library")}>
-                  <span className="nav-icon">♪</span>
-                  Music Stores
-                </button>
-
             </div>
           </div>
 
@@ -957,7 +980,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   data-nav-id={`nav-${it.id}`}
                   className={`nav-item${view === it.id ? " active" : ""}`}
                   onClick={() => selectNavItem(it.id, "Tools")}>
-                  <span className="nav-icon">{it.icon}</span>
+                  <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                   {it.label}
                 </button>
               ))}
@@ -981,8 +1004,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               }
               <span className="nav-account-name">{auth.profile?.displayName || "Account"}</span>
               <span className={`plan-badge plan-badge-${plan}`}>
-                {(plan === "max" || plan === "friends_family") && <span style={{ marginRight: 1 }}>✦</span>}
-                {plan === "friends_family" ? "Max" : plan.charAt(0).toUpperCase() + plan.slice(1)}
+                {plan === "friends_family" ? "MAX" : plan.toUpperCase()}
               </span>
             </button>
           ) : (
@@ -999,6 +1021,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </button>
           )}
           <button
+            className={`nav-item${view === "feedback" ? " active" : ""}`}
+            onClick={() => setView("feedback")}
+          >
+            <span className="nav-icon">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 3h12a1 1 0 011 1v7a1 1 0 01-1 1H5l-3 3V4a1 1 0 011-1z"/>
+              </svg>
+            </span>
+            Feedback
+            {view !== "feedback" && <span className="fb-nav-dot" />}
+          </button>
+          <button
             data-nav-id="nav-settings"
             className={`nav-item${view === "settings" ? " active" : ""}`}
             onClick={() => setView("settings")}
@@ -1006,6 +1040,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             <span className="nav-icon">&#x2699;</span>
             Settings
           </button>
+          {auth.status === "signedIn" && (
+            <button className="nav-item nav-item-signout" onClick={() => authSignOut()}>
+              <span className="nav-icon">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M6 14H3a1 1 0 01-1-1V3a1 1 0 011-1h3M11 11l3-3-3-3M14 8H6"/>
+                </svg>
+              </span>
+              Sign Out
+            </button>
+          )}
         </div>
       </nav>
 
@@ -1024,11 +1068,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         }} />
 
         {/* ── Topbar ── */}
-        <header className="topbar" data-tauri-drag-region onDoubleClick={(e) => {
-          const t = e.target as HTMLElement;
-          if (t.closest("input,button,select,a")) return;
-          invoke("toggle_maximize").catch(() => {});
-        }}>
+        <header className="topbar" data-tauri-drag-region
+          onMouseDown={(e) => {
+            if (e.button !== 0) return;
+            const t = e.target as HTMLElement;
+            if (t.closest("input,button,select,a")) return;
+            invoke("start_window_drag").catch(() => {});
+          }}
+          onDoubleClick={(e) => {
+            const t = e.target as HTMLElement;
+            if (t.closest("input,button,select,a")) return;
+            invoke("toggle_maximize").catch(() => {});
+          }}>
           <span className="topbar-title">{viewTitle}</span>
 
           {/* Search — only shown on library/track views */}
@@ -1053,14 +1104,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           {/* Insights button — library views only */}
           {isLibraryView && (
             <button className={`insights-btn${showStats ? " insights-btn-active" : ""}`} onClick={() => setShowStats(s => !s)}>
-              <span className="insights-icon">◈</span> Insights
+              <svg className="insights-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="1" y="10" width="3" height="5" rx="0.5"/><rect x="6.5" y="6" width="3" height="9" rx="0.5"/><rect x="12" y="2" width="3" height="13" rx="0.5"/></svg>
+              Insights
             </button>
           )}
 
           {/* Quick Jump — opens Commander palette */}
           <div className="quick-wrap" ref={menuRef}>
             <button className="quick-btn" onClick={() => setQuickOpen(!quickOpen)}>
-              ⌘ Jump To <span className="kbd">⌘K</span>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="6.5" cy="6.5" r="5"/><line x1="10.5" y1="10.5" x2="15" y2="15"/></svg>
+              Jump To <span className="kbd">⌘K</span>
             </button>
           </div>
           <Commander
@@ -1073,6 +1126,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               setActiveLib(source);
               if (!view.startsWith("library-")) setView("library-all");
             }}
+            onReportBug={() => {
+              setFeedbackInitCat("bug");
+              setView("feedback");
+            }}
           />
 
           {/* Health tray — CleanMyMac-style slide-out */}
@@ -1083,7 +1140,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               ) : scanState.status === "done" ? (
                 <span className="health-btn-dot" />
               ) : null}
-              ◎ Health
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M1 8h3l2-5 3 10 2-5h4"/></svg>
+              Health
             </button>
             {healthOpen && (
               <div className="health-tray">
@@ -1213,6 +1271,27 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
         <UpdateBanner />
 
+        {/* Offline banner */}
+        {isOffline && (
+          <div className="offline-banner">
+            <span className="offline-banner-icon">⚡</span>
+            <span>You're offline. Some features like sync, feedback, and account management require a connection.</span>
+          </div>
+        )}
+
+        {/* Beta feedback nudge — always visible during beta */}
+        {view !== "feedback" && (
+          <div className="fb-nudge">
+            <span className="fb-nudge-icon">💬</span>
+            <span className="fb-nudge-text">
+              <strong>We'd love your feedback.</strong> Share bugs, ideas, or design thoughts — every submission earns you extra usage time.
+            </span>
+            <button className="fb-nudge-btn" onClick={() => setView("feedback")}>
+              Send Feedback
+            </button>
+          </div>
+        )}
+
         {/* ── Content routing ── */}
         {isLibraryView ? (
           <div className="content-bleed" key="panel-library">
@@ -1279,12 +1358,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
             {/* Account */}
             {view === "account" && (
-              <div className="sp-root">
-                {auth.status !== "signedIn" ? (
-                  /* ── Signed out / signing in state ── */
+              auth.status !== "signedIn" ? (
+                <div className="sp-root">
                   <div className="acct-signin-page">
                     {auth.status === "signingIn" ? (
-                      /* Waiting for browser sign-in */
                       <div className="acct-signin-waiting">
                         <div className="acct-signin-spinner" />
                         <div style={{ fontSize: 18, fontWeight: 700, color: "var(--text-1)", marginBottom: 6 }}>Waiting for sign in...</div>
@@ -1292,7 +1369,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                         <button className="acct-cancel-btn" onClick={() => authCancelSignIn()}>Cancel</button>
                       </div>
                     ) : (
-                      /* Sign in prompt */
                       <>
                         <div className="acct-signin-logo">
                           <svg width="48" height="48" viewBox="0 0 20 20" fill="none">
@@ -1310,94 +1386,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                       </>
                     )}
                   </div>
-                ) : (
-                  /* ── Signed in state ── */
-                  <div className="sp-sections">
-                    {/* Profile card */}
-                    <div className="acct-profile-card">
-                      <div className="acct-avatar">
-                        {auth.profile?.avatarUrl
-                          ? <img src={auth.profile.avatarUrl} alt="" className="acct-avatar-img" />
-                          : <span className="acct-avatar-letter">{(auth.profile?.displayName || "?")[0].toUpperCase()}</span>
-                        }
-                      </div>
-                      <div className="acct-profile-info">
-                        <div className="acct-name">{auth.profile?.displayName || "Cadence User"}</div>
-                        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 4 }}>
-                          {entitlements.subscription?.isComp && (
-                            <span style={{ fontSize: 10, fontWeight: 500, color: "var(--text-3)", textTransform: "uppercase", letterSpacing: "0.06em" }}>Complimentary</span>
-                          )}
-                          <span className={`plan-badge plan-badge-${plan}`} style={{ fontSize: 10, padding: "2px 8px" }}>
-                            {(plan === "max" || plan === "friends_family") && <span style={{ marginRight: 2 }}>✦</span>}
-                            {plan === "friends_family" ? "Max" : plan.charAt(0).toUpperCase() + plan.slice(1)}
-                          </span>
-                          {entitlements.subscription && !entitlements.subscription.isComp && (
-                            <span style={{ fontSize: 10, color: "var(--text-3)" }}>
-                              · Renews {new Date(entitlements.subscription.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Subscription details */}
-                    <div className="sp-section">
-                      <h3 className="sp-section-title">Subscription</h3>
-                      <div className="acct-detail-grid">
-                        <div className="acct-detail">
-                          <div className="acct-detail-label">Plan</div>
-                          <div className="acct-detail-value">
-                            {plan === "friends_family" ? "Max — Friends & Family" : plan === "free" ? "Free" : plan.charAt(0).toUpperCase() + plan.slice(1)}
-                          </div>
-                        </div>
-                        {entitlements.subscription && (
-                          <>
-                            <div className="acct-detail">
-                              <div className="acct-detail-label">Status</div>
-                              <div className="acct-detail-value" style={{ textTransform: "capitalize" }}>
-                                <span className={`acct-status-dot ${entitlements.subscription.status === "active" ? "active" : ""}`} />
-                                {entitlements.subscription.status}
-                              </div>
-                            </div>
-                            <div className="acct-detail">
-                              <div className="acct-detail-label">Renews</div>
-                              <div className="acct-detail-value">{new Date(entitlements.subscription.currentPeriodEnd).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" })}</div>
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Manage section */}
-                    <div className="sp-section">
-                      <h3 className="sp-section-title">Manage</h3>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` }).catch(() => {})}>
-                          Devices & Transfers
-                          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
-                        </button>
-                        <button className="acct-manage-btn" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` }).catch(() => {})}>
-                          Account Settings
-                          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 3l5 5-5 5"/></svg>
-                        </button>
-                        {plan === "free" && (
-                          <button className="acct-cta-btn" style={{ marginTop: 4 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/pricing` }).catch(() => {})}>
-                            Upgrade Plan
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Sign out */}
-                    <div className="sp-section">
-                      <button className="acct-signout-btn" onClick={() => { authSignOut(); toast.info("Signed out"); }}>
-                        Sign Out
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <AccountPanel />
+              )
             )}
+
+            {/* Feedback */}
+            {view === "feedback" && <FeedbackPanel initialCategory={feedbackInitCat} />}
 
             {/* Settings */}
             {view === "settings" && (
@@ -1415,7 +1411,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {!isLibraryView && (
           <div className="app-statusbar">
             <span className="app-statusbar-context">
-              {isHealthView && scanState.status === "done" ? (
+              {isHealthView && scanState.status === "done" && view !== "library-health" ? (
                 <>
                   <span style={{ color: "rgba(74,222,128,0.75)" }}>✓ Analysis complete</span>
                   <div className="app-statusbar-divider"/>

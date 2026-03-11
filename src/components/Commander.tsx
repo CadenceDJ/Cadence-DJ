@@ -21,6 +21,7 @@ interface CommanderProps {
   onStartScan:    () => void;
   onOpenJobQueue: () => void;
   onSwitchSource?: (source: "all" | "rekordbox" | "serato") => void;
+  onReportBug?:   () => void;
 }
 
 // ── SVG Icons ─────────────────────────────────────────────────
@@ -129,10 +130,28 @@ const IconGear = () => (
     <path d="M7 1.5v1M7 11.5v1M1.5 7h1M11.5 7h1M3.2 3.2l.7.7M10.1 10.1l.7.7M10.1 3.9l.7-.7M3.2 10.8l.7-.7"/>
   </svg>
 );
+const IconUser = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="7" cy="5" r="2.5"/>
+    <path d="M2.5 12.5c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4"/>
+  </svg>
+);
+const IconChat = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M2 2h10a1 1 0 011 1v6a1 1 0 01-1 1H8l-3 2.5V10H2a1 1 0 01-1-1V3a1 1 0 011-1z"/>
+  </svg>
+);
+const IconBug = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+    <ellipse cx="7" cy="8.5" rx="3" ry="3.5"/>
+    <circle cx="7" cy="4" r="2"/>
+    <path d="M1.5 7h2M10.5 7h2M2 10.5l1.5-1M12 10.5l-1.5-1M2.5 4.5l2 1M11.5 4.5l-2 1"/>
+  </svg>
+);
 
 // ── Commander ─────────────────────────────────────────────────
 export default function Commander({
-  open, onClose, onNavigate, onStartScan, onOpenJobQueue, onSwitchSource,
+  open, onClose, onNavigate, onStartScan, onOpenJobQueue, onSwitchSource, onReportBug,
 }: CommanderProps) {
   const [query,        setQuery]        = useState("");
   const [selectedIdx,  setSelectedIdx]  = useState(0);
@@ -186,7 +205,7 @@ export default function Commander({
       action: () => { onNavigate("health-quality"); onClose(); },
     },
     {
-      id: "nav-tags",      label: "Tag Gaps",          subtitle: "Tracks with incomplete metadata",
+      id: "nav-tags",      label: "Missing Tags",          subtitle: "Tracks with incomplete metadata",
       icon: <IconTag />, iconColor: "amber", category: "Navigate",
       keywords: ["tags","metadata","missing","genre","artist","bpm"],
       action: () => { onNavigate("health-missing-tags"); onClose(); },
@@ -262,7 +281,25 @@ export default function Commander({
       keywords: ["settings","preferences","config","options"],
       action: () => { onNavigate("settings" as ActiveView); onClose(); },
     },
-  ], [onNavigate, onClose, onStartScan, onOpenJobQueue, onSwitchSource]);
+    {
+      id: "action-account", label: "Account",         subtitle: "Manage your account and plan",
+      icon: <IconUser />, iconColor: "purple", category: "Actions",
+      keywords: ["account","profile","plan","subscription","billing"],
+      action: () => { onNavigate("account" as ActiveView); onClose(); },
+    },
+    {
+      id: "action-feedback", label: "Send Feedback",  subtitle: "Share ideas or suggestions",
+      icon: <IconChat />, iconColor: "green", category: "Actions",
+      keywords: ["feedback","suggestion","idea","feature","request"],
+      action: () => { onNavigate("feedback" as ActiveView); onClose(); },
+    },
+    ...(onReportBug ? [{
+      id: "action-bug",    label: "Report Bug",       subtitle: "Report an issue (⌘⇧F)",
+      icon: <IconBug />, iconColor: "amber" as const, category: "Actions",
+      keywords: ["bug","report","issue","crash","error","problem"],
+      action: () => { onReportBug(); onClose(); },
+    }] : []),
+  ], [onNavigate, onClose, onStartScan, onOpenJobQueue, onSwitchSource, onReportBug]);
 
   // ── Filtered results ────────────────────────────────────────
   const filtered = useMemo(() => {

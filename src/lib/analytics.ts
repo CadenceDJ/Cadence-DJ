@@ -1,0 +1,42 @@
+/**
+ * Simple analytics — fire-and-forget event tracking.
+ * Events are POST'd to the API. Failures are silently ignored.
+ */
+import { API_BASE } from "../config";
+import { getAccessToken } from "../auth/authClient";
+
+interface EventPayload {
+  event: string;
+  properties?: Record<string, string | number | boolean | null>;
+}
+
+/** Track an event. Fire-and-forget — never throws. */
+export function trackEvent(event: string, properties?: Record<string, string | number | boolean | null>) {
+  _send({ event, properties }).catch(() => {});
+}
+
+async function _send(payload: EventPayload) {
+  const token = await getAccessToken().catch(() => null);
+  await fetch(`${API_BASE}/analytics/event`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({
+      ...payload,
+      appVersion: __APP_VERSION__,
+      platform: "macos",
+      timestamp: new Date().toISOString(),
+    }),
+    signal: AbortSignal.timeout(5000),
+  });
+}
+
+// Convenience: track app launch (call once on boot)
+export function trackLaunch() {
+  trackEvent("app_launch", {
+    version: __APP_VERSION__,
+    locale: navigator.language,
+  });
+}

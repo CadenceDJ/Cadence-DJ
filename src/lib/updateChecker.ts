@@ -1,9 +1,10 @@
 /**
  * Update checker — polls cadencedj.com/api/version.json for the latest release.
  *
- * Response format: { "version": "0.7.4", "url": "https://cadencedj.com/download", "notes": "..." }
+ * Response format: { "version": "0.7.5", "url": "https://cadencedj.com/download", "notes": "..." }
  */
 import { API_BASE } from "../config";
+import { compareSemver } from "./semver";
 
 export interface UpdateInfo {
   version: string;
@@ -12,19 +13,6 @@ export interface UpdateInfo {
 }
 
 const CURRENT_VERSION = __APP_VERSION__;
-
-/** Compare semver strings. Returns true if remote > current. */
-function isNewer(remote: string, current: string): boolean {
-  const r = remote.split(".").map(Number);
-  const c = current.split(".").map(Number);
-  for (let i = 0; i < Math.max(r.length, c.length); i++) {
-    const rv = r[i] ?? 0;
-    const cv = c[i] ?? 0;
-    if (rv > cv) return true;
-    if (rv < cv) return false;
-  }
-  return false;
-}
 
 /** Check for a newer version. Returns UpdateInfo if available, null otherwise. */
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
@@ -35,7 +23,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    if (data?.version && isNewer(data.version, CURRENT_VERSION)) {
+    if (data?.version && compareSemver(data.version, CURRENT_VERSION) > 0) {
       return {
         version: data.version,
         url: data.url || "https://cadencedj.com/download",

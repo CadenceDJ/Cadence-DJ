@@ -6,8 +6,12 @@ import Onboarding, { UserPreferences, DetectedLibrary } from "./Onboarding";
 import AppShell from "./AppShell";
 import Splash from "./Splash";
 import PermissionsGate from "./PermissionsGate";
-import { initAuthListener } from "./auth/authClient.ts";
+import { initAuthListener, getAccessToken } from "./auth/authClient.ts";
 import { ToastProvider } from "./components/Toast";
+import { API_BASE } from "./config.ts";
+import { checkBetaGate, type BetaGateInfo } from "./lib/betaCheck.ts";
+import { trackLaunch } from "./lib/analytics.ts";
+import { getSystemInfo } from "./lib/systemInfo.ts";
 
 /**
  * Module-level boot guard — survives React remounts (StrictMode, hide/show, etc.).
@@ -30,7 +34,7 @@ const DEFAULT_PREFS: UserPreferences = {
   importSource: "none",
 };
 
-export interface TopTrack {
+interface TopTrack {
   title:      string;
   artist:     string;
   bpm:        string;
@@ -59,25 +63,50 @@ export interface PlaylistResultRaw {
   memberships: Record<string, string[]>;
 }
 
+// ── Crash reporter — sends error + system info to feedback API ──
+async function reportCrash(error: Error, componentStack?: string) {
+  try {
+    const sysInfo = await getSystemInfo();
+    const token = await getAccessToken().catch(() => null);
+    await fetch(`${API_BASE}/feedback`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify({
+        category: "crash",
+        message: `[Auto] ${error.name}: ${error.message}\n\nStack:\n${error.stack?.slice(0, 2000) || "N/A"}\n\nComponent:\n${componentStack?.slice(0, 1000) || "N/A"}`,
+        ...sysInfo,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch { /* best-effort — don't crash the crash reporter */ }
+}
+
 // ── Error Boundary ───────────────────────────────────────
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode; resetKey?: string },
-  { hasError: boolean }
+  { hasError: boolean; reported: boolean }
 > {
   constructor(props: { children: React.ReactNode; resetKey?: string }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, reported: false };
   }
-  static getDerivedStateFromError(): { hasError: boolean } {
-    return { hasError: true };
+  static getDerivedStateFromError(): { hasError: boolean; reported: boolean } {
+    return { hasError: true, reported: false };
   }
   componentDidUpdate(prevProps: { resetKey?: string }) {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false });
+      this.setState({ hasError: false, reported: false });
     }
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error("[ErrorBoundary]", error, info.componentStack);
+    if (!this.state.reported) {
+      this.setState({ reported: true });
+      reportCrash(error, info.componentStack ?? undefined);
+    }
   }
   render() {
     if (this.state.hasError) {
@@ -88,10 +117,10 @@ class ErrorBoundary extends React.Component<
           gap: 16, padding: 32, textAlign: "center",
         }}>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong</h2>
-          <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>An unexpected error occurred.</p>
+          <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>An unexpected error occurred. A crash report has been sent automatically.</p>
           <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
             <button
-              onClick={() => this.setState({ hasError: false })}
+              onClick={() => this.setState({ hasError: false, reported: false })}
               style={{
                 padding: "10px 28px", borderRadius: 999,
                 background: "rgba(255,255,255,0.08)",
@@ -135,10 +164,14 @@ function AppInner() {
   const [sampleTracks,   setSampleTracks]   = useState<TopTrack[]>([]);
   const [preloadedTracks,    setPreloadedTracks]    = useState<RawLibraryTrack[] | null>(null);
   const [preloadedPlaylists, setPreloadedPlaylists] = useState<PlaylistResultRaw | null>(null);
+  const [betaGate, setBetaGate] = useState<BetaGateInfo | null>(null);
 
   // ── Load persisted state (runs once, doesn't affect splash) ──
   useEffect(() => {
     initAuthListener();
+    // Fire-and-forget: analytics + beta gate check
+    trackLaunch();
+    checkBetaGate().then(gate => { if (gate) setBetaGate(gate); });
     // Show window after webview has had time to paint the splash.
     // 500ms lets React mount + WKWebView composite before the window appears.
     // show_window_gentle is the single activation point (no premature focus steal).
@@ -153,15 +186,18 @@ function AppInner() {
       try {
         const p = localStorage.getItem("cadence_prefs");
         if (p) {
-          const parsed = JSON.parse(p);
-          setPrefs(parsed);
-          // Apply saved display zoom on startup
-          const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
-          const zoom = zoomMap[parsed.displaySize] || 1.0;
-          document.documentElement.style.zoom = String(zoom);
+          try {
+            const parsed = JSON.parse(p);
+            setPrefs(parsed);
+            const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
+            const zoom = zoomMap[parsed.displaySize] || 1.0;
+            document.documentElement.style.zoom = String(zoom);
+          } catch { /* corrupted prefs — use defaults */ }
         }
         const f = localStorage.getItem("cadence_top_features");
-        if (f) setTopFeatures(JSON.parse(f));
+        if (f) {
+          try { setTopFeatures(JSON.parse(f)); } catch { /* corrupted features — use defaults */ }
+        }
       } catch {}
     }
     setReady(true);
@@ -230,6 +266,8 @@ function AppInner() {
     }
     if (tracks.status === "fulfilled" && Array.isArray(tracks.value)) {
       setPreloadedTracks(tracks.value);
+      // Cache track count for system info / crash reports
+      try { localStorage.setItem("cadence_track_count", String(tracks.value.length)); } catch {}
     }
     if (playlists.status === "fulfilled" && playlists.value) {
       setPreloadedPlaylists(playlists.value);
@@ -282,6 +320,36 @@ function AppInner() {
 
   // Nothing until localStorage is read (prevents flash)
   if (!ready) return null;
+
+  // ── Beta gate — force-update screen if version is too old ──
+  if (betaGate) {
+    return (
+      <div style={{
+        display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+        height: "100vh", background: "#07070d", color: "#fff", fontFamily: "Plus Jakarta Sans, sans-serif",
+        gap: 20, padding: 48, textAlign: "center",
+      }}>
+        <div style={{ fontSize: 40, lineHeight: 1 }}>⚠</div>
+        <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Update Required</h2>
+        <p style={{ margin: 0, fontSize: 14, opacity: 0.7, maxWidth: 420, lineHeight: 1.6 }}>
+          {betaGate.message}
+        </p>
+        <p style={{ margin: 0, fontSize: 12, opacity: 0.4 }}>
+          Current: v{__APP_VERSION__} — Required: v{betaGate.minVersion}+
+        </p>
+        <button
+          onClick={() => window.open(betaGate.url, "_blank")}
+          style={{
+            padding: "12px 36px", borderRadius: 999, marginTop: 8,
+            background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
+            color: "#fff", border: "none", fontSize: 15, fontWeight: 600, cursor: "pointer",
+          }}
+        >
+          Download Update
+        </button>
+      </div>
+    );
+  }
 
   // Determine which screen to show (splash can overlap during crossfade)
   const splashOnly = showSplash && !cameFromSplash;

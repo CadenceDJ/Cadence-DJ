@@ -7049,10 +7049,10 @@ pub fn run() {
         "ENTITLEMENT_SECRET env var must be set for release builds"
     );
 
-    // P0: In release builds, panic if RB_KEY was not set at compile time
+    // P0: In release builds, verify RB_KEY was explicitly provided via env var
     #[cfg(not(debug_assertions))]
     assert!(
-        RB_KEY != "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497",
+        option_env!("RB_KEY").is_some(),
         "RB_KEY env var must be set for release builds"
     );
 

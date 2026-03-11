@@ -55,12 +55,6 @@ const SyncIcon = () => (
     <path d="M11 8.5 Q11 11 8 11 L3 11 M5 12.5 L2.5 11 L5 9.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
   </svg>
 );
-const CheckCircle = () => (
-  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-    <circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green)" strokeWidth="1.1"/>
-    <path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-);
 const WarnIcon = () => (
   <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
     <path d="M5.5 1 L10 9.5 L1 9.5 Z" stroke="var(--amber)" strokeWidth="1.1" fill="none" strokeLinejoin="round"/>

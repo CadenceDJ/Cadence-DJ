@@ -29,7 +29,7 @@ function planLabel(plan: string): string {
 // ── Component ────────────────────────────────────────────
 
 export default function AccountPanel() {
-  const { auth, signOut: authSignOut } = useAuth();
+  const { auth } = useAuth();
   const { plan, entitlements } = useEntitlements();
   const toast = useToast();
 

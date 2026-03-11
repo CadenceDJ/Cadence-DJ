@@ -4154,6 +4154,10 @@ async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, 
 async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(), String> {
     let data = tokio::fs::read(&file_path).await
         .map_err(|e| format!("Read file: {e}"))?;
+    let file_len = data.len();
+    // Log URL host for debugging (strip query params with signature)
+    let url_base = upload_url.split('?').next().unwrap_or(&upload_url);
+    eprintln!("[cloud-upload] file={file_path} size={file_len} url_base={url_base}");
     let client = reqwest::Client::new();
     let res = client.put(&upload_url)
         .header("Content-Type", "application/zip")
@@ -4163,9 +4167,12 @@ async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(),
         .map_err(|e| format!("Upload failed: {e}"))?;
     if !res.status().is_success() {
         let status = res.status();
+        let headers = format!("{:?}", res.headers());
         let body = res.text().await.unwrap_or_default();
+        eprintln!("[cloud-upload] FAILED status={status} headers={headers} body={body}");
         return Err(format!("Upload rejected ({}): {}", status, body));
     }
+    eprintln!("[cloud-upload] SUCCESS");
     Ok(())
 }
 

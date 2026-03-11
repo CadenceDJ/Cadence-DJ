@@ -70,11 +70,12 @@ export async function listCloudBackups(): Promise<CloudBackup[]> {
 /** Request a presigned upload URL. */
 export async function requestPresignedUpload(
   sizeBytes: number,
-  sources: string[]
+  sources: string[],
+  localCreatedAt?: string
 ): Promise<PresignResponse> {
   const res = await authFetch("/backup/presign", {
     method: "POST",
-    body: JSON.stringify({ sizeBytes, sources }),
+    body: JSON.stringify({ sizeBytes, sources, localCreatedAt }),
   });
   if (res.status === 403) throw new Error("Plan does not include cloud backup");
   if (res.status === 409) {
@@ -82,7 +83,9 @@ export async function requestPresignedUpload(
     throw new Error(data.error || "Storage quota exceeded");
   }
   if (!res.ok) throw new Error(`Presign failed (${res.status})`);
-  return res.json();
+  const data = await res.json();
+  console.log("[cloud-backup] presign response:", JSON.stringify({ ...data, uploadUrl: data.uploadUrl?.substring(0, 80) + "…" }));
+  return data;
 }
 
 /** Upload a file to the presigned URL (via Rust — no UI freeze). */
@@ -129,10 +132,11 @@ export async function uploadLocalBackup(
   zipPath: string,
   sizeBytes: number,
   sources: string[],
-  onProgress?: (stage: string) => void
+  onProgress?: (stage: string) => void,
+  localCreatedAt?: string
 ): Promise<string> {
   onProgress?.("Requesting upload URL…");
-  const presign = await requestPresignedUpload(sizeBytes, sources);
+  const presign = await requestPresignedUpload(sizeBytes, sources, localCreatedAt);
 
   onProgress?.("Uploading to cloud…");
   await uploadToPresignedUrl(zipPath, presign.uploadUrl);

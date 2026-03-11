@@ -262,6 +262,7 @@ export default function BackupsPanel() {
   const [logContent, setLogContent] = useState<{ id: string; text: string } | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadStage, setUploadStage] = useState("");
+  const [uploadPct, setUploadPct] = useState(0);
   const [uploadCancelled, setUploadCancelled] = useState(false);
 
   const loadBackups = useCallback(async () => {
@@ -328,34 +329,48 @@ export default function BackupsPanel() {
     setUploadCancelled(true);
     setUploading(null);
     setUploadStage("");
+    setUploadPct(0);
     toast.error("Upload cancelled");
   };
 
   const handleUploadToCloud = async (entry: BackupEntry) => {
     setUploading(entry.id);
     setUploadCancelled(false);
-    setUploadStage("Zipping backup…");
+    setUploadStage("Preparing backup…");
+    setUploadPct(5);
     // Let React render the banner before starting heavy work
     await new Promise(r => setTimeout(r, 50));
     try {
-      // Step 1: Zip the local backup
+      // Step 1: Zip the local backup (5% → 30%)
+      setUploadStage("Zipping backup…");
+      setUploadPct(10);
       const zipResult = await invoke<{ zipPath: string; sizeBytes: number }>(
         "prepare_cloud_backup",
         { backupPath: entry.path }
       );
 
       if (uploadCancelled) return;
-      setUploadStage(`Uploading ${formatSize(zipResult.sizeBytes)} to cloud…`);
 
-      // Step 2: Upload to cloud
+      // Step 2: Request presigned URL (30%)
+      setUploadStage("Requesting upload URL…");
+      setUploadPct(30);
+
+      // Step 3: Upload to cloud (30% → 90%)
       await uploadLocalBackup(
         zipResult.zipPath,
         zipResult.sizeBytes,
         [entry.kind],
-        (stage) => setUploadStage(stage)
+        (stage) => {
+          setUploadStage(stage);
+          if (stage.includes("Uploading")) setUploadPct(40);
+          else if (stage.includes("Confirming")) setUploadPct(90);
+        },
+        entry.date
       );
 
       if (uploadCancelled) return;
+      setUploadPct(100);
+      setUploadStage("Done!");
       toast.success("Backup uploaded to cloud");
       setTab("cloud");
     } catch (e) {
@@ -365,6 +380,7 @@ export default function BackupsPanel() {
     } finally {
       setUploading(null);
       setUploadStage("");
+      setUploadPct(0);
     }
   };
 
@@ -436,9 +452,14 @@ export default function BackupsPanel() {
       {/* Upload progress banner */}
       {uploading && (
         <div className="bp-upload-banner">
-          <div className="bp-upload-spinner" />
-          <span style={{ flex: 1 }}>{uploadStage}</span>
-          <button className="bp-btn bp-btn--cancel" onClick={cancelUpload}>Cancel</button>
+          <div className="bp-upload-progress-row">
+            <span className="bp-upload-stage">{uploadStage}</span>
+            <span className="bp-upload-pct">{uploadPct}%</span>
+            <button className="bp-btn bp-btn--cancel" onClick={cancelUpload}>Cancel</button>
+          </div>
+          <div className="bp-upload-bar">
+            <div className="bp-upload-bar-fill" style={{ width: `${uploadPct}%` }} />
+          </div>
         </div>
       )}
 

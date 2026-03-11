@@ -248,19 +248,27 @@
 
 /* Upload banner */
 .bp-upload-banner {
-  display: flex; align-items: center; gap: 10px;
-  padding: 10px 16px; border-radius: 8px;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 12px 16px; border-radius: 8px;
   background: rgba(102,86,178,0.08);
   border: 1px solid rgba(102,86,178,0.15);
   font-size: 12px; color: #a89edb; font-weight: 600;
   flex-shrink: 0; margin-bottom: 12px;
 }
-.bp-upload-spinner {
-  width: 14px; height: 14px;
-  border: 2px solid rgba(102,86,178,0.20);
-  border-top-color: #6656B2;
-  border-radius: 50%;
-  animation: vinylSpin 0.8s linear infinite;
+.bp-upload-progress-row {
+  display: flex; align-items: center; gap: 10px;
+}
+.bp-upload-stage { flex: 1; }
+.bp-upload-pct { font-size: 11px; opacity: 0.7; min-width: 32px; text-align: right; }
+.bp-upload-bar {
+  width: 100%; height: 4px; border-radius: 2px;
+  background: rgba(102,86,178,0.15);
+  overflow: hidden;
+}
+.bp-upload-bar-fill {
+  height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, #6656B2, #C47AAC);
+  transition: width 0.4s ease;
 }
 .bp-btn--cancel {
   padding: 3px 12px; font-size: 11px; font-weight: 600;
@@ -421,7 +429,6 @@
   border-color: rgba(80,64,160,0.12);
   color: #5040a0;
 }
-[data-theme="light"] .bp-upload-spinner {
-  border-color: rgba(80,64,160,0.15);
-  border-top-color: #5040a0;
+[data-theme="light"] .bp-upload-bar {
+  background: rgba(80,64,160,0.10);
 }

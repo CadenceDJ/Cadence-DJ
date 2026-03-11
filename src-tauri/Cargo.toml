@@ -42,3 +42,9 @@ objc = "0.2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-single-instance = "2"
+
+[profile.release]
+strip = true        # strip debug symbols from binary
+lto = true           # link-time optimization (smaller + faster)
+codegen-units = 1    # single codegen unit for better optimization
+opt-level = 3        # maximum optimization

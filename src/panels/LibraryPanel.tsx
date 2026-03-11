@@ -257,57 +257,94 @@ function Stars({ count }: { count: number }) {
   );
 }
 
-// ── Waveform renderer ─────────────────────────────────────────
-function WaveformBar({ seed, data, height = 80 }: {
+// ── Waveform renderer — mirrored, frequency-colored, zoomable ──
+function WaveformBar({ seed, data, height = 80, zoom = 1, zoomCenter = 0.5 }: {
   seed: number; data?: WaveformData | null; height?: number;
+  zoom?: number; zoomCenter?: number;
 }) {
+  // Color mapping: frequency composition → RGB
+  const freqColor = (bv: number, mv: number, hv: number) => {
+    const total = bv + mv + hv || 1;
+    const br = bv / total, mr = mv / total, hr = hv / total;
+    // Bass → deep blue/red, Mid → green/cyan, High → purple/white
+    const r = Math.min(255, Math.round(br * 200 + mr * 50 + hr * 140));
+    const g = Math.min(255, Math.round(br * 40 + mr * 200 + hr * 100));
+    const b = Math.min(255, Math.round(br * 220 + mr * 80 + hr * 255));
+    return `rgb(${r},${g},${b})`;
+  };
+
   if (data && data.bass.length > 0) {
-    const n = data.bass.length, w = 100 / n;
+    const n = data.bass.length;
+    // Zoom: compute visible range
+    const visibleFrac = 1 / zoom;
+    const halfVisible = visibleFrac / 2;
+    const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
+    const startFrac = center - halfVisible;
+    const endFrac = center + halfVisible;
+    const startIdx = Math.floor(startFrac * n);
+    const endIdx = Math.ceil(endFrac * n);
+    const visibleN = endIdx - startIdx;
+    const w = 100 / visibleN;
+
     return (
-      <svg viewBox="0 0 100 1" preserveAspectRatio="none"
+      <svg viewBox="0 0 100 2" preserveAspectRatio="none"
         style={{ width: "100%", height, display: "block" }} aria-hidden>
-        {data.bass.map((bv, i) => {
-          const mv = data.mid[i] ?? 0, hv = data.high[i] ?? 0;
-          const total = bv + mv + hv || 1;
-          const br = bv / total, mr = mv / total, hr = hv / total;
-          const r = Math.min(255, Math.round(br * 240 + mr * 70 + hr * 35));
-          const g = Math.min(255, Math.round(br * 25 + mr * 210 + hr * 130));
-          const b = Math.min(255, Math.round(br * 15 + mr * 55 + hr * 245));
+        {Array.from({ length: visibleN }, (_, vi) => {
+          const i = startIdx + vi;
+          if (i >= n) return null;
+          const bv = data.bass[i], mv = data.mid[i] ?? 0, hv = data.high[i] ?? 0;
           const amp = Math.max(bv, mv * 0.9, hv * 0.7);
-          const barH = amp * 0.9, y = (1 - barH) / 2;
-          return <rect key={i} x={i * w} y={y} width={Math.max(w * 0.8, 0.1)}
-            height={barH} fill={`rgb(${r},${g},${b})`} opacity={0.5 + amp * 0.5} />;
+          const color = freqColor(bv, mv, hv);
+          const barH = amp * 0.92;
+          const barW = Math.max(w * 0.82, 0.08);
+          const x = vi * w;
+          const opacity = 0.55 + amp * 0.45;
+          // Top half (upward from center)
+          const topY = 1 - barH;
+          // Bottom half (mirrored, slightly dimmer)
+          const botY = 1;
+          const botH = barH * 0.7;
+          return (
+            <g key={i}>
+              <rect x={x} y={topY} width={barW} height={barH} fill={color} opacity={opacity} />
+              <rect x={x} y={botY} width={barW} height={botH} fill={color} opacity={opacity * 0.45} />
+            </g>
+          );
         })}
       </svg>
     );
   }
-  // Seed-based fallback waveform
-  const numBars = 400;
+  // Seed-based fallback waveform (mirrored)
+  const numBars = 500;
   const rand = prng(seed);
-  const gen = (base: number, ps: number, as: number) =>
+  const gen = (base: number, ps: number, as2: number) =>
     Array.from({ length: numBars }, (_, i) => {
       const r = rand();
-      return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numBars) * Math.PI * (ps + r * 2)) * as));
+      return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numBars) * Math.PI * (ps + r * 2)) * as2));
     });
   const smooth = (arr: number[]) => arr.map((v, i) => {
-    const p = i > 0 ? arr[i - 1] : v, n = i < arr.length - 1 ? arr[i + 1] : v;
-    return p * 0.25 + v * 0.5 + n * 0.25;
+    const p = i > 0 ? arr[i - 1] : v, nx = i < arr.length - 1 ? arr[i + 1] : v;
+    return p * 0.25 + v * 0.5 + nx * 0.25;
   });
   const bass = smooth(gen(0.3, 1.5, 0.4)), mid = smooth(gen(0.2, 3.0, 0.3)), high = smooth(gen(0.1, 5.0, 0.25));
   const w = 100 / numBars;
   return (
-    <svg viewBox="0 0 100 1" preserveAspectRatio="none"
+    <svg viewBox="0 0 100 2" preserveAspectRatio="none"
       style={{ width: "100%", height, display: "block" }} aria-hidden>
       {bass.map((bv, i) => {
-        const mv = mid[i], hv = high[i], total = bv + mv + hv;
-        const br = bv / total, mr = mv / total, hr = hv / total;
-        const r = Math.min(255, Math.round(br * 240 + mr * 70 + hr * 35));
-        const g = Math.min(255, Math.round(br * 25 + mr * 210 + hr * 130));
-        const b = Math.min(255, Math.round(br * 15 + mr * 55 + hr * 245));
+        const mv = mid[i], hv = high[i];
         const amp = Math.max(bv, mv * 0.9, hv * 0.7);
-        const barH = amp * 0.9, y = (1 - barH) / 2;
-        return <rect key={i} x={i * w} y={y} width={Math.max(w * 0.75, 0.12)}
-          height={barH} fill={`rgb(${r},${g},${b})`} opacity={0.5 + amp * 0.5} />;
+        const color = freqColor(bv, mv, hv);
+        const barH = amp * 0.92;
+        const barW = Math.max(w * 0.78, 0.1);
+        const x = i * w;
+        const opacity = 0.55 + amp * 0.45;
+        return (
+          <g key={i}>
+            <rect x={x} y={1 - barH} width={barW} height={barH} fill={color} opacity={opacity} />
+            <rect x={x} y={1} width={barW} height={barH * 0.7} fill={color} opacity={opacity * 0.45} />
+          </g>
+        );
       })}
     </svg>
   );
@@ -684,6 +721,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const animRef  = useRef<number>(0);
   const waveClickRef = useRef<HTMLDivElement>(null);
   const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
+  const [waveZoom, setWaveZoom] = useState(1); // 1 = full track, higher = zoomed in
 
   // Real library from backend
   const [libraryTracks, setLibraryTracks] = useState<Track[]>([]);
@@ -1156,8 +1194,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const reqId = ++deckRequestRef.current;
 
     setDeck({ track, waveform: null, loading: true, playing: false, currentTime: 0 });
+    setWaveZoom(1); // reset zoom for new track
 
     if (track.file_path) {
+      if (import.meta.env.DEV) console.log("[deck] loading track:", track.file_path, "asset url:", convertFileSrc(track.file_path));
       invoke<WaveformData>("analyze_waveform", { filePath: track.file_path })
         .then(wf => {
           if (deckRequestRef.current !== reqId) return;  // stale
@@ -1167,15 +1207,35 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           if (deckRequestRef.current !== reqId) return;
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         });
-      try {
-        const audio = new Audio();
-        audio.src = convertFileSrc(track.file_path);
-        audio.preload = "auto";
-        const onEnded = () => setDeck(prev => prev ? { ...prev, playing: false, currentTime: 0 } : prev);
-        audio.addEventListener("ended", onEnded);
-        audioEndedRef.current = onEnded;
-        audioRef.current = audio;
-      } catch {}
+      // Load audio via Rust backend (reads file and returns data URL)
+      const audio = new Audio();
+      const onEnded = () => setDeck(prev => prev ? { ...prev, playing: false, currentTime: 0 } : prev);
+      audio.addEventListener("ended", onEnded);
+      audio.addEventListener("error", (ev) => {
+        if (import.meta.env.DEV) console.error("[deck] audio error:", audio.error?.code, audio.error?.message, ev);
+      });
+      audioEndedRef.current = onEnded;
+      audioRef.current = audio;
+
+      // First try asset protocol (fast, streaming), fallback to data URL
+      const assetUrl = convertFileSrc(track.file_path);
+      audio.src = assetUrl;
+      audio.preload = "auto";
+      audio.load();
+
+      // If asset protocol fails, fall back to data URL via Rust
+      audio.addEventListener("error", () => {
+        if (import.meta.env.DEV) console.log("[deck] asset protocol failed, trying data URL...");
+        invoke<string>("get_audio_data_url", { filePath: track.file_path })
+          .then(dataUrl => {
+            if (deckRequestRef.current !== reqId) return;
+            audio.src = dataUrl;
+            audio.load();
+          })
+          .catch(err => {
+            if (import.meta.env.DEV) console.error("[deck] data URL fallback failed:", err);
+          });
+      }, { once: true });
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }
@@ -1184,16 +1244,35 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const togglePlay = useCallback(() => {
     if (!deck || !audioRef.current) return;
     if (deck.playing) { audioRef.current.pause(); setDeck(prev => prev ? { ...prev, playing: false } : prev); }
-    else { audioRef.current.play().then(() => setDeck(prev => prev ? { ...prev, playing: true } : prev)).catch(() => {}); }
+    else {
+      audioRef.current.play()
+        .then(() => setDeck(prev => prev ? { ...prev, playing: true } : prev))
+        .catch(err => { if (import.meta.env.DEV) console.error("[deck] play failed:", err); });
+    }
   }, [deck]);
 
   const handleWaveformClick = useCallback((e: React.MouseEvent) => {
     if (!deck?.waveform || !audioRef.current || !waveClickRef.current) return;
     const rect = waveClickRef.current.getBoundingClientRect();
-    const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    audioRef.current.currentTime = pct * deck.waveform.duration_secs;
+    const clickPct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    // When zoomed, clickPct maps to the visible portion, not the full track
+    const visibleFrac = 1 / waveZoom;
+    const halfVisible = visibleFrac / 2;
+    const playPct = deck.waveform.duration_secs > 0 ? deck.currentTime / deck.waveform.duration_secs : 0;
+    const center = Math.max(halfVisible, Math.min(1 - halfVisible, playPct));
+    const startFrac = center - halfVisible;
+    const actualPct = startFrac + clickPct * visibleFrac;
+    audioRef.current.currentTime = Math.max(0, Math.min(deck.waveform.duration_secs, actualPct * deck.waveform.duration_secs));
     setDeck(prev => prev ? { ...prev, currentTime: audioRef.current!.currentTime } : prev);
-  }, [deck]);
+  }, [deck, waveZoom]);
+
+  const handleWaveformWheel = useCallback((e: React.WheelEvent) => {
+    e.preventDefault();
+    setWaveZoom(prev => {
+      const delta = e.deltaY < 0 ? 1.25 : 0.8; // scroll up = zoom in
+      return Math.max(1, Math.min(32, prev * delta));
+    });
+  }, []);
 
   const ejectDeck = useCallback(() => {
     if (audioRef.current) {
@@ -1204,6 +1283,32 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     cancelAnimationFrame(animRef.current);
     ++deckRequestRef.current;  // invalidate any in-flight waveform request
     setDeck(null);
+  }, []);
+
+  // Keyboard shortcuts: Cmd+A select all, Space play/pause
+  const filteredRef = useRef(filtered);
+  filteredRef.current = filtered;
+  const togglePlayRef = useRef(togglePlay);
+  togglePlayRef.current = togglePlay;
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      const meta = e.metaKey || e.ctrlKey;
+      const tag = (e.target as HTMLElement).tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (meta && e.key === "a") {
+        e.preventDefault();
+        const all = new Set(filteredRef.current.map((_, i) => i));
+        setSelectedIdx(0);
+        setSelectedIdxs(all);
+        return;
+      }
+      if (e.key === " " && !meta) {
+        e.preventDefault();
+        togglePlayRef.current();
+      }
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
   }, []);
 
   // Deck resize — drag the bar between deck and column headers
@@ -1362,11 +1467,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         });
       }
       if (res.cross_ref_warnings.length > 0) {
-        toast.error(`${res.cross_ref_warnings.length} track${res.cross_ref_warnings.length !== 1 ? "s" : ""} still referenced — not trashed`);
+        toast.error(`${res.cross_ref_warnings.length} track${res.cross_ref_warnings.length !== 1 ? "s" : ""} still referenced`, "Tracks used in other playlists were not trashed");
       } else if (res.files_trash_failed.length > 0) {
-        toast.error(`Failed to trash ${res.files_trash_failed.length} file${res.files_trash_failed.length !== 1 ? "s" : ""}`);
+        toast.error(`Failed to trash ${res.files_trash_failed.length} file${res.files_trash_failed.length !== 1 ? "s" : ""}`, "Check file permissions and try again");
       } else if (res.files_trashed.length > 0) {
-        toast.success(`${res.files_trashed.length} file${res.files_trashed.length !== 1 ? "s" : ""} moved to Trash`);
+        toast.success(`${res.files_trashed.length} file${res.files_trashed.length !== 1 ? "s" : ""} moved to Trash`, "Files can be recovered from your system Trash");
       }
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectedIdxs(new Set());
@@ -1442,65 +1547,100 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               </div>
             </div>
 
-            {/* Waveform — the most detailed beatgrid any DJ app has ever seen */}
-            <div className="lp-deck-wave" ref={waveClickRef} onClick={handleWaveformClick}>
+            {/* Waveform — mirrored, frequency-colored, zoomable beatgrid */}
+            <div className="lp-deck-wave" ref={waveClickRef} onClick={handleWaveformClick} onWheel={handleWaveformWheel}>
               {deck.loading ? (
                 <div className="lp-deck-loading">
                   <div className="lp-deck-spinner"/>
                   <span>Analyzing waveform…</span>
                 </div>
               ) : (
-                <>
-                  <WaveformBar seed={deck.track.seed} data={deck.waveform} height={80}/>
-                  {/* Playhead */}
-                  <div className="lp-deck-playhead" style={{ left: `${deckProgress * 100}%` }}/>
+                (() => {
+                  // Zoom calculations — shared by waveform, playhead, beatgrid, elapsed
+                  const visibleFrac = 1 / waveZoom;
+                  const halfVisible = visibleFrac / 2;
+                  const center = Math.max(halfVisible, Math.min(1 - halfVisible, deckProgress));
+                  const startFrac = center - halfVisible;
+                  // Map a global 0–1 position to viewport 0–100% (returns null if out of view)
+                  const toViewPct = (globalPct: number): number | null => {
+                    const rel = (globalPct - startFrac) / visibleFrac;
+                    if (rel < -0.01 || rel > 1.01) return null;
+                    return Math.max(0, Math.min(100, rel * 100));
+                  };
+                  const playheadPct = toViewPct(deckProgress);
+                  const elapsedPct = toViewPct(deckProgress);
 
-                  {/* Beat grid — multi-level hierarchy: beat → bar → phrase → section */}
-                  {deckBPM > 0 && deckDuration > 0 && (
-                    <div className="lp-deck-beatgrid">
-                      {(() => {
-                        const beatSec = 60 / deckBPM;
-                        const totalBeats = Math.floor(deckDuration / beatSec);
-                        const step = totalBeats > 400 ? Math.ceil(totalBeats / 400) : 1;
-                        const ticks = [];
-                        for (let b = 0; b < totalBeats; b += step) {
-                          const pct = (b * beatSec / deckDuration) * 100;
-                          const isSection = b % 64 === 0;
-                          const isPhrase = b % 16 === 0;
-                          const isBar = b % 4 === 0;
-                          const cls = isSection ? "lp-beat-section"
-                            : isPhrase ? "lp-beat-phrase"
-                            : isBar ? "lp-beat-bar" : "";
-                          ticks.push(<div key={b} className={`lp-beat-tick ${cls}`} style={{ left: `${pct}%` }}/>);
-                        }
-                        return ticks;
-                      })()}
-                    </div>
-                  )}
+                  return (
+                    <>
+                      <WaveformBar seed={deck.track.seed} data={deck.waveform} height={80}
+                        zoom={waveZoom} zoomCenter={deckProgress} />
 
-                  {/* Phrase markers — numbered labels at top for sections */}
-                  {deckBPM > 0 && deckDuration > 0 && (
-                    <div className="lp-deck-phrase-markers">
-                      {(() => {
-                        const beatSec = 60 / deckBPM;
-                        const totalBeats = Math.floor(deckDuration / beatSec);
-                        const markers = [];
-                        for (let b = 0; b < totalBeats; b += 16) {
-                          const pct = (b * beatSec / deckDuration) * 100;
-                          markers.push(
-                            <div key={b} className="lp-phrase-marker" style={{ left: `${pct}%` }}>
-                              {Math.floor(b / 16) + 1}
-                            </div>
-                          );
-                        }
-                        return markers;
-                      })()}
-                    </div>
-                  )}
+                      {/* Playhead */}
+                      {playheadPct != null && (
+                        <div className="lp-deck-playhead" style={{ left: `${playheadPct}%` }}/>
+                      )}
 
-                  {/* Elapsed overlay */}
-                  <div className="lp-deck-elapsed" style={{ width: `${deckProgress * 100}%` }}/>
-                </>
+                      {/* Beat grid — multi-level hierarchy: beat → bar → phrase → section */}
+                      {deckBPM > 0 && deckDuration > 0 && (
+                        <div className="lp-deck-beatgrid">
+                          {(() => {
+                            const beatSec = 60 / deckBPM;
+                            const totalBeats = Math.floor(deckDuration / beatSec);
+                            // When zoomed in, show more beat detail (don't skip beats)
+                            const maxTicks = waveZoom > 2 ? 1200 : 600;
+                            const step = totalBeats > maxTicks ? Math.ceil(totalBeats / maxTicks) : 1;
+                            const ticks = [];
+                            for (let b = 0; b < totalBeats; b += step) {
+                              const globalPct = (b * beatSec / deckDuration);
+                              const viewPct = toViewPct(globalPct);
+                              if (viewPct == null) continue;
+                              const isSection = b % 64 === 0;
+                              const isPhrase = b % 16 === 0;
+                              const isBar = b % 4 === 0;
+                              const cls = isSection ? "lp-beat-section"
+                                : isPhrase ? "lp-beat-phrase"
+                                : isBar ? "lp-beat-bar" : "";
+                              ticks.push(<div key={b} className={`lp-beat-tick ${cls}`} style={{ left: `${viewPct}%` }}/>);
+                            }
+                            return ticks;
+                          })()}
+                        </div>
+                      )}
+
+                      {/* Phrase markers — numbered labels at top for sections */}
+                      {deckBPM > 0 && deckDuration > 0 && (
+                        <div className="lp-deck-phrase-markers">
+                          {(() => {
+                            const beatSec = 60 / deckBPM;
+                            const totalBeats = Math.floor(deckDuration / beatSec);
+                            const markers = [];
+                            for (let b = 0; b < totalBeats; b += 16) {
+                              const globalPct = (b * beatSec / deckDuration);
+                              const viewPct = toViewPct(globalPct);
+                              if (viewPct == null) continue;
+                              markers.push(
+                                <div key={b} className="lp-phrase-marker" style={{ left: `${viewPct}%` }}>
+                                  {Math.floor(b / 16) + 1}
+                                </div>
+                              );
+                            }
+                            return markers;
+                          })()}
+                        </div>
+                      )}
+
+                      {/* Elapsed overlay */}
+                      {elapsedPct != null && (
+                        <div className="lp-deck-elapsed" style={{ width: `${elapsedPct}%` }}/>
+                      )}
+
+                      {/* Zoom indicator */}
+                      {waveZoom > 1.05 && (
+                        <div className="lp-deck-zoom-badge">{waveZoom.toFixed(1)}x</div>
+                      )}
+                    </>
+                  );
+                })()
               )}
             </div>
           </>
@@ -1575,7 +1715,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     }
                   }}
                   onContextMenu={(e) => { e.preventDefault(); setSelectedIdx(i); if (!selectedIdxs.has(i)) setSelectedIdxs(new Set([i])); setCtxMenu({ x: e.clientX, y: e.clientY, track: t, idx: i }); }}
-                  onDoubleClick={() => setInfoTrack(t)}
+                  onDoubleClick={() => loadTrackIntoDeck(t)}
                   draggable
                   onDragStart={e => handleRowDragStart(e, t)}
                 >
@@ -1791,9 +1931,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 }
                 if (sources.size > 0) {
                   setPendingPublish({ paths, edits, sources });
-                  toast.success(`Updated tags on ${res.succeeded} file${res.succeeded !== 1 ? "s" : ""} — Publish to sync with DJ libraries`);
+                  toast.success(`Updated tags on ${res.succeeded} file${res.succeeded !== 1 ? "s" : ""}`, "Publish to sync changes with your DJ libraries");
                 } else {
-                  toast.success(`Updated tags on ${res.succeeded} file${res.succeeded !== 1 ? "s" : ""}`);
+                  toast.success(`Updated tags on ${res.succeeded} file${res.succeeded !== 1 ? "s" : ""}`, "Metadata written to audio files");
                 }
                 // Update in-memory state
                 const pathSet = new Set(paths);
@@ -1852,15 +1992,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     const rbOk = results[0].status === "fulfilled" ? results[0].value : null;
                     const srOk = results[1].status === "fulfilled" ? results[1].value : null;
                     if (rbOk && srOk) {
-                      toast.success(`Published to Rekordbox (${rbOk.updated}) & Serato (${srOk.updated})`);
+                      toast.success("Published to both libraries", `Rekordbox: ${rbOk.updated} tracks, Serato: ${srOk.updated} tracks`);
                     } else {
-                      if (rbOk) toast.success(`Published to Rekordbox (${rbOk.updated})`);
-                      if (srOk) toast.success(`Published to Serato (${srOk.updated})`);
+                      if (rbOk) toast.success("Published to rekordbox", `${rbOk.updated} track${rbOk.updated !== 1 ? "s" : ""} updated in rekordbox database`);
+                      if (srOk) toast.success("Published to Serato", `${srOk.updated} track${srOk.updated !== 1 ? "s" : ""} updated in Serato database`);
                     }
-                    if (results[0].status === "rejected") toast.error(`Rekordbox: ${results[0].reason}`);
-                    if (results[1].status === "rejected") toast.error(`Serato: ${results[1].reason}`);
-                    if (rbOk?.errors.length) toast.error(`RB: ${rbOk.errors[0]}`);
-                    if (srOk?.errors.length) toast.error(`SR: ${srOk.errors[0]}`);
+                    if (results[0].status === "rejected") toast.error("rekordbox publish failed", String(results[0].reason));
+                    if (results[1].status === "rejected") toast.error("Serato publish failed", String(results[1].reason));
+                    if (rbOk?.errors.length) toast.error("rekordbox errors", rbOk.errors[0]);
+                    if (srOk?.errors.length) toast.error("Serato errors", srOk.errors[0]);
                     setPendingPublish(null);
                     } finally { setPublishing(false); }
                   }}>
@@ -1874,11 +2014,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
                         "publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
                       );
-                      if (res.updated > 0) toast.success(`Published to Rekordbox (${res.updated} track${res.updated !== 1 ? "s" : ""})`);
-                      if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found in Rekordbox`);
-                      if (res.errors.length > 0) toast.error(res.errors[0]);
+                      if (res.updated > 0) toast.success("Published to rekordbox", `${res.updated} track${res.updated !== 1 ? "s" : ""} updated in rekordbox database`);
+                      if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found`, "Tracks may have been moved or renamed in rekordbox");
+                      if (res.errors.length > 0) toast.error("rekordbox error", res.errors[0]);
                     } catch (e: unknown) {
-                      toast.error(`Rekordbox publish failed: ${e instanceof Error ? e.message : String(e)}`);
+                      toast.error("rekordbox publish failed", e instanceof Error ? e.message : String(e));
                     } finally { setPublishing(false); }
                     setPendingPublish(prev => {
                       if (!prev) return null;
@@ -1897,11 +2037,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
                         "publish_tags_to_serato", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
                       );
-                      if (res.updated > 0) toast.success(`Published to Serato (${res.updated} track${res.updated !== 1 ? "s" : ""})`);
-                      if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found in Serato`);
-                      if (res.errors.length > 0) toast.error(res.errors[0]);
+                      if (res.updated > 0) toast.success("Published to Serato", `${res.updated} track${res.updated !== 1 ? "s" : ""} updated in Serato database`);
+                      if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found`, "Tracks may have been moved or renamed in Serato");
+                      if (res.errors.length > 0) toast.error("Serato error", res.errors[0]);
                     } catch (e: unknown) {
-                      toast.error(`Serato publish failed: ${e instanceof Error ? e.message : String(e)}`);
+                      toast.error("Serato publish failed", e instanceof Error ? e.message : String(e));
                     } finally { setPublishing(false); }
                     setPendingPublish(prev => {
                       if (!prev) return null;

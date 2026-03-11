@@ -3243,7 +3243,7 @@ fn parse_bpm_or_num(s: &str) -> f64 {
 //  WAVEFORM ANALYSIS — real audio FFT → bass/mid/high bands
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct WaveformData {
     pub bass: Vec<f32>,
     pub mid: Vec<f32>,
@@ -3251,12 +3251,62 @@ pub struct WaveformData {
     pub duration_secs: f32,
 }
 
+/// Cache dir for waveform analysis: ~/Library/Application Support/Cadence/waveforms/
+fn waveform_cache_dir() -> Option<std::path::PathBuf> {
+    let home = std::env::var("HOME").ok()?;
+    Some(std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence/waveforms", home)))
+}
+
+/// Build a cache key from file path + modification time
+fn waveform_cache_key(file_path: &str) -> Option<(std::path::PathBuf, String)> {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+
+    let cache_dir = waveform_cache_dir()?;
+    let meta = std::fs::metadata(file_path).ok()?;
+    let mtime = meta.modified().ok()?
+        .duration_since(std::time::UNIX_EPOCH).ok()?
+        .as_secs();
+
+    let mut hasher = DefaultHasher::new();
+    file_path.hash(&mut hasher);
+    mtime.hash(&mut hasher);
+    let hash = hasher.finish();
+
+    Some((cache_dir, format!("{:016x}.json", hash)))
+}
+
+fn load_cached_waveform(file_path: &str) -> Option<WaveformData> {
+    let (dir, key) = waveform_cache_key(file_path)?;
+    let cache_path = dir.join(&key);
+    let data = std::fs::read(&cache_path).ok()?;
+    serde_json::from_slice(&data).ok()
+}
+
+fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
+    if let Some((dir, key)) = waveform_cache_key(file_path) {
+        let _ = std::fs::create_dir_all(&dir);
+        if let Ok(json) = serde_json::to_vec(wf) {
+            let _ = std::fs::write(dir.join(&key), json);
+        }
+    }
+}
+
 #[tauri::command]
 async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
-    // Run heavy FFT work on a background thread so the UI doesn't freeze
-    tauri::async_runtime::spawn_blocking(move || analyze_waveform_sync(&file_path))
-        .await
-        .map_err(|e| format!("Task join error: {}", e))?
+    tauri::async_runtime::spawn_blocking(move || {
+        // Check cache first
+        if let Some(cached) = load_cached_waveform(&file_path) {
+            return Ok(cached);
+        }
+        // Analyze from scratch
+        let wf = analyze_waveform_sync(&file_path)?;
+        // Save to cache for next time
+        save_cached_waveform(&file_path, &wf);
+        Ok(wf)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
 }
 
 fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
@@ -3331,24 +3381,25 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 
     let duration_secs = mono_samples.len() as f32 / sample_rate;
 
-    // FFT analysis: split into ~500 slices, analyze each
-    let target_slices = 500usize;
-    let fft_size = 2048usize;
-    let hop = (mono_samples.len() / target_slices).max(fft_size / 2);
-    let actual_slices = (mono_samples.len() / hop).min(2000);
+    // High-resolution FFT analysis: ~1200 slices for detailed waveform
+    let target_slices = 1200usize;
+    let fft_size = 4096usize; // 4096 for superior frequency resolution
+    let hop = (mono_samples.len() / target_slices).max(fft_size / 4);
+    let actual_slices = (mono_samples.len() / hop).min(3000);
 
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(fft_size);
 
-    // Hann window
+    // Hann window — pre-computed for performance
     let window: Vec<f32> = (0..fft_size)
         .map(|i| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / fft_size as f32).cos()))
         .collect();
 
-    // Frequency bin boundaries
+    // Frequency bin boundaries (more precise with 4096 FFT)
     let bin_hz = sample_rate / fft_size as f32;
-    let bass_end = (250.0 / bin_hz).ceil() as usize; // 0–250 Hz
-    let mid_end = (4000.0 / bin_hz).ceil() as usize; // 250–4000 Hz
+    let sub_end = (60.0 / bin_hz).ceil() as usize;   // 0–60 Hz (sub-bass)
+    let bass_end = (250.0 / bin_hz).ceil() as usize;  // 60–250 Hz (bass)
+    let mid_end = (4000.0 / bin_hz).ceil() as usize;  // 250–4000 Hz (mids)
     let nyquist = fft_size / 2;
 
     let mut bass_out = Vec::with_capacity(actual_slices);
@@ -3373,40 +3424,39 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 
         fft.process(&mut buf);
 
-        // Compute magnitude for each band
-        let bass_energy: f32 = buf[0..bass_end.min(nyquist)]
-            .iter()
-            .map(|c| c.norm())
-            .sum::<f32>()
-            / bass_end.max(1) as f32;
-        let mid_energy: f32 = buf[bass_end.min(nyquist)..mid_end.min(nyquist)]
-            .iter()
-            .map(|c| c.norm())
-            .sum::<f32>()
-            / (mid_end - bass_end).max(1) as f32;
-        let high_energy: f32 = buf[mid_end.min(nyquist)..nyquist]
-            .iter()
-            .map(|c| c.norm())
-            .sum::<f32>()
-            / (nyquist - mid_end).max(1) as f32;
+        // RMS energy per band — perceptually more accurate than mean magnitude
+        let rms = |slice: &[Complex<f32>]| -> f32 {
+            if slice.is_empty() { return 0.0; }
+            (slice.iter().map(|c| c.norm_sqr()).sum::<f32>() / slice.len() as f32).sqrt()
+        };
 
-        bass_out.push(bass_energy);
+        // Combine sub-bass + bass into one bass band (weighted to emphasize kick drums)
+        let sub_energy = rms(&buf[0..sub_end.min(nyquist)]);
+        let bass_energy = rms(&buf[sub_end.min(nyquist)..bass_end.min(nyquist)]);
+        let combined_bass = sub_energy * 0.6 + bass_energy * 0.4; // weight sub-bass slightly more
+
+        let mid_energy = rms(&buf[bass_end.min(nyquist)..mid_end.min(nyquist)]);
+        let high_energy = rms(&buf[mid_end.min(nyquist)..nyquist]);
+
+        bass_out.push(combined_bass);
         mid_out.push(mid_energy);
         high_out.push(high_energy);
     }
 
-    // Normalize each band to 0.0–1.0
-    fn normalize(v: &mut Vec<f32>) {
-        let max = v.iter().cloned().fold(0.0_f32, f32::max);
-        if max > 0.0 {
-            for x in v.iter_mut() {
-                *x /= max;
-            }
+    // Percentile normalization: use 99th percentile instead of max to avoid
+    // one loud transient flattening the entire waveform
+    fn normalize_percentile(v: &mut Vec<f32>) {
+        let mut sorted: Vec<f32> = v.clone();
+        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let p99_idx = ((sorted.len() as f32) * 0.99) as usize;
+        let ceiling = sorted.get(p99_idx).copied().unwrap_or(1.0).max(1e-6);
+        for x in v.iter_mut() {
+            *x = (*x / ceiling).min(1.0);
         }
     }
-    normalize(&mut bass_out);
-    normalize(&mut mid_out);
-    normalize(&mut high_out);
+    normalize_percentile(&mut bass_out);
+    normalize_percentile(&mut mid_out);
+    normalize_percentile(&mut high_out);
 
     Ok(WaveformData {
         bass: bass_out,
@@ -3414,6 +3464,31 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
         high: high_out,
         duration_secs,
     })
+}
+
+// ─────────────────────────────────────────────────────────────
+//  AUDIO DATA URL — read audio file as base64 data URL for playback
+// ─────────────────────────────────────────────────────────────
+
+#[tauri::command]
+async fn get_audio_data_url(file_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let data = std::fs::read(&file_path)
+            .map_err(|e| format!("Cannot read audio file: {}", e))?;
+        let mime = match file_path.rsplit('.').next().map(|e| e.to_lowercase()).as_deref() {
+            Some("mp3") => "audio/mpeg",
+            Some("m4a") | Some("aac") => "audio/mp4",
+            Some("flac") => "audio/flac",
+            Some("wav") => "audio/wav",
+            Some("aiff") | Some("aif") => "audio/aiff",
+            Some("ogg") => "audio/ogg",
+            _ => "application/octet-stream",
+        };
+        let b64 = base64::Engine::encode(&URL_SAFE_NO_PAD, &data);
+        Ok(format!("data:{};base64,{}", mime, b64))
+    })
+    .await
+    .map_err(|e| format!("Task error: {}", e))?
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -7040,6 +7115,7 @@ pub fn run() {
             list_playlists,
             get_playlist_membership,
             analyze_waveform,
+            get_audio_data_url,
             remove_serato_track_refs,
             remove_rekordbox_track_refs,
             check_cross_references,

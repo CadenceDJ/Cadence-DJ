@@ -102,7 +102,7 @@ class ErrorBoundary extends React.Component<
     }
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error("[ErrorBoundary]", error, info.componentStack);
+    if (import.meta.env.DEV) console.error("[ErrorBoundary]", error, info.componentStack);
     if (!this.state.reported) {
       this.setState({ reported: true });
       reportCrash(error, info.componentStack ?? undefined);

@@ -18,7 +18,7 @@ import BackupsPanel from "./panels/BackupsPanel";
 import SettingsPanel from "./panels/SettingsPanel";
 import FeedbackPanel from "./panels/FeedbackPanel";
 import AccountPanel from "./panels/AccountPanel";
-import { useToast } from "./components/Toast";
+import { useToast, NotificationBell } from "./components/Toast";
 import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
 import TooltipSystem from "./components/TooltipSystem";
@@ -561,7 +561,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   useEffect(() => {
     if (prevAuthStatus.current !== "signedIn" && auth.status === "signedIn") {
       const name = auth.profile?.displayName || "DJ";
-      toast.success(`Welcome Back, ${name}!`);
+      toast.success(`Welcome Back, ${name}!`, "Your account is connected and ready");
       setView("account");
     }
     prevAuthStatus.current = auth.status;
@@ -630,7 +630,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       const msg = err instanceof Error ? err.message : String(err);
       if (import.meta.env.DEV) console.error("Health scan failed:", msg);
       setScanState({ status: "idle", progress: 0, phase: msg });
-      toast.error(`Scan failed: ${msg}`);
+      toast.error("Library scan failed", msg);
     } finally {
       isScanningRef.current = false;
       unlisten();
@@ -656,7 +656,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       const inInput = target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable;
 
       // Let standard edit shortcuts pass through to native/WebView handling
-      if (meta && inInput && ["a", "c", "v", "x", "z"].includes(e.key)) return;
+      if (meta && inInput && ["c", "v", "x", "z"].includes(e.key)) return;
+      // Cmd+A in inputs — pass through for native select-all
+      if (meta && inInput && e.key === "a") return;
 
       // Cmd+K — Quick Jump (always)
       if (meta && e.key === "k") {
@@ -1081,6 +1083,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             invoke("toggle_maximize").catch(() => {});
           }}>
           <span className="topbar-title">{viewTitle}</span>
+          {!isLibraryView && <div style={{ flex: 1 }} />}
 
           {/* Search — only shown on library/track views */}
           {isLibraryView && (
@@ -1266,6 +1269,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
           </div>
 
+          <NotificationBell />
 
         </header>
 
@@ -1507,9 +1511,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     source: node.source, playlistId: node.id,
                     playlistName: node.name, format: "m3u",
                   });
-                  toast.success(`Exported to ${path.split("/").pop()}`);
+                  toast.success(`Exported "${node.name}"`, `Saved as ${path.split("/").pop()}`);
                 } catch (e: unknown) {
-                  if (!String(e).includes("cancelled")) toast.error(String(e));
+                  if (!String(e).includes("cancelled")) toast.error("Export failed", String(e));
                 }
               }}>
                 Export as M3U
@@ -1522,9 +1526,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     source: node.source, playlistId: node.id,
                     playlistName: node.name, format: "csv",
                   });
-                  toast.success(`Exported to ${path.split("/").pop()}`);
+                  toast.success(`Exported "${node.name}"`, `Saved as ${path.split("/").pop()}`);
                 } catch (e: unknown) {
-                  if (!String(e).includes("cancelled")) toast.error(String(e));
+                  if (!String(e).includes("cancelled")) toast.error("Export failed", String(e));
                 }
               }}>
                 Export as CSV

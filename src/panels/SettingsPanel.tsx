@@ -207,7 +207,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
     setClearing(true);
     try {
       await invoke("clear_cache");
-      toast.success("Cache cleared successfully");
+      toast.success("Cache cleared", "Temporary data and scan cache removed");
     } catch {
       // clear_cache may not exist yet — clear localStorage as fallback
       try {

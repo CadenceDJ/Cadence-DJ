@@ -179,6 +179,16 @@
   border: 1px solid rgba(216,92,116,0.12);
 }
 
+/* ── Zoom badge ───────────────────────────────────────── */
+.lp-deck-zoom-badge {
+  position: absolute; bottom: 4px; right: 6px;
+  font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.35);
+  background: rgba(0,0,0,0.5); padding: 1px 6px;
+  border-radius: 4px; z-index: 5; pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.3px;
+}
+
 /* ── Column header bar wrapper ────────────────────────── */
 .lp-header-bar {
   display: flex; align-items: stretch; flex-shrink: 0;

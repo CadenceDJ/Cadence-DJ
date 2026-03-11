@@ -29,10 +29,10 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://*.cadencedj.com https://accounts.spotify.com https://api.spotify.com; img-src 'self' asset: https: data:; media-src 'self' asset: https:; script-src 'self'",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://*.cadencedj.com https://accounts.spotify.com https://api.spotify.com; img-src 'self' asset: http://asset.localhost https: data:; media-src 'self' asset: http://asset.localhost https:; script-src 'self'",
       "assetProtocol": {
         "scope": {
-          "allow": ["$HOME/Music/**", "$HOME/Library/Pioneer/**", "$HOME/Library/Application Support/Cadence/**", "/Volumes/**"]
+          "allow": ["$HOME/**", "/Volumes/**"]
         }
       }
     }

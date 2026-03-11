@@ -124,10 +124,10 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
       await deleteCloudBackup(id);
       setCloudBackups(prev => prev.filter(b => b.id !== id));
       setConfirmDelete(null);
-      toast.success("Cloud backup deleted");
+      toast.success("Cloud backup deleted", "Storage quota has been updated");
       loadCloud(); // refresh quota
     } catch (e) {
-      toast.error(`Delete failed: ${e}`);
+      toast.error("Failed to delete cloud backup", String(e));
     }
   };
 
@@ -137,9 +137,9 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
       const url = await getDownloadUrl(backup.id);
       // Open in browser for download
       window.open(url, "_blank");
-      toast.success("Download started");
+      toast.success("Cloud backup downloading", `${backup.sources.join(", ")} — ${formatSize(backup.sizeBytes)}`);
     } catch (e) {
-      toast.error(`Download failed: ${e}`);
+      toast.error("Download failed", String(e));
     } finally {
       setDownloading(null);
     }
@@ -330,12 +330,13 @@ export default function BackupsPanel() {
       const cmd = entry.kind === "serato" ? "restore_serato_backup" : "restore_rekordbox_backup";
       const result = await invoke<{ restored: string[]; errors: string[] }>(cmd, { backupDir: entry.path });
       if (result.errors.length > 0) {
-        toast.error(`Restore completed with errors: ${result.errors.join(", ")}`);
+        toast.error("Restore completed with errors", result.errors.join(", "));
       } else {
-        toast.success(`Restored ${result.restored.length} file${result.restored.length !== 1 ? "s" : ""} from ${entry.kind} backup`);
+        const src = entry.kind === "rekordbox" ? "rekordbox" : "Serato";
+        toast.success(`Restored from ${src} backup`, `${result.restored.length} file${result.restored.length !== 1 ? "s" : ""} restored successfully`);
       }
     } catch (e) {
-      toast.error(`Restore failed: ${e}`);
+      toast.error("Restore failed", String(e));
     } finally {
       setRestoring(null);
     }
@@ -346,9 +347,9 @@ export default function BackupsPanel() {
       await invoke("delete_backup", { path: entry.path });
       setBackups(prev => prev.filter(b => b.id !== entry.id));
       setConfirmDelete(null);
-      toast.success("Backup deleted");
+      toast.success("Local backup deleted", `${entry.kind} backup removed`);
     } catch (e) {
-      toast.error(`Delete failed: ${e}`);
+      toast.error("Failed to delete backup", String(e));
     }
   };
 
@@ -375,7 +376,7 @@ export default function BackupsPanel() {
     setUploading(null);
     setUploadStage("");
     setUploadPct(0);
-    toast.error("Upload cancelled");
+    toast.error("Upload cancelled", "Cloud backup was not saved");
   };
 
   const handleUploadToCloud = async (entry: BackupEntry) => {
@@ -416,11 +417,11 @@ export default function BackupsPanel() {
       if (uploadCancelled) return;
       setUploadPct(100);
       setUploadStage("Done!");
-      toast.success("Backup uploaded to cloud");
+      toast.success("Backup uploaded to cloud", `${entry.kind} backup synced successfully`);
       setTab("cloud");
     } catch (e) {
       if (!uploadCancelled) {
-        toast.error(`Upload failed: ${e instanceof Error ? e.message : e}`);
+        toast.error("Cloud upload failed", e instanceof Error ? e.message : String(e));
       }
     } finally {
       setUploading(null);
@@ -469,7 +470,7 @@ export default function BackupsPanel() {
     }
     setConfirmCleanup(false);
     setCleaning(false);
-    toast.success(`Cleaned up ${deleted} old backup${deleted !== 1 ? "s" : ""}, freed ${formatSize(cleanupBytes)}`);
+    toast.success(`Cleaned up ${deleted} old backup${deleted !== 1 ? "s" : ""}`, `Freed ${formatSize(cleanupBytes)} of local storage`);
     loadBackups();
   };
 

@@ -120,7 +120,7 @@ export default function AccountPanel() {
         toast.error(data.error || "Failed to save profile.");
         return;
       }
-      toast.success("Profile updated.");
+      toast.success("Profile updated", "Your account details have been saved");
       setProfileEditing(false);
     } catch {
       toast.error("Failed to save profile.");
@@ -146,7 +146,7 @@ export default function AccountPanel() {
         toast.error(data.error || "Failed to change password.");
         return;
       }
-      toast.success("Password updated.");
+      toast.success("Password updated", "Your new password is now active");
       setPwCurrent(""); setPwNew(""); setPwConfirm("");
       setPwExpanded(false);
       setProfileHasPassword(true);

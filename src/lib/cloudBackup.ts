@@ -84,7 +84,7 @@ export async function requestPresignedUpload(
   }
   if (!res.ok) throw new Error(`Presign failed (${res.status})`);
   const data = await res.json();
-  console.log("[cloud-backup] presign response:", JSON.stringify({ ...data, uploadUrl: data.uploadUrl?.substring(0, 80) + "…" }));
+  if (import.meta.env.DEV) console.log("[cloud-backup] presign response:", JSON.stringify({ ...data, uploadUrl: data.uploadUrl?.substring(0, 80) + "…" }));
   return data;
 }
 

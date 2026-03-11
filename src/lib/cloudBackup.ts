@@ -85,17 +85,13 @@ export async function requestPresignedUpload(
   return res.json();
 }
 
-/** Upload a file to the presigned URL. */
+/** Upload a file to the presigned URL (via Rust — no UI freeze). */
 export async function uploadToPresignedUrl(
-  uploadUrl: string,
-  data: Uint8Array
+  filePath: string,
+  uploadUrl: string
 ): Promise<void> {
-  const res = await fetch(uploadUrl, {
-    method: "PUT",
-    headers: { "Content-Type": "application/zip" },
-    body: data.buffer as ArrayBuffer,
-  });
-  if (!res.ok) throw new Error(`Upload failed (${res.status})`);
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("upload_file_to_url", { filePath, uploadUrl });
 }
 
 /** Mark a backup as complete after successful upload. */
@@ -138,20 +134,15 @@ export async function uploadLocalBackup(
   onProgress?.("Requesting upload URL…");
   const presign = await requestPresignedUpload(sizeBytes, sources);
 
-  onProgress?.("Reading backup file…");
-  // Read the zip file bytes via dynamic import of Tauri fs
-  const { invoke } = await import("@tauri-apps/api/core");
-  const base64Data = await invoke<string>("read_file_base64", { path: zipPath });
-  const binary = Uint8Array.from(atob(base64Data), c => c.charCodeAt(0));
-
   onProgress?.("Uploading to cloud…");
-  await uploadToPresignedUrl(presign.uploadUrl, binary);
+  await uploadToPresignedUrl(zipPath, presign.uploadUrl);
 
   onProgress?.("Confirming…");
   await confirmUpload(presign.backupId);
 
   // Clean up the temporary zip
   try {
+    const { invoke } = await import("@tauri-apps/api/core");
     await invoke("delete_temp_file", { path: zipPath });
   } catch { /* best-effort */ }
 

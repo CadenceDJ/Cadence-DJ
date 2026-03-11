@@ -262,6 +262,7 @@ export default function BackupsPanel() {
   const [logContent, setLogContent] = useState<{ id: string; text: string } | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadStage, setUploadStage] = useState("");
+  const [uploadCancelled, setUploadCancelled] = useState(false);
 
   const loadBackups = useCallback(async () => {
     setLoading(true);
@@ -323,15 +324,28 @@ export default function BackupsPanel() {
     }
   };
 
+  const cancelUpload = () => {
+    setUploadCancelled(true);
+    setUploading(null);
+    setUploadStage("");
+    toast.error("Upload cancelled");
+  };
+
   const handleUploadToCloud = async (entry: BackupEntry) => {
     setUploading(entry.id);
-    setUploadStage("Preparing backup…");
+    setUploadCancelled(false);
+    setUploadStage("Zipping backup…");
+    // Let React render the banner before starting heavy work
+    await new Promise(r => setTimeout(r, 50));
     try {
       // Step 1: Zip the local backup
       const zipResult = await invoke<{ zipPath: string; sizeBytes: number }>(
         "prepare_cloud_backup",
         { backupPath: entry.path }
       );
+
+      if (uploadCancelled) return;
+      setUploadStage(`Uploading ${formatSize(zipResult.sizeBytes)} to cloud…`);
 
       // Step 2: Upload to cloud
       await uploadLocalBackup(
@@ -341,11 +355,13 @@ export default function BackupsPanel() {
         (stage) => setUploadStage(stage)
       );
 
+      if (uploadCancelled) return;
       toast.success("Backup uploaded to cloud");
-      // Switch to cloud tab to see the new backup
       setTab("cloud");
     } catch (e) {
-      toast.error(`Upload failed: ${e instanceof Error ? e.message : e}`);
+      if (!uploadCancelled) {
+        toast.error(`Upload failed: ${e instanceof Error ? e.message : e}`);
+      }
     } finally {
       setUploading(null);
       setUploadStage("");
@@ -421,7 +437,8 @@ export default function BackupsPanel() {
       {uploading && (
         <div className="bp-upload-banner">
           <div className="bp-upload-spinner" />
-          <span>{uploadStage}</span>
+          <span style={{ flex: 1 }}>{uploadStage}</span>
+          <button className="bp-btn bp-btn--cancel" onClick={cancelUpload}>Cancel</button>
         </div>
       )}
 

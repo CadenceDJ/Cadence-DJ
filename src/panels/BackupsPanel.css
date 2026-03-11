@@ -262,6 +262,18 @@
   border-radius: 50%;
   animation: vinylSpin 0.8s linear infinite;
 }
+.bp-btn--cancel {
+  padding: 3px 12px; font-size: 11px; font-weight: 600;
+  border-radius: 6px; border: 1px solid rgba(102,86,178,0.20);
+  background: rgba(102,86,178,0.10);
+  color: rgba(255,255,255,0.6); cursor: pointer;
+  font-family: var(--font); transition: all 0.15s;
+}
+.bp-btn--cancel:hover {
+  background: rgba(239,68,68,0.12);
+  border-color: rgba(239,68,68,0.25);
+  color: #f87171;
+}
 @keyframes vinylSpin { to { transform: rotate(360deg); } }
 
 /* Expanded log */

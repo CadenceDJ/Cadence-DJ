@@ -4080,76 +4080,93 @@ fn delete_backup(path: String) -> Result<(), String> {
 /// Zip a local backup directory into a temporary .zip file.
 /// Returns { "zipPath": "/tmp/...", "sizeBytes": 12345 }
 #[tauri::command]
-fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, String> {
-    let src = std::path::Path::new(&backup_path);
-    if !src.exists() {
-        return Err("Backup not found".into());
-    }
-    // Safety: must be inside Backups directory
-    let home = std::env::var("HOME").unwrap_or_default();
-    let expected_prefix = format!("{}/Music/Cadence/Backups", home);
-    let canonical = src.canonicalize().map_err(|e| format!("Cannot resolve: {e}"))?;
-    if let Ok(prefix) = std::path::Path::new(&expected_prefix).canonicalize() {
-        if !canonical.starts_with(&prefix) {
-            return Err("Path outside Backups directory".into());
+async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, String> {
+    // Run all blocking I/O on a background thread
+    tokio::task::spawn_blocking(move || {
+        let src = std::path::Path::new(&backup_path);
+        if !src.exists() {
+            return Err("Backup not found".into());
         }
-    }
-
-    let tmp_dir = format!("{}/Music/Cadence/.cloud-tmp", home);
-    let _ = std::fs::create_dir_all(&tmp_dir);
-    let zip_name = format!("cloud-{}.zip", chrono::Local::now().format("%Y%m%d-%H%M%S"));
-    let zip_path = format!("{}/{}", tmp_dir, zip_name);
-
-    let file = std::fs::File::create(&zip_path)
-        .map_err(|e| format!("Create zip: {e}"))?;
-    let mut writer = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-
-    if src.is_dir() {
-        for entry in walkdir::WalkDir::new(src).into_iter().flatten() {
-            let path = entry.path();
-            let rel = path.strip_prefix(src).unwrap_or(path);
-            let rel_str = rel.to_string_lossy().to_string();
-            if rel_str.is_empty() { continue; }
-            if path.is_dir() {
-                writer.add_directory(&rel_str, options)
-                    .map_err(|e| format!("Zip dir: {e}"))?;
-            } else {
-                writer.start_file(&rel_str, options)
-                    .map_err(|e| format!("Zip start: {e}"))?;
-                let data = std::fs::read(path).map_err(|e| format!("Read: {e}"))?;
-                use std::io::Write;
-                writer.write_all(&data).map_err(|e| format!("Zip write: {e}"))?;
+        let home = std::env::var("HOME").unwrap_or_default();
+        let expected_prefix = format!("{}/Music/Cadence/Backups", home);
+        let canonical = src.canonicalize().map_err(|e| format!("Cannot resolve: {e}"))?;
+        if let Ok(prefix) = std::path::Path::new(&expected_prefix).canonicalize() {
+            if !canonical.starts_with(&prefix) {
+                return Err("Path outside Backups directory".into());
             }
         }
-    } else {
-        // Single file backup (snapshot JSON)
-        let fname = src.file_name().unwrap_or_default().to_string_lossy().to_string();
-        writer.start_file(&fname, options)
-            .map_err(|e| format!("Zip start: {e}"))?;
-        let data = std::fs::read(src).map_err(|e| format!("Read: {e}"))?;
-        use std::io::Write;
-        writer.write_all(&data).map_err(|e| format!("Zip write: {e}"))?;
-    }
 
-    writer.finish().map_err(|e| format!("Zip finish: {e}"))?;
+        let tmp_dir = format!("{}/Music/Cadence/.cloud-tmp", home);
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let zip_name = format!("cloud-{}.zip", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+        let zip_path = format!("{}/{}", tmp_dir, zip_name);
 
-    let size = std::fs::metadata(&zip_path)
-        .map(|m| m.len())
-        .unwrap_or(0);
+        let file = std::fs::File::create(&zip_path)
+            .map_err(|e| format!("Create zip: {e}"))?;
+        let mut writer = zip::ZipWriter::new(file);
+        // Use Stored (no compression) for speed — backups are already compact
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
 
-    Ok(serde_json::json!({
-        "zipPath": zip_path,
-        "sizeBytes": size,
-    }))
+        if src.is_dir() {
+            for entry in walkdir::WalkDir::new(src).into_iter().flatten() {
+                let path = entry.path();
+                let rel = path.strip_prefix(src).unwrap_or(path);
+                let rel_str = rel.to_string_lossy().to_string();
+                if rel_str.is_empty() { continue; }
+                if path.is_dir() {
+                    writer.add_directory(&rel_str, options)
+                        .map_err(|e| format!("Zip dir: {e}"))?;
+                } else {
+                    writer.start_file(&rel_str, options)
+                        .map_err(|e| format!("Zip start: {e}"))?;
+                    let data = std::fs::read(path).map_err(|e| format!("Read: {e}"))?;
+                    use std::io::Write;
+                    writer.write_all(&data).map_err(|e| format!("Zip write: {e}"))?;
+                }
+            }
+        } else {
+            let fname = src.file_name().unwrap_or_default().to_string_lossy().to_string();
+            writer.start_file(&fname, options)
+                .map_err(|e| format!("Zip start: {e}"))?;
+            let data = std::fs::read(src).map_err(|e| format!("Read: {e}"))?;
+            use std::io::Write;
+            writer.write_all(&data).map_err(|e| format!("Zip write: {e}"))?;
+        }
+
+        writer.finish().map_err(|e| format!("Zip finish: {e}"))?;
+
+        let size = std::fs::metadata(&zip_path)
+            .map(|m| m.len())
+            .unwrap_or(0);
+
+        Ok(serde_json::json!({
+            "zipPath": zip_path,
+            "sizeBytes": size,
+        }))
+    })
+    .await
+    .map_err(|e| format!("Task failed: {e}"))?
 }
 
-/// Read a file as base64 (for JS to use in fetch uploads).
+/// Upload a file to a presigned URL (runs async, no UI freeze).
 #[tauri::command]
-fn read_file_base64(path: String) -> Result<String, String> {
-    let data = std::fs::read(&path).map_err(|e| format!("Read file: {e}"))?;
-    Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &data))
+async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(), String> {
+    let data = tokio::fs::read(&file_path).await
+        .map_err(|e| format!("Read file: {e}"))?;
+    let client = reqwest::Client::new();
+    let res = client.put(&upload_url)
+        .header("Content-Type", "application/zip")
+        .body(data)
+        .send()
+        .await
+        .map_err(|e| format!("Upload failed: {e}"))?;
+    if !res.status().is_success() {
+        let status = res.status();
+        let body = res.text().await.unwrap_or_default();
+        return Err(format!("Upload rejected ({}): {}", status, body));
+    }
+    Ok(())
 }
 
 /// Delete a temporary cloud backup zip file.
@@ -7035,7 +7052,7 @@ pub fn run() {
             get_backup_log,
             delete_backup,
             prepare_cloud_backup,
-            read_file_base64,
+            upload_file_to_url,
             delete_temp_file,
             get_device_fingerprint,
             get_device_name,

@@ -245,6 +245,56 @@
 .bp-storage-fill--cloud {
   background: linear-gradient(90deg, #6656B2, #C47AAC);
 }
+.bp-storage-bottom {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-top: 2px;
+}
+
+/* Toggle switch */
+.bp-toggle {
+  display: flex; align-items: center; gap: 8px;
+  background: none; border: none; cursor: pointer;
+  padding: 0; font-family: var(--font);
+}
+.bp-toggle-knob {
+  position: relative;
+  width: 30px; height: 16px;
+  border-radius: 8px;
+  background: rgba(255,255,255,0.10);
+  border: 1px solid rgba(255,255,255,0.08);
+  transition: all 0.2s ease;
+}
+.bp-toggle-knob::after {
+  content: "";
+  position: absolute; top: 2px; left: 2px;
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.30);
+  transition: all 0.2s ease;
+}
+.bp-toggle--on .bp-toggle-knob {
+  background: rgba(102,86,178,0.35);
+  border-color: rgba(102,86,178,0.40);
+}
+.bp-toggle--on .bp-toggle-knob::after {
+  left: 16px;
+  background: #a89edb;
+}
+.bp-toggle-text {
+  font-size: 11px; font-weight: 600;
+  color: rgba(255,255,255,0.30);
+  transition: color 0.2s;
+}
+.bp-toggle--on .bp-toggle-text { color: #a89edb; }
+
+/* Cloud badge */
+.bp-cloud-badge {
+  font-size: 9px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.05em;
+  color: #a89edb;
+  background: rgba(102,86,178,0.12);
+  padding: 1px 5px; border-radius: 3px;
+}
 
 /* Upload banner */
 .bp-upload-banner {
@@ -431,4 +481,24 @@
 }
 [data-theme="light"] .bp-upload-bar {
   background: rgba(80,64,160,0.10);
+}
+[data-theme="light"] .bp-toggle-knob {
+  background: rgba(0,0,0,0.08);
+  border-color: rgba(0,0,0,0.10);
+}
+[data-theme="light"] .bp-toggle-knob::after {
+  background: rgba(0,0,0,0.25);
+}
+[data-theme="light"] .bp-toggle--on .bp-toggle-knob {
+  background: rgba(80,64,160,0.20);
+  border-color: rgba(80,64,160,0.30);
+}
+[data-theme="light"] .bp-toggle--on .bp-toggle-knob::after {
+  background: #5040a0;
+}
+[data-theme="light"] .bp-toggle-text { color: rgba(0,0,0,0.30); }
+[data-theme="light"] .bp-toggle--on .bp-toggle-text { color: #5040a0; }
+[data-theme="light"] .bp-cloud-badge {
+  color: #5040a0;
+  background: rgba(80,64,160,0.08);
 }

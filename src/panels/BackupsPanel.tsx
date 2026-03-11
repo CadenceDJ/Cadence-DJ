@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "../components/Toast";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
@@ -13,6 +13,8 @@ import {
 } from "../lib/cloudBackup";
 import { getAccessToken } from "../auth/authClient";
 import "./BackupsPanel.css";
+
+const AUTO_CLOUD_KEY = "cadence-auto-cloud-backup";
 
 interface BackupEntry {
   id: string;
@@ -84,7 +86,7 @@ function relativeTime(iso: string): string {
 
 // ── Cloud Backup Section ──────────────────────────────────────────
 
-function CloudBackupSection() {
+function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boolean; onToggleAutoCloud: (on: boolean) => void }) {
   const toast = useToast();
   const [quota, setQuota] = useState<CloudQuota | null>(null);
   const [cloudBackups, setCloudBackups] = useState<CloudBackup[]>([]);
@@ -187,8 +189,19 @@ function CloudBackupSection() {
             <div className="bp-storage-bar">
               <div className="bp-storage-fill bp-storage-fill--cloud" style={{ width: `${quotaPct}%` }} />
             </div>
-            <div className="bp-storage-meta">
-              {quota.backupCount} of {quota.maxBackups} backup slots used
+            <div className="bp-storage-bottom">
+              <div className="bp-storage-meta">
+                {quota.backupCount} of {quota.maxBackups} backup slots used
+              </div>
+              <button
+                className={`bp-toggle${autoCloud ? " bp-toggle--on" : ""}`}
+                onClick={() => onToggleAutoCloud(!autoCloud)}
+                role="switch"
+                aria-checked={autoCloud}
+              >
+                <span className="bp-toggle-knob" />
+                <span className="bp-toggle-text">Auto-sync</span>
+              </button>
             </div>
           </div>
         </div>
@@ -198,51 +211,57 @@ function CloudBackupSection() {
       {cloudBackups.length === 0 ? (
         <div className="bp-empty">
           <div className="bp-empty-icon"><CloudIcon /></div>
-          <div className="bp-empty-title">No cloud backups</div>
+          <div className="bp-empty-title">No cloud backups yet</div>
           <div className="bp-empty-desc">
-            Upload a local backup to the cloud using the upload button on the Local tab.
+            Upload a local backup using the <CloudIcon /> button on the Local tab, or enable Auto-sync above.
           </div>
         </div>
       ) : (
         <div className="bp-section">
           <h3 className="bp-section-title">Cloud Backups</h3>
           <div className="bp-list">
-            {cloudBackups.map(backup => (
-              <div key={backup.id} className="bp-row">
-                <div className="bp-row-icon" style={{ color: "#6656B2" }}>
-                  <CloudIcon />
-                </div>
-                <div className="bp-row-info">
-                  <div className="bp-row-label">
-                    {backup.sources.join(", ")} backup
+            {cloudBackups.map(backup => {
+              const kind = backup.sources[0] || "backup";
+              const kindColor = KIND_COLORS[kind] || "#6656B2";
+              return (
+                <div key={backup.id} className="bp-row">
+                  <div className="bp-row-icon" style={{ color: kindColor }}>
+                    {kind === "rekordbox" ? <RekordboxLogo size={22} /> :
+                     kind === "serato" ? <SeratoLogo size={22} /> :
+                     <CloudIcon />}
                   </div>
-                  <div className="bp-row-meta">
-                    {relativeTime(backup.createdAt)} · {formatSize(backup.sizeBytes)}
+                  <div className="bp-row-info">
+                    <div className="bp-row-label">
+                      {backup.sources.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(", ")} Backup
+                    </div>
+                    <div className="bp-row-meta">
+                      {relativeTime(backup.createdAt)} · {formatSize(backup.sizeBytes)} · <span className="bp-cloud-badge">Cloud</span>
+                    </div>
+                  </div>
+                  <div className="bp-row-actions">
+                    {confirmDelete === backup.id ? (
+                      <>
+                        <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(backup.id)}>Confirm</button>
+                        <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          className="bp-btn bp-btn--cloud-dl"
+                          disabled={downloading === backup.id}
+                          onClick={() => handleDownload(backup)}
+                        >
+                          {downloading === backup.id ? "…" : "Download"}
+                        </button>
+                        <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(backup.id)}>
+                          Delete
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="bp-row-actions">
-                  {confirmDelete === backup.id ? (
-                    <>
-                      <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(backup.id)}>Confirm</button>
-                      <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                    </>
-                  ) : (
-                    <>
-                      <button
-                        className="bp-btn bp-btn--cloud-dl"
-                        disabled={downloading === backup.id}
-                        onClick={() => handleDownload(backup)}
-                      >
-                        {downloading === backup.id ? "…" : "Download"}
-                      </button>
-                      <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(backup.id)}>
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -264,6 +283,8 @@ export default function BackupsPanel() {
   const [uploadStage, setUploadStage] = useState("");
   const [uploadPct, setUploadPct] = useState(0);
   const [uploadCancelled, setUploadCancelled] = useState(false);
+  const [autoCloud, setAutoCloud] = useState(() => localStorage.getItem(AUTO_CLOUD_KEY) === "true");
+  const autoUploadedRef = useRef<Set<string>>(new Set());
 
   const loadBackups = useCallback(async () => {
     setLoading(true);
@@ -278,6 +299,30 @@ export default function BackupsPanel() {
   }, [toast]);
 
   useEffect(() => { loadBackups(); }, [loadBackups]);
+
+  // Auto-upload newest library backup to cloud when enabled
+  useEffect(() => {
+    if (!autoCloud || uploading || backups.length === 0) return;
+    const dbBackups = backups.filter(b => b.kind !== "snapshot");
+    if (dbBackups.length === 0) return;
+    // Pick the most recent library backup
+    const newest = dbBackups.reduce((a, b) =>
+      new Date(b.date).getTime() > new Date(a.date).getTime() ? b : a
+    );
+    // Skip if already auto-uploaded this session
+    if (autoUploadedRef.current.has(newest.id)) return;
+    autoUploadedRef.current.add(newest.id);
+    // Check if signed in before attempting
+    getAccessToken().then(token => {
+      if (token) handleUploadToCloud(newest);
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCloud, backups, uploading]);
+
+  const toggleAutoCloud = (on: boolean) => {
+    setAutoCloud(on);
+    localStorage.setItem(AUTO_CLOUD_KEY, on ? "true" : "false");
+  };
 
   const handleRestore = async (entry: BackupEntry) => {
     setRestoring(entry.id);
@@ -466,7 +511,7 @@ export default function BackupsPanel() {
       {/* ── CLOUD TAB ── */}
       {tab === "cloud" && (
         <div className="bp-scroll">
-          <CloudBackupSection />
+          <CloudBackupSection autoCloud={autoCloud} onToggleAutoCloud={toggleAutoCloud} />
         </div>
       )}
 

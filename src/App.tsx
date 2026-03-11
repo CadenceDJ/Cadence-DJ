@@ -110,10 +110,12 @@ class ErrorBoundary extends React.Component<
   }
   render() {
     if (this.state.hasError) {
+      const isLight = document.documentElement.getAttribute("data-theme") === "light";
       return (
         <div style={{
           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-          height: "100vh", background: "#07070d", color: "#fff", fontFamily: "Plus Jakarta Sans, sans-serif",
+          height: "100vh", background: isLight ? "#f5f5f7" : "#07070d", color: isLight ? "#1a1a2e" : "#fff",
+          fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)",
           gap: 16, padding: 32, textAlign: "center",
         }}>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong</h2>
@@ -123,8 +125,10 @@ class ErrorBoundary extends React.Component<
               onClick={() => this.setState({ hasError: false, reported: false })}
               style={{
                 padding: "10px 28px", borderRadius: 999,
-                background: "rgba(255,255,255,0.08)",
-                color: "#fff", border: "1px solid rgba(255,255,255,0.15)", fontSize: 14, fontWeight: 600, cursor: "pointer",
+                background: isLight ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.08)",
+                color: isLight ? "#1a1a2e" : "#fff",
+                border: isLight ? "1px solid rgba(0,0,0,0.10)" : "1px solid rgba(255,255,255,0.15)",
+                fontSize: 14, fontWeight: 600, cursor: "pointer",
               }}
             >
               Try Again
@@ -326,7 +330,10 @@ function AppInner() {
     return (
       <div style={{
         display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-        height: "100vh", background: "#07070d", color: "#fff", fontFamily: "Plus Jakarta Sans, sans-serif",
+        height: "100vh",
+        background: document.documentElement.getAttribute("data-theme") === "light" ? "#f5f5f7" : "#07070d",
+        color: document.documentElement.getAttribute("data-theme") === "light" ? "#1a1a2e" : "#fff",
+        fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)",
         gap: 20, padding: 48, textAlign: "center",
       }}>
         <div style={{ fontSize: 40, lineHeight: 1 }}>⚠</div>

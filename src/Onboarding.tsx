@@ -257,7 +257,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   return (
     <div ref={containerRef} style={{
       position: "fixed", inset: 0, background: c.bg, color: c.text,
-      fontFamily: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif",
+      fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)",
       display: "flex", flexDirection: "column", overflow: "hidden",
       transition: "background 0.5s ease, color 0.5s ease",
       borderRadius: 12,
@@ -273,14 +273,14 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       {authInFlight && (
         <div style={{
           position: "absolute", inset: 0, zIndex: 15,
-          background: "rgba(0,0,0,0.4)", backdropFilter: "blur(2px)",
+          background: isDark ? "rgba(0,0,0,0.4)" : "rgba(255,255,255,0.6)", backdropFilter: "blur(2px)",
           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 12,
           transition: "opacity 0.3s", pointerEvents: "all",
         }}>
-          <div style={{ width: 32, height: 32, border: "3px solid rgba(232,169,62,0.3)", borderTopColor: "#E8A93E", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
-          <div style={{ fontSize: 15, fontWeight: 600, color: "#fff" }}>Waiting for sign-in…</div>
-          <div style={{ fontSize: 12, color: "rgba(255,255,255,0.5)" }}>Complete sign-in in your browser</div>
-          <button onClick={() => cancelSignIn()} style={{ marginTop: 8, background: "none", border: "1px solid rgba(255,255,255,0.2)", borderRadius: 8, padding: "6px 16px", color: "rgba(255,255,255,0.6)", fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
+          <div style={{ width: 32, height: 32, border: `3px solid rgba(232,169,62,0.3)`, borderTopColor: "#E8A93E", borderRadius: "50%", animation: "spin 0.8s linear infinite" }} />
+          <div style={{ fontSize: 15, fontWeight: 600, color: c.text }}>Waiting for sign-in…</div>
+          <div style={{ fontSize: 12, color: c.sub }}>Complete sign-in in your browser</div>
+          <button onClick={() => cancelSignIn()} style={{ marginTop: 8, background: "none", border: `1px solid ${isDark ? "rgba(255,255,255,0.2)" : "rgba(0,0,0,0.15)"}`, borderRadius: 8, padding: "6px 16px", color: c.muted, fontSize: 12, cursor: "pointer", fontFamily: "inherit" }}>Cancel</button>
         </div>
       )}
 

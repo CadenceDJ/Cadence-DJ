@@ -63,11 +63,11 @@ function ScanRing({ progress }: { progress: number }) {
         </linearGradient>
       </defs>
       <text x="65" y="62" textAnchor="middle" dominantBaseline="central" fill="rgba(255,255,255,0.95)"
-        style={{ fontSize: 26, fontWeight: 800, fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif", letterSpacing: "-0.03em" }}>
+        style={{ fontSize: 26, fontWeight: 800, fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)", letterSpacing: "-0.03em" }}>
         {pct}%
       </text>
       <text x="65" y="82" textAnchor="middle" dominantBaseline="central" fill="rgba(255,255,255,0.35)"
-        style={{ fontSize: 10, fontWeight: 600, fontFamily: "'Plus Jakarta Sans', -apple-system, sans-serif", letterSpacing: "0.06em", textTransform: "uppercase" as const }}>
+        style={{ fontSize: 10, fontWeight: 600, fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)", letterSpacing: "0.06em", textTransform: "uppercase" as const }}>
         complete
       </text>
     </svg>

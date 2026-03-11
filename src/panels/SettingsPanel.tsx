@@ -353,7 +353,6 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
             <ul className="sp-issues-list">
               <li>Light theme has visual inconsistencies in some panels — dark mode recommended</li>
               <li>Prep features (AI Set Builder, Suggestions, Gig Prep) are coming soon</li>
-              <li>Cloud backup is not yet available</li>
             </ul>
           </div>
         </div>

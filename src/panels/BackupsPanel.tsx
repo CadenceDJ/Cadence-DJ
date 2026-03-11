@@ -2,6 +2,16 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "../components/Toast";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
+import {
+  getCloudQuota,
+  listCloudBackups,
+  deleteCloudBackup,
+  getDownloadUrl,
+  uploadLocalBackup,
+  type CloudQuota,
+  type CloudBackup,
+} from "../lib/cloudBackup";
+import { getAccessToken } from "../auth/authClient";
 import "./BackupsPanel.css";
 
 interface BackupEntry {
@@ -13,6 +23,8 @@ interface BackupEntry {
   size_bytes: number;
   detail: string | null;
 }
+
+type Tab = "local" | "cloud";
 
 const KIND_COLORS: Record<string, string> = {
   serato: "#00d4ff",
@@ -26,10 +38,18 @@ function KindIcon({ kind }: { kind: string }) {
   return <span className="bp-snapshot-icon">◇</span>;
 }
 
+const CloudIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+    <path d="M3.5 10.5C2.12 10.5 1 9.38 1 8C1 6.78 1.88 5.78 3.04 5.56C3.28 3.54 5 2 7.08 2C8.8 2 10.28 3.12 10.84 4.68C12.08 4.92 13 6.02 13 7.33C13 8.86 11.76 10.1 10.23 10.1" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M5 8.5L7 6.5L9 8.5M7 6.5V12" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 function formatDate(iso: string): string {
@@ -62,13 +82,186 @@ function relativeTime(iso: string): string {
   }
 }
 
+// ── Cloud Backup Section ──────────────────────────────────────────
+
+function CloudBackupSection() {
+  const toast = useToast();
+  const [quota, setQuota] = useState<CloudQuota | null>(null);
+  const [cloudBackups, setCloudBackups] = useState<CloudBackup[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [downloading, setDownloading] = useState<string | null>(null);
+  const [isSignedIn, setIsSignedIn] = useState(false);
+
+  const loadCloud = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const token = await getAccessToken();
+      if (!token) {
+        setIsSignedIn(false);
+        setLoading(false);
+        return;
+      }
+      setIsSignedIn(true);
+      const [q, list] = await Promise.all([getCloudQuota(), listCloudBackups()]);
+      setQuota(q);
+      setCloudBackups(list);
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { loadCloud(); }, [loadCloud]);
+
+  const handleDelete = async (id: string) => {
+    try {
+      await deleteCloudBackup(id);
+      setCloudBackups(prev => prev.filter(b => b.id !== id));
+      setConfirmDelete(null);
+      toast.success("Cloud backup deleted");
+      loadCloud(); // refresh quota
+    } catch (e) {
+      toast.error(`Delete failed: ${e}`);
+    }
+  };
+
+  const handleDownload = async (backup: CloudBackup) => {
+    setDownloading(backup.id);
+    try {
+      const url = await getDownloadUrl(backup.id);
+      // Open in browser for download
+      window.open(url, "_blank");
+      toast.success("Download started");
+    } catch (e) {
+      toast.error(`Download failed: ${e}`);
+    } finally {
+      setDownloading(null);
+    }
+  };
+
+  if (loading) {
+    return <div className="bp-loading">Loading cloud backups...</div>;
+  }
+
+  if (!isSignedIn) {
+    return (
+      <div className="bp-empty">
+        <div className="bp-empty-icon"><CloudIcon /></div>
+        <div className="bp-empty-title">Sign in required</div>
+        <div className="bp-empty-desc">
+          Sign in to your Cadence account to access cloud backups.
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="bp-empty">
+        <div className="bp-empty-icon" style={{ color: "rgba(232,169,62,0.5)" }}>⚠</div>
+        <div className="bp-empty-title">{error.includes("Plan") ? "Upgrade Required" : "Cloud Backup Unavailable"}</div>
+        <div className="bp-empty-desc">
+          {error.includes("Plan")
+            ? "Cloud backup is available on Max and Friends & Family plans."
+            : error}
+        </div>
+      </div>
+    );
+  }
+
+  const quotaPct = quota ? Math.min((quota.usedBytes / quota.maxBytes) * 100, 100) : 0;
+
+  return (
+    <>
+      {/* Cloud quota */}
+      {quota && (
+        <div className="bp-storage bp-storage--cloud">
+          <div className="bp-storage-info">
+            <div className="bp-storage-label">
+              <CloudIcon /> {formatSize(quota.usedBytes)} of {formatSize(quota.maxBytes)} used
+            </div>
+            <div className="bp-storage-bar">
+              <div className="bp-storage-fill bp-storage-fill--cloud" style={{ width: `${quotaPct}%` }} />
+            </div>
+            <div className="bp-storage-meta">
+              {quota.backupCount} of {quota.maxBackups} backup slots used
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cloud backups list */}
+      {cloudBackups.length === 0 ? (
+        <div className="bp-empty">
+          <div className="bp-empty-icon"><CloudIcon /></div>
+          <div className="bp-empty-title">No cloud backups</div>
+          <div className="bp-empty-desc">
+            Upload a local backup to the cloud using the upload button on the Local tab.
+          </div>
+        </div>
+      ) : (
+        <div className="bp-section">
+          <h3 className="bp-section-title">Cloud Backups</h3>
+          <div className="bp-list">
+            {cloudBackups.map(backup => (
+              <div key={backup.id} className="bp-row">
+                <div className="bp-row-icon" style={{ color: "#6656B2" }}>
+                  <CloudIcon />
+                </div>
+                <div className="bp-row-info">
+                  <div className="bp-row-label">
+                    {backup.sources.join(", ")} backup
+                  </div>
+                  <div className="bp-row-meta">
+                    {relativeTime(backup.createdAt)} · {formatSize(backup.sizeBytes)}
+                  </div>
+                </div>
+                <div className="bp-row-actions">
+                  {confirmDelete === backup.id ? (
+                    <>
+                      <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(backup.id)}>Confirm</button>
+                      <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        className="bp-btn bp-btn--cloud-dl"
+                        disabled={downloading === backup.id}
+                        onClick={() => handleDownload(backup)}
+                      >
+                        {downloading === backup.id ? "…" : "Download"}
+                      </button>
+                      <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(backup.id)}>
+                        Delete
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+// ── Main Panel ──────────────────────────────────────────────────
+
 export default function BackupsPanel() {
   const toast = useToast();
+  const [tab, setTab] = useState<Tab>("local");
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [logContent, setLogContent] = useState<{ id: string; text: string } | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [uploadStage, setUploadStage] = useState("");
 
   const loadBackups = useCallback(async () => {
     setLoading(true);
@@ -119,7 +312,6 @@ export default function BackupsPanel() {
     }
     try {
       const text = await invoke<string>("get_backup_log", { path: entry.path });
-      // Pretty-print JSON
       try {
         const parsed = JSON.parse(text);
         setLogContent({ id: entry.id, text: JSON.stringify(parsed, null, 2) });
@@ -128,6 +320,35 @@ export default function BackupsPanel() {
       }
     } catch (e) {
       toast.error(`Failed to read log: ${e}`);
+    }
+  };
+
+  const handleUploadToCloud = async (entry: BackupEntry) => {
+    setUploading(entry.id);
+    setUploadStage("Preparing backup…");
+    try {
+      // Step 1: Zip the local backup
+      const zipResult = await invoke<{ zipPath: string; sizeBytes: number }>(
+        "prepare_cloud_backup",
+        { backupPath: entry.path }
+      );
+
+      // Step 2: Upload to cloud
+      await uploadLocalBackup(
+        zipResult.zipPath,
+        zipResult.sizeBytes,
+        [entry.kind],
+        (stage) => setUploadStage(stage)
+      );
+
+      toast.success("Backup uploaded to cloud");
+      // Switch to cloud tab to see the new backup
+      setTab("cloud");
+    } catch (e) {
+      toast.error(`Upload failed: ${e instanceof Error ? e.message : e}`);
+    } finally {
+      setUploading(null);
+      setUploadStage("");
     }
   };
 
@@ -178,138 +399,177 @@ export default function BackupsPanel() {
   return (
     <div className="bp-root">
       <div className="bp-header">
-        <h2 className="bp-title">Backups</h2>
-        <p className="bp-subtitle">
-          Cadence automatically creates backups before any library changes.
-          {backups.length > 0 && ` ${backups.length} backup${backups.length !== 1 ? "s" : ""} stored.`}
-        </p>
+        <div>
+          <h2 className="bp-title">Backups</h2>
+          <p className="bp-subtitle">
+            {tab === "local"
+              ? <>Cadence automatically creates backups before any library changes.{backups.length > 0 && ` ${backups.length} backup${backups.length !== 1 ? "s" : ""} stored.`}</>
+              : "Sync your backups to the cloud for safekeeping."}
+          </p>
+        </div>
+        <div className="bp-tabs">
+          <button className={`bp-tab${tab === "local" ? " bp-tab--active" : ""}`} onClick={() => setTab("local")}>
+            Local
+          </button>
+          <button className={`bp-tab${tab === "cloud" ? " bp-tab--active" : ""}`} onClick={() => setTab("cloud")}>
+            <CloudIcon /> Cloud
+          </button>
+        </div>
       </div>
 
-      {/* Storage summary */}
-      {!loading && backups.length > 0 && (
-        <div className="bp-storage">
-          <div className="bp-storage-info">
-            <div className="bp-storage-label">{formatSize(totalBytes)} used</div>
-            <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ width: `${storagePct}%` }} /></div>
-            <div className="bp-storage-meta">
-              {cleanupTargets.length > 0
-                ? `${cleanupTargets.length} old backup${cleanupTargets.length !== 1 ? "s" : ""} can be removed (${formatSize(cleanupBytes)})`
-                : `Keeping ${KEEP_PER_KIND} most recent per library`}
-            </div>
-          </div>
-          {cleanupTargets.length > 0 && (
-            confirmCleanup ? (
-              <div style={{ display: "flex", gap: 6 }}>
-                <button className="bp-btn bp-btn--danger" disabled={cleaning} onClick={handleCleanup}>
-                  {cleaning ? "Cleaning..." : "Confirm"}
-                </button>
-                <button className="bp-btn" onClick={() => setConfirmCleanup(false)}>Cancel</button>
-              </div>
-            ) : (
-              <button className="bp-btn bp-btn--cleanup" onClick={() => setConfirmCleanup(true)}>
-                Clean Up
-              </button>
-            )
-          )}
+      {/* Upload progress banner */}
+      {uploading && (
+        <div className="bp-upload-banner">
+          <div className="bp-upload-spinner" />
+          <span>{uploadStage}</span>
         </div>
       )}
 
-      <div className="bp-scroll">
-        {loading && (
-          <div className="bp-loading">Loading backups...</div>
-        )}
+      {/* ── CLOUD TAB ── */}
+      {tab === "cloud" && (
+        <div className="bp-scroll">
+          <CloudBackupSection />
+        </div>
+      )}
 
-        {!loading && backups.length === 0 && (
-          <div className="bp-empty">
-            <div className="bp-empty-icon">◈</div>
-            <div className="bp-empty-title">No backups yet</div>
-            <div className="bp-empty-desc">
-              Backups are created automatically when you clean up duplicates, remove tracks, or consolidate files.
-            </div>
-          </div>
-        )}
-
-        {!loading && dbBackups.length > 0 && (
-          <div className="bp-section">
-            <h3 className="bp-section-title">Library Backups</h3>
-            <div className="bp-list">
-              {dbBackups.map(entry => (
-                <div key={entry.id} className="bp-row">
-                  <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                    <KindIcon kind={entry.kind} />
-                  </div>
-                  <div className="bp-row-info">
-                    <div className="bp-row-label">{entry.label}</div>
-                    <div className="bp-row-meta">
-                      {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
-                    </div>
-                  </div>
-                  <div className="bp-row-actions">
-                    {confirmDelete === entry.id ? (
-                      <>
-                        <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
-                        <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          className="bp-btn bp-btn--restore"
-                          disabled={restoring === entry.id}
-                          onClick={() => handleRestore(entry)}
-                        >
-                          {restoring === entry.id ? "Restoring..." : "Restore"}
-                        </button>
-                        <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
-                          Delete
-                        </button>
-                      </>
-                    )}
-                  </div>
+      {/* ── LOCAL TAB ── */}
+      {tab === "local" && (
+        <>
+          {/* Storage summary */}
+          {!loading && backups.length > 0 && (
+            <div className="bp-storage">
+              <div className="bp-storage-info">
+                <div className="bp-storage-label">{formatSize(totalBytes)} used</div>
+                <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ width: `${storagePct}%` }} /></div>
+                <div className="bp-storage-meta">
+                  {cleanupTargets.length > 0
+                    ? `${cleanupTargets.length} old backup${cleanupTargets.length !== 1 ? "s" : ""} can be removed (${formatSize(cleanupBytes)})`
+                    : `Keeping ${KEEP_PER_KIND} most recent per library`}
                 </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {!loading && snapshots.length > 0 && (
-          <div className="bp-section">
-            <h3 className="bp-section-title">Change Logs</h3>
-            <div className="bp-list">
-              {snapshots.map(entry => (
-                <div key={entry.id} className={`bp-row bp-row--snapshot${logContent?.id === entry.id ? " bp-row--expanded" : ""}`}>
-                  <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                    <KindIcon kind={entry.kind} />
-                  </div>
-                  <div className="bp-row-info">
-                    <div className="bp-row-label">{entry.detail || entry.label}</div>
-                    <div className="bp-row-meta">
-                      {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
-                    </div>
-                  </div>
-                  <div className="bp-row-actions">
-                    <button className="bp-btn" onClick={() => handleViewLog(entry)}>
-                      {logContent?.id === entry.id ? "Hide" : "View Log"}
+              </div>
+              {cleanupTargets.length > 0 && (
+                confirmCleanup ? (
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button className="bp-btn bp-btn--danger" disabled={cleaning} onClick={handleCleanup}>
+                      {cleaning ? "Cleaning..." : "Confirm"}
                     </button>
-                    {confirmDelete === entry.id ? (
-                      <>
-                        <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
-                        <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                      </>
-                    ) : (
-                      <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
-                        Delete
-                      </button>
-                    )}
+                    <button className="bp-btn" onClick={() => setConfirmCleanup(false)}>Cancel</button>
                   </div>
-                  {logContent?.id === entry.id && (
-                    <pre className="bp-log">{logContent.text}</pre>
-                  )}
-                </div>
-              ))}
+                ) : (
+                  <button className="bp-btn bp-btn--cleanup" onClick={() => setConfirmCleanup(true)}>
+                    Clean Up
+                  </button>
+                )
+              )}
             </div>
+          )}
+
+          <div className="bp-scroll">
+            {loading && (
+              <div className="bp-loading">Loading backups...</div>
+            )}
+
+            {!loading && backups.length === 0 && (
+              <div className="bp-empty">
+                <div className="bp-empty-icon">◈</div>
+                <div className="bp-empty-title">No backups yet</div>
+                <div className="bp-empty-desc">
+                  Backups are created automatically when you clean up duplicates, remove tracks, or consolidate files.
+                </div>
+              </div>
+            )}
+
+            {!loading && dbBackups.length > 0 && (
+              <div className="bp-section">
+                <h3 className="bp-section-title">Library Backups</h3>
+                <div className="bp-list">
+                  {dbBackups.map(entry => (
+                    <div key={entry.id} className="bp-row">
+                      <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
+                        <KindIcon kind={entry.kind} />
+                      </div>
+                      <div className="bp-row-info">
+                        <div className="bp-row-label">{entry.label}</div>
+                        <div className="bp-row-meta">
+                          {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+                        </div>
+                      </div>
+                      <div className="bp-row-actions">
+                        {confirmDelete === entry.id ? (
+                          <>
+                            <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
+                            <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              className="bp-btn bp-btn--cloud-up"
+                              disabled={!!uploading}
+                              onClick={() => handleUploadToCloud(entry)}
+                              title="Upload to cloud"
+                            >
+                              {uploading === entry.id ? "…" : <CloudIcon />}
+                            </button>
+                            <button
+                              className="bp-btn bp-btn--restore"
+                              disabled={restoring === entry.id}
+                              onClick={() => handleRestore(entry)}
+                            >
+                              {restoring === entry.id ? "Restoring..." : "Restore"}
+                            </button>
+                            <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
+                              Delete
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {!loading && snapshots.length > 0 && (
+              <div className="bp-section">
+                <h3 className="bp-section-title">Change Logs</h3>
+                <div className="bp-list">
+                  {snapshots.map(entry => (
+                    <div key={entry.id} className={`bp-row bp-row--snapshot${logContent?.id === entry.id ? " bp-row--expanded" : ""}`}>
+                      <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
+                        <KindIcon kind={entry.kind} />
+                      </div>
+                      <div className="bp-row-info">
+                        <div className="bp-row-label">{entry.detail || entry.label}</div>
+                        <div className="bp-row-meta">
+                          {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+                        </div>
+                      </div>
+                      <div className="bp-row-actions">
+                        <button className="bp-btn" onClick={() => handleViewLog(entry)}>
+                          {logContent?.id === entry.id ? "Hide" : "View Log"}
+                        </button>
+                        {confirmDelete === entry.id ? (
+                          <>
+                            <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
+                            <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                          </>
+                        ) : (
+                          <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                      {logContent?.id === entry.id && (
+                        <pre className="bp-log">{logContent.text}</pre>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }

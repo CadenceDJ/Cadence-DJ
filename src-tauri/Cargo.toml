@@ -1,6 +1,6 @@
 [package]
 name = "Cadence"
-version = "0.7.5"
+version = "0.7.6"
 description = "A NadUka Company"
 authors = ["Nadim Ukani"]
 edition = "2021"
@@ -29,6 +29,7 @@ hmac = "0.12"
 sha2 = "0.10"
 base64 = "0.22"
 rfd = "0.15"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 lofty = "0.22"
 keyring = { version = "3", features = ["apple-native"] }
 

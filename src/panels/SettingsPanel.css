@@ -247,3 +247,13 @@
 [data-theme="light"] .sp-toggle--on .sp-toggle-knob {
   background: #22a855;
 }
+
+/* ── Focus visible ── */
+.sp-seg-btn:focus-visible,
+.sp-secondary-btn:focus-visible,
+.sp-danger-btn:focus-visible,
+.sp-toggle:focus-visible,
+.sp-link:focus-visible {
+  outline: 2px solid var(--accent-pink, #D85C74);
+  outline-offset: 2px;
+}

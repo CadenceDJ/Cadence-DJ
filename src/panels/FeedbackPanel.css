@@ -304,3 +304,11 @@
 }
 [data-theme="light"] .fb-reward-title { color: rgba(0,0,20,0.80); }
 [data-theme="light"] .fb-reward-desc { color: rgba(0,0,20,0.40); }
+
+/* ── Focus visible ── */
+.fb-cat:focus-visible,
+.fb-submit:focus-visible,
+.fb-screenshot-add:focus-visible {
+  outline: 2px solid var(--accent-pink, #D85C74);
+  outline-offset: 2px;
+}

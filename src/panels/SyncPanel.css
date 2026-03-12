@@ -326,18 +326,34 @@
 [data-theme="light"] .sync-progress-track { background: rgba(0,0,0,0.06); }
 [data-theme="light"] .sync-tabs { border-bottom-color: rgba(0,0,0,0.08); }
 
-/* Direction cards */
-[data-theme="light"] .sync-dir-card {
+/* Direction buttons */
+[data-theme="light"] .sync-dir-btn {
   background: rgba(0,0,0,0.02);
   border-color: rgba(0,0,0,0.06);
 }
-[data-theme="light"] .sync-dir-card:hover {
+[data-theme="light"] .sync-dir-btn:hover {
   background: rgba(0,0,0,0.04);
   border-color: rgba(0,0,0,0.10);
 }
-[data-theme="light"] .sync-dir-card.active {
+[data-theme="light"] .sync-dir-btn.active {
   border-color: rgba(216,92,116,0.30);
   background: rgba(216,92,116,0.04);
+}
+
+/* Ghost button */
+[data-theme="light"] .sync-ghost-btn {
+  border-color: rgba(0,0,0,0.08);
+  color: rgba(0,0,20,0.50);
+}
+[data-theme="light"] .sync-ghost-btn:hover {
+  background: rgba(0,0,0,0.04);
+  color: rgba(0,0,20,0.70);
+}
+
+/* Lib badges */
+[data-theme="light"] .sync-lib-badge {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
 }
 
 /* Error bar */
@@ -347,11 +363,28 @@
 }
 
 /* Source badges */
-[data-theme="light"] .sync-badge-rb {
+[data-theme="light"] .sync-source-badge.rekordbox {
   background: rgba(232,5,42,0.08);
   border-color: rgba(232,5,42,0.15);
 }
-[data-theme="light"] .sync-badge-sr {
+[data-theme="light"] .sync-source-badge.serato {
   background: rgba(0,201,255,0.06);
   border-color: rgba(0,201,255,0.12);
+}
+
+/* ── Focus visible ── */
+.sync-primary-btn:focus-visible,
+.sync-ghost-btn:focus-visible,
+.sync-dir-btn:focus-visible,
+.sync-tab:focus-visible {
+  outline: 2px solid var(--accent-pink);
+  outline-offset: 2px;
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .sync-spinner { animation: none; }
+  .sync-idle,
+  .sync-center-state,
+  .sync-preview { animation: none; }
 }

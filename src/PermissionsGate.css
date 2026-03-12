@@ -260,3 +260,25 @@
   text-align: center;
   line-height: 1.4;
 }
+
+/* ── Focus visible ── */
+.pgate-btn-skip:focus-visible,
+.pgate-btn-allow:focus-visible {
+  outline: 2px solid var(--accent-pink, #D85C74);
+  outline-offset: 2px;
+}
+
+/* ── Reduced motion ── */
+@media (prefers-reduced-motion: reduce) {
+  .pgate-orb { animation: none !important; }
+  .pgate-logo-tile { animation: none !important; }
+  .pgate-card { animation: none; }
+  .pgate-card-exit { animation: none; }
+  .pgate-exiting { animation: none; }
+  .pgate-icon,
+  .pgate-title,
+  .pgate-body,
+  .pgate-paths,
+  .pgate-actions { animation: none; }
+  .pgate-btn-allow { animation: none; }
+}

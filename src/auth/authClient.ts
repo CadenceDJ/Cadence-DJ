@@ -320,7 +320,7 @@ export async function signIn() {
     return;
   }
 
-  // Auto-reset after 90s if callback never arrives
+  // Auto-reset after 30s if callback never arrives
   if (signInTimeoutId) clearTimeout(signInTimeoutId);
   signInTimeoutId = setTimeout(() => {
     signInTimeoutId = null;
@@ -330,7 +330,7 @@ export async function signIn() {
         setState({ status: "signedOut" });
       }
     }
-  }, 90_000);
+  }, 30_000);
 }
 
 /**

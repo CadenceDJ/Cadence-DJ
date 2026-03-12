@@ -441,7 +441,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     } else {
       invoke<PlaylistResultRaw>("list_library_playlists")
         .then(mapResult)
-        .catch(() => {});
+        .catch(e => console.warn("[playlists] load failed:", e));
     }
   }, [preloadedPlaylists]);
 
@@ -449,21 +449,21 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   useEffect(() => {
     invoke<{ rekordbox: number; serato: number }>("get_playlist_counts")
       .then(c => setPlaylistCounts(c))
-      .catch(() => {});
+      .catch(e => console.warn("[playlists] count failed:", e));
   }, [detected]);
 
   // Fetch lightweight playlist tree (names + hierarchy, no membership)
   useEffect(() => {
     invoke<PlaylistTree>("list_playlists")
       .then(t => setPlaylistTree(t))
-      .catch(() => {});
+      .catch(e => console.warn("[playlists] tree failed:", e));
   }, [detected]);
 
   // Load Cadence-native playlists
   const refreshCadencePlaylists = useCallback(() => {
     invoke<CadencePlaylist[]>("list_cadence_playlists")
       .then(setCadencePlaylists)
-      .catch(() => {});
+      .catch(e => console.warn("[playlists] cadence list failed:", e));
   }, []);
   useEffect(() => { refreshCadencePlaylists(); }, [refreshCadencePlaylists]);
 
@@ -520,10 +520,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     }
     setMembershipLoading(true);
     if (activeLib === "all") {
-      Promise.all([
-        invoke<string[]>("get_playlist_membership", { source: "rekordbox", playlistId: activePlaylistId }).catch(() => []),
-        invoke<string[]>("get_playlist_membership", { source: "serato", playlistId: activePlaylistId }).catch(() => []),
-      ]).then(([rb, sr]) => {
+      Promise.allSettled([
+        invoke<string[]>("get_playlist_membership", { source: "rekordbox", playlistId: activePlaylistId }),
+        invoke<string[]>("get_playlist_membership", { source: "serato", playlistId: activePlaylistId }),
+      ]).then((results) => {
+        const rb = results[0].status === "fulfilled" ? results[0].value : [];
+        const sr = results[1].status === "fulfilled" ? results[1].value : [];
         setMembershipPaths(new Set([...rb, ...sr]));
         setMembershipLoading(false);
       });

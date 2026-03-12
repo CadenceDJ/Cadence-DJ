@@ -79,7 +79,7 @@ function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox
         setPath(paths[pathKey] || "");
         setDefaultPath(paths[`${pathKey}_default`] || "");
       })
-      .catch(() => {});
+      .catch(e => console.warn("[settings] get paths:", e));
   }, [pathKey]);
 
   const handleBrowse = async () => {

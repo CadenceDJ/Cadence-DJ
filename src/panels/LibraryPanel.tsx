@@ -1400,10 +1400,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     try {
       if (activeLibrary === "all") {
         // Remove from both libraries
-        await Promise.all([
-          invoke("remove_rekordbox_track_refs", { paths }).catch(() => {}),
-          invoke("remove_serato_track_refs", { paths }).catch(() => {}),
+        const results = await Promise.allSettled([
+          invoke("remove_rekordbox_track_refs", { paths }),
+          invoke("remove_serato_track_refs", { paths }),
         ]);
+        results.forEach((r, i) => {
+          if (r.status === "rejected") console.warn(`[library] remove refs[${i}] failed:`, r.reason);
+        });
       } else if (activeLibrary === "serato") {
         await invoke("remove_serato_track_refs", { paths });
       } else {

@@ -84,6 +84,9 @@ export default function SyncPanel() {
   // ── Scan ────────────────────────────────────────────────────────────────
 
   async function handleScan() {
+    if (stage === "scanning") return; // prevent concurrent scans
+    unlistenRef.current?.(); // clean up any previous listener
+    unlistenRef.current = null;
     setStage("scanning"); setErrMsg(null);
     try {
       const data = await invoke<SyncPreview>("cross_library_sync_preview");

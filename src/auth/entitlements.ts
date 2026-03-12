@@ -336,7 +336,8 @@ export function subscribeEntitlements(listener: EntitlementListener): () => void
 export function hasFeature(key: keyof FeatureFlags): boolean {
   const val = current.features[key];
   if (typeof val === "boolean") return val;
-  return true;
+  if (typeof val === "number") return val > 0;
+  return false;
 }
 
 /** Check if the user can edit both libraries (pro/max feature). */

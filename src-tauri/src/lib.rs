@@ -306,7 +306,7 @@ fn reset_entitlement_state(state: State<'_, EntitlementState>) {
 /// Returns the verified plan for the frontend to read.
 #[tauri::command]
 fn get_verified_plan(state: State<'_, EntitlementState>) -> VerifiedPlan {
-    state.0.lock().map(|l| l.clone()).unwrap_or_default()
+    state.0.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone()
 }
 
 /// Guard: check if the user has at least the given plan level.

@@ -87,18 +87,18 @@ async function reportCrash(error: Error, componentStack?: string) {
 // ── Error Boundary ───────────────────────────────────────
 class ErrorBoundary extends React.Component<
   { children: React.ReactNode; resetKey?: string },
-  { hasError: boolean; reported: boolean }
+  { hasError: boolean; reported: boolean; errorMessage: string }
 > {
   constructor(props: { children: React.ReactNode; resetKey?: string }) {
     super(props);
-    this.state = { hasError: false, reported: false };
+    this.state = { hasError: false, reported: false, errorMessage: "" };
   }
-  static getDerivedStateFromError(): { hasError: boolean; reported: boolean } {
-    return { hasError: true, reported: false };
+  static getDerivedStateFromError(error: Error): { hasError: boolean; reported: boolean; errorMessage: string } {
+    return { hasError: true, reported: false, errorMessage: error?.message || "Unknown error" };
   }
   componentDidUpdate(prevProps: { resetKey?: string }) {
     if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
-      this.setState({ hasError: false, reported: false });
+      this.setState({ hasError: false, reported: false, errorMessage: "" });
     }
   }
   componentDidCatch(error: Error, info: React.ErrorInfo) {
@@ -119,7 +119,9 @@ class ErrorBoundary extends React.Component<
           gap: 16, padding: 32, textAlign: "center",
         }}>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong</h2>
-          <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>An unexpected error occurred. A crash report has been sent automatically.</p>
+          <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>
+            {this.state.errorMessage || "An unexpected error occurred."} A crash report has been sent automatically.
+          </p>
           <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
             <button
               onClick={() => this.setState({ hasError: false, reported: false })}

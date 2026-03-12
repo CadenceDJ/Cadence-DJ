@@ -31,7 +31,7 @@ export async function getSystemInfo(): Promise<SystemInfo> {
       // but we can't reliably detect without Rust — default to "arm64" on modern macOS
       arch = "arm64";
     }
-  } catch {}
+  } catch {} // best-effort UA parsing
 
   let libraryTrackCount: number | null = null;
   let librarySource: string | null = null;
@@ -44,7 +44,7 @@ export async function getSystemInfo(): Promise<SystemInfo> {
     // Try to get cached track count from last scan
     const countRaw = localStorage.getItem("cadence_track_count");
     if (countRaw) libraryTrackCount = parseInt(countRaw, 10) || null;
-  } catch {}
+  } catch {} // best-effort localStorage read
 
   cachedInfo = {
     appVersion: __APP_VERSION__,

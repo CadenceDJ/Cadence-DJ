@@ -32,13 +32,13 @@ function playSplashChime() {
           gain.gain.value  = 0.6;
           src.connect(gain);
           gain.connect(ctx.destination);
-          src.onended = () => ctx.close().catch(() => {});
+          src.onended = () => ctx.close().catch(() => {}); // best-effort cleanup
           src.start(ctx.currentTime);
         })
-        .catch(() => {});
+        .catch(() => {}); // best-effort — splash sound is non-essential
     };
-    ctx.state === "suspended" ? ctx.resume().then(play).catch(() => {}) : play();
-  } catch (_) {}
+    ctx.state === "suspended" ? ctx.resume().then(play).catch(() => {}) : play(); // best-effort
+  } catch (_) {} // best-effort — splash sound is non-essential
 }
 
 const LOAD_MESSAGES = [

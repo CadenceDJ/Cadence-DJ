@@ -67,7 +67,7 @@ export interface PlaylistResultRaw {
 async function reportCrash(error: Error, componentStack?: string) {
   try {
     const sysInfo = await getSystemInfo();
-    const token = await getAccessToken().catch(() => null);
+    const token = await getAccessToken().catch(() => null); // best-effort — crash reports work without auth
     await fetch(`${API_BASE}/feedback`, {
       method: "POST",
       headers: {
@@ -183,7 +183,7 @@ function AppInner() {
     // show_window_gentle is the single activation point (no premature focus steal).
     setTimeout(() => {
       invoke("show_window_gentle").catch(() => {
-        getCurrentWindow().show().catch(() => {});
+        getCurrentWindow().show().catch(() => {}); // best-effort fallback
       });
     }, 500);
     const done = localStorage.getItem("cadence_onboarded");
@@ -204,7 +204,7 @@ function AppInner() {
         if (f) {
           try { setTopFeatures(JSON.parse(f)); } catch { /* corrupted features — use defaults */ }
         }
-      } catch {}
+      } catch {} // best-effort localStorage read
     }
     setReady(true);
     // If already booted (remount after hide/show), mark immediately
@@ -267,13 +267,13 @@ function AppInner() {
         try {
           const top = await invoke<TopTrack[]>("get_top_tracks", { source: best.type, limit: 10 });
           if (Array.isArray(top) && top.length > 0) setSampleTracks(top);
-        } catch {}
+        } catch (e) { console.error("[app] get_top_tracks failed:", e); }
       }
     }
     if (tracks.status === "fulfilled" && Array.isArray(tracks.value)) {
       setPreloadedTracks(tracks.value);
       // Cache track count for system info / crash reports
-      try { localStorage.setItem("cadence_track_count", String(tracks.value.length)); } catch {}
+      try { localStorage.setItem("cadence_track_count", String(tracks.value.length)); } catch {} // best-effort
     }
     if (playlists.status === "fulfilled" && playlists.value) {
       setPreloadedPlaylists(playlists.value);

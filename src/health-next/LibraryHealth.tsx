@@ -3,6 +3,13 @@ import type { HealthCounts, ScanState, ActiveView } from "../AppShell";
 import TurntableVinyl from "../components/TurntableVinyl";
 import "./LibraryHealth.css";
 
+const hexToRgb = (hex: string) => {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `${r},${g},${b}`;
+};
+
 /* ── Props ── */
 interface Props {
   counts: HealthCounts;
@@ -247,7 +254,7 @@ export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }:
 
               <div className="th-grid">
                 {MODULES.map((m) => (
-                  <div key={m.key} className="th-card th-card--muted" style={{ "--cc": m.color } as React.CSSProperties}>
+                  <div key={m.key} className="th-card th-card--muted" style={{ "--cc": m.color, "--cc-rgb": hexToRgb(m.color) } as React.CSSProperties}>
                     <div className="th-card-head">
                       <div className="th-card-icon"><ModuleIcon icon={m.icon} /></div>
                       <span className="th-card-label">{m.label}</span>
@@ -268,7 +275,7 @@ export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }:
               {activeIdx >= 0 && activeIdx < MODULES.length && (
                 <div
                   className="th-scan-hero"
-                  style={{ "--cc": MODULES[activeIdx].color } as React.CSSProperties}
+                  style={{ "--cc": MODULES[activeIdx].color, "--cc-rgb": hexToRgb(MODULES[activeIdx].color) } as React.CSSProperties}
                   key={`scan-hero-${activeIdx}`}
                 >
                   <div className="th-scan-hero-head">
@@ -309,7 +316,7 @@ export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }:
                     <div
                       key={m.key}
                       className={`th-scard${isDone ? " th-scard--done" : ""}${isActive ? " th-scard--active" : ""}${isWaiting ? " th-scard--waiting" : ""}`}
-                      style={{ "--cc": m.color } as React.CSSProperties}
+                      style={{ "--cc": m.color, "--cc-rgb": hexToRgb(m.color) } as React.CSSProperties}
                     >
                       <div className="th-scard-icon">
                         {isDone ? "\u2713" : <ModuleIcon icon={m.icon} />}

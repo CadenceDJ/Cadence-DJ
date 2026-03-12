@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { invoke, convertFileSrc } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
@@ -677,7 +677,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     try {
       const raw = localStorage.getItem("cadence_prefs");
       if (raw) { const s = JSON.parse(raw); if (s.visibleCols) return new Set(s.visibleCols); }
-    } catch {}
+    } catch {} // best-effort
     const defaults = new Set(DEFAULT_VISIBLE);
     // When user chose "both" key formats, show both key columns
     if (prefs.exportFormat === "both") defaults.add("musicalKey");
@@ -693,7 +693,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     try {
       const raw = localStorage.getItem("cadence_prefs");
       if (raw) { const s = JSON.parse(raw); if (s.columnWidths) return s.columnWidths; }
-    } catch {}
+    } catch {} // best-effort
     return {};
   });
 
@@ -702,7 +702,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     try {
       const raw = localStorage.getItem("cadence_prefs");
       if (raw) { const s = JSON.parse(raw); if (s.columnOrder) return s.columnOrder; }
-    } catch {}
+    } catch {} // best-effort
     return [];
   });
 
@@ -743,7 +743,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     try {
       const raw = localStorage.getItem("cadence_prefs");
       if (raw) { const s = JSON.parse(raw); if (typeof s.deckHeight === "number") return s.deckHeight; }
-    } catch {}
+    } catch {} // best-effort
     return DECK_DEFAULT_H;
   });
   const deckDragRef = useRef<{ startY: number; startH: number } | null>(null);
@@ -804,7 +804,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       const stored = raw ? JSON.parse(raw) : {};
       Object.assign(stored, patch);
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {}
+    } catch {} // best-effort
   }, []);
 
   // Column toggle handler
@@ -899,7 +899,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       padding: 4px 10px; border-radius: 6px;
       background: rgba(216,92,116,0.85); color: #fff;
       font-size: 11px; font-weight: 700; font-family: var(--font);
-      white-space: nowrap; pointer-events: none; z-index: 9999;
+      white-space: nowrap; pointer-events: none; z-index: 300;
     `;
     document.body.appendChild(ghost);
     e.dataTransfer.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2);
@@ -1246,7 +1246,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     // Cancel previous audio + animation
     if (audioRef.current) {
       if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
+      const oldSrc = audioRef.current.src;
       audioRef.current.pause(); audioRef.current.remove(); audioRef.current = null;
+      if (oldSrc.startsWith("blob:")) URL.revokeObjectURL(oldSrc);
     }
     audioEndedRef.current = null;
     cancelAnimationFrame(animRef.current);
@@ -1269,7 +1271,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           if (deckRequestRef.current !== reqId) return;
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         });
-      // Load audio via Tauri asset protocol — webview streams the file directly, no IPC/base64
+      // Load audio via Rust command — read file, base64 encode, create blob URL
       const audio = document.createElement("audio");
       audio.style.display = "none";
       document.body.appendChild(audio);
@@ -1278,9 +1280,24 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       audioEndedRef.current = onEnded;
       audioRef.current = audio;
       audio.preload = "auto";
-      audio.src = convertFileSrc(filePath);
-      if (import.meta.env.DEV) console.log("[deck] asset URL:", audio.src);
-      audio.load();
+      invoke<string>("get_audio_data", { filePath })
+        .then(dataUrl => {
+          if (deckRequestRef.current !== reqId) return; // stale
+          // Convert data URL to blob URL for efficient playback
+          const [header, b64] = dataUrl.split(",");
+          const mime = header.match(/data:([^;]+)/)?.[1] || "audio/mpeg";
+          const binary = atob(b64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const blob = new Blob([bytes], { type: mime });
+          const blobUrl = URL.createObjectURL(blob);
+          audio.src = blobUrl;
+          if (import.meta.env.DEV) console.log("[deck] blob URL created, loading audio");
+          audio.load();
+        })
+        .catch(err => {
+          if (import.meta.env.DEV) console.error("[deck] get_audio_data failed:", err);
+        });
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }
@@ -1302,7 +1319,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         // Audio not ready yet — wait for it
         if (import.meta.env.DEV) console.warn("[deck] audio not ready, readyState:", audio.readyState);
         audio.addEventListener("canplay", () => {
-          audio.play().then(markPlaying).catch(() => {});
+          audio.play().then(markPlaying).catch(e => console.error("[deck] play on canplay failed:", e));
         }, { once: true });
         audio.load();
       }
@@ -1394,7 +1411,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           const stored = raw ? JSON.parse(raw) : {};
           stored.deckHeight = h;
           localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-        } catch {}
+        } catch {} // best-effort
         return h;
       });
     };
@@ -1411,7 +1428,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         const stored = raw ? JSON.parse(raw) : {};
         stored.deckHeight = next;
         localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-      } catch {}
+      } catch {} // best-effort
       return next;
     });
   }, []);
@@ -1425,7 +1442,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const handleDeckDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); setDropHover(false);
     const data = e.dataTransfer.getData("application/x-cadence-track");
-    if (data) { try { loadTrackIntoDeck(JSON.parse(data)); } catch {} }
+    if (data) { try { loadTrackIntoDeck(JSON.parse(data)); } catch (e) { console.error("[deck] drop parse failed:", e); } }
   }, [loadTrackIntoDeck]);
 
   const handleHeaderClick = (col: string) => {
@@ -1879,7 +1896,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           </button>
           <button className="lp-ctx-item" onClick={() => {
             const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
-            if (path) revealItemInDir(path).catch(() => {});
+            if (path) revealItemInDir(path).catch(e => console.error("[library] reveal in Finder failed:", e));
             setCtxMenu(null);
           }}>
             Reveal in Finder
@@ -1896,7 +1913,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   try {
                     const added = await invoke<number>("add_tracks_to_cadence_playlist", { playlistId: cp.id, filePaths: paths });
                     if (added > 0) onPlaylistsChanged?.();
-                  } catch {}
+                  } catch (e) { console.error("[library] add tracks to playlist failed:", e); }
                   setCtxMenu(null);
                 }}>
                   ♫ {cp.name}

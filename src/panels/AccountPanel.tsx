@@ -127,7 +127,7 @@ export default function AccountPanel() {
           lastName: profileLastName.trim(),
           artistName: profileArtistName.trim(),
           email: profileEmail.trim(),
-          phone: profilePhone.replace(/\D/g, "").trim(),
+          phone: profilePhone.trim(),
           country: profileCountry.trim(),
         }),
       });
@@ -388,7 +388,7 @@ export default function AccountPanel() {
                     </span>
                   </div>
                   {!sub.isComp && (
-                    <button className="ap-link" style={{ fontSize: 11 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` }).catch(() => {})}>
+                    <button className="ap-link" style={{ fontSize: 11 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` }).catch(() => {})}> {/* best-effort */}
                       Manage billing →
                     </button>
                   )}
@@ -433,7 +433,7 @@ export default function AccountPanel() {
                     </div>
                   </>
                 )}
-                <button className="ap-link" style={{ fontSize: 11 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` }).catch(() => {})}>
+                <button className="ap-link" style={{ fontSize: 11 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` }).catch(() => {})}> {/* best-effort */}
                   Manage devices →
                 </button>
               </div>

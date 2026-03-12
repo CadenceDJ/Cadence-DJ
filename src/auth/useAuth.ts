@@ -10,6 +10,7 @@ import {
   getAuthState,
   subscribeAuth,
   signIn as doSignIn,
+  signInWithProvider as doSignInWithProvider,
   signOut as doSignOut,
   cancelSignIn as doCancelSignIn,
   isSignInInFlight,
@@ -21,6 +22,8 @@ export interface UseAuthReturn {
   auth: Readonly<AuthState>;
   /** Start sign-in (opens browser, no-ops if already in-flight) */
   signIn: () => Promise<void>;
+  /** Start OAuth sign-in with a provider (opens browser to OAuth flow) */
+  signInWithProvider: (provider: "google" | "apple") => Promise<void>;
   /** Sign out (clears state + persisted profile) */
   signOut: () => void;
   /** Cancel an in-flight sign-in */
@@ -44,14 +47,16 @@ export function useAuth(): UseAuthReturn {
   }, []);
 
   const signIn      = useCallback(() => doSignIn(), []);
+  const signInWithProvider = useCallback((provider: "google" | "apple") => doSignInWithProvider(provider), []);
   const signOut     = useCallback(() => doSignOut(), []);
   const cancelSignIn = useCallback(() => doCancelSignIn(), []);
 
   return useMemo(() => ({
     auth,
     signIn,
+    signInWithProvider,
     signOut,
     cancelSignIn,
     inFlight,
-  }), [auth, signIn, signOut, cancelSignIn, inFlight]);
+  }), [auth, signIn, signInWithProvider, signOut, cancelSignIn, inFlight]);
 }

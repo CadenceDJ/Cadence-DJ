@@ -146,7 +146,7 @@
   background: radial-gradient(
     circle,
     var(--svc-color) 0%,
-    color-mix(in srgb, var(--svc-color) 40%, transparent) 35%,
+    rgba(var(--svc-color-rgb), 0.40) 35%,
     transparent 70%
   );
   opacity: 0.12;

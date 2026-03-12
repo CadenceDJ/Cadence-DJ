@@ -189,7 +189,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Sync active library filter to Rust backend for scoped health analysis
   useEffect(() => {
-    invoke("set_active_library_filter", { source: activeLib }).catch(() => {});
+    invoke("set_active_library_filter", { source: activeLib }).catch(() => {}); // best-effort
   }, [activeLib]);
 
   // Playlist state
@@ -220,7 +220,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         const stored = JSON.parse(raw);
         if (stored.playlistFolderOpen) return stored.playlistFolderOpen;
       }
-    } catch {}
+    } catch {} // best-effort localStorage read
     return { rekordbox: {}, serato: {} };
   });
 
@@ -241,7 +241,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     try {
       const raw = localStorage.getItem("cadence_prefs");
       if (raw) { const s = JSON.parse(raw); if (s.sidebarWidth) return s.sidebarWidth; }
-    } catch {}
+    } catch {} // best-effort localStorage read
     return 250;
   });
   const sidebarDragRef = useRef(false);
@@ -289,7 +289,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const healthMenuRef = useRef<HTMLDivElement>(null);
 
   // Auth
-  const { auth, signIn: authSignIn, signOut: authSignOut, cancelSignIn: authCancelSignIn } = useAuth();
+  const { auth, signIn: authSignIn, signInWithProvider: authSignInWithProvider, signOut: authSignOut, cancelSignIn: authCancelSignIn } = useAuth();
   const { plan } = useEntitlements();
 
   // Devices — fire-and-forget registration ping when account view opens
@@ -473,7 +473,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       refreshCadencePlaylists();
       setRenamingPlaylistId(pl.id);
       setRenameValue(pl.name);
-    } catch {}
+    } catch (e) { console.error("[playlists] create playlist failed:", e); }
   }, [refreshCadencePlaylists]);
 
   const handleRenamePlaylist = useCallback(async (id: string, name: string) => {
@@ -481,7 +481,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     try {
       await invoke("rename_cadence_playlist", { playlistId: id, newName: name.trim() });
       refreshCadencePlaylists();
-    } catch {}
+    } catch (e) { console.error("[playlists] rename playlist failed:", e); }
     setRenamingPlaylistId(null);
   }, [refreshCadencePlaylists]);
 
@@ -493,7 +493,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         setActivePlaylistId(null);
         setView("library-all");
       }
-    } catch {}
+    } catch (e) { console.error("[playlists] delete playlist failed:", e); }
   }, [refreshCadencePlaylists, activePlaylistId]);
 
   // Fetch playlist membership on-demand when a playlist is selected
@@ -754,7 +754,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           if (e.button !== 0) return;
           const t = e.target as HTMLElement;
           if (t.closest("input,button,select,a")) return;
-          invoke("start_window_drag").catch(() => {});
+          invoke("start_window_drag").catch(() => {}); // best-effort
         }}>
           <div className="logo-row">
             <BarsLogo size={26} />
@@ -1087,12 +1087,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             if (e.button !== 0) return;
             const t = e.target as HTMLElement;
             if (t.closest("input,button,select,a")) return;
-            invoke("start_window_drag").catch(() => {});
+            invoke("start_window_drag").catch(() => {}); // best-effort
           }}
           onDoubleClick={(e) => {
             const t = e.target as HTMLElement;
             if (t.closest("input,button,select,a")) return;
-            invoke("toggle_maximize").catch(() => {});
+            invoke("toggle_maximize").catch(() => {}); // best-effort
           }}>
           <span className="topbar-title">{viewTitle}</span>
           {!isLibraryView && <div style={{ flex: 1 }} />}
@@ -1397,8 +1397,32 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                         <div style={{ fontSize: 22, fontWeight: 800, color: "var(--text-1)", marginBottom: 8 }}>Sign in to Cadence</div>
                         <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 32, lineHeight: 1.5, maxWidth: 280, textAlign: "center" }}>Sync your preferences, unlock features, and manage your subscription</div>
                         <button className="acct-cta-btn" onClick={() => authSignIn()}>
-                          Sign in / Create account
+                          Sign in with Email
                         </button>
+                        {/* OAuth divider */}
+                        <div style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", maxWidth: 280, margin: "20px 0 16px" }}>
+                          <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
+                          <span style={{ fontSize: 11, color: "var(--text-3)", whiteSpace: "nowrap" }}>or continue with</span>
+                          <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
+                        </div>
+                        {/* OAuth buttons */}
+                        <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 280 }}>
+                          <button className="acct-oauth-btn acct-oauth-google" onClick={() => authSignInWithProvider("google")}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" fill="#4285F4"/>
+                              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+                              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+                              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+                            </svg>
+                            Continue with Google
+                          </button>
+                          <button className="acct-oauth-btn acct-oauth-apple" onClick={() => authSignInWithProvider("apple")}>
+                            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                              <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" fill="white"/>
+                            </svg>
+                            Continue with Apple
+                          </button>
+                        </div>
                       </>
                     )}
                   </div>
@@ -1653,7 +1677,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     await invoke<CadencePlaylist>("create_smart_playlist", { name: smartEditor.name.trim(), rules: smartEditor.rules, matchMode: smartEditor.matchMode });
                   }
                   refreshCadencePlaylists();
-                } catch {}
+                } catch (e) { console.error("[playlists] save smart playlist failed:", e); }
                 setSmartEditor(null);
               }}>Save</button>
             </div>

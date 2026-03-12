@@ -95,7 +95,7 @@ function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox
       await invoke("set_library_paths", args);
       setPath(selected);
       toast.success(`${label} path updated`);
-    } catch {}
+    } catch (e) { console.error("[settings] set library path failed:", e); }
   };
 
   const handleReset = async () => {
@@ -170,7 +170,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
       const stored = raw ? JSON.parse(raw) : {};
       stored.displaySize = s;
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {}
+    } catch {} // best-effort
   };
 
   const handleQualityThreshold = (t: string) => {
@@ -178,13 +178,13 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
     if (isNaN(val)) return;
     const clamped = Math.max(128, Math.min(1024, val));
     setQualityThreshold(clamped);
-    invoke("set_quality_threshold", { threshold: clamped }).catch(() => {});
+    invoke("set_quality_threshold", { threshold: clamped }).catch(() => {}); // best-effort
     try {
       const raw = localStorage.getItem("cadence_prefs");
       const stored = raw ? JSON.parse(raw) : {};
       stored.qualityThreshold = clamped;
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {}
+    } catch {} // best-effort
   };
 
   const handleAutoCheckUpdates = (enabled: boolean) => {
@@ -194,12 +194,12 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
       const stored = raw ? JSON.parse(raw) : {};
       stored.autoCheckUpdates = enabled;
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {}
+    } catch {} // best-effort
   };
 
   // Set threshold + display zoom on mount
   useEffect(() => {
-    invoke("set_quality_threshold", { threshold: qualityThreshold }).catch(() => {});
+    invoke("set_quality_threshold", { threshold: qualityThreshold }).catch(() => {}); // best-effort
     const { zoom } = DISPLAY_SIZES[displaySize];
     document.documentElement.style.zoom = String(zoom);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

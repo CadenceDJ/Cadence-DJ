@@ -8,7 +8,7 @@
   position: fixed;
   border-radius: 10px;
   box-shadow: 0 0 0 9999px rgba(0,0,0,0.55);
-  z-index: 9998;
+  z-index: 300;
   pointer-events: none;
   animation: spotFadeIn 0.3s ease both;
 }
@@ -21,7 +21,7 @@
 /* Bubble container */
 .tooltip-bubble {
   position: fixed;
-  z-index: 9999;
+  z-index: 300;
   width: 300px;
   background: var(--bg-glass, rgba(30,30,34,0.95));
   border: 1px solid var(--border-glass, rgba(255,255,255,0.08));
@@ -31,7 +31,7 @@
     0 8px 32px rgba(0,0,0,0.4),
     0 0 0 1px rgba(255,255,255,0.04) inset;
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+
   animation: bubbleEnter 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 

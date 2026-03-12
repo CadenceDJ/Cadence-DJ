@@ -1,5 +1,17 @@
 /* ═══════════════════════════════════════════════════════════
    CADENCE — Design System
+   ═══════════════════════════════════════════════════════════
+
+   Z-INDEX SCALE (global overlay layers)
+   ──────────────────────────────────────
+   Base / local stacking:       1–50  (within-component only)
+   Dropdowns / context menus:   100
+   Modals / dialogs:            200
+   Tooltips:                    300
+   Toasts:                      400
+
+   Local z-index values (0–50) used for in-component layering
+   (e.g. playhead, beatgrid, orbs) are intentionally unchanged.
    ═══════════════════════════════════════════════════════════ */
 
 /* Plus Jakarta Sans — bundled locally for offline Tauri use */
@@ -18,6 +30,11 @@
   --accent-cyan: #00d4ff;
   --accent-red: #ef4444;
   --accent-green: #28c840;
+  --green: #32d74b;
+  --red: #ff453a;
+  --amber: #ff9f0a;
+  --yellow: #ffd60a;
+  --orange: #ff9f0a;
   --text-1: rgba(255,255,255,0.92);
   --text-2: rgba(255,255,255,0.6);
   --text-3: rgba(255,255,255,0.4);
@@ -67,6 +84,10 @@
   /* Transitions */
   --transition-fast: 0.15s cubic-bezier(0.22, 1, 0.36, 1);
   --transition-normal: 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Category/context color — overridden inline by React components */
+  --cc: #D85C74;
+  --cc-rgb: 216, 92, 116;
 
   /* Legacy compat — referenced in App.css track/playlist styles */
   --hover-bg: rgba(255,255,255,0.04);
@@ -468,7 +489,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border: 1px solid rgba(216,92,116,0.25);
   background: linear-gradient(135deg, rgba(232,169,62,0.15), rgba(216,92,116,0.15), rgba(102,86,178,0.15));
   backdrop-filter: blur(var(--blur));
-  -webkit-backdrop-filter: blur(var(--blur));
+
   color: var(--text-1);
   font-family: var(--font);
   font-size: var(--text-lg); font-weight: 600;
@@ -606,7 +627,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: var(--bg-surface);
   border: 1px solid var(--border-glass-strong);
   border-radius: 16px;
-  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(40px);
   box-shadow: 0 20px 60px rgba(0,0,0,0.45), 0 0 0 0.5px rgba(255,255,255,0.05) inset;
   animation: fadeSlideUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
   z-index: 50; overflow: hidden;
@@ -844,13 +865,42 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 .acct-cancel-btn:hover { border-color: rgba(255,255,255,0.2); color: var(--text-2); }
 
+/* OAuth sign-in buttons */
+.acct-oauth-btn {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; padding: 10px 0; border-radius: 10px;
+  font-family: var(--font); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; border: none;
+}
+.acct-oauth-btn:hover { transform: translateY(-1px); }
+.acct-oauth-google {
+  background: rgba(255,255,255,0.06); color: var(--text-1);
+  border: 1px solid rgba(255,255,255,0.1) !important;
+}
+.acct-oauth-google:hover { background: rgba(255,255,255,0.1); }
+.acct-oauth-apple {
+  background: #fff; color: #000;
+}
+.acct-oauth-apple:hover { background: rgba(255,255,255,0.9); }
+
+/* Light theme overrides for OAuth buttons */
+[data-theme="light"] .acct-oauth-google {
+  background: rgba(0,0,0,0.03); color: rgba(0,0,0,0.8);
+  border: 1px solid rgba(0,0,0,0.1) !important;
+}
+[data-theme="light"] .acct-oauth-google:hover { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .acct-oauth-apple {
+  background: #000; color: #fff;
+}
+[data-theme="light"] .acct-oauth-apple:hover { background: rgba(0,0,0,0.85); }
+
 
 /* ── Score ring ────────────────────────────────────────── */
 .score-ring { flex-shrink: 0; }
 
 /* ── Playlist sidebar context menu ── */
 .pl-ctx-menu {
-  position: fixed; z-index: 9000;
+  position: fixed; z-index: 100;
   min-width: 180px; padding: 4px 0;
   background: rgba(30,30,40,0.96); border: 1px solid rgba(255,255,255,0.1);
   border-radius: 8px; backdrop-filter: blur(20px);
@@ -1000,7 +1050,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 
 /* ── Smart Playlist Editor ──────────────────────────── */
 .smart-editor-overlay {
-  position: fixed; inset: 0; z-index: 9600;
+  position: fixed; inset: 0; z-index: 200;
   background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
   display: flex; align-items: center; justify-content: center;
 }

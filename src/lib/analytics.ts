@@ -12,11 +12,11 @@ interface EventPayload {
 
 /** Track an event. Fire-and-forget — never throws. */
 export function trackEvent(event: string, properties?: Record<string, string | number | boolean | null>) {
-  _send({ event, properties }).catch(() => {});
+  _send({ event, properties }).catch(() => {}); // best-effort — analytics are fire-and-forget
 }
 
 async function _send(payload: EventPayload) {
-  const token = await getAccessToken().catch(() => null);
+  const token = await getAccessToken().catch(() => null); // best-effort — analytics work without auth
   await fetch(`${API_BASE}/analytics/event`, {
     method: "POST",
     headers: {

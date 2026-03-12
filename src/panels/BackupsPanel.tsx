@@ -315,6 +315,8 @@ export default function BackupsPanel() {
     // Check if signed in before attempting
     getAccessToken().then(token => {
       if (token) handleUploadToCloud(newest);
+    }).catch(e => {
+      console.error("[backups] auto-upload token fetch failed:", e);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCloud, backups, uploading]);

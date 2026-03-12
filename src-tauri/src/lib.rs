@@ -92,6 +92,7 @@ fn save_path_config(config: &PathConfig) -> Result<(), String> {
 static PATH_CONFIG_CACHE: Mutex<Option<PathConfig>> = Mutex::new(None);
 
 fn get_cached_path_config() -> PathConfig {
+    // Cache only — recovery from poisoned mutex is acceptable here
     let guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(config) = guard.as_ref() {
         return config.clone();
@@ -228,7 +229,7 @@ fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
         .ok_or_else(|| "Entitlement token missing exp claim".to_string())?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
+        .map_err(|_| "System clock is before UNIX epoch".to_string())?
         .as_secs();
     if now > exp {
         return Err("Entitlement token expired".to_string());
@@ -258,7 +259,7 @@ fn set_entitlement_token(
                     device_active: true,
                     expires_at: 0,
                 };
-                let mut lock = state.0.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+                let mut lock = state.0.lock().map_err(|_| "Internal state error (mutex poisoned)".to_string())?;
                 *lock = verified.clone();
                 eprintln!("[entitlements] JWT verification failed in dev, using plan_hint: {:?}", verified.plan);
                 return Ok(verified);
@@ -297,16 +298,18 @@ fn set_entitlement_token(
 
 /// Reset Rust-side entitlements to free (called on sign-out).
 #[tauri::command]
-fn reset_entitlement_state(state: State<'_, EntitlementState>) {
-    let mut lock = state.0.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+fn reset_entitlement_state(state: State<'_, EntitlementState>) -> Result<(), String> {
+    let mut lock = state.0.lock().map_err(|_| "Internal state error (mutex poisoned)".to_string())?;
     *lock = VerifiedPlan::default();
+    Ok(())
 }
 
 /// Check if the current verified plan allows a given feature tier.
 /// Returns the verified plan for the frontend to read.
 #[tauri::command]
-fn get_verified_plan(state: State<'_, EntitlementState>) -> VerifiedPlan {
-    state.0.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone()
+fn get_verified_plan(state: State<'_, EntitlementState>) -> Result<VerifiedPlan, String> {
+    let lock = state.0.lock().map_err(|_| "Internal state error (mutex poisoned)".to_string())?;
+    Ok(lock.clone())
 }
 
 /// Guard: check if the user has at least the given plan level.
@@ -691,6 +694,7 @@ fn find_rekordbox_xml(home: &str) -> Option<String> {
 //  REKORDBOX DATA CACHE — sqlcipher first, XML fallback
 // ─────────────────────────────────────────────────────────────
 
+// Cache only — poison recovery via into_inner() is acceptable (data is re-parseable)
 static RB_DATA_CACHE: std::sync::Mutex<Option<RbXmlResult>> = std::sync::Mutex::new(None);
 
 fn clear_rb_cache() {
@@ -1007,6 +1011,9 @@ fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
         if !track_id.is_empty() {
             let location = xml_unescape(xml_attr(tag, "Location"));
             let file_path = decode_rb_location(&location);
+            if validate_file_path(&file_path).is_err() {
+                continue; // Skip tracks with invalid/malicious paths
+            }
             let total_time: i64 = xml_attr(tag, "TotalTime").parse().unwrap_or(0);
             let bitrate: i64 = xml_attr(tag, "BitRate").parse().unwrap_or(0);
             let sample_rate: i64 = xml_attr(tag, "SampleRate").parse().unwrap_or(0);
@@ -1185,9 +1192,11 @@ struct ScanProgress {
 }
 
 // User-configurable quality threshold (kbps). Default 320.
+// Cache/setting — poison recovery via into_inner() is acceptable
 static QUALITY_THRESHOLD: Mutex<i64> = Mutex::new(320);
 
 // Active library filter: "all", "rekordbox", or "serato"
+// Cache/setting — poison recovery via into_inner() is acceptable
 static ACTIVE_LIBRARY_FILTER: Mutex<String> = Mutex::new(String::new());
 
 #[tauri::command]
@@ -1205,7 +1214,8 @@ fn set_quality_threshold(threshold: i64) {
 }
 
 #[tauri::command]
-async fn analyze_libraries(app: tauri::AppHandle) -> Result<HealthCounts, String> {
+async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, EntitlementState>) -> Result<HealthCounts, String> {
+    require_plan(&entitlements, "pro")?;
     tauri::async_runtime::spawn_blocking(move || {
     // Clear cached health tracks so drilldowns use fresh data
     clear_health_track_cache();
@@ -1559,6 +1569,7 @@ struct HealthTrack {
 }
 
 // Cached health tracks — avoids re-parsing XML/DB on every drilldown click
+// Cache only — poison recovery via into_inner() is acceptable
 static HEALTH_TRACK_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
     std::sync::Mutex::new(None);
 
@@ -1930,7 +1941,8 @@ fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
 }
 
 #[tauri::command]
-async fn detect_duplicates() -> Result<DuplicateResult, String> {
+async fn detect_duplicates(entitlements: State<'_, EntitlementState>) -> Result<DuplicateResult, String> {
+    require_plan(&entitlements, "pro")?;
     tauri::async_runtime::spawn_blocking(move || {
     let t0 = std::time::Instant::now();
     let home = std::env::var("HOME").unwrap_or_default();
@@ -2796,6 +2808,7 @@ fn list_playlists() -> PlaylistTree {
 //  PLAYLIST MEMBERSHIP — on-demand track paths, cached
 // ─────────────────────────────────────────────────────────────
 
+// Cache only — poison recovery via into_inner() is acceptable
 static MEMBERSHIP_CACHE: std::sync::Mutex<Option<HashMap<String, Vec<String>>>> =
     std::sync::Mutex::new(None);
 
@@ -3352,6 +3365,30 @@ fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
             let _ = std::fs::write(dir.join(&key), json);
         }
     }
+}
+
+#[tauri::command]
+fn get_audio_data(file_path: String) -> Result<String, String> {
+    validate_file_path(&file_path)?;
+    let data = std::fs::read(&file_path)
+        .map_err(|e| format!("Failed to read audio file: {}", e))?;
+    let ext = std::path::Path::new(&file_path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("mp3")
+        .to_lowercase();
+    let mime = match ext.as_str() {
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "flac" => "audio/flac",
+        "wav" => "audio/wav",
+        "aif" | "aiff" => "audio/aiff",
+        "ogg" => "audio/ogg",
+        _ => "audio/mpeg",
+    };
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
+    Ok(format!("data:{};base64,{}", mime, b64))
 }
 
 #[tauri::command]
@@ -4233,6 +4270,7 @@ async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, 
                 let rel = path.strip_prefix(src).unwrap_or(path);
                 let rel_str = rel.to_string_lossy().to_string();
                 if rel_str.is_empty() { continue; }
+                if path.is_symlink() { continue; }
                 if path.is_dir() {
                     writer.add_directory(&rel_str, options)
                         .map_err(|e| format!("Zip dir: {e}"))?;
@@ -4275,13 +4313,13 @@ async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(),
     if !upload_url.starts_with("https://") {
         return Err("Upload URL must use HTTPS".into());
     }
-    let allowed_hosts = [".cadencedj.com", ".vercel-storage.com", ".r2.cloudflarestorage.com"];
     let url_host = upload_url.strip_prefix("https://")
         .and_then(|s| s.split('/').next())
         .and_then(|s| s.split('?').next())
         .and_then(|s| s.split(':').next())
         .unwrap_or("");
-    if !allowed_hosts.iter().any(|h| url_host.ends_with(h)) {
+    let allowed_hosts = ["cadencedj.com", "vercel-storage.com", "r2.cloudflarestorage.com"];
+    if !allowed_hosts.iter().any(|h| url_host == *h || url_host.ends_with(&format!(".{}", h))) {
         return Err(format!("Upload URL host '{}' is not in the allowed list", url_host));
     }
 
@@ -6026,6 +6064,24 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
             m.dest_path.clone()
         };
 
+        // Validate source and destination paths before any file operations
+        if let Err(e) = validate_file_path(&m.current_path) {
+            result.errors.push(ConsolidationError {
+                path: Some(m.current_path.clone()),
+                source: None,
+                error: format!("Source path rejected: {}", e),
+            });
+            continue;
+        }
+        if !final_dest.starts_with(&dest_root) {
+            result.errors.push(ConsolidationError {
+                path: Some(m.current_path.clone()),
+                source: None,
+                error: format!("Destination outside organized folder: {}", final_dest),
+            });
+            continue;
+        }
+
         // Ensure destination directory exists
         if let Some(parent) = std::path::Path::new(&final_dest).parent() {
             if let Err(e) = std::fs::create_dir_all(parent) {
@@ -6702,7 +6758,8 @@ fn build_serato_crate_file(track_paths: &[String]) -> Vec<u8> {
 }
 
 #[tauri::command]
-async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteRequest) -> Result<SyncExecuteResult, String> {
+async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<SyncExecuteResult, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
 
     let do_to_rb = request.direction == "serato_to_rb" || request.direction == "bidirectional";
@@ -7070,6 +7127,7 @@ pub fn run() {
             }))
         .manage(EntitlementState(Mutex::new(VerifiedPlan::default())))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
@@ -7144,6 +7202,7 @@ pub fn run() {
             set_entitlement_token,
             reset_entitlement_state,
             get_verified_plan,
+            get_audio_data,
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -7487,10 +7546,11 @@ pub fn run() {
                                 <div class='card'>\
                                 {avatar_html}\
                                 <h1>{greeting}</h1>\
-                                <p class='sub'>Redirecting to the Cadence app…</p>\
+                                <p class='sub'>You're all set — head back to the Cadence app.</p>\
                                 <div class='pulse-row'><div class='pulse'></div>Connected</div>\
+                                <p class='sub' style='margin-top:12px;font-size:12px;color:#555'>You can close this tab.</p>\
                                 </div>\
-                                <script>setTimeout(function(){{try{{window.close()}}catch(e){{document.querySelector('.sub').textContent='You can close this tab.'}}}},5000)</script>\
+                                <script>setTimeout(function(){{try{{window.close()}}catch(e){{}}}},3000)</script>\
                                 </body></html>"
                             );
                             let resp = format!(

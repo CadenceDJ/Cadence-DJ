@@ -13,7 +13,10 @@
     "ios": "tauri ios dev",
     "ios:init": "tauri ios init",
     "checkpoint": "bash scripts/checkpoint.sh",
-    "checkpoint:watch": "bash scripts/checkpoint-watch.sh"
+    "checkpoint:watch": "bash scripts/checkpoint-watch.sh",
+    "audit": "npm audit --audit-level=moderate && cd src-tauri && cargo audit",
+    "audit:npm": "npm audit --audit-level=moderate",
+    "audit:cargo": "cd src-tauri && cargo audit"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",

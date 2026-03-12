@@ -7,6 +7,14 @@ import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, Bu
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 
+/** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
+const hexToRgb = (hex: string) => {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `${r},${g},${b}`;
+};
+
 /* ── Per-cluster action decisions ──────────────────────────── */
 interface RemovalToggles {
   removeFromRb: boolean;
@@ -431,7 +439,7 @@ function HealthDrilldown({ activeView, onBack }: {
     s === "rekordbox" ? "RB" : s === "serato" ? "SR" : s === "orphan" ? "File" : s;
 
   return (
-    <div className="hp-drill-view" style={{ "--drill-color": cfg.color } as React.CSSProperties}>
+    <div className="hp-drill-view" style={{ "--drill-color": cfg.color, "--drill-color-rgb": hexToRgb(cfg.color) } as React.CSSProperties}>
       <div className="hp-drill-header">
         <button className="hp-drill-back" onClick={onBack}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1761,7 +1769,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                     <div key={card.view}
                       className={`hp-ov-card${hasIssues ? " hp-ov-card--issue" : " hp-ov-card--clean"}`}
                       onClick={() => onNavigate(card.view)}
-                      style={{ "--cc": card.color } as React.CSSProperties}
+                      style={{ "--cc": card.color, "--cc-rgb": hexToRgb(card.color) } as React.CSSProperties}
                     >
                       <div className="hp-ov-card-icon">{card.icon}</div>
                       <span className="hp-ov-card-label">{card.label}</span>

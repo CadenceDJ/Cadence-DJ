@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_BASE } from "../config";
 import { getAccessToken } from "../auth/authClient";
+import type { CSSCustomProperties } from "../types/css";
 import appleMusicLogo from "../assets/logos/apple-music.svg";
 import spotifyLogo from "../assets/logos/spotify.svg";
 import soundcloudLogo from "../assets/logos/soundcloud.svg";
@@ -13,6 +14,13 @@ import musicbrainzLogo from "../assets/logos/musicbrainz.svg";
 import beatportLogo from "../assets/logos/beatport.svg";
 import beatsourceLogo from "../assets/logos/beatsource.svg";
 import "./StoresPanel.css";
+
+const hexToRgb = (hex: string) => {
+  const r = parseInt(hex.slice(1, 3), 16);
+  const g = parseInt(hex.slice(3, 5), 16);
+  const b = parseInt(hex.slice(5, 7), 16);
+  return `${r},${g},${b}`;
+};
 
 // ── Types ─────────────────────────────────────────────────────
 interface Profile { display_name: string; avatar_url?: string; plan?: string; followers?: number; }
@@ -133,7 +141,7 @@ function ServiceLogo({ id, size = 40 }: { id: string; size?: number }) {
 
 function HeroLogo({ id, color }: { id: string; color: string }) {
   return (
-    <div className="stores-hero" style={{ "--svc-color": color } as any}>
+    <div className="stores-hero" style={{ "--svc-color": color, "--svc-color-rgb": hexToRgb(color) } as CSSCustomProperties}>
       <div className="stores-hero-glow" />
       <div className="stores-hero-ring" />
       <div className="stores-hero-disc">
@@ -188,7 +196,7 @@ function ConnectCard({ provider, onConnect }: { provider: typeof PLATFORMS[0]; o
       </div>
       <button
         className="stores-connect-btn"
-        style={{ "--conn-color": provider.color } as any}
+        style={{ "--conn-color": provider.color } as CSSCustomProperties}
         onClick={handleConnect}
         disabled={connecting}
       >
@@ -294,7 +302,7 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
       });
       if (!res.ok) { setError(`HTTP ${res.status}`); setAnalyzing(false); return; }
       const data: AnalysisResult = await res.json();
-      if ("error" in (data as any)) { setError((data as any).error); }
+      if ("error" in (data as unknown as Record<string, unknown>)) { setError((data as unknown as Record<string, unknown>).error as string); }
       else {
         // If the backend didn't return a file path, look it up locally
         if (!data.track_file_path) {
@@ -554,7 +562,7 @@ export default function StoresPanel() {
       const res  = await fetch(`${API}/oauth/status`, { headers: await authHeaders() });
       const data = await res.json();
       setAuthStatus(data);
-    } catch {}
+    } catch (e) { console.error("[stores] loadStatus failed:", e); }
   }
 
   async function startPolling(provider: string) {
@@ -578,7 +586,7 @@ export default function StoresPanel() {
           setPolling(p => ({ ...p, [provider]: false }));
           setAuthStatus(prev => ({ ...prev, [provider]: data }));
         }
-      } catch {}
+      } catch (e) { console.error("[stores] OAuth poll failed:", e); }
     }, 1000);
     pollTimers.current[provider] = id;
   }
@@ -661,7 +669,7 @@ export default function StoresPanel() {
         <div className="stores-header-pills">
           {PLATFORMS.filter(p => !p.alwaysOn && p.hasApi !== false).slice(0,3).map(p => (
             isConnected(p.id)
-              ? <div key={p.id} className="stores-header-pill connected" style={{"--pill-color": p.color} as any}>
+              ? <div key={p.id} className="stores-header-pill connected" style={{"--pill-color": p.color} as CSSCustomProperties}>
                   <span className="stores-header-pill-dot" style={{ background: p.color }}/>
                   {p.label}
                 </div>
@@ -694,7 +702,7 @@ export default function StoresPanel() {
         {PLATFORMS.map(p => (
           <button key={p.id}
             className={`stores-tab ${tab === p.id ? "active" : ""}`}
-            style={tab === p.id ? {"--tab-color": p.color} as any : {}}
+            style={tab === p.id ? {"--tab-color": p.color} as CSSCustomProperties : {}}
             onClick={() => { setTab(p.id); setResults([]); }}>
             {p.label}
             {!p.alwaysOn && p.hasApi && (
@@ -707,7 +715,7 @@ export default function StoresPanel() {
           </button>
         ))}
         <button className={`stores-tab ${tab==="analyze"?"active":""}`}
-          style={tab==="analyze"?{"--tab-color":"#a78bfa"} as any:{}}
+          style={tab==="analyze"?{"--tab-color":"#a78bfa"} as CSSCustomProperties:{}}
           onClick={() => { setTab("analyze"); setResults([]); }}>
           <SparkIcon/> Cross-Analyze
         </button>
@@ -827,7 +835,7 @@ export default function StoresPanel() {
               <div className="stores-ext-name" style={{ color: currentPlatform.color }}>{currentPlatform.label}</div>
               <div className="stores-ext-desc">{PLATFORM_DESCS[tab]}</div>
               {q
-                ? <button className="stores-ext-btn" style={{"--btn-color": currentPlatform.color} as any}
+                ? <button className="stores-ext-btn" style={{"--btn-color": currentPlatform.color} as CSSCustomProperties}
                     onClick={() => openUrl(`${searchUrls[tab]}${encodeURIComponent(q)}`)}>
                     <ExternalIcon/> Search "{q}" on {currentPlatform.label}
                   </button>

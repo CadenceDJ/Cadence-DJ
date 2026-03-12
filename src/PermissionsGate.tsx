@@ -26,12 +26,12 @@ function playAllowSound(): Promise<void> {
             gain.gain.value = 0.32;
             src.connect(gain);
             gain.connect(ctx.destination);
-            src.onended = () => { ctx.close().catch(() => {}); resolve(); };
+            src.onended = () => { ctx.close().catch(() => {}); resolve(); }; // best-effort cleanup
             src.start(ctx.currentTime);
-          }).catch(() => resolve());
+          }).catch(() => resolve()); // best-effort — sound is non-essential
       };
-      ctx.state === "suspended" ? ctx.resume().then(play).catch(() => resolve()) : play();
-    } catch { resolve(); }
+      ctx.state === "suspended" ? ctx.resume().then(play).catch(() => resolve()) : play(); // best-effort
+    } catch { resolve(); } // best-effort — sound is non-essential
   });
 }
 

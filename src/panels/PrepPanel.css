@@ -109,7 +109,7 @@
   border: 1px solid rgba(255,255,255,0.06);
   border-radius: 14px;
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+
   padding: 24px 18px;
   display: flex;
   flex-direction: column;
@@ -206,7 +206,7 @@
   letter-spacing: 0.01em;
   cursor: pointer;
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+
   box-shadow:
     0 4px 20px rgba(216,92,116,0.12),
     inset 0 1px 0 rgba(255,255,255,0.06);

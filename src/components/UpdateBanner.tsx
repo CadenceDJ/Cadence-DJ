@@ -18,7 +18,7 @@ export default function UpdateBanner() {
         const prefs = JSON.parse(raw);
         if (prefs.autoCheckUpdates === false) return;
       }
-    } catch {}
+    } catch {} // best-effort localStorage read
 
     let mounted = true;
     const check = async () => {
@@ -49,7 +49,7 @@ export default function UpdateBanner() {
       <div className="ub-actions">
         <button
           className="ub-btn ub-btn--download"
-          onClick={() => invoke("open_url_fallback", { url: update.url }).catch(() => {})}
+          onClick={() => invoke("open_url_fallback", { url: update.url }).catch(() => {})} // best-effort
         >
           Download
         </button>

@@ -60,9 +60,9 @@ function loadCachedProfile(): UserProfile | undefined {
 // (Keychain was removed — unsigned apps trigger macOS password prompts.)
 
 async function persistRefreshToken(token: string) {
-  try { localStorage.setItem(REFRESH_KEY, token); } catch {}
+  try { localStorage.setItem(REFRESH_KEY, token); } catch {} // best-effort
   // Clean up old sessionStorage if present
-  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
 }
 
 async function loadRefreshToken(): Promise<string | null> {
@@ -72,29 +72,29 @@ async function loadRefreshToken(): Promise<string | null> {
     // Migrate from sessionStorage if present
     const session = sessionStorage.getItem(REFRESH_KEY);
     if (session) {
-      try { localStorage.setItem(REFRESH_KEY, session); } catch {}
-      try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
+      try { localStorage.setItem(REFRESH_KEY, session); } catch {} // best-effort
+      try { sessionStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
       return session;
     }
-  } catch {}
+  } catch {} // best-effort localStorage read
   // Migrate from keychain if user had tokens stored there
   try {
     const val = await invoke<string | null>("keychain_load", { key: "refresh_token" });
     if (val) {
-      try { localStorage.setItem(REFRESH_KEY, val); } catch {}
+      try { localStorage.setItem(REFRESH_KEY, val); } catch {} // best-effort
       // Clean up keychain entry
-      invoke("keychain_delete", { key: "refresh_token" }).catch(() => {});
+      invoke("keychain_delete", { key: "refresh_token" }).catch(() => {}); // best-effort cleanup
       return val;
     }
-  } catch {}
+  } catch {} // best-effort keychain migration
   return null;
 }
 
 async function clearRefreshToken() {
-  try { localStorage.removeItem(REFRESH_KEY); } catch {}
-  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
+  try { localStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
   // Also clear keychain in case old token exists there
-  invoke("keychain_delete", { key: "refresh_token" }).catch(() => {});
+  invoke("keychain_delete", { key: "refresh_token" }).catch(() => {}); // best-effort cleanup
 }
 
 // ── Token refresh ────────────────────────────────────────────
@@ -120,7 +120,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     });
 
     if (!res.ok) {
-      clearRefreshToken().catch(() => {});
+      clearRefreshToken().catch(e => console.error("[auth] clearRefreshToken failed:", e));
       return false;
     }
 
@@ -145,7 +145,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     const activeRefreshToken = data.refreshToken ?? refreshToken;
     persistProfile(profile);
     // Don't block on keychain — persist in background
-    persistRefreshToken(activeRefreshToken).catch(() => {});
+    persistRefreshToken(activeRefreshToken).catch(e => console.error("[auth] persist refresh token failed:", e));
 
     setState({
       status: "signedIn",
@@ -153,9 +153,10 @@ async function doRefreshAccessToken(): Promise<boolean> {
       profile,
     });
 
-    fetchEntitlements().catch(() => {});
+    fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after refresh:", e));
     return true;
-  } catch {
+  } catch (e) {
+    console.error("[auth] token refresh failed:", e);
     return false;
   }
 }
@@ -228,13 +229,13 @@ async function handleDeepLink(url: string) {
       setState({ status: "signedIn", token, profile });
 
       // Persist refresh token in background — don't block sign-in on keychain
-      persistRefreshToken(refreshToken).catch(() => {});
-      fetchEntitlements().catch(() => {});
+      persistRefreshToken(refreshToken).catch(e => console.error("[auth] persist refresh token failed:", e));
+      fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after sign-in:", e));
 
       // Close the browser auth tab and bring app to front
-      invoke("close_browser_auth_tab").catch(() => {});
-      getCurrentWindow().setFocus().catch(() => {});
-      getCurrentWindow().unminimize().catch(() => {});
+      invoke("close_browser_auth_tab").catch(() => {}); // best-effort
+      getCurrentWindow().setFocus().catch(() => {}); // best-effort
+      getCurrentWindow().unminimize().catch(() => {}); // best-effort
 
       return;
     }
@@ -287,7 +288,7 @@ export function initAuthListener() {
           setState({ status: "signedOut", profile: cached });
         });
       }
-    }).catch(() => {});
+    }).catch(e => console.error("[auth] loadRefreshToken failed:", e));
   } else {
     if (import.meta.env.DEV) console.log("[auth] no cached profile, user needs to sign in");
   }
@@ -350,6 +351,39 @@ export async function signIn() {
       }
     }
   }, 30_000);
+}
+
+/**
+ * Open the browser to sign in with an OAuth provider (Google or Apple).
+ * The website login page handles the OAuth flow and redirects back via deep link.
+ */
+export async function signInWithProvider(provider: "google" | "apple") {
+  browserSignInActive = true;
+  setState({ status: "signingIn" });
+
+  const state_param = crypto.randomUUID();
+  sessionStorage.setItem("cadence_auth_state", state_param);
+  const providerUrl = `${LOGIN_URL}&provider=${provider}&state=${state_param}`;
+
+  try {
+    await invoke("open_url_fallback", { url: providerUrl });
+  } catch {
+    browserSignInActive = false;
+    setState({ status: "signedOut", lastError: "Failed to open browser" });
+    return;
+  }
+
+  // Auto-reset after 60s for OAuth (longer than email/password since it involves external provider)
+  if (signInTimeoutId) clearTimeout(signInTimeoutId);
+  signInTimeoutId = setTimeout(() => {
+    signInTimeoutId = null;
+    if (browserSignInActive) {
+      browserSignInActive = false;
+      if (state.status === "signingIn") {
+        setState({ status: "signedOut" });
+      }
+    }
+  }, 60_000);
 }
 
 /**

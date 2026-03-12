@@ -4,6 +4,7 @@ import { CADENCE_DOMAIN } from "./config.ts";
 import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
 import { useEntitlements } from "./auth/useEntitlements.ts";
+import type { CSSCustomProperties } from "./types/css";
 import { camelotColor, toMusical } from "./camelot";
 import { RekordboxLogo, SeratoLogo } from "./components/DJLogos";
 
@@ -114,7 +115,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
     const onDown = (e: MouseEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
-      invoke("start_window_drag").catch(() => {});
+      invoke("start_window_drag").catch(() => {}); // best-effort
     };
     el.addEventListener("mousedown", onDown);
     return () => el.removeEventListener("mousedown", onDown);
@@ -183,7 +184,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       const stored = raw ? JSON.parse(raw) : {};
       stored.autoCheckUpdates = autoUpdate;
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {}
+    } catch {} // best-effort
     onComplete({
       exportFormat: keyFormat,
       theme,
@@ -274,7 +275,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       </div>
 
       {/* Titlebar drag zone (native traffic lights via titleBarStyle: Overlay) */}
-      <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as any} />
+      <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as CSSCustomProperties} />
 
       {/* Slide container */}
       <div style={{

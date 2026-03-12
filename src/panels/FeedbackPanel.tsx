@@ -65,6 +65,8 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         getAccessToken(),
         getSystemInfo(),
       ]);
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), 10_000);
       const res = await fetch(`${API_BASE}/feedback`, {
         method: "POST",
         headers: {
@@ -76,7 +78,9 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
           message: message.trim(),
           ...sysInfo,
         }),
+        signal: abort.signal,
       });
+      clearTimeout(timer);
 
       if (res.ok) {
         setResult({ type: "ok", text: "Thanks! Your feedback has been sent." });
@@ -88,8 +92,11 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
       } else {
         setResult({ type: "err", text: "Failed to send. Please try again." });
       }
-    } catch {
-      setResult({ type: "err", text: "Network error. Check your connection and try again." });
+    } catch (e: unknown) {
+      const msg = e instanceof Error && e.name === "AbortError"
+        ? "Request timed out. Please try again."
+        : "Network error. Check your connection and try again.";
+      setResult({ type: "err", text: msg });
     } finally {
       setSending(false);
     }

@@ -308,7 +308,7 @@ html {
   border-radius: 22px;
   background: var(--bg-card);
   border: 1px solid var(--border);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
   box-shadow: 0 1px 0 rgba(255,255,255,.09) inset, 0 8px 32px rgba(0,0,0,.22);
   overflow: hidden;
   transition: background var(--t-theme) var(--ease), border-color var(--t-theme) var(--ease);
@@ -576,7 +576,7 @@ html {
   border-radius: var(--r-card);
   background: var(--bg-card);
   border: 1px solid var(--border);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: 0 1px 0 rgba(255,255,255,.07) inset, 0 4px 20px rgba(0,0,0,.22);
   width: 100%;
   transition: border-color var(--t-hover) var(--ease), background var(--t-theme) var(--ease);
@@ -729,7 +729,7 @@ html {
   padding: 20px 22px; border-radius: var(--r-card);
   cursor: pointer; pointer-events: all;
   background: var(--bg-card); border: 1px solid var(--border);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: 0 1px 0 rgba(255,255,255,.07) inset, 0 4px 16px rgba(0,0,0,.18);
   transition:
     background var(--t-hover) var(--ease),
@@ -846,7 +846,7 @@ html {
   padding: 22px 24px; border-radius: var(--r-card);
   cursor: pointer; pointer-events: all;
   background: var(--bg-card); border: 1px solid var(--border);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: 0 1px 0 rgba(255,255,255,.07) inset, 0 4px 16px rgba(0,0,0,.18);
   transition:
     background var(--t-hover) var(--ease),
@@ -889,7 +889,7 @@ html {
   border-radius: var(--r-card);
   background: rgba(10,132,255,.10);
   border: 1px solid rgba(10,132,255,.28);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   box-shadow: 0 1px 0 rgba(255,255,255,.07) inset, 0 4px 16px rgba(10,132,255,.12);
   width: 100%;
   animation: grantStripIn 300ms var(--ease) both;
@@ -1105,7 +1105,7 @@ html {
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--bg-card);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
   overflow: hidden;
   box-shadow: 0 1px 0 rgba(255,255,255,.07) inset, 0 6px 24px rgba(0,0,0,.22);
   transition: background var(--t-theme) var(--ease), border-color var(--t-theme) var(--ease);
@@ -1183,7 +1183,7 @@ html {
   transform: none;
   background: rgba(10,132,255,0.14);
   backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+
   border: 1px solid rgba(10,132,255,0.40);
   border-radius: 7px;
   padding: 4px 14px;
@@ -1427,7 +1427,7 @@ html {
   background: var(--bg-card); color: var(--text-2);
   border: 1px solid var(--border); border-radius: var(--r-btn); padding: 12px 22px;
   font-size: 14px; font-weight: 500; cursor: pointer; pointer-events: all;
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
   box-shadow: 0 1px 0 rgba(255,255,255,.06) inset;
   transition:
     background var(--t-hover) var(--ease), color var(--t-hover) var(--ease),
@@ -1527,6 +1527,7 @@ html {
 
 .feature-card {
   --feature-color: rgba(255,255,255,0.7);
+  --feature-color-rgb: 255, 255, 255;
   --feature-bg:    rgba(255,255,255,0.07);
 
   position: relative;
@@ -1545,7 +1546,7 @@ html {
   background: var(--bg-card);
   border: 1px solid var(--border);
   backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+
 
   /* Subtle depth */
   box-shadow:
@@ -1585,16 +1586,16 @@ html {
 /* Selected state — tinted with each card's own color */
 .feature-card.feature-on {
   background: var(--feature-bg);
-  border-color: color-mix(in srgb, var(--feature-color) 55%, transparent);
+  border-color: rgba(var(--feature-color-rgb), 0.55);
   box-shadow:
     0 1px 0 rgba(255,255,255,.10) inset,
-    0 0 0 1px color-mix(in srgb, var(--feature-color) 25%, transparent),
-    0 8px 32px color-mix(in srgb, var(--feature-color) 22%, transparent);
+    0 0 0 1px rgba(var(--feature-color-rgb), 0.25),
+    0 8px 32px rgba(var(--feature-color-rgb), 0.22);
   transform: translateY(-1px);
 }
 
 .feature-card.feature-on:hover {
-  background: color-mix(in srgb, var(--feature-bg) 130%, transparent);
+  background: var(--feature-bg);
 }
 
 /* Dimmed when 3 already chosen and this one isn't */
@@ -1667,7 +1668,7 @@ html {
   justify-content: center;
   color: #fff;
   z-index: 2;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--feature-color) 50%, transparent);
+  box-shadow: 0 2px 8px rgba(var(--feature-color-rgb), 0.50);
   animation: checkPop 200ms var(--ease) both;
 }
 

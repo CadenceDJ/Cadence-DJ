@@ -356,13 +356,13 @@ export function resetEntitlements() {
   current = FREE_ENTITLEMENTS;
   clearCache();
   // Reset Rust-side state too
-  invoke("reset_entitlement_state").catch(() => {});
+  invoke("reset_entitlement_state").catch(e => console.error("[entitlements] reset_entitlement_state failed:", e));
   notify();
 }
 
 /** Initialize: load validated cache on startup for fast first paint. */
 export async function initEntitlements() {
-  const fp = await getFingerprint().catch(() => null);
+  const fp = await getFingerprint().catch(e => { console.error("[entitlements] getFingerprint failed:", e); return null; });
   const cached = loadCache();
   if (cached) {
     current = cached;
@@ -371,8 +371,9 @@ export async function initEntitlements() {
         token: cached.entitlementToken,
         expectedFingerprint: fp,
         planHint: cached.plan ?? null,
-      }).catch(() => {
+      }).catch((e) => {
         // Rust rejected the cached token — reset to free
+        console.error("[entitlements] set_entitlement_token rejected cached token:", e);
         current = { ...FREE_ENTITLEMENTS };
         clearCache();
         notify();

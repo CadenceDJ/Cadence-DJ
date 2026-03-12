@@ -9,6 +9,23 @@
   "permissions": [
     "core:default",
     "opener:default",
-    "deep-link:default"
+    "deep-link:default",
+    "fs:default",
+    {
+      "identifier": "fs:allow-read",
+      "allow": [
+        { "path": "$HOME/Music/**" },
+        { "path": "$HOME/Downloads/**" },
+        { "path": "$HOME/Desktop/**" },
+        { "path": "$HOME/Documents/**" },
+        { "path": "$HOME/Library/Pioneer/**" },
+        { "path": "$HOME/Library/Serato/**" },
+        { "path": "$HOME/Library/Application Support/Cadence/**" },
+        { "path": "/Volumes/*/Music/**" },
+        { "path": "/Volumes/*/Users/*/Music/**" },
+        { "path": "/Volumes/*/Pioneer/**" },
+        { "path": "/Volumes/*/Serato/**" }
+      ]
+    }
   ]
 }

@@ -1024,7 +1024,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           ) : (
             <button
               className="nav-item nav-item-signin"
-              onClick={() => authSignIn()}
+              onClick={() => setView("account")}
             >
               <span className="nav-icon">
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">

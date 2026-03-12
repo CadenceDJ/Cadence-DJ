@@ -23,6 +23,7 @@ async function apiFetch(path: string, opts: RequestInit = {}) {
 
 function planLabel(plan: string): string {
   if (plan === "friends_family") return "Friends & Family";
+  if (plan === "free") return "Beta";
   return plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
@@ -104,7 +105,8 @@ export default function AccountPanel() {
       fetchNotifPrefs();
       fetchReferral();
     }
-  }, [auth.status, fetchProfile, fetchNotifPrefs, fetchReferral]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps — fetch fns are stable (empty deps)
+  }, [auth.status]);
 
   // ── Handlers ──
 
@@ -113,7 +115,7 @@ export default function AccountPanel() {
     try {
       const res = await apiFetch("/account/profile", {
         method: "PUT",
-        body: JSON.stringify({ name: `${profileFirstName.trim()} ${profileLastName.trim()}`.trim(), email: profileEmail.trim(), phone: profilePhone.replace(/\D/g, "").trim() }),
+        body: JSON.stringify({ firstName: profileFirstName.trim(), lastName: profileLastName.trim(), email: profileEmail.trim(), phone: profilePhone.replace(/\D/g, "").trim() }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -159,6 +161,7 @@ export default function AccountPanel() {
 
   async function handleNotifToggle(key: keyof typeof notifPrefs) {
     const updated = { ...notifPrefs, [key]: !notifPrefs[key] };
+    const previous = { ...notifPrefs };
     setNotifPrefs(updated);
     setNotifSaving(true);
     try {
@@ -167,11 +170,11 @@ export default function AccountPanel() {
         body: JSON.stringify({ [key]: updated[key] }),
       });
       if (!res.ok) {
-        setNotifPrefs(notifPrefs); // revert
+        setNotifPrefs(previous);
         toast.error("Failed to update.");
       }
     } catch {
-      setNotifPrefs(notifPrefs);
+      setNotifPrefs(previous);
     } finally {
       setNotifSaving(false);
     }
@@ -362,13 +365,8 @@ export default function AccountPanel() {
               {!sub && plan === "free" && (
                 <div className="ap-detail-row">
                   <span className="ap-detail-key">Status</span>
-                  <span className="ap-status ap-status--free">Free tier</span>
+                  <span className="ap-status ap-status--free">Beta</span>
                 </div>
-              )}
-              {plan === "free" && (
-                <button className="ap-btn ap-btn--upgrade" onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/pricing` }).catch(() => {})}>
-                  Upgrade Plan
-                </button>
               )}
             </div>
           </div>

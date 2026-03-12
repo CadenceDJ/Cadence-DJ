@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, Fragment } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { CADENCE_DOMAIN, API_BASE } from "./config.ts";
+import { CADENCE_DOMAIN } from "./config.ts";
 import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
 import { useEntitlements } from "./auth/useEntitlements.ts";
@@ -86,25 +86,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const { auth, signIn: authSignIn, cancelSignIn, inFlight: authInFlight } = useAuth();
   const { plan } = useEntitlements();
 
-  // ── Fetch pricing from website (single source of truth) ──
-  interface PricingFeature { label: string; free: boolean; pro: boolean; max: boolean }
-  interface PricingPlan { id: string; name: string; monthly: string; annual: string; period: { monthly: string; annual: string }; savings: string | null; badge: string | null; devices: string }
-  const [remotePlans, setRemotePlans] = useState<PricingPlan[] | null>(null);
-  const [remoteFeatures, setRemoteFeatures] = useState<PricingFeature[] | null>(null);
-  const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">("annual");
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch(`${API_BASE}/pricing`)
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(data => {
-        if (cancelled) return;
-        if (data.plans) setRemotePlans(data.plans);
-        if (data.comparisonFeatures) setRemoteFeatures(data.comparisonFeatures);
-      })
-      .catch(() => { /* use hardcoded fallback */ });
-    return () => { cancelled = true; };
-  }, []);
+  // Pricing fetch removed — pricing hidden during beta
 
   // Derive library info from detected prop
   const rbLib = detected.find(d => d.type === "rekordbox");
@@ -719,221 +701,186 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
         {/* ═══ STEP 2: SIGN IN / PLANS ═══ */}
         {step === 2 && (() => {
-          const CHECK = "\u2713";
-          const DASH  = "\u2014";
-
-          // Use remote pricing data if available, otherwise hardcoded fallback
-          const fallbackFeatures: [string, boolean, boolean, boolean][] = [
-            ["Automatic backups & undo",             true,  true,  true],
-            ["Browse rekordbox & Serato libraries",  true,  true,  true],
-            ["Edit & manage one library",            true,  true,  true],
-            ["Health scan",                          true,  true,  true],
-            ["Duplicate detection",                  true,  true,  true],
-            ["Playlist & crate viewer",              true,  true,  true],
-            ["Camelot key colors",                   true,  true,  true],
-            ["Edit & manage both libraries",         false, true,  true],
-            ["Fix all health check issues",          false, true,  true],
-            ["Safe duplicate removal",               false, true,  true],
-            ["Cross-library sync",                   false, true,  true],
-            ["Manual metadata editing",              false, true,  true],
-            ["File consolidation",                   false, false, true],
-            ["Automated metadata lookup & cleanup",  false, false, true],
-            ["AI-powered features (coming soon)",     false, false, true],
-            ["Priority support",                     false, false, true],
-          ];
-          const features: [string, boolean, boolean, boolean][] = remoteFeatures
-            ? remoteFeatures.map(f => [f.label, f.free, f.pro, f.max] as [string, boolean, boolean, boolean])
-            : fallbackFeatures;
-
-          const colStyles: Record<string, { color: string; bg: string; border: string }> = {
-            max:  { color: "#D85C74",  bg: "rgba(216,92,116,0.06)",  border: "rgba(216,92,116,0.25)" },
-            pro:  { color: "#E8A93E",  bg: "rgba(232,169,62,0.04)",  border: "rgba(232,169,62,0.2)"  },
-            free: { color: isDark ? "rgba(255,255,255,0.35)" : "rgba(30,30,30,0.45)", bg: "transparent", border: c.glassBorder },
-          };
-          const fallbackPlans: PricingPlan[] = [
-            { id: "max",  name: "Max",  monthly: "$14", annual: "$119", period: { monthly: "/mo", annual: "/yr" }, savings: "29%", badge: "Best value",   devices: "2 active Macs" },
-            { id: "pro",  name: "Pro",  monthly: "$8",  annual: "$69",  period: { monthly: "/mo", annual: "/yr" }, savings: "28%", badge: "Most popular", devices: "1 active Mac"  },
-            { id: "free", name: "Free", monthly: "$0",  annual: "$0",   period: { monthly: "", annual: "" },       savings: null,  badge: null,            devices: "1 Mac" },
-          ];
-          const planSource = remotePlans ?? fallbackPlans;
-          const cols = ["max", "pro", "free"].map(id => {
-            const p = planSource.find(pp => pp.id === id) ?? fallbackPlans.find(pp => pp.id === id)!;
-            const price = billingCycle === "annual" ? p.annual : p.monthly;
-            const period = billingCycle === "annual" ? p.period.annual : p.period.monthly;
-            return { ...p, price, period, ...colStyles[id] || colStyles.free };
-          });
-
           if (auth.status === "signedIn") {
             const displayName = auth.profile?.displayName || "DJ";
             const avatarUrl = auth.profile?.avatarUrl;
-            const planName = plan === "friends_family" ? "Max"
-              : plan === "free" ? "Free"
-              : plan.charAt(0).toUpperCase() + plan.slice(1);
+            const planLabel = plan === "friends_family" ? "Max"
+              : plan === "max" ? "Max"
+              : plan === "pro" ? "Pro"
+              : "Beta";
             const isPaid = plan !== "free";
-            const planBadge = plan === "friends_family" ? "Friends & Family" : planName;
+
             return (
-              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: "100%", maxWidth: 520, flex: 1, gap: 0 }}>
-                {/* Glow ring behind avatar */}
-                <div style={{ position: "relative", marginBottom: 28 }}>
-                  <div style={{ position: "absolute", inset: -20, borderRadius: "50%", background: "radial-gradient(circle, rgba(216,92,116,0.15) 0%, transparent 70%)", filter: "blur(20px)" }} />
-                  {avatarUrl ? (
-                    <img src={avatarUrl} alt="" style={{ width: 88, height: 88, borderRadius: "50%", objectFit: "cover", border: "3px solid rgba(232,169,62,0.3)", position: "relative" }} />
-                  ) : (
-                    <div style={{ width: 88, height: 88, borderRadius: "50%", background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, fontWeight: 800, color: "#fff", position: "relative", border: "3px solid rgba(255,255,255,0.1)" }}>
-                      {displayName[0].toUpperCase()}
-                    </div>
-                  )}
-                </div>
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: "100%", maxWidth: 440, flex: 1, gap: 0 }}>
 
-                {/* Greeting */}
-                <h2 style={{ fontSize: 28, fontWeight: 800, margin: 0, letterSpacing: "-0.03em", textAlign: "center" }}>
-                  Welcome back, {displayName}
-                </h2>
+                {/* ── Glass card ── */}
+                <div style={{
+                  ...glass,
+                  borderRadius: 20,
+                  padding: "40px 36px 36px",
+                  width: "100%",
+                  display: "flex", flexDirection: "column", alignItems: "center",
+                  position: "relative",
+                  overflow: "hidden",
+                }}>
+                  {/* Subtle gradient glow at top */}
+                  <div style={{ position: "absolute", top: -60, left: "50%", transform: "translateX(-50%)", width: 200, height: 120, borderRadius: "50%", background: "radial-gradient(circle, rgba(232,169,62,0.12) 0%, rgba(216,92,116,0.08) 50%, transparent 70%)", filter: "blur(30px)", pointerEvents: "none" }} />
 
-                {/* Plan info row */}
-                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
-                  {isPaid && (
+                  {/* Avatar */}
+                  <div style={{ position: "relative", marginBottom: 20 }}>
+                    {avatarUrl ? (
+                      <img src={avatarUrl} alt="" style={{
+                        width: 80, height: 80, borderRadius: "50%", objectFit: "cover",
+                        border: `2px solid ${isDark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)"}`,
+                        boxShadow: "0 4px 24px rgba(0,0,0,0.3)",
+                      }} />
+                    ) : (
+                      <div style={{
+                        width: 80, height: 80, borderRadius: "50%",
+                        background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                        fontSize: 30, fontWeight: 800, color: "#fff",
+                        boxShadow: "0 4px 24px rgba(216,92,116,0.25)",
+                      }}>
+                        {displayName[0].toUpperCase()}
+                      </div>
+                    )}
+                    {/* Verified checkmark badge */}
                     <div style={{
-                      display: "inline-flex", alignItems: "center", gap: 6,
-                      padding: "5px 16px", borderRadius: 100,
-                      background: "linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.12))",
-                      border: "1px solid rgba(232,169,62,0.22)",
+                      position: "absolute", bottom: -2, right: -2,
+                      width: 24, height: 24, borderRadius: "50%",
+                      background: isDark ? "#1a1a2e" : "#e2e6f2",
+                      display: "flex", alignItems: "center", justifyContent: "center",
                     }}>
-                      <span style={{ fontSize: 11 }}>✦</span>
-                      <span style={{ fontSize: 12, fontWeight: 700, background: "linear-gradient(135deg, #E8A93E, #D85C74)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-                        {planBadge}
-                      </span>
+                      <div style={{
+                        width: 20, height: 20, borderRadius: "50%",
+                        background: "linear-gradient(135deg, #4ade80, #22c55e)",
+                        display: "flex", alignItems: "center", justifyContent: "center",
+                      }}>
+                        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
+                      </div>
                     </div>
+                  </div>
+
+                  {/* Name */}
+                  <h2 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: "-0.02em", textAlign: "center" }}>
+                    {displayName}
+                  </h2>
+
+                  {/* Email */}
+                  {auth.profile?.displayName && (
+                    <p style={{ fontSize: 13, color: c.sub, margin: "4px 0 0", textAlign: "center" }}>
+                      Welcome back
+                    </p>
                   )}
-                  <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="rgba(74,222,128,0.8)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6L9 17l-5-5"/></svg>
-                    <span style={{ fontSize: 12, color: c.muted, fontWeight: 500 }}>Verified</span>
+
+                  {/* Divider */}
+                  <div style={{ width: "100%", height: 1, background: c.glassBorder, margin: "24px 0" }} />
+
+                  {/* Status row */}
+                  <div style={{ display: "flex", gap: 16, width: "100%" }}>
+                    {[
+                      { label: "Plan", value: planLabel },
+                      { label: "Status", value: "Active" },
+                      { label: "Version", value: `v${__APP_VERSION__}` },
+                    ].map((item, i) => (
+                      <div key={i} style={{ flex: 1, textAlign: "center" }}>
+                        <div style={{ fontSize: 10, fontWeight: 600, color: c.muted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
+                          {item.label}
+                        </div>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: item.label === "Status" ? "#4ade80" : undefined }}>
+                          {item.value}
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
 
-                {/* Status cards */}
-                <div style={{ display: "flex", gap: 12, marginTop: 28, width: "100%" }}>
-                  {[
-                    { label: "Plan", value: planName, icon: "✦" },
-                    { label: "Status", value: "Active", icon: "●" },
-                    { label: "Beta", value: `v${__APP_VERSION__}`, icon: "◆" },
-                  ].map((card, i) => (
-                    <div key={i} style={{
-                      flex: 1, ...glass, padding: "16px 14px", display: "flex", flexDirection: "column", gap: 6, alignItems: "center",
-                    }}>
-                      <span style={{ fontSize: 10, color: c.muted, fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5 }}>{card.label}</span>
-                      <span style={{ fontSize: 15, fontWeight: 700 }}>{card.value}</span>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Subtle message */}
-                <p style={{ fontSize: 13, color: c.muted, margin: "24px 0 0", textAlign: "center", lineHeight: 1.6 }}>
-                  {isPaid ? "All features unlocked. Let's get to work." : "Your account is linked and ready."}
+                {/* Subtle message below card */}
+                <p style={{ fontSize: 13, color: c.muted, margin: "20px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+                  {isPaid ? "All features unlocked. Let's get started." : "Your account is linked and ready."}
                 </p>
               </div>
             );
           }
 
-          const cellBase: React.CSSProperties = { textAlign: "center", padding: "4px 0", fontSize: 11 };
-
+          /* ── Not signed in: Beta sign-in screen ── */
           return (
-            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 0, width: "100%", maxWidth: 960, overflow: "auto", flex: 1 }}>
-              <Head title="Choose your plan" sub="Sign in or create an account to get started." />
+            <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: "100%", maxWidth: 420, flex: 1, gap: 0 }}>
 
-              {/* ── Billing cycle toggle ── */}
-              <div style={{ display: "flex", alignItems: "center", gap: 0, marginTop: 8, marginBottom: 14, borderRadius: 10, overflow: "hidden", border: `1px solid ${isDark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)"}` }}>
-                {(["monthly", "annual"] as const).map(cycle => (
-                  <button key={cycle} onClick={() => setBillingCycle(cycle)} style={{
-                    padding: "7px 20px", fontSize: 12, fontWeight: 600, fontFamily: "inherit", border: "none", cursor: "pointer",
-                    background: billingCycle === cycle ? "linear-gradient(135deg, #E8A93E, #D85C74)" : "transparent",
-                    color: billingCycle === cycle ? "#fff" : c.muted,
-                    transition: "all 0.25s",
-                  }}>
-                    {cycle === "monthly" ? "Monthly" : "Annual"}
-                    {cycle === "annual" && <span style={{ marginLeft: 4, fontSize: 10, opacity: 0.85 }}>Save up to 29%</span>}
-                  </button>
-                ))}
-              </div>
+              {/* Glass card */}
+              <div style={{
+                ...glass,
+                borderRadius: 20,
+                padding: "44px 36px 36px",
+                width: "100%",
+                display: "flex", flexDirection: "column", alignItems: "center",
+                position: "relative",
+                overflow: "hidden",
+              }}>
+                {/* Gradient glow */}
+                <div style={{ position: "absolute", top: -60, left: "50%", transform: "translateX(-50%)", width: 200, height: 120, borderRadius: "50%", background: "radial-gradient(circle, rgba(232,169,62,0.12) 0%, rgba(216,92,116,0.08) 50%, transparent 70%)", filter: "blur(30px)", pointerEvents: "none" }} />
 
-              {/* ── Plan headers ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 180px)", width: "100%", gap: 0 }}>
-                <div />
-                {cols.map(p => (
-                  <div key={p.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 2, padding: "16px 12px 10px", borderRadius: "12px 12px 0 0", background: p.bg, borderTop: `2px solid ${p.border}`, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, position: "relative" }}>
-                    {p.badge && (
-                      <div style={{ position: "absolute", top: -10, fontSize: 9, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", background: p.color, color: "#fff", padding: "2px 10px", borderRadius: 6 }}>{p.badge}</div>
-                    )}
-                    <div style={{ fontSize: 16, fontWeight: 800, color: p.color }}>{p.name}</div>
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 1 }}>
-                      <span style={{ fontSize: 22, fontWeight: 800 }}>{p.price}</span>
-                      {p.period && <span style={{ fontSize: 11, color: c.muted }}>{p.period}</span>}
-                    </div>
-                    {billingCycle === "annual" && p.savings && (
-                      <div style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.1)", padding: "1px 8px", borderRadius: 4, marginTop: 1 }}>Save {p.savings}</div>
-                    )}
-                    <div style={{ fontSize: 10, color: c.muted }}>{p.devices}</div>
-                  </div>
-                ))}
-              </div>
+                {/* Lock icon */}
+                <div style={{
+                  width: 56, height: 56, borderRadius: 16,
+                  background: "linear-gradient(135deg, rgba(232,169,62,0.12), rgba(216,92,116,0.12))",
+                  border: `1px solid ${isDark ? "rgba(232,169,62,0.2)" : "rgba(232,169,62,0.15)"}`,
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  marginBottom: 24,
+                }}>
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="url(#ob-lock-grad)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <defs><linearGradient id="ob-lock-grad" x1="0" y1="0" x2="24" y2="24" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#E8A93E"/><stop offset="100%" stopColor="#D85C74"/></linearGradient></defs>
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                </div>
 
-              {/* ── Feature rows ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 180px)", width: "100%", gap: 0 }}>
-                {features.map(([label, free, pro, max], i) => {
-                  const vals = [max, pro, free]; // column order: Max, Pro, Free
-                  return (
-                    <Fragment key={i}>
-                      <div style={{ padding: "6px 16px", fontSize: 12, fontWeight: 500, color: isDark ? "rgba(255,255,255,0.75)" : "rgba(30,30,30,0.75)", borderBottom: `1px solid ${c.divider}`, display: "flex", alignItems: "center" }}>{label}</div>
-                      {vals.map((v, ci) => (
-                        <div key={ci} style={{
-                          ...cellBase,
-                          borderBottom: `1px solid ${c.divider}`,
-                          borderLeft: `1px solid ${cols[ci].border}`,
-                          borderRight: `1px solid ${cols[ci].border}`,
-                          background: cols[ci].bg,
-                          color: v ? cols[ci].color : (isDark ? "rgba(255,255,255,0.15)" : "rgba(0,0,0,0.15)"),
-                          fontWeight: v ? 600 : 400,
-                          fontSize: v ? 14 : 12,
-                        }}>
-                          {v ? CHECK : DASH}
-                        </div>
-                      ))}
-                    </Fragment>
-                  );
-                })}
-              </div>
+                <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: "-0.02em", textAlign: "center" }}>
+                  Sign in to continue
+                </h2>
+                <p style={{ fontSize: 14, color: c.sub, margin: "8px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+                  Cadence is currently in invite-only beta.<br />
+                  Sign in with your beta account to get started.
+                </p>
 
-              {/* ── CTA buttons row ── */}
-              <div style={{ display: "grid", gridTemplateColumns: "1fr repeat(3, 180px)", width: "100%", gap: 0 }}>
-                <div />
-                {cols.map(p => (
-                  <div key={p.id} style={{ padding: "10px 12px 14px", display: "flex", justifyContent: "center", background: p.bg, borderLeft: `1px solid ${p.border}`, borderRight: `1px solid ${p.border}`, borderBottom: `1px solid ${p.border}`, borderRadius: "0 0 12px 12px" }}>
-                    <button
-                      onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/login?client=cadence-desktop&plan=${p.id}&billing=${billingCycle}` })}
-                      style={{
-                        width: "100%", padding: "9px 0", borderRadius: 8, border: "none",
-                        fontFamily: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer",
-                        background: p.id !== "free" ? `linear-gradient(135deg, ${p.color}, ${p.id === "max" ? "#6656B2" : "#D85C74"})` : (isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.06)"),
-                        color: p.id !== "free" ? "#fff" : (isDark ? "rgba(255,255,255,0.5)" : "rgba(30,30,30,0.5)"),
-                        transition: "all 0.2s", letterSpacing: "0.02em",
-                      }}
-                    >
-                      {p.id === "free" ? "Start Free" : `Get ${p.name}`}
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              {/* ── Sign in link ── */}
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
-                <span style={{ fontSize: 13, color: c.muted }}>Already have an account?</span>
+                {/* Sign in button */}
                 <button
                   onClick={() => authSignIn()}
-                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 13, fontWeight: 600, color: "#E8A93E", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
+                  disabled={authInFlight}
+                  style={{
+                    width: "100%", marginTop: 28, padding: "14px 0", borderRadius: 12,
+                    border: "none", fontFamily: "inherit",
+                    background: "linear-gradient(135deg, #E8A93E, #D85C74)",
+                    color: "#fff", fontSize: 15, fontWeight: 700,
+                    cursor: authInFlight ? "wait" : "pointer",
+                    letterSpacing: "0.02em",
+                    opacity: authInFlight ? 0.7 : 1,
+                    transition: "opacity 0.2s",
+                  }}
                 >
-                  Sign in
+                  {authInFlight ? "Opening browser..." : "Sign In"}
                 </button>
+
+                {authInFlight && (
+                  <button
+                    onClick={cancelSignIn}
+                    style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 12, color: c.muted, cursor: "pointer", marginTop: 12, padding: 0 }}
+                  >
+                    Cancel
+                  </button>
+                )}
               </div>
+
+              {/* Footer note */}
+              <p style={{ fontSize: 12, color: c.muted, margin: "20px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+                Don't have an account?{" "}
+                <button
+                  onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/login?client=cadence-desktop` })}
+                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: "#E8A93E", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
+                >
+                  Create one
+                </button>
+              </p>
             </div>
           );
         })()}
@@ -951,7 +898,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
               <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>You're All Set</h2>
               <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>Here's what Cadence will do when you launch.</p>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "fit-content", margin: "0 auto" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 480, margin: "0 auto" }}>
               {[
                 { text: `${importSource === "rekordbox" ? "rekordbox" : importSource === "serato" ? "Serato DJ" : importSource === "import" ? "Imported" : "Fresh"} library ${importSource === "none" ? "— starting from scratch" : "connected"}`, detail: importSource === "none" ? "Add tracks manually or import a library any time" : importSource === "import" ? "Your imported library will be scanned and organized" : "Playlists, cue points, and all metadata preserved", color: "#E8A93E" },
                 { text: "Library health scan starts on first launch", detail: "Duplicates, missing files, and quality issues surfaced automatically", color: "#4ade80" },

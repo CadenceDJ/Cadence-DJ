@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Cadence",
-  "version": "0.7.6",
+  "version": "0.8.0",
   "identifier": "com.cadencedj.app",
   "build": {
     "beforeDevCommand": "bash scripts/register-deeplink.sh; npm run dev",
@@ -29,10 +29,19 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://*.cadencedj.com https://accounts.spotify.com https://api.spotify.com; img-src 'self' asset: http://asset.localhost https: data:; media-src 'self' asset: http://asset.localhost https:; script-src 'self'",
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self' https://*.cadencedj.com https://accounts.spotify.com https://api.spotify.com; img-src 'self' asset: http://asset.localhost https://*.cadencedj.com https://*.gravatar.com https://*.public.blob.vercel-storage.com data:; media-src 'self' asset: http://asset.localhost data:; script-src 'self'",
       "assetProtocol": {
         "scope": {
-          "allow": ["$HOME/**", "/Volumes/**"]
+          "allow": [
+            "$HOME/Music/**",
+            "$HOME/Downloads/**",
+            "$HOME/Desktop/**",
+            "$HOME/Documents/**",
+            "$HOME/Library/Pioneer/**",
+            "$HOME/Library/Serato/**",
+            "$HOME/Library/Application Support/Cadence/**",
+            "/Volumes/**"
+          ]
         }
       }
     }

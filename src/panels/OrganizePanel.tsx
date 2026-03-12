@@ -413,7 +413,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             <div className="org-done-stat"><span style={{color:"var(--green)"}}>{result.moved.toLocaleString()}</span><span>files moved</span></div>
             {result.skipped > 0 && <div className="org-done-stat"><span style={{color:"var(--text-3)"}}>{result.skipped}</span><span>skipped</span></div>}
             <div className="org-done-stat">
-              <span style={{color: source === "rekordbox" ? "var(--blue)" : "var(--green)"}}>
+              <span style={{color: source === "rekordbox" ? "var(--accent)" : "var(--green)"}}>
                 {source === "rekordbox" ? result.rekordbox_updated : result.serato_updated}
               </span>
               <span>{source === "rekordbox" ? "RB" : "SR"} tracks updated</span>

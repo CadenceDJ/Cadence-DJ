@@ -24,8 +24,48 @@ struct PathConfig {
     serato_dir: Option<String>,     // overrides ~/Music/_Serato_
 }
 
+fn home_dir() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| {
+        eprintln!("[warn] HOME env var not set, falling back to /tmp");
+        "/tmp".to_string()
+    })
+}
+
+/// Validate that a file path is within allowed directories.
+/// Returns Ok(()) if the path is allowed, Err with message otherwise.
+fn validate_file_path(file_path: &str) -> Result<(), String> {
+    let home = home_dir();
+    let allowed_prefixes: Vec<String> = vec![
+        format!("{}/Music", home),
+        format!("{}/Downloads", home),
+        format!("{}/Desktop", home),
+        format!("{}/Documents", home),
+        format!("{}/Library/Pioneer", home),
+        format!("{}/Library/Serato", home),
+        format!("{}/Library/Application Support/Cadence", home),
+        "/Volumes".to_string(),
+    ];
+    let path = std::path::Path::new(file_path);
+    let canonical = path.canonicalize()
+        .map_err(|e| format!("Cannot resolve path '{}': {}", file_path, e))?;
+    let canonical_str = canonical.to_string_lossy();
+    for prefix in &allowed_prefixes {
+        if let Ok(canonical_prefix) = std::path::Path::new(prefix).canonicalize() {
+            if canonical.starts_with(&canonical_prefix) {
+                return Ok(());
+            }
+        } else {
+            // Prefix dir doesn't exist yet; compare raw strings as fallback
+            if canonical_str.starts_with(prefix) {
+                return Ok(());
+            }
+        }
+    }
+    Err(format!("Path '{}' is outside allowed directories", file_path))
+}
+
 fn config_path() -> std::path::PathBuf {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = home_dir();
     let dir = std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence", home));
     let _ = std::fs::create_dir_all(&dir);
     dir.join("config.json")
@@ -121,10 +161,18 @@ fn set_library_paths(rekordbox: Option<String>, serato: Option<String>) -> Resul
 
 /// The ENTITLEMENT_SECRET must match the server's ENTITLEMENT_SECRET env var.
 /// In production, this is baked into the binary at compile time via env var.
-/// Fallback is the dev secret (same as server default).
+/// Debug builds use a dev fallback; release builds fail to compile without it.
+#[cfg(debug_assertions)]
 const ENTITLEMENT_SECRET: &str = match option_env!("ENTITLEMENT_SECRET") {
     Some(s) => s,
     None => "cadence-entitlement-secret-change-in-prod",
+};
+#[cfg(not(debug_assertions))]
+const ENTITLEMENT_SECRET: &str = {
+    match option_env!("ENTITLEMENT_SECRET") {
+        Some(s) => s,
+        None => panic!("ENTITLEMENT_SECRET env var must be set for release builds"),
+    }
 };
 
 /// Logical width of the tray slide-out panel (points, not pixels).
@@ -701,15 +749,18 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
 /// Read rekordbox master.db via sqlcipher. Returns None if sqlcipher not installed
 /// or master.db not found.
 /// Guard that removes a temp file (and its parent dir) on drop, including panics.
+/// Guard that removes a temp file on drop. Also removes parent if it matches
+/// the expected `.tmp-rb-read` directory name (never removes arbitrary parents).
 struct TempFileGuard(String);
 impl Drop for TempFileGuard {
     fn drop(&mut self) {
         let _ = std::fs::remove_file(&self.0);
-        let _ = std::fs::remove_dir_all(
-            std::path::Path::new(&self.0)
-                .parent()
-                .unwrap_or(std::path::Path::new("")),
-        );
+        if let Some(parent) = std::path::Path::new(&self.0).parent() {
+            // Only remove parent if it's our known temp directory
+            if parent.file_name().and_then(|n| n.to_str()) == Some(".tmp-rb-read") {
+                let _ = std::fs::remove_dir_all(parent);
+            }
+        }
     }
 }
 
@@ -897,7 +948,10 @@ fn decode_rb_location(loc: &str) -> String {
         buf.push(src[i]);
         i += 1;
     }
-    String::from_utf8(buf).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    String::from_utf8(buf).unwrap_or_else(|e| {
+        eprintln!("[warn] non-UTF-8 path in rekordbox location: {:?}", loc);
+        String::from_utf8_lossy(e.as_bytes()).into_owned()
+    })
 }
 
 /// Extract an XML attribute value: `key="value"` → `value`
@@ -2748,6 +2802,14 @@ static MEMBERSHIP_CACHE: std::sync::Mutex<Option<HashMap<String, Vec<String>>>> 
 /// Canonical path normalization used everywhere in Cadence.
 /// Handles file:// URLs, percent-encoding, backslashes, case, whitespace,
 /// surrounding quotes, and repeated slashes.
+/// Sanitize a string for safe interpolation into a SQL literal (single-quoted).
+/// Strips null bytes, escapes backslashes, and escapes single quotes.
+fn sanitize_sql_string(s: &str) -> String {
+    s.replace('\0', "")
+     .replace('\\', "\\\\")
+     .replace('\'', "''")
+}
+
 fn normalize_path(p: &str) -> String {
     if p.is_empty() {
         return String::new();
@@ -3294,6 +3356,7 @@ fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
 
 #[tauri::command]
 async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
+    validate_file_path(&file_path)?;
     tauri::async_runtime::spawn_blocking(move || {
         // Check cache first
         if let Some(cached) = load_cached_waveform(&file_path) {
@@ -3472,7 +3535,17 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 
 #[tauri::command]
 async fn get_audio_data_url(file_path: String) -> Result<String, String> {
+    validate_file_path(&file_path)?;
     tauri::async_runtime::spawn_blocking(move || {
+        const MAX_DATA_URL_SIZE: u64 = 100 * 1024 * 1024; // 100 MB
+        let metadata = std::fs::metadata(&file_path)
+            .map_err(|e| format!("Cannot stat audio file: {}", e))?;
+        if metadata.len() > MAX_DATA_URL_SIZE {
+            return Err(format!(
+                "File too large for data URL ({:.0} MB). Use the asset protocol path instead.",
+                metadata.len() as f64 / (1024.0 * 1024.0)
+            ));
+        }
         let data = std::fs::read(&file_path)
             .map_err(|e| format!("Cannot read audio file: {}", e))?;
         let mime = match file_path.rsplit('.').next().map(|e| e.to_lowercase()).as_deref() {
@@ -3810,6 +3883,8 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
                 Err(_) => continue,
             },
         };
+        // Skip symlinks to prevent traversal attacks
+        if ft.is_symlink() { continue; }
         let dest = dst.join(entry.file_name());
         if ft.is_dir() {
             copy_dir_recursive(&entry.path(), &dest)?;
@@ -4011,6 +4086,8 @@ struct BackupEntry {
 
 fn dir_size(path: &std::path::Path) -> u64 {
     walkdir::WalkDir::new(path)
+        .max_depth(5)
+        .follow_links(false)
         .into_iter()
         .filter_map(|e| e.ok())
         .filter(|e| e.file_type().is_file())
@@ -4041,16 +4118,17 @@ fn list_backups() -> Vec<BackupEntry> {
 
         // Parse timestamp from name: "type-YYYY-MM-DD-HHMMSS" or "cadence-backup-YYYY-MM-DD-HHMMSS.json"
         let parse_ts = |s: &str| -> String {
-            // Extract YYYY-MM-DD-HHMMSS pattern
-            let parts: Vec<&str> = s.rsplitn(4, '-').collect();
-            if parts.len() >= 3 {
-                // Try to parse the last portion as timestamp
-                let ts_str = s.chars().rev().take(17).collect::<String>().chars().rev().collect::<String>();
-                if ts_str.len() == 17 && ts_str.chars().nth(4) == Some('-') {
-                    // YYYY-MM-DD-HHMMSS → YYYY-MM-DDTHH:MM:SS
+            // Extract YYYY-MM-DD-HHMMSS pattern safely
+            if s.len() >= 17 && s.is_ascii() {
+                let ts_str: String = s.chars().rev().take(17).collect::<String>().chars().rev().collect();
+                if ts_str.len() == 17
+                    && ts_str.as_bytes().get(4) == Some(&b'-')
+                    && ts_str.as_bytes().get(7) == Some(&b'-')
+                    && ts_str.as_bytes().get(10) == Some(&b'-')
+                {
                     let date = &ts_str[..10];
                     let time = &ts_str[11..];
-                    if time.len() == 6 {
+                    if time.len() == 6 && time.bytes().all(|b| b.is_ascii_digit()) {
                         return format!("{}T{}:{}:{}", date, &time[..2], &time[2..4], &time[4..6]);
                     }
                 }
@@ -4119,10 +4197,11 @@ fn get_backup_log(path: String) -> Result<String, String> {
     let expected_prefix = format!("{}/Music/Cadence/Backups", home);
     let p = std::path::Path::new(&path);
     let canonical = p.canonicalize().map_err(|e| format!("Cannot resolve path: {}", e))?;
-    if let Ok(prefix) = std::path::Path::new(&expected_prefix).canonicalize() {
-        if !canonical.starts_with(&prefix) {
-            return Err("Cannot read files outside Backups directory".into());
-        }
+    let canonical_prefix = std::path::Path::new(&expected_prefix)
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve Backups directory: {}", e))?;
+    if !canonical.starts_with(&canonical_prefix) {
+        return Err("Cannot read files outside Backups directory".into());
     }
     std::fs::read_to_string(&canonical).map_err(|e| format!("Read backup log: {}", e))
 }
@@ -4184,7 +4263,7 @@ async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, 
             .compression_method(zip::CompressionMethod::Stored);
 
         if src.is_dir() {
-            for entry in walkdir::WalkDir::new(src).into_iter().flatten() {
+            for entry in walkdir::WalkDir::new(src).max_depth(10).follow_links(false).into_iter().flatten() {
                 let path = entry.path();
                 let rel = path.strip_prefix(src).unwrap_or(path);
                 let rel_str = rel.to_string_lossy().to_string();
@@ -4227,6 +4306,26 @@ async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, 
 /// Upload a file to a presigned URL (runs async, no UI freeze).
 #[tauri::command]
 async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(), String> {
+    // Validate upload URL is HTTPS and points to a known host
+    if !upload_url.starts_with("https://") {
+        return Err("Upload URL must use HTTPS".into());
+    }
+    let allowed_hosts = [".cadencedj.com", ".vercel-storage.com", ".r2.cloudflarestorage.com"];
+    let url_host = upload_url.strip_prefix("https://")
+        .and_then(|s| s.split('/').next())
+        .and_then(|s| s.split('?').next())
+        .and_then(|s| s.split(':').next())
+        .unwrap_or("");
+    if !allowed_hosts.iter().any(|h| url_host.ends_with(h)) {
+        return Err(format!("Upload URL host '{}' is not in the allowed list", url_host));
+    }
+
+    let meta = tokio::fs::metadata(&file_path).await
+        .map_err(|e| format!("Stat file: {e}"))?;
+    const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024; // 500 MB
+    if meta.len() > MAX_UPLOAD_BYTES {
+        return Err(format!("File too large for upload ({:.0} MB, max 500 MB)", meta.len() as f64 / 1_048_576.0));
+    }
     let data = tokio::fs::read(&file_path).await
         .map_err(|e| format!("Read file: {e}"))?;
     let file_len = data.len();
@@ -4258,10 +4357,11 @@ fn delete_temp_file(path: String) -> Result<(), String> {
     let expected_prefix = format!("{}/Music/Cadence/.cloud-tmp", home);
     let p = std::path::Path::new(&path);
     let canonical = p.canonicalize().map_err(|e| format!("Cannot resolve: {e}"))?;
-    if let Ok(prefix) = std::path::Path::new(&expected_prefix).canonicalize() {
-        if !canonical.starts_with(&prefix) {
-            return Err("Cannot delete files outside cloud-tmp directory".into());
-        }
+    let canonical_prefix = std::path::Path::new(&expected_prefix)
+        .canonicalize()
+        .map_err(|e| format!("Cannot resolve cloud-tmp directory: {e}"))?;
+    if !canonical.starts_with(&canonical_prefix) {
+        return Err("Cannot delete files outside cloud-tmp directory".into());
     }
     std::fs::remove_file(p).map_err(|e| format!("Delete temp: {e}"))
 }
@@ -4581,9 +4681,19 @@ fn find_sqlcipher() -> Option<String> {
 }
 
 
+/// Rekordbox master.db decryption key — must be provided via env var.
+/// Debug builds use the well-known public key; release builds require explicit env var.
+#[cfg(debug_assertions)]
 const RB_KEY: &str = match option_env!("RB_KEY") {
     Some(s) => s,
     None => "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497",
+};
+#[cfg(not(debug_assertions))]
+const RB_KEY: &str = {
+    match option_env!("RB_KEY") {
+        Some(s) => s,
+        None => panic!("RB_KEY env var must be set for release builds"),
+    }
 };
 
 /// Detect which SQLCipher format Rekordbox master.db uses.
@@ -4645,7 +4755,7 @@ fn decrypt_master_db(
         let _ = std::fs::remove_file(plain_path);
     }
     let compat = detect_rb_cipher_compat(sqlcipher_bin, encrypted_path);
-    let safe_plain = plain_path.replace("'", "''");
+    let safe_plain = sanitize_sql_string(plain_path);
     let sql = format!(
         "{}PRAGMA key = \"{}\"; ATTACH DATABASE '{}' AS plaintext KEY ''; SELECT sqlcipher_export('plaintext'); DETACH DATABASE plaintext;",
         compat, RB_KEY, safe_plain
@@ -4668,80 +4778,6 @@ fn decrypt_master_db(
         return Err("Decrypted DB not created".into());
     }
     Ok(compat)
-}
-
-/// Re-encrypt plain SQLite → encrypted DB using sqlcipher CLI.
-/// `compat` must match the format used by the original DB (from decrypt_master_db).
-#[allow(dead_code)]
-fn encrypt_master_db(
-    sqlcipher_bin: &str,
-    plain_path: &str,
-    encrypted_path: &str,
-    compat: &str,
-) -> Result<(), String> {
-    if std::path::Path::new(encrypted_path).exists() {
-        let _ = std::fs::remove_file(encrypted_path);
-    }
-    let safe_encrypted = encrypted_path.replace("'", "''");
-    let sql = format!(
-        "{}ATTACH DATABASE '{}' AS encrypted KEY '{}'; SELECT sqlcipher_export('encrypted'); DETACH DATABASE encrypted;",
-        compat, safe_encrypted, RB_KEY
-    );
-    let r = std::process::Command::new(sqlcipher_bin)
-        .arg(plain_path)
-        .arg(&sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-        .map_err(|e| format!("sqlcipher encrypt: {}", e))?;
-    if !r.status.success() {
-        return Err(format!(
-            "sqlcipher encrypt exit {}: {}",
-            r.status,
-            String::from_utf8_lossy(&r.stderr)
-        ));
-    }
-    if !std::path::Path::new(encrypted_path).exists()
-        || std::fs::metadata(encrypted_path)
-            .map(|m| m.len())
-            .unwrap_or(0)
-            == 0
-    {
-        return Err("Encrypted DB not created or empty".into());
-    }
-    Ok(())
-}
-
-/// Verify the re-encrypted DB can be read with the key.
-#[allow(dead_code)]
-fn verify_encrypted_db(sqlcipher_bin: &str, encrypted_path: &str, compat: &str) -> Result<(), String> {
-    let sql = format!(
-        "{}PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
-        compat, RB_KEY
-    );
-    let r = std::process::Command::new(sqlcipher_bin)
-        .arg(encrypted_path)
-        .arg(&sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-        .map_err(|e| format!("verify: {}", e))?;
-    if !r.status.success() {
-        return Err(format!(
-            "verify failed exit {}: {}",
-            r.status,
-            String::from_utf8_lossy(&r.stderr)
-        ));
-    }
-    let stdout = String::from_utf8_lossy(&r.stdout);
-    for line in stdout.lines() {
-        if let Ok(n) = line.trim().parse::<i64>() {
-            if n > 0 {
-                return Ok(());
-            }
-        }
-    }
-    Err("verify failed: cannot read tables from re-encrypted DB".into())
 }
 
 #[tauri::command]
@@ -4814,7 +4850,7 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
         // and content removal all happen in a single sqlcipher invocation.
         let mut delete_stmts: Vec<String> = Vec::new();
         for p in &paths_set {
-            let escaped = p.replace('\'', "''");
+            let escaped = sanitize_sql_string(p);
             // Remove playlist memberships for matching content
             delete_stmts.push(format!(
                 "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
@@ -5075,6 +5111,13 @@ fn batch_write_tags(request: BatchTagEdit) -> Result<BatchTagResult, String> {
     }
 
     for lowered_path in &request.file_paths {
+        // Validate path is within allowed directories
+        if let Err(e) = validate_file_path(lowered_path) {
+            result.failed.push(lowered_path.clone());
+            result.errors.push(format!("{}: {}", lowered_path, e));
+            continue;
+        }
+
         // Resolve the real-case path via canonicalize (our paths are lowercased)
         let real_path = match std::fs::canonicalize(lowered_path) {
             Ok(p) => p,
@@ -5508,17 +5551,17 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
 
     for p in &paths_set {
         let mut set_parts: Vec<String> = Vec::new();
-        let escaped_path = p.replace('\'', "''");
+        let escaped_path = sanitize_sql_string(p);
 
         if let Some(ref v) = request.title {
-            set_parts.push(format!("Title = '{}'", v.replace('\'', "''")));
+            set_parts.push(format!("Title = '{}'", sanitize_sql_string(v)));
         }
         if let Some(ref v) = request.bpm {
             let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
             set_parts.push(format!("BPM = {}", bpm_val));
         }
         if let Some(ref v) = request.comment {
-            set_parts.push(format!("Commnt = '{}'", v.replace('\'', "''")));
+            set_parts.push(format!("Commnt = '{}'", sanitize_sql_string(v)));
         }
         if let Some(ref v) = request.year {
             let yr: i64 = v.parse::<i64>().unwrap_or(0);
@@ -5536,7 +5579,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
             } else {
                 set_parts.push(format!(
                     "ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = '{}' LIMIT 1), ArtistID)",
-                    v.replace('\'', "''")
+                    sanitize_sql_string(v)
                 ));
             }
         }
@@ -5546,7 +5589,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
             } else {
                 set_parts.push(format!(
                     "AlbumID = COALESCE((SELECT ID FROM djmdAlbum WHERE Name = '{}' LIMIT 1), AlbumID)",
-                    v.replace('\'', "''")
+                    sanitize_sql_string(v)
                 ));
             }
         }
@@ -5556,7 +5599,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
             } else {
                 set_parts.push(format!(
                     "GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = '{}' LIMIT 1), GenreID)",
-                    v.replace('\'', "''")
+                    sanitize_sql_string(v)
                 ));
             }
         }
@@ -5566,7 +5609,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
             } else {
                 set_parts.push(format!(
                     "KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = '{}' LIMIT 1), KeyID)",
-                    v.replace('\'', "''")
+                    sanitize_sql_string(v)
                 ));
             }
         }
@@ -5576,7 +5619,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
             } else {
                 set_parts.push(format!(
                     "LabelID = COALESCE((SELECT ID FROM djmdLabel WHERE Name = '{}' LIMIT 1), LabelID)",
-                    v.replace('\'', "''")
+                    sanitize_sql_string(v)
                 ));
             }
         }
@@ -5586,7 +5629,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsR
             } else {
                 set_parts.push(format!(
                     "RemixerID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = '{}' LIMIT 1), RemixerID)",
-                    v.replace('\'', "''")
+                    sanitize_sql_string(v)
                 ));
             }
         }
@@ -6003,6 +6046,14 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
                             ext
                         );
                     }
+                    if n >= 10000 {
+                        result.errors.push(ConsolidationError {
+                            path: Some(m.current_path.clone()),
+                            source: None,
+                            error: "Too many filename conflicts (10000+)".to_string(),
+                        });
+                        continue;
+                    }
                     candidate
                 }
             }
@@ -6325,7 +6376,7 @@ fn generate_updated_rekordbox_xml(
 /// Uses INSERT...SELECT clone pattern that Rekordbox accepts.
 fn ensure_rb_lookup(stmts: &mut Vec<String>, table: &str, name: &str) {
     if name.is_empty() { return; }
-    let n = name.replace('\'', "''");
+    let n = sanitize_sql_string(name);
     let id = uuid_v4_simple();
     let u = rb_generate_uuid();
     let sql = match table {
@@ -6847,17 +6898,18 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                     for t in chunk {
                         let id = uuid_v4_simple();
                         let uuid = rb_generate_uuid();
-                        let title = t.title.replace('\'', "''");
-                        let artist = t.artist.replace('\'', "''");
-                        let genre = t.genre.replace('\'', "''");
-                        let key = t.key.replace('\'', "''");
+                        let title = sanitize_sql_string(&t.title);
+                        let artist = sanitize_sql_string(&t.artist);
+                        let genre = sanitize_sql_string(&t.genre);
+                        let key = sanitize_sql_string(&t.key);
                         let bpm_str = &t.bpm;
-                        let file_path = t.file_path.replace('\'', "''");
-                        let filename = std::path::Path::new(&t.file_path)
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or("")
-                            .replace('\'', "''");
+                        let file_path = sanitize_sql_string(&t.file_path);
+                        let filename = sanitize_sql_string(
+                            std::path::Path::new(&t.file_path)
+                                .file_name()
+                                .and_then(|n| n.to_str())
+                                .unwrap_or("")
+                        );
 
                         // Ensure lookup entries exist
                         ensure_rb_lookup(&mut stmts, "djmdArtist", &artist);
@@ -6933,7 +6985,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                         if diff.source_platform != "serato" { continue; }
                         if diff.missing_in_target == 0 && diff.target_match.is_some() { continue; }
 
-                        let playlist_name = diff.target_match.as_ref().unwrap_or(&diff.source_name).replace('\'', "''");
+                        let playlist_name = sanitize_sql_string(diff.target_match.as_ref().unwrap_or(&diff.source_name));
 
                         // Get Serato crate members
                         let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
@@ -6958,7 +7010,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
 
                         // Add tracks to playlist
                         for path in &track_paths {
-                            let fp = path.replace('\'', "''");
+                            let fp = sanitize_sql_string(path);
                             let sp_id = uuid_v4_simple();
                             let sp_uuid = rb_generate_uuid();
                             stmts.push(format!(
@@ -7042,20 +7094,6 @@ fn percent_encode_path(path: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // P0: In release builds, panic if ENTITLEMENT_SECRET was not set at compile time
-    #[cfg(not(debug_assertions))]
-    assert!(
-        ENTITLEMENT_SECRET != "cadence-entitlement-secret-change-in-prod",
-        "ENTITLEMENT_SECRET env var must be set for release builds"
-    );
-
-    // P0: In release builds, verify RB_KEY was explicitly provided via env var
-    #[cfg(not(debug_assertions))]
-    assert!(
-        option_env!("RB_KEY").is_some(),
-        "RB_KEY env var must be set for release builds"
-    );
-
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 // Focus existing window when a second instance tries to launch

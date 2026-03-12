@@ -86,9 +86,9 @@
   --border-glass-strong: rgba(0,0,0,0.12);
   --text-1: rgba(0,0,20,0.90);
   --text-2: rgba(0,0,20,0.55);
-  --text-3: rgba(0,0,20,0.38);
-  --text-4: rgba(0,0,20,0.25);
-  --text-muted: rgba(0,0,20,0.14);
+  --text-3: rgba(0,0,20,0.50);
+  --text-4: rgba(0,0,20,0.36);
+  --text-muted: rgba(0,0,20,0.25);
   --hover-bg: rgba(0,0,0,0.04);
   --accent-dim: rgba(216,92,116,0.08);
 }
@@ -237,8 +237,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 2px; }
 
 /* Settings nav — pinned to bottom of sidebar */
-.nav-group-settings {
-  margin-top: auto !important; margin-bottom: 8px !important;
+.sidebar-nav .nav-group-settings {
+  margin-top: auto; margin-bottom: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border-glass);
 }
@@ -539,7 +539,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 
 /* ── Playlist nav items ───────────────────────────────── */
 .nav-item-playlist {
-  padding: 6px 10px 6px 22px !important; font-size: 12.5px;
+  padding: 6px 10px 6px 22px; font-size: 12.5px;
   border-radius: 7px;
 }
 .nav-item-playlist .nav-icon {
@@ -579,7 +579,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   color: var(--text-1); font-family: var(--font); font-size: 11px;
   padding: 2px 6px; outline: none;
 }
-.nav-rename-input:focus { border-color: rgba(232,169,62,0.5); }
+.nav-rename-input:focus { border-color: rgba(232,169,62,0.5); box-shadow: 0 0 0 2px rgba(232,169,62,0.12); }
 
 /* ── Health tray (topbar) ─────────────────────────────── */
 .health-quick-wrap { position: relative; }
@@ -800,16 +800,16 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   flex: 1; min-width: 0;
 }
-.nav-item-account {
-  gap: 8px !important;
+.sidebar-nav .nav-item-account {
+  gap: 8px;
 }
 .nav-item-account .plan-badge { margin-left: auto; }
-.nav-item-signin { color: var(--accent-orange) !important; }
-.nav-item-signin:hover { background: rgba(232,169,62,0.08) !important; }
-.nav-item-signout { color: var(--text-3) !important; opacity: 0.7; }
-.nav-item-signout:hover { color: #ef4444 !important; opacity: 1; background: rgba(239,68,68,0.06) !important; }
-[data-theme="light"] .nav-item-signout { color: rgba(0,0,20,0.4) !important; }
-[data-theme="light"] .nav-item-signout:hover { color: #dc2626 !important; background: rgba(220,38,38,0.05) !important; }
+.sidebar-nav .nav-item-signin { color: var(--accent-orange); }
+.sidebar-nav .nav-item-signin:hover { background: rgba(232,169,62,0.08); }
+.sidebar-nav .nav-item-signout { color: var(--text-3); opacity: 0.7; }
+.sidebar-nav .nav-item-signout:hover { color: #ef4444; opacity: 1; background: rgba(239,68,68,0.06); }
+[data-theme="light"] .sidebar-nav .nav-item-signout { color: rgba(0,0,20,0.4); }
+[data-theme="light"] .sidebar-nav .nav-item-signout:hover { color: #dc2626; background: rgba(220,38,38,0.05); }
 /* Light theme overrides for nav account */
 [data-theme="light"] .nav-account-name { color: rgba(0,0,0,0.55); }
 [data-theme="light"] .plan-badge-free { background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.3); border-color: rgba(0,0,0,0.06); }
@@ -994,7 +994,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 [data-theme="light"] .nav-item-new-playlist:hover { color: rgba(232,169,62,0.85); background: rgba(232,169,62,0.06); }
 [data-theme="light"] .nav-pl-divider { background: rgba(0,0,0,0.06); }
 [data-theme="light"] .nav-rename-input { background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.12); color: var(--text-1); }
-[data-theme="light"] .nav-rename-input:focus { border-color: rgba(232,169,62,0.5); }
+[data-theme="light"] .nav-rename-input:focus { border-color: rgba(232,169,62,0.5); box-shadow: 0 0 0 2px rgba(232,169,62,0.12); }
 [data-theme="light"] .pl-ctx-item-danger { color: rgba(220,38,38,0.8); }
 [data-theme="light"] .pl-ctx-item-danger:hover { background: rgba(220,38,38,0.06); color: rgba(220,38,38,1); }
 
@@ -1025,7 +1025,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   font-family: var(--font); font-size: 12px; outline: none;
 }
 .smart-editor-field input:focus,
-.smart-editor-field select:focus { border-color: rgba(232,169,62,0.5); }
+.smart-editor-field select:focus { border-color: rgba(232,169,62,0.5); box-shadow: 0 0 0 2px rgba(232,169,62,0.12); }
 .smart-editor-rules { margin-bottom: 16px; }
 .smart-editor-rule {
   display: flex; gap: 6px; margin-bottom: 6px; align-items: center;
@@ -1039,7 +1039,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .smart-editor-rule select { width: 90px; }
 .smart-editor-rule input { flex: 1; min-width: 0; }
 .smart-editor-rule select:focus,
-.smart-editor-rule input:focus { border-color: rgba(232,169,62,0.5); }
+.smart-editor-rule input:focus { border-color: rgba(232,169,62,0.5); box-shadow: 0 0 0 2px rgba(232,169,62,0.12); }
 .smart-editor-remove {
   background: none; border: none; color: rgba(255,255,255,0.3); cursor: pointer;
   font-size: 16px; padding: 2px 6px; border-radius: 4px;

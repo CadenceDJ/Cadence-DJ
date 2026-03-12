@@ -114,7 +114,7 @@
   transition: border-color 0.2s;
 }
 .ap-input::placeholder { color: rgba(255,255,255,0.20); }
-.ap-input:focus { outline: none; border-color: rgba(232,169,62,0.35); }
+.ap-input:focus { outline: none; border-color: rgba(232,169,62,0.35); box-shadow: 0 0 0 2px rgba(232,169,62,0.12); }
 
 /* ── Detail rows ── */
 .ap-detail-row {

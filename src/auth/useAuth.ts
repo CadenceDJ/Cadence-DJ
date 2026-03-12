@@ -31,11 +31,16 @@ export interface UseAuthReturn {
 
 export function useAuth(): UseAuthReturn {
   const [auth, setAuth] = useState<AuthState>(getAuthState);
+  const [inFlight, setInFlight] = useState(isSignInInFlight);
 
   useEffect(() => {
     // Sync on mount (state may have changed between render and effect)
     setAuth(getAuthState());
-    return subscribeAuth(setAuth);
+    setInFlight(isSignInInFlight());
+    return subscribeAuth((s) => {
+      setAuth(s);
+      setInFlight(isSignInInFlight());
+    });
   }, []);
 
   const signIn      = useCallback(() => doSignIn(), []);
@@ -47,6 +52,6 @@ export function useAuth(): UseAuthReturn {
     signIn,
     signOut,
     cancelSignIn,
-    inFlight: isSignInInFlight(),
-  }), [auth, signIn, signOut, cancelSignIn]);
+    inFlight,
+  }), [auth, signIn, signOut, cancelSignIn, inFlight]);
 }

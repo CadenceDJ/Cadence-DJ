@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 // Display size uses CSS zoom on documentElement
 import { useToast } from "../components/Toast";
 import { getCurrentVersion } from "../lib/updateChecker";
+import { changelog } from "../changelog";
 import "./SettingsPanel.css";
 
 type DisplaySize = "compact" | "default" | "large";
@@ -376,6 +377,26 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           </div>
           <div className="sp-about-shortcuts">
             <span className="sp-shortcut-hint">⌘⇧F — Quick Bug Report</span>
+          </div>
+        </div>
+
+        {/* What's New */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">What&apos;s New</h3>
+          <div className="sp-changelog">
+            {changelog.slice(0, 3).map((entry) => (
+              <div key={entry.version} className="sp-changelog-entry">
+                <div className="sp-changelog-header">
+                  <span className="sp-changelog-version">v{entry.version}</span>
+                  <span className="sp-changelog-date">{entry.date}</span>
+                </div>
+                <ul className="sp-changelog-list">
+                  {entry.highlights.map((h, i) => (
+                    <li key={i} className="sp-changelog-item">{h}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
       </div>

@@ -517,7 +517,7 @@
   font-family: inherit;
   outline: none;
   width: 180px;
-  transition: border-color 0.15s, background 0.15s;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 .hp-drill-search::placeholder { color: var(--text-4); }
 .hp-drill-search:focus {

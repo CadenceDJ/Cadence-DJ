@@ -246,12 +246,20 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   });
   const sidebarDragRef = useRef(false);
 
-  // Sidebar resize handlers
+  // Sidebar resize handlers — use ref to avoid stale closure
+  const sidebarWidthRef = useRef(sidebarWidth);
+  sidebarWidthRef.current = sidebarWidth;
+  const resizeCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => { resizeCleanupRef.current?.(); };
+  }, []);
+
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     sidebarDragRef.current = true;
     const startX = e.clientX;
-    const startW = sidebarWidth;
+    const startW = sidebarWidthRef.current;
     let finalW = startW;
     const onMove = (ev: MouseEvent) => {
       finalW = Math.max(180, Math.min(400, startW + (ev.clientX - startX)));
@@ -263,13 +271,15 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       document.removeEventListener("mouseup", onUp);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
+      resizeCleanupRef.current = null;
       updatePrefs(p => { p.sidebarWidth = finalW; });
     };
+    resizeCleanupRef.current = onUp;
     document.addEventListener("mousemove", onMove);
     document.addEventListener("mouseup", onUp);
     document.body.style.cursor = "col-resize";
     document.body.style.userSelect = "none";
-  }, [sidebarWidth]);
+  }, []);
 
   // Playlist sidebar context menu
   const [plCtxMenu, setPlCtxMenu] = useState<{x:number,y:number,node:import("./types/playlist").PlaylistNode,trackCount:number}|null>(null);
@@ -1006,7 +1016,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               }
               <span className="nav-account-name">{auth.profile?.displayName || "Account"}</span>
               <span className={`plan-badge plan-badge-${plan}`}>
-                {plan === "friends_family" ? "MAX" : plan.toUpperCase()}
+                {plan === "friends_family" ? "MAX" : plan === "free" ? "BETA" : plan.toUpperCase()}
               </span>
             </button>
           ) : (
@@ -1107,7 +1117,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           {/* Insights button — library views only */}
           {isLibraryView && (
             <button className={`insights-btn${showStats ? " insights-btn-active" : ""}`} onClick={() => setShowStats(s => !s)}>
-              <svg className="insights-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><rect x="1" y="10" width="3" height="5" rx="0.5"/><rect x="6.5" y="6" width="3" height="9" rx="0.5"/><rect x="12" y="2" width="3" height="13" rx="0.5"/></svg>
+              <svg className="insights-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/><path d="M3.5 3.5l2 2M10.5 10.5l2 2M10.5 3.5l2 2M3.5 10.5l-2 2" strokeWidth="1.4"/><circle cx="8" cy="8" r="1.5" fill="currentColor" stroke="none"/></svg>
               Insights
             </button>
           )}

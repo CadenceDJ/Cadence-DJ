@@ -145,6 +145,16 @@
   font-size: 11px; color: var(--text-4); font-family: monospace;
 }
 
+/* Changelog */
+.sp-changelog { display: flex; flex-direction: column; gap: 16px; }
+.sp-changelog-entry { padding: 12px; border-radius: 8px; background: var(--bg-glass); border: 1px solid var(--border-glass); }
+.sp-changelog-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.sp-changelog-version { font-size: 12px; font-weight: 700; color: var(--accent-pink); }
+.sp-changelog-date { font-size: 11px; color: var(--text-4); }
+.sp-changelog-list { margin: 0; padding-left: 16px; }
+.sp-changelog-item { font-size: 12px; color: var(--text-2); line-height: 1.7; }
+.sp-changelog-item::marker { color: var(--text-4); }
+
 /* Known Issues */
 .sp-known-issues {
   padding: 0;

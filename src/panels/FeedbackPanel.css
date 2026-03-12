@@ -131,6 +131,7 @@
 .fb-textarea:focus {
   outline: none;
   border-color: rgba(232,169,62,0.35);
+  box-shadow: 0 0 0 2px rgba(232,169,62,0.12);
 }
 
 /* Screenshot upload area */

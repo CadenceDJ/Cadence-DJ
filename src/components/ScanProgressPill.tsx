@@ -58,7 +58,7 @@ export default function ScanProgressPill({ scan, isOnHealthScreen, onClickReady 
         <div className="scan-pill-ring">
           <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
             <circle cx="11" cy="11" r="9" stroke="var(--border-strong)" strokeWidth="2" fill="none"/>
-            <circle cx="11" cy="11" r="9" stroke="var(--blue)" strokeWidth="2" fill="none"
+            <circle cx="11" cy="11" r="9" stroke="var(--accent)" strokeWidth="2" fill="none"
               strokeDasharray={`${dash} ${circ - dash}`} strokeLinecap="round"
               style={{ transform:"rotate(-90deg)", transformOrigin:"50% 50%" }}/>
           </svg>
@@ -87,9 +87,9 @@ export default function ScanProgressPill({ scan, isOnHealthScreen, onClickReady 
 
       <div className="scan-toast-icon">
         <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
-          <circle cx="9" cy="9" r="8" stroke="var(--blue)" strokeWidth="1.5" fill="rgba(10,132,255,.14)"/>
+          <circle cx="9" cy="9" r="8" stroke="var(--accent)" strokeWidth="1.5" fill="rgba(10,132,255,.14)"/>
           <path d="M5.5 9 L7.5 11 L12.5 6.5"
-            stroke="var(--blue)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+            stroke="var(--accent)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
         </svg>
       </div>
 

@@ -282,7 +282,7 @@ export default function BackupsPanel() {
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadStage, setUploadStage] = useState("");
   const [uploadPct, setUploadPct] = useState(0);
-  const [uploadCancelled, setUploadCancelled] = useState(false);
+  const uploadCancelledRef = useRef(false);
   const [autoCloud, setAutoCloud] = useState(() => localStorage.getItem(AUTO_CLOUD_KEY) === "true");
   const autoUploadedRef = useRef<Set<string>>(new Set());
 
@@ -372,7 +372,7 @@ export default function BackupsPanel() {
   };
 
   const cancelUpload = () => {
-    setUploadCancelled(true);
+    uploadCancelledRef.current = true;
     setUploading(null);
     setUploadStage("");
     setUploadPct(0);
@@ -381,7 +381,7 @@ export default function BackupsPanel() {
 
   const handleUploadToCloud = async (entry: BackupEntry) => {
     setUploading(entry.id);
-    setUploadCancelled(false);
+    uploadCancelledRef.current = false;
     setUploadStage("Preparing backup…");
     setUploadPct(5);
     // Let React render the banner before starting heavy work
@@ -395,7 +395,7 @@ export default function BackupsPanel() {
         { backupPath: entry.path }
       );
 
-      if (uploadCancelled) return;
+      if (uploadCancelledRef.current) return;
 
       // Step 2: Request presigned URL (30%)
       setUploadStage("Requesting upload URL…");
@@ -414,13 +414,13 @@ export default function BackupsPanel() {
         entry.date
       );
 
-      if (uploadCancelled) return;
+      if (uploadCancelledRef.current) return;
       setUploadPct(100);
       setUploadStage("Done!");
       toast.success("Backup uploaded to cloud", `${entry.kind} backup synced successfully`);
       setTab("cloud");
     } catch (e) {
-      if (!uploadCancelled) {
+      if (!uploadCancelledRef.current) {
         toast.error("Cloud upload failed", e instanceof Error ? e.message : String(e));
       }
     } finally {

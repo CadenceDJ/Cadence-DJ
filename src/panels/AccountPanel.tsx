@@ -37,8 +37,10 @@ export default function AccountPanel() {
   // Profile
   const [profileFirstName, setProfileFirstName] = useState("");
   const [profileLastName, setProfileLastName] = useState("");
+  const [profileArtistName, setProfileArtistName] = useState("");
   const [profilePhone, setProfilePhone] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
+  const [profileCountry, setProfileCountry] = useState("");
   const [profileHasPassword, setProfileHasPassword] = useState(false);
   const [profileEditing, setProfileEditing] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
@@ -64,16 +66,21 @@ export default function AccountPanel() {
   const fetchProfile = useCallback(async () => {
     try {
       const res = await apiFetch("/account/profile");
+      if (import.meta.env.DEV) console.log("[account] profile response status:", res.status);
       if (res.ok) {
         const data = await res.json();
-        const parts = (data.name ?? "").split(" ");
-        setProfileFirstName(parts[0] ?? "");
-        setProfileLastName(parts.slice(1).join(" ") ?? "");
+        if (import.meta.env.DEV) console.log("[account] profile data:", data);
+        setProfileFirstName(data.firstName ?? "");
+        setProfileLastName(data.lastName ?? "");
+        setProfileArtistName(data.artistName ?? "");
         setProfilePhone(data.phone ?? "");
         setProfileEmail(data.email ?? "");
+        setProfileCountry(data.country ?? "");
         setProfileHasPassword(!!data.hasPassword);
+      } else {
+        if (import.meta.env.DEV) console.warn("[account] profile fetch failed:", res.status, await res.text().catch(() => ""));
       }
-    } catch { /* non-critical */ }
+    } catch (err) { if (import.meta.env.DEV) console.error("[account] profile fetch error:", err); }
   }, []);
 
   const fetchNotifPrefs = useCallback(async () => {
@@ -115,7 +122,14 @@ export default function AccountPanel() {
     try {
       const res = await apiFetch("/account/profile", {
         method: "PUT",
-        body: JSON.stringify({ firstName: profileFirstName.trim(), lastName: profileLastName.trim(), email: profileEmail.trim(), phone: profilePhone.replace(/\D/g, "").trim() }),
+        body: JSON.stringify({
+          firstName: profileFirstName.trim(),
+          lastName: profileLastName.trim(),
+          artistName: profileArtistName.trim(),
+          email: profileEmail.trim(),
+          phone: profilePhone.replace(/\D/g, "").trim(),
+          country: profileCountry.trim(),
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -261,7 +275,7 @@ export default function AccountPanel() {
                 {profileEditing ? (
                   <input className="ap-input" type="email" value={profileEmail} onChange={e => setProfileEmail(e.target.value)} maxLength={100} placeholder="you@example.com" />
                 ) : (
-                  <div className="ap-field-value">{profileEmail}</div>
+                  <div className="ap-field-value">{profileEmail || <span className="ap-placeholder">Not set</span>}</div>
                 )}
               </div>
               <div className="ap-field">
@@ -281,6 +295,24 @@ export default function AccountPanel() {
                     const d = profilePhone.replace(/\D/g, "");
                     return d.length === 10 ? `(${d.slice(0,3)}) ${d.slice(3,6)}-${d.slice(6)}` : profilePhone;
                   })() : <span className="ap-placeholder">Not set</span>}</div>
+                )}
+              </div>
+            </div>
+            <div className="ap-field-row">
+              <div className="ap-field">
+                <label className="ap-field-label">Artist / DJ Name</label>
+                {profileEditing ? (
+                  <input className="ap-input" value={profileArtistName} onChange={e => setProfileArtistName(e.target.value)} maxLength={100} placeholder="Your stage name" />
+                ) : (
+                  <div className="ap-field-value">{profileArtistName || <span className="ap-placeholder">Not set</span>}</div>
+                )}
+              </div>
+              <div className="ap-field">
+                <label className="ap-field-label">Country</label>
+                {profileEditing ? (
+                  <input className="ap-input" value={profileCountry} onChange={e => setProfileCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} placeholder="US" />
+                ) : (
+                  <div className="ap-field-value">{profileCountry || <span className="ap-placeholder">Not set</span>}</div>
                 )}
               </div>
             </div>

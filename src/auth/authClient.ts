@@ -176,6 +176,15 @@ async function handleDeepLink(url: string) {
   try {
     const normalized = url.replace("cadence://", "https://cadence.app/");
     const parsed = new URL(normalized);
+    // Verify state parameter to prevent CSRF
+    const storedState = sessionStorage.getItem("cadence_auth_state");
+    const returnedState = parsed.searchParams.get("state");
+    if (storedState && returnedState && storedState !== returnedState) {
+      if (import.meta.env.DEV) console.warn("[auth] state mismatch — possible CSRF, ignoring callback");
+      return;
+    }
+    sessionStorage.removeItem("cadence_auth_state");
+
     const error = parsed.searchParams.get("error");
 
     if (error) {
@@ -260,21 +269,27 @@ export function initAuthListener() {
 
   // Restore cached profile for fast first-paint
   const cached = loadCachedProfile();
+  if (import.meta.env.DEV) console.log("[auth] cached profile:", cached ? cached.displayName : "none");
   if (cached) {
     // Show cached profile immediately while checking keychain in background
     state = { status: "signedOut", profile: cached };
 
     loadRefreshToken().then((storedRefresh) => {
+      if (import.meta.env.DEV) console.log("[auth] stored refresh token:", storedRefresh ? "present" : "missing");
       if (storedRefresh) {
         refreshAccessToken().then((ok) => {
+          if (import.meta.env.DEV) console.log("[auth] refresh result:", ok);
           if (!ok && state.status !== "signedIn") {
             setState({ status: "signedOut", profile: cached });
           }
-        }).catch(() => {
+        }).catch((e) => {
+          if (import.meta.env.DEV) console.warn("[auth] refresh error:", e);
           setState({ status: "signedOut", profile: cached });
         });
       }
     }).catch(() => {});
+  } else {
+    if (import.meta.env.DEV) console.log("[auth] no cached profile, user needs to sign in");
   }
 
   listen<string>("deep-link-oauth", (event) => {
@@ -312,8 +327,12 @@ export async function signIn() {
   browserSignInActive = true;
   setState({ status: "signingIn" });
 
+  const state_param = crypto.randomUUID();
+  sessionStorage.setItem("cadence_auth_state", state_param);
+  const loginUrlWithState = `${LOGIN_URL}&state=${state_param}`;
+
   try {
-    await invoke("open_url_fallback", { url: LOGIN_URL });
+    await invoke("open_url_fallback", { url: loginUrlWithState });
   } catch {
     browserSignInActive = false;
     setState({ status: "signedOut", lastError: "Failed to open browser" });

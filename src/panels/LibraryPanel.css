@@ -38,74 +38,81 @@
 
 /* ── Deck — beatgrid/waveform viewer ────────────────── */
 .lp-deck {
-  flex-shrink: 0;
+  flex-shrink: 0; height: 100%;
+  display: flex; flex-direction: column;
   transition: background 0.2s, border-color 0.2s;
-  background: rgba(0,0,0,0.15);
+  background: rgba(0,0,0,0.12);
 }
 .lp-deck-empty { height: 100%; }
 .lp-deck-loaded {
-  background: linear-gradient(180deg, rgba(10,10,20,0.6) 0%, rgba(10,10,20,0.4) 100%);
-  border-bottom: 1px solid rgba(255,255,255,0.04);
+  background: linear-gradient(180deg, rgba(6,6,14,0.7) 0%, rgba(6,6,14,0.5) 100%);
+  border-bottom: 1px solid rgba(255,255,255,0.03);
 }
 .lp-deck-hover {
-  background: linear-gradient(180deg, rgba(216,92,116,0.06) 0%, rgba(216,92,116,0.02) 100%);
-  border-color: rgba(216,92,116,0.15);
+  background: linear-gradient(180deg, rgba(99,102,241,0.06) 0%, rgba(99,102,241,0.02) 100%);
+  border-color: rgba(99,102,241,0.15);
 }
 .lp-deck-dropzone {
   display: flex; align-items: center; justify-content: center;
   gap: 10px; padding: 12px; height: 100%;
   color: var(--text-4); font-size: 12px; font-weight: 500;
 }
-.lp-deck-dropzone svg { opacity: 0.35; }
+.lp-deck-dropzone svg { opacity: 0.3; }
 
 /* ── Deck info bar ─────────────────────────────────────── */
 .lp-deck-info {
-  display: flex; align-items: center; gap: 12px;
-  padding: 6px 16px; min-height: 34px;
-  border-bottom: 1px solid rgba(255,255,255,0.04);
+  display: flex; align-items: center; gap: 14px;
+  padding: 8px 18px; min-height: 38px;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+  background: rgba(0,0,0,0.15);
 }
 .lp-deck-title-row {
-  display: flex; align-items: baseline; gap: 8px;
+  display: flex; align-items: baseline; gap: 10px;
   min-width: 0; flex: 1;
 }
 .lp-deck-title {
   font-size: 13px; font-weight: 700; color: var(--text-1);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: -0.01em;
 }
 .lp-deck-artist {
   font-size: 12px; color: var(--text-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .lp-deck-meta {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 12px;
   font-size: 11px; color: var(--text-3); flex-shrink: 0;
 }
 .lp-deck-bpm {
-  font-variant-numeric: tabular-nums; font-weight: 600;
-  color: rgba(232,169,62,0.8);
+  font-variant-numeric: tabular-nums; font-weight: 700;
+  color: var(--accent-orange);
+  font-size: 12px;
 }
-.lp-deck-key { font-weight: 700; }
+.lp-deck-key { font-weight: 700; font-size: 12px; }
 .lp-deck-musical-key { color: var(--text-4); font-size: 10px; }
-.lp-deck-time { font-variant-numeric: tabular-nums; color: var(--text-4); }
+.lp-deck-time {
+  font-variant-numeric: tabular-nums; color: var(--text-3);
+  font-weight: 500; font-size: 11px; letter-spacing: 0.02em;
+}
 .lp-deck-energy { color: var(--accent-orange); font-size: 10px; font-weight: 600; }
 
-.lp-deck-controls { display: flex; gap: 4px; flex-shrink: 0; }
+.lp-deck-controls { display: flex; gap: 6px; flex-shrink: 0; }
 .lp-deck-btn {
-  width: 26px; height: 26px; border-radius: 6px;
-  border: 1px solid rgba(255,255,255,0.08);
-  background: rgba(255,255,255,0.04);
+  width: 30px; height: 30px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.06);
+  background: rgba(255,255,255,0.03);
   color: var(--text-2); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   transition: all 0.15s;
 }
-.lp-deck-btn:hover { background: rgba(255,255,255,0.10); color: var(--text-1); }
+.lp-deck-btn:hover { background: rgba(255,255,255,0.08); color: var(--text-1); }
 .lp-deck-btn-eject { color: var(--text-4); }
 .lp-deck-btn-eject:hover { color: var(--accent-red); }
 
 /* ── Waveform area ─────────────────────────────────────── */
 .lp-deck-wave {
-  position: relative; height: 80px; cursor: crosshair;
-  background: rgba(0,0,0,0.35);
+  position: relative; flex: 1; min-height: 60px; cursor: crosshair;
+  background: linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.5) 50%, rgba(0,0,0,0.4) 100%);
   overflow: hidden;
 }
 .lp-deck-loading {
@@ -113,16 +120,16 @@
   gap: 8px; height: 100%; font-size: 11px; color: var(--text-4);
 }
 .lp-deck-spinner {
-  width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.1);
-  border-top-color: var(--accent-pink);
+  width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.08);
+  border-top-color: rgba(99,102,241,0.6);
   border-radius: 50%; animation: vinylSpin 0.8s linear infinite;
 }
 .lp-deck-playhead {
-  position: absolute; top: 0; bottom: 0; width: 2px;
+  position: absolute; top: 0; bottom: 0; left: 0; width: 2px;
   background: #fff;
-  box-shadow: 0 0 6px rgba(255,255,255,0.6), 0 0 12px rgba(216,92,116,0.4);
+  box-shadow: 0 0 8px rgba(255,255,255,0.5), 0 0 16px rgba(99,102,241,0.4), 0 0 24px rgba(99,102,241,0.15);
   z-index: 3; pointer-events: none;
-  transition: left 0.05s linear;
+  will-change: transform;
 }
 /* Playhead top triangle marker */
 .lp-deck-playhead::before {
@@ -130,14 +137,14 @@
   position: absolute; top: -1px; left: 50%;
   transform: translateX(-50%);
   width: 0; height: 0;
-  border-left: 4px solid transparent;
-  border-right: 4px solid transparent;
-  border-top: 5px solid #fff;
-  filter: drop-shadow(0 0 3px rgba(216,92,116,0.5));
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 6px solid #fff;
+  filter: drop-shadow(0 0 4px rgba(99,102,241,0.6));
 }
 .lp-deck-elapsed {
   position: absolute; top: 0; bottom: 0; left: 0;
-  background: rgba(0,0,0,0.22);
+  background: rgba(0,0,0,0.18);
   pointer-events: none; z-index: 1;
 }
 
@@ -147,46 +154,48 @@
 }
 .lp-beat-tick {
   position: absolute; top: 0; bottom: 0; width: 1px;
-  background: rgba(255,255,255,0.025);
+  background: rgba(255,255,255,0.02);
 }
 .lp-beat-bar {
-  background: rgba(255,255,255,0.06);
+  background: rgba(255,255,255,0.045);
 }
 .lp-beat-phrase {
-  background: rgba(255,255,255,0.12);
-  width: 1.5px;
+  background: rgba(255,255,255,0.09);
+  width: 1px;
 }
 .lp-beat-section {
-  background: rgba(216,92,116,0.45);
-  width: 2px;
-  box-shadow: 0 0 6px rgba(216,92,116,0.25);
+  background: rgba(165,180,252,0.35);
+  width: 1.5px;
+  box-shadow: 0 0 8px rgba(99,102,241,0.2);
 }
 
 /* ── Phrase markers — numbered labels above waveform ──── */
 .lp-deck-phrase-markers {
   position: absolute; top: 0; left: 0; right: 0;
-  height: 16px; pointer-events: none; z-index: 4;
-  background: linear-gradient(180deg, rgba(0,0,0,0.35) 0%, transparent 100%);
+  height: 18px; pointer-events: none; z-index: 4;
+  background: linear-gradient(180deg, rgba(0,0,0,0.3) 0%, transparent 100%);
 }
 .lp-phrase-marker {
-  position: absolute; top: 2px;
-  font-size: 8px; font-weight: 700; color: rgba(216,92,116,0.55);
+  position: absolute; top: 3px;
+  font-size: 8px; font-weight: 600; color: rgba(165,180,252,0.5);
   font-variant-numeric: tabular-nums;
   transform: translateX(-50%);
-  background: rgba(10,10,20,0.6);
-  padding: 1px 4px; border-radius: 3px;
+  background: rgba(6,6,14,0.55);
+  padding: 1px 5px; border-radius: 3px;
   line-height: 11px;
-  border: 1px solid rgba(216,92,116,0.12);
+  border: 1px solid rgba(99,102,241,0.1);
+  letter-spacing: 0.02em;
 }
 
 /* ── Zoom badge ───────────────────────────────────────── */
 .lp-deck-zoom-badge {
-  position: absolute; bottom: 4px; right: 6px;
-  font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.35);
-  background: rgba(0,0,0,0.5); padding: 1px 6px;
+  position: absolute; bottom: 5px; right: 8px;
+  font-size: 9px; font-weight: 600; color: rgba(255,255,255,0.3);
+  background: rgba(0,0,0,0.45); padding: 2px 7px;
   border-radius: 4px; z-index: 5; pointer-events: none;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.3px;
+  border: 1px solid rgba(255,255,255,0.04);
 }
 
 /* ── Column header bar wrapper ────────────────────────── */
@@ -911,42 +920,48 @@
 
 /* Deck */
 [data-theme="light"] .lp-deck-loaded {
-  background: linear-gradient(180deg, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0.015) 100%);
+  background: linear-gradient(180deg, rgba(0,0,0,0.02) 0%, rgba(0,0,0,0.01) 100%);
   border-bottom-color: rgba(0,0,0,0.06);
 }
 [data-theme="light"] .lp-deck-resize { border-bottom-color: rgba(0,0,0,0.06); }
-[data-theme="light"] .lp-deck-wave { background: rgba(0,0,0,0.06); }
-[data-theme="light"] .lp-deck-info { border-bottom-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .lp-deck-wave {
+  background: linear-gradient(180deg, rgba(0,0,0,0.05) 0%, rgba(0,0,0,0.07) 50%, rgba(0,0,0,0.05) 100%);
+}
+[data-theme="light"] .lp-deck-info {
+  border-bottom-color: rgba(0,0,0,0.05);
+  background: rgba(0,0,0,0.02);
+}
 [data-theme="light"] .lp-deck-bpm { color: rgba(180,130,30,0.9); }
 [data-theme="light"] .lp-deck-playhead {
-  background: rgba(0,0,0,0.85);
-  box-shadow: 0 0 6px rgba(0,0,0,0.3), 0 0 12px rgba(216,92,116,0.2);
+  background: rgba(0,0,0,0.8);
+  box-shadow: 0 0 6px rgba(0,0,0,0.25), 0 0 12px rgba(99,102,241,0.15);
 }
 [data-theme="light"] .lp-deck-playhead::before {
-  border-top-color: rgba(0,0,0,0.85);
-  filter: drop-shadow(0 0 3px rgba(216,92,116,0.3));
+  border-top-color: rgba(0,0,0,0.8);
+  filter: drop-shadow(0 0 3px rgba(99,102,241,0.25));
 }
-[data-theme="light"] .lp-deck-elapsed { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .lp-deck-elapsed { background: rgba(0,0,0,0.04); }
 [data-theme="light"] .lp-deck-btn {
   border-color: rgba(0,0,0,0.08);
-  background: rgba(0,0,0,0.04);
+  background: rgba(0,0,0,0.03);
 }
-[data-theme="light"] .lp-deck-btn:hover { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .lp-deck-btn:hover { background: rgba(0,0,0,0.07); }
 [data-theme="light"] .lp-phrase-marker {
-  background: rgba(245,245,250,0.85);
-  border-color: rgba(216,92,116,0.10);
+  background: rgba(245,245,250,0.9);
+  border-color: rgba(99,102,241,0.12);
+  color: rgba(99,102,241,0.5);
 }
 [data-theme="light"] .lp-deck-phrase-markers {
   background: linear-gradient(180deg, rgba(255,255,255,0.3) 0%, transparent 100%);
 }
 
 /* Beatgrid */
-[data-theme="light"] .lp-beat-tick { background: rgba(0,0,0,0.04); }
-[data-theme="light"] .lp-beat-bar { background: rgba(0,0,0,0.08); }
-[data-theme="light"] .lp-beat-phrase { background: rgba(0,0,0,0.15); }
+[data-theme="light"] .lp-beat-tick { background: rgba(0,0,0,0.03); }
+[data-theme="light"] .lp-beat-bar { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .lp-beat-phrase { background: rgba(0,0,0,0.12); }
 [data-theme="light"] .lp-beat-section {
-  background: rgba(216,92,116,0.30);
-  box-shadow: 0 0 4px rgba(216,92,116,0.15);
+  background: rgba(99,102,241,0.25);
+  box-shadow: 0 0 6px rgba(99,102,241,0.1);
 }
 
 /* Column headers */

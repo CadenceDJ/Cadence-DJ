@@ -56,7 +56,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
   }
 
   async function handleSubmit() {
-    if (!category || !message.trim() || screenshots.length === 0) return;
+    if (!category || !message.trim()) return;
     setSending(true);
     setResult(null);
 
@@ -74,16 +74,17 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         body: JSON.stringify({
           category,
           message: message.trim(),
-          screenshots: screenshots.map(s => s.dataUrl),
           ...sysInfo,
         }),
       });
 
       if (res.ok) {
-        setResult({ type: "ok", text: "Thanks! Your feedback has been logged and you've earned extra usage time." });
+        setResult({ type: "ok", text: "Thanks! Your feedback has been sent." });
         setCategory(null);
         setMessage("");
         setScreenshots([]);
+      } else if (res.status === 401) {
+        setResult({ type: "err", text: "Please sign in to send feedback." });
       } else {
         setResult({ type: "err", text: "Failed to send. Please try again." });
       }
@@ -94,7 +95,8 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
     }
   }
 
-  const canSubmit = !!category && !!message.trim() && screenshots.length > 0 && !sending && message.length <= 2000;
+  const isSignedIn = auth.status === "signedIn";
+  const canSubmit = !!category && !!message.trim() && !sending && message.length <= 2000 && isSignedIn;
 
   return (
     <div className="fb-root">
@@ -168,7 +170,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
                   <path d="M14 10.5l-3-3-5 5" />
                   <path d="M8 7v0" />
                 </svg>
-                <span>{screenshots.length === 0 ? "Add screenshot (required)" : "Add more"}</span>
+                <span>{screenshots.length === 0 ? "Add screenshot" : "Add more"}</span>
               </button>
             )}
           </div>
@@ -179,6 +181,11 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
               {userEmail && (
                 <span className="fb-signed-as">
                   Sending as {userEmail}
+                </span>
+              )}
+              {!isSignedIn && (
+                <span className="fb-signed-as" style={{ color: "rgba(232,169,62,0.7)" }}>
+                  Sign in to send feedback
                 </span>
               )}
               <button

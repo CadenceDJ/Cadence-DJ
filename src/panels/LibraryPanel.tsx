@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
@@ -257,95 +256,127 @@ function Stars({ count }: { count: number }) {
   );
 }
 
-// ── Waveform renderer — mirrored, frequency-colored, zoomable ──
-function WaveformBar({ seed, data, height = 80, zoom = 1, zoomCenter = 0.5 }: {
-  seed: number; data?: WaveformData | null; height?: number;
+// ── Waveform renderer — continuous 3-band layered, smooth, rekordbox-style ──
+function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
+  seed: number; data?: WaveformData | null;
   zoom?: number; zoomCenter?: number;
 }) {
-  // Color mapping: frequency composition → RGB
-  const freqColor = (bv: number, mv: number, hv: number) => {
-    const total = bv + mv + hv || 1;
-    const br = bv / total, mr = mv / total, hr = hv / total;
-    // Bass → deep blue/red, Mid → green/cyan, High → purple/white
-    const r = Math.min(255, Math.round(br * 200 + mr * 50 + hr * 140));
-    const g = Math.min(255, Math.round(br * 40 + mr * 200 + hr * 100));
-    const b = Math.min(255, Math.round(br * 220 + mr * 80 + hr * 255));
-    return `rgb(${r},${g},${b})`;
+  // Build a smooth SVG area path from amplitude array (top half, mirrored to bottom)
+  const buildAreaPath = (amps: number[], visibleN: number, mirror: boolean, scale: number) => {
+    if (visibleN === 0) return "";
+    const w = 100 / visibleN;
+    const mid = 1; // vertical center in viewBox 0..2
+    let d = `M0,${mid}`;
+    for (let i = 0; i < visibleN; i++) {
+      const a = (amps[i] ?? 0) * scale;
+      const x = (i + 0.5) * w;
+      const y = mirror ? mid + a * 0.65 : mid - a * 0.92;
+      d += ` L${x.toFixed(3)},${y.toFixed(4)}`;
+    }
+    d += ` L100,${mid} Z`;
+    return d;
   };
+
+  // Smooth an amplitude array (3-tap moving average for natural flow)
+  const smooth3 = (arr: number[]) => arr.map((v, i) => {
+    const p = i > 0 ? arr[i - 1] : v;
+    const n = i < arr.length - 1 ? arr[i + 1] : v;
+    return p * 0.2 + v * 0.6 + n * 0.2;
+  });
 
   if (data && data.bass.length > 0) {
     const n = data.bass.length;
-    // Zoom: compute visible range
     const visibleFrac = 1 / zoom;
     const halfVisible = visibleFrac / 2;
     const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
     const startFrac = center - halfVisible;
     const endFrac = center + halfVisible;
     const startIdx = Math.floor(startFrac * n);
-    const endIdx = Math.ceil(endFrac * n);
+    const endIdx = Math.min(n, Math.ceil(endFrac * n));
     const visibleN = endIdx - startIdx;
-    const w = 100 / visibleN;
+
+    // Slice visible portion and smooth for continuity
+    const bassSl = smooth3(data.bass.slice(startIdx, endIdx));
+    const midSl = smooth3(data.mid.slice(startIdx, endIdx));
+    const highSl = smooth3(data.high.slice(startIdx, endIdx));
+    // Combined amplitude for outer envelope
+    const combined = bassSl.map((b, i) => Math.min(1, b + (midSl[i] ?? 0) * 0.7 + (highSl[i] ?? 0) * 0.4));
 
     return (
       <svg viewBox="0 0 100 2" preserveAspectRatio="none"
-        style={{ width: "100%", height, display: "block" }} aria-hidden>
-        {Array.from({ length: visibleN }, (_, vi) => {
-          const i = startIdx + vi;
-          if (i >= n) return null;
-          const bv = data.bass[i], mv = data.mid[i] ?? 0, hv = data.high[i] ?? 0;
-          const amp = Math.max(bv, mv * 0.9, hv * 0.7);
-          const color = freqColor(bv, mv, hv);
-          const barH = amp * 0.92;
-          const barW = Math.max(w * 0.82, 0.08);
-          const x = vi * w;
-          const opacity = 0.55 + amp * 0.45;
-          // Top half (upward from center)
-          const topY = 1 - barH;
-          // Bottom half (mirrored, slightly dimmer)
-          const botY = 1;
-          const botH = barH * 0.7;
-          return (
-            <g key={i}>
-              <rect x={x} y={topY} width={barW} height={barH} fill={color} opacity={opacity} />
-              <rect x={x} y={botY} width={barW} height={botH} fill={color} opacity={opacity * 0.45} />
-            </g>
-          );
-        })}
+        style={{ width: "100%", height: "100%", display: "block" }} aria-hidden>
+        <defs>
+          <linearGradient id="wf-bass" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.9"/>
+            <stop offset="50%" stopColor="#2563eb" stopOpacity="0.7"/>
+            <stop offset="100%" stopColor="#1e40af" stopOpacity="0.4"/>
+          </linearGradient>
+          <linearGradient id="wf-mid" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.85"/>
+            <stop offset="50%" stopColor="#06b6d4" stopOpacity="0.6"/>
+            <stop offset="100%" stopColor="#0891b2" stopOpacity="0.3"/>
+          </linearGradient>
+          <linearGradient id="wf-high" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#e0e7ff" stopOpacity="0.9"/>
+            <stop offset="50%" stopColor="#a5b4fc" stopOpacity="0.65"/>
+            <stop offset="100%" stopColor="#818cf8" stopOpacity="0.35"/>
+          </linearGradient>
+          <linearGradient id="wf-bass-m" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.3"/>
+            <stop offset="100%" stopColor="#1e40af" stopOpacity="0.08"/>
+          </linearGradient>
+          <linearGradient id="wf-mid-m" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.25"/>
+            <stop offset="100%" stopColor="#0891b2" stopOpacity="0.06"/>
+          </linearGradient>
+          <linearGradient id="wf-high-m" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#a5b4fc" stopOpacity="0.3"/>
+            <stop offset="100%" stopColor="#818cf8" stopOpacity="0.06"/>
+          </linearGradient>
+        </defs>
+        {/* Top half — layered: bass (back) → mids → highs (front) */}
+        <path d={buildAreaPath(combined, visibleN, false, 1)} fill="url(#wf-bass)" />
+        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, false, 0.85)} fill="url(#wf-mid)" />
+        <path d={buildAreaPath(highSl, visibleN, false, 0.6)} fill="url(#wf-high)" />
+        {/* Bottom mirror — dimmer, shorter */}
+        <path d={buildAreaPath(combined, visibleN, true, 0.8)} fill="url(#wf-bass-m)" />
+        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, true, 0.65)} fill="url(#wf-mid-m)" />
+        <path d={buildAreaPath(highSl, visibleN, true, 0.45)} fill="url(#wf-high-m)" />
+        {/* Center line — subtle horizontal axis */}
+        <line x1="0" y1="1" x2="100" y2="1" stroke="rgba(255,255,255,0.06)" strokeWidth="0.008" />
       </svg>
     );
   }
-  // Seed-based fallback waveform (mirrored)
-  const numBars = 500;
+
+  // Seed-based fallback waveform (smooth continuous)
+  const numPts = 600;
   const rand = prng(seed);
   const gen = (base: number, ps: number, as2: number) =>
-    Array.from({ length: numBars }, (_, i) => {
+    Array.from({ length: numPts }, (_, i) => {
       const r = rand();
-      return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numBars) * Math.PI * (ps + r * 2)) * as2));
+      return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numPts) * Math.PI * (ps + r * 2)) * as2));
     });
-  const smooth = (arr: number[]) => arr.map((v, i) => {
-    const p = i > 0 ? arr[i - 1] : v, nx = i < arr.length - 1 ? arr[i + 1] : v;
-    return p * 0.25 + v * 0.5 + nx * 0.25;
-  });
-  const bass = smooth(gen(0.3, 1.5, 0.4)), mid = smooth(gen(0.2, 3.0, 0.3)), high = smooth(gen(0.1, 5.0, 0.25));
-  const w = 100 / numBars;
+  const bass = smooth3(gen(0.3, 1.5, 0.4));
+  const mid = smooth3(gen(0.2, 3.0, 0.3));
+  const high = smooth3(gen(0.1, 5.0, 0.25));
+  const combined = bass.map((b, i) => Math.min(1, b + mid[i] * 0.7 + high[i] * 0.4));
+
   return (
     <svg viewBox="0 0 100 2" preserveAspectRatio="none"
-      style={{ width: "100%", height, display: "block" }} aria-hidden>
-      {bass.map((bv, i) => {
-        const mv = mid[i], hv = high[i];
-        const amp = Math.max(bv, mv * 0.9, hv * 0.7);
-        const color = freqColor(bv, mv, hv);
-        const barH = amp * 0.92;
-        const barW = Math.max(w * 0.78, 0.1);
-        const x = i * w;
-        const opacity = 0.55 + amp * 0.45;
-        return (
-          <g key={i}>
-            <rect x={x} y={1 - barH} width={barW} height={barH} fill={color} opacity={opacity} />
-            <rect x={x} y={1} width={barW} height={barH * 0.7} fill={color} opacity={opacity * 0.45} />
-          </g>
-        );
-      })}
+      style={{ width: "100%", height: "100%", display: "block" }} aria-hidden>
+      <defs>
+        <linearGradient id="wf-fb" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.7"/>
+          <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.25"/>
+        </linearGradient>
+        <linearGradient id="wf-fb-m" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.2"/>
+          <stop offset="100%" stopColor="#4338ca" stopOpacity="0.05"/>
+        </linearGradient>
+      </defs>
+      <path d={buildAreaPath(combined, numPts, false, 1)} fill="url(#wf-fb)" />
+      <path d={buildAreaPath(combined, numPts, true, 0.7)} fill="url(#wf-fb-m)" />
+      <line x1="0" y1="1" x2="100" y2="1" stroke="rgba(255,255,255,0.04)" strokeWidth="0.008" />
     </svg>
   );
 }
@@ -705,7 +736,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const [deck, setDeck] = useState<DeckState | null>(null);
   const [dropHover, setDropHover] = useState(false);
   // Deck height — 0 = collapsed, default ~120px (info bar + waveform)
-  const DECK_DEFAULT_H = 120;
+  const DECK_DEFAULT_H = 160;
   const DECK_MIN_H = 0;
   const DECK_MAX_H = 350;
   const [deckHeight, setDeckHeight] = useState(() => {
@@ -719,6 +750,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioEndedRef = useRef<(() => void) | null>(null);
   const animRef  = useRef<number>(0);
+  const playheadRef = useRef<HTMLDivElement>(null);
   const waveClickRef = useRef<HTMLDivElement>(null);
   const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
   const [waveZoom, setWaveZoom] = useState(1); // 1 = full track, higher = zoomed in
@@ -956,22 +988,51 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     }
   }, [preloadedTracks, mapRawTracks]);
 
-  // ── Audio playback time tracking ──
+  // ── Audio playback: smooth 60fps playhead via direct DOM, throttled React state for time display ──
   useEffect(() => {
-    const tick = () => {
-      if (audioRef.current && deck?.playing) {
-        setDeck(prev => prev ? { ...prev, currentTime: audioRef.current!.currentTime } : prev);
+    if (!deck?.playing) return;
+    let lastStateUpdate = 0;
+    const tick = (now: number) => {
+      const audio = audioRef.current;
+      const wf = deckRef.current?.waveform;
+      if (!audio || !wf || wf.duration_secs <= 0) {
         animRef.current = requestAnimationFrame(tick);
+        return;
       }
+      const progress = Math.min(1, audio.currentTime / wf.duration_secs);
+
+      // GPU-composited playhead update at 60fps (bypasses React)
+      if (playheadRef.current && waveClickRef.current) {
+        const waveW = waveClickRef.current.offsetWidth;
+        const zoom = waveZoom;
+        const visibleFrac = 1 / zoom;
+        const halfVisible = visibleFrac / 2;
+        const center = Math.max(halfVisible, Math.min(1 - halfVisible, progress));
+        const startFrac = center - halfVisible;
+        const rel = (progress - startFrac) / visibleFrac;
+        if (rel >= 0 && rel <= 1) {
+          playheadRef.current.style.transform = `translateX(${rel * waveW}px)`;
+          playheadRef.current.style.display = "";
+        } else {
+          playheadRef.current.style.display = "none";
+        }
+      }
+
+      // React state update at ~10fps for time display only
+      if (now - lastStateUpdate > 100) {
+        lastStateUpdate = now;
+        setDeck(prev => prev ? { ...prev, currentTime: audio.currentTime } : prev);
+      }
+      animRef.current = requestAnimationFrame(tick);
     };
-    if (deck?.playing) animRef.current = requestAnimationFrame(tick);
+    animRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(animRef.current);
-  }, [deck?.playing]);
+  }, [deck?.playing, waveZoom]);
 
   useEffect(() => () => {
     if (audioRef.current) {
       if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
-      audioRef.current.pause(); audioRef.current = null;
+      audioRef.current.pause(); audioRef.current.remove(); audioRef.current = null;
     }
     audioEndedRef.current = null;
   }, []);
@@ -1185,7 +1246,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     // Cancel previous audio + animation
     if (audioRef.current) {
       if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
-      audioRef.current.pause(); audioRef.current = null;
+      audioRef.current.pause(); audioRef.current.remove(); audioRef.current = null;
     }
     audioEndedRef.current = null;
     cancelAnimationFrame(animRef.current);
@@ -1197,8 +1258,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     setWaveZoom(1); // reset zoom for new track
 
     if (track.file_path) {
-      if (import.meta.env.DEV) console.log("[deck] loading track:", track.file_path, "asset url:", convertFileSrc(track.file_path));
-      invoke<WaveformData>("analyze_waveform", { filePath: track.file_path })
+      const filePath = track.file_path; // capture for closures
+      if (import.meta.env.DEV) console.log("[deck] loading track:", filePath);
+      invoke<WaveformData>("analyze_waveform", { filePath })
         .then(wf => {
           if (deckRequestRef.current !== reqId) return;  // stale
           setDeck(prev => prev ? { ...prev, waveform: wf, loading: false } : prev);
@@ -1207,35 +1269,18 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           if (deckRequestRef.current !== reqId) return;
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         });
-      // Load audio via Rust backend (reads file and returns data URL)
-      const audio = new Audio();
+      // Load audio via Tauri asset protocol — webview streams the file directly, no IPC/base64
+      const audio = document.createElement("audio");
+      audio.style.display = "none";
+      document.body.appendChild(audio);
       const onEnded = () => setDeck(prev => prev ? { ...prev, playing: false, currentTime: 0 } : prev);
       audio.addEventListener("ended", onEnded);
-      audio.addEventListener("error", (ev) => {
-        if (import.meta.env.DEV) console.error("[deck] audio error:", audio.error?.code, audio.error?.message, ev);
-      });
       audioEndedRef.current = onEnded;
       audioRef.current = audio;
-
-      // First try asset protocol (fast, streaming), fallback to data URL
-      const assetUrl = convertFileSrc(track.file_path);
-      audio.src = assetUrl;
       audio.preload = "auto";
+      audio.src = convertFileSrc(filePath);
+      if (import.meta.env.DEV) console.log("[deck] asset URL:", audio.src);
       audio.load();
-
-      // If asset protocol fails, fall back to data URL via Rust
-      audio.addEventListener("error", () => {
-        if (import.meta.env.DEV) console.log("[deck] asset protocol failed, trying data URL...");
-        invoke<string>("get_audio_data_url", { filePath: track.file_path })
-          .then(dataUrl => {
-            if (deckRequestRef.current !== reqId) return;
-            audio.src = dataUrl;
-            audio.load();
-          })
-          .catch(err => {
-            if (import.meta.env.DEV) console.error("[deck] data URL fallback failed:", err);
-          });
-      }, { once: true });
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }
@@ -1243,11 +1288,24 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
   const togglePlay = useCallback(() => {
     if (!deck || !audioRef.current) return;
-    if (deck.playing) { audioRef.current.pause(); setDeck(prev => prev ? { ...prev, playing: false } : prev); }
-    else {
-      audioRef.current.play()
-        .then(() => setDeck(prev => prev ? { ...prev, playing: true } : prev))
-        .catch(err => { if (import.meta.env.DEV) console.error("[deck] play failed:", err); });
+    const audio = audioRef.current;
+    if (deck.playing) {
+      audio.pause();
+      setDeck(prev => prev ? { ...prev, playing: false } : prev);
+    } else {
+      const markPlaying = () => setDeck(prev => prev ? { ...prev, playing: true } : prev);
+      if (audio.readyState >= 2) {
+        audio.play().then(markPlaying).catch(err => {
+          if (import.meta.env.DEV) console.error("[deck] play failed:", err);
+        });
+      } else {
+        // Audio not ready yet — wait for it
+        if (import.meta.env.DEV) console.warn("[deck] audio not ready, readyState:", audio.readyState);
+        audio.addEventListener("canplay", () => {
+          audio.play().then(markPlaying).catch(() => {});
+        }, { once: true });
+        audio.load();
+      }
     }
   }, [deck]);
 
@@ -1277,7 +1335,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const ejectDeck = useCallback(() => {
     if (audioRef.current) {
       if (audioEndedRef.current) audioRef.current.removeEventListener("ended", audioEndedRef.current);
-      audioRef.current.pause(); audioRef.current = null;
+      audioRef.current.pause(); audioRef.current.remove(); audioRef.current = null;
     }
     audioEndedRef.current = null;
     cancelAnimationFrame(animRef.current);
@@ -1570,18 +1628,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     if (rel < -0.01 || rel > 1.01) return null;
                     return Math.max(0, Math.min(100, rel * 100));
                   };
-                  const playheadPct = toViewPct(deckProgress);
                   const elapsedPct = toViewPct(deckProgress);
 
                   return (
                     <>
-                      <WaveformBar seed={deck.track.seed} data={deck.waveform} height={80}
+                      <WaveformBar seed={deck.track.seed} data={deck.waveform}
                         zoom={waveZoom} zoomCenter={deckProgress} />
 
-                      {/* Playhead */}
-                      {playheadPct != null && (
-                        <div className="lp-deck-playhead" style={{ left: `${playheadPct}%` }}/>
-                      )}
+                      {/* Playhead — positioned via ref at 60fps for GPU-composited smoothness */}
+                      <div ref={playheadRef} className="lp-deck-playhead" />
 
                       {/* Beat grid — multi-level hierarchy: beat → bar → phrase → section */}
                       {deckBPM > 0 && deckDuration > 0 && (

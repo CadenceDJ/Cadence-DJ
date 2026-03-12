@@ -3530,41 +3530,6 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
 }
 
 // ─────────────────────────────────────────────────────────────
-//  AUDIO DATA URL — read audio file as base64 data URL for playback
-// ─────────────────────────────────────────────────────────────
-
-#[tauri::command]
-async fn get_audio_data_url(file_path: String) -> Result<String, String> {
-    validate_file_path(&file_path)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        const MAX_DATA_URL_SIZE: u64 = 100 * 1024 * 1024; // 100 MB
-        let metadata = std::fs::metadata(&file_path)
-            .map_err(|e| format!("Cannot stat audio file: {}", e))?;
-        if metadata.len() > MAX_DATA_URL_SIZE {
-            return Err(format!(
-                "File too large for data URL ({:.0} MB). Use the asset protocol path instead.",
-                metadata.len() as f64 / (1024.0 * 1024.0)
-            ));
-        }
-        let data = std::fs::read(&file_path)
-            .map_err(|e| format!("Cannot read audio file: {}", e))?;
-        let mime = match file_path.rsplit('.').next().map(|e| e.to_lowercase()).as_deref() {
-            Some("mp3") => "audio/mpeg",
-            Some("m4a") | Some("aac") => "audio/mp4",
-            Some("flac") => "audio/flac",
-            Some("wav") => "audio/wav",
-            Some("aiff") | Some("aif") => "audio/aiff",
-            Some("ogg") => "audio/ogg",
-            _ => "application/octet-stream",
-        };
-        let b64 = base64::Engine::encode(&URL_SAFE_NO_PAD, &data);
-        Ok(format!("data:{};base64,{}", mime, b64))
-    })
-    .await
-    .map_err(|e| format!("Task error: {}", e))?
-}
-
-// ─────────────────────────────────────────────────────────────
 //  KEYCHAIN — secure credential storage via OS keychain
 // ─────────────────────────────────────────────────────────────
 
@@ -7153,7 +7118,6 @@ pub fn run() {
             list_playlists,
             get_playlist_membership,
             analyze_waveform,
-            get_audio_data_url,
             remove_serato_track_refs,
             remove_rekordbox_track_refs,
             check_cross_references,
@@ -7429,24 +7393,113 @@ pub fn run() {
                         let mut buf = [0u8; 8192];
                         let n = stream.read(&mut buf).unwrap_or(0);
                         let req = String::from_utf8_lossy(&buf[..n]);
-                        // Parse GET /auth/callback?... HTTP/1.1
-                        if let Some(path) = req.split_whitespace().nth(1) {
-                            // Validate path: /auth/callback (user login) or /oauth/{spotify,soundcloud}/callback (service OAuth)
-                            let is_oauth_provider = path.starts_with("/oauth/spotify/") || path.starts_with("/oauth/soundcloud/");
-                            if path == "/auth/callback" || path.starts_with("/auth/callback?")
-                               || is_oauth_provider {
-                                let deep_url = format!("cadence:/{path}");
-                                eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
-                                let _ = app_handle.emit("deep-link-oauth", &deep_url);
-                                let body = "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body style='background:#07070d;color:#e0e0e0;font-family:-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0'><div style='text-align:center'><div style='width:56px;height:56px;margin:0 auto 20px;border-radius:50%;background:linear-gradient(135deg,#E8A93E,#D85C74,#6656B2);display:flex;align-items:center;justify-content:center'><svg width='28' height='28' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg></div><h2 style='margin:0 0 8px;font-size:22px;font-weight:700'>Signed in to Cadence</h2><p style='margin:0 0 4px;color:#888;font-size:14px'>You can close this tab now.</p><p style='margin:0;color:#555;font-size:12px'>Returning to app...</p></div><script>setTimeout(function(){try{window.close()}catch(e){}},1500)</script></body></html>";
-                                let resp = format!(
-                                    "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                                    body.len(), body
-                                );
-                                let _ = stream.write_all(resp.as_bytes());
+                        let method = req.split_whitespace().next().unwrap_or("");
+                        let path = req.split_whitespace().nth(1).unwrap_or("");
+
+                        // CORS headers for Private Network Access (browser HTTPS→localhost)
+                        let cors = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, OPTIONS\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Private-Network: true\r\n";
+
+                        // Handle CORS preflight
+                        if method == "OPTIONS" {
+                            let resp = format!("HTTP/1.1 204 No Content\r\n{cors}Connection: close\r\n\r\n");
+                            let _ = stream.write_all(resp.as_bytes());
+                            continue;
+                        }
+
+                        // Validate path: /auth/callback (user login) or /oauth/{spotify,soundcloud}/callback (service OAuth)
+                        let is_oauth_provider = path.starts_with("/oauth/spotify/") || path.starts_with("/oauth/soundcloud/");
+                        if path == "/auth/callback" || path.starts_with("/auth/callback?")
+                           || is_oauth_provider {
+                            let deep_url = format!("cadence:/{path}");
+                            eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
+                            let _ = app_handle.emit("deep-link-oauth", &deep_url);
+
+                            // Parse user_avatar and user_name from callback query params
+                            let query = path.split('?').nth(1).unwrap_or("");
+                            let get_param = |key: &str| -> String {
+                                for pair in query.split('&') {
+                                    if let Some(val) = pair.strip_prefix(&format!("{key}=")) {
+                                        // Basic percent-decode: replace %XX sequences
+                                        let decoded = val.replace('+', " ");
+                                        let mut result = Vec::new();
+                                        let bytes = decoded.as_bytes();
+                                        let mut i = 0;
+                                        while i < bytes.len() {
+                                            if bytes[i] == b'%' && i + 2 < bytes.len() {
+                                                if let Ok(byte) = u8::from_str_radix(
+                                                    &decoded[i+1..i+3], 16
+                                                ) {
+                                                    result.push(byte);
+                                                    i += 3;
+                                                    continue;
+                                                }
+                                            }
+                                            result.push(bytes[i]);
+                                            i += 1;
+                                        }
+                                        return String::from_utf8(result).unwrap_or_default();
+                                    }
+                                }
+                                String::new()
+                            };
+                            let user_avatar = get_param("user_avatar");
+                            let user_name = get_param("user_name");
+
+                            // Build avatar HTML: user's photo if available, else gradient ring with initial
+                            let avatar_html = if !user_avatar.is_empty() {
+                                format!(
+                                    "<div class='avatar-ring'><img src='{}' class='avatar-img'/>\
+                                     <div class='check-badge'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg></div></div>",
+                                    user_avatar.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;")
+                                )
                             } else {
-                                let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
-                            }
+                                let initial = user_name.chars().next().unwrap_or('C').to_uppercase().to_string();
+                                format!(
+                                    "<div class='avatar-ring'><div class='ring'><span class='initial'>{initial}</span></div>\
+                                     <div class='check-badge'><svg width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='#fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg></div></div>"
+                                )
+                            };
+
+                            let greeting = if !user_name.is_empty() {
+                                format!("Welcome back, {}!", user_name.replace('<', "&lt;").replace('>', "&gt;"))
+                            } else {
+                                "You're signed in!".to_string()
+                            };
+
+                            let body = format!(
+                                "<!DOCTYPE html><html><head><meta charset=\"utf-8\">\
+                                <style>\
+                                @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');\
+                                *{{margin:0;padding:0;box-sizing:border-box}}\
+                                body{{background:#07070d;color:#e0e0e0;font-family:'Plus Jakarta Sans',-apple-system,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh}}\
+                                .card{{border:1px solid rgba(255,255,255,0.06);border-radius:16px;padding:40px;text-align:center;max-width:420px;width:100%}}\
+                                .avatar-ring{{width:72px;height:72px;margin:0 auto 20px;position:relative}}\
+                                .avatar-img{{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid rgba(255,255,255,0.1)}}\
+                                .ring{{width:72px;height:72px;border-radius:50%;background:linear-gradient(135deg,#E8A93E,#D85C74,#C47AAC,#6656B2);display:flex;align-items:center;justify-content:center}}\
+                                .initial{{font-size:28px;font-weight:700;color:#fff}}\
+                                .check-badge{{position:absolute;bottom:-2px;right:-2px;width:24px;height:24px;border-radius:50%;background:#22c55e;border:2px solid #07070d;display:flex;align-items:center;justify-content:center}}\
+                                h1{{font-size:22px;font-weight:700;margin:0 0 8px;background:linear-gradient(135deg,#E8A93E,#D85C74,#C47AAC,#6656B2);-webkit-background-clip:text;-webkit-text-fill-color:transparent}}\
+                                .sub{{color:#888;font-size:14px;line-height:1.6}}\
+                                .pulse-row{{margin-top:16px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;color:#666}}\
+                                .pulse{{width:6px;height:6px;border-radius:50%;background:#22c55e;animation:pulse 2s infinite}}\
+                                @keyframes pulse{{0%,100%{{opacity:1}}50%{{opacity:0.4}}}}\
+                                </style></head><body>\
+                                <div class='card'>\
+                                {avatar_html}\
+                                <h1>{greeting}</h1>\
+                                <p class='sub'>Redirecting to the Cadence app…</p>\
+                                <div class='pulse-row'><div class='pulse'></div>Connected</div>\
+                                </div>\
+                                <script>setTimeout(function(){{try{{window.close()}}catch(e){{document.querySelector('.sub').textContent='You can close this tab.'}}}},5000)</script>\
+                                </body></html>"
+                            );
+                            let resp = format!(
+                                "HTTP/1.1 200 OK\r\n{cors}Content-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                                body.len(), body
+                            );
+                            let _ = stream.write_all(resp.as_bytes());
+                        } else {
+                            let _ = stream.write_all(format!("HTTP/1.1 404 Not Found\r\n{cors}Connection: close\r\n\r\n").as_bytes());
                         }
                     }
                 });

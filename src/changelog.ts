@@ -7,7 +7,7 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: "0.8.0",
+    version: "0.8.2",
     date: "2026-03-11",
     highlights: [
       "Beta users now get full access to all features — no restrictions",

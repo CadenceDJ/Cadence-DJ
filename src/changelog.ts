@@ -7,6 +7,22 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.8.3",
+    date: "2026-03-12",
+    highlights: [
+      "Audio playback now works reliably on all macOS versions",
+      "Full 10-point security and code quality audit — 36 items identified and tracked",
+      "Deep link authentication hardened against CSRF replay attacks",
+      "Admin API rate limiting added across all management endpoints",
+      "JWT security hardened — proper error handling replaces unsafe defaults",
+      "Path validation added to file consolidation for safer operations",
+      "Silent error handling upgraded across 23 locations — no more hidden failures",
+      "Website CSP tightened — removed unsafe-eval",
+      "Feedback panel now shows clear timeout message instead of generic errors",
+      "Architecture-specific builds — Apple Silicon and Intel downloads detected automatically",
+    ],
+  },
+  {
     version: "0.8.2",
     date: "2026-03-11",
     highlights: [

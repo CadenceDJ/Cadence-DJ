@@ -180,8 +180,8 @@ async function handleDeepLink(url: string) {
     // Verify state parameter to prevent CSRF
     const storedState = sessionStorage.getItem("cadence_auth_state");
     const returnedState = parsed.searchParams.get("state");
-    if (storedState && returnedState && storedState !== returnedState) {
-      if (import.meta.env.DEV) console.warn("[auth] state mismatch — possible CSRF, ignoring callback");
+    if (!storedState || !returnedState || storedState !== returnedState) {
+      if (import.meta.env.DEV) console.warn("[auth] state mismatch or missing — possible CSRF, ignoring callback");
       return;
     }
     sessionStorage.removeItem("cadence_auth_state");
@@ -396,11 +396,26 @@ export function cancelSignIn() {
 }
 
 /**
- * Sign out: clear everything.
+ * Sign out: revoke server-side token, then clear everything locally.
  */
 export async function signOut() {
   browserSignInActive = false;
   if (signInTimeoutId) { clearTimeout(signInTimeoutId); signInTimeoutId = null; }
+
+  // Revoke the refresh token server-side so it can't be reused
+  const refreshToken = await loadRefreshToken();
+  if (refreshToken) {
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refreshToken }),
+      });
+    } catch {
+      // Best-effort — don't block logout on network failure
+    }
+  }
+
   persistProfile(undefined);
   await clearRefreshToken();
   resetEntitlements();

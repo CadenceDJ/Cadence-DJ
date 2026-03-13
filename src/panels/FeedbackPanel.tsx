@@ -55,18 +55,14 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
     setScreenshots(prev => prev.filter((_, i) => i !== idx));
   }
 
-  async function handleSubmit() {
-    if (!category || !message.trim()) return;
-    setSending(true);
-    setResult(null);
-
+  async function doSendFeedback(): Promise<{ type: "ok" | "err"; text: string }> {
+    const [token, sysInfo] = await Promise.all([
+      getAccessToken(),
+      getSystemInfo(),
+    ]);
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 30_000);
     try {
-      const [token, sysInfo] = await Promise.all([
-        getAccessToken(),
-        getSystemInfo(),
-      ]);
-      const abort = new AbortController();
-      const timer = setTimeout(() => abort.abort(), 10_000);
       const res = await fetch(`${API_BASE}/feedback`, {
         method: "POST",
         headers: {
@@ -82,21 +78,71 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
       });
       clearTimeout(timer);
 
-      if (res.ok) {
-        setResult({ type: "ok", text: "Thanks! Your feedback has been sent." });
+      if (res.ok) return { type: "ok", text: "Thanks! Your feedback has been sent." };
+      if (res.status === 401) return { type: "err", text: "Please sign in to send feedback." };
+      if (res.status === 429) return { type: "err", text: "Too many requests. Please wait a minute." };
+
+      // Try to extract server error message
+      let detail = "";
+      try { const body = await res.json(); detail = body?.error ?? ""; } catch {}
+      return { type: "err", text: detail || `Server error (${res.status}). Please try again.` };
+    } catch (e: unknown) {
+      clearTimeout(timer);
+      if (e instanceof Error && e.name === "AbortError") {
+        return { type: "err", text: "Request timed out. Please try again." };
+      }
+      throw e; // Re-throw for retry logic
+    }
+  }
+
+  async function handleSubmit() {
+    if (!category || !message.trim()) return;
+    setSending(true);
+    setResult(null);
+
+    try {
+      const outcome = await doSendFeedback();
+      if (outcome.type === "ok") {
+        setResult(outcome);
         setCategory(null);
         setMessage("");
         setScreenshots([]);
-      } else if (res.status === 401) {
-        setResult({ type: "err", text: "Please sign in to send feedback." });
+      } else if (outcome.text === "Please sign in to send feedback.") {
+        setResult(outcome);
       } else {
-        setResult({ type: "err", text: "Failed to send. Please try again." });
+        // Retry once on non-auth errors
+        try {
+          const retry = await doSendFeedback();
+          if (retry.type === "ok") {
+            setResult(retry);
+            setCategory(null);
+            setMessage("");
+            setScreenshots([]);
+          } else {
+            setResult(retry);
+          }
+        } catch {
+          setResult(outcome);
+        }
       }
     } catch (e: unknown) {
-      const msg = e instanceof Error && e.name === "AbortError"
-        ? "Request timed out. Please try again."
-        : "Network error. Check your connection and try again.";
-      setResult({ type: "err", text: msg });
+      // First attempt threw (network-level) — retry once
+      try {
+        const retry = await doSendFeedback();
+        if (retry.type === "ok") {
+          setResult(retry);
+          setCategory(null);
+          setMessage("");
+          setScreenshots([]);
+        } else {
+          setResult(retry);
+        }
+      } catch {
+        const detail = e instanceof Error ? e.message : "";
+        setResult({ type: "err", text: detail
+          ? `Connection failed: ${detail}`
+          : "Could not reach Cadence servers. Check your connection and try again." });
+      }
     } finally {
       setSending(false);
     }

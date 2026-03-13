@@ -100,16 +100,21 @@ fn get_cached_path_config() -> PathConfig {
     }
     drop(guard);
     let config = load_path_config();
-    if let Ok(mut guard) = PATH_CONFIG_CACHE.lock() {
-        *guard = Some(config.clone());
-    }
+    let mut guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| {
+        eprintln!("[warn] PATH_CONFIG_CACHE poisoned, recovering");
+        e.into_inner()
+    });
+    *guard = Some(config.clone());
+    drop(guard);
     config
 }
 
 fn invalidate_path_config_cache() {
-    if let Ok(mut guard) = PATH_CONFIG_CACHE.lock() {
-        *guard = None;
-    }
+    let mut guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| {
+        eprintln!("[warn] PATH_CONFIG_CACHE poisoned, recovering");
+        e.into_inner()
+    });
+    *guard = None;
 }
 
 /// Get the rekordbox directory path (custom or default).
@@ -152,8 +157,20 @@ fn set_library_paths(rekordbox: Option<String>, serato: Option<String>) -> Resul
     invalidate_path_config_cache();
     // Clear caches so next load picks up new paths
     clear_rb_cache();
-    if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() { *guard = None; }
-    if let Ok(mut guard) = HEALTH_TRACK_CACHE.lock() { *guard = None; }
+    {
+        let mut guard = MEMBERSHIP_CACHE.lock().unwrap_or_else(|e| {
+            eprintln!("[warn] MEMBERSHIP_CACHE poisoned, recovering");
+            e.into_inner()
+        });
+        *guard = None;
+    }
+    {
+        let mut guard = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| {
+            eprintln!("[warn] HEALTH_TRACK_CACHE poisoned, recovering");
+            e.into_inner()
+        });
+        *guard = None;
+    }
     Ok(())
 }
 
@@ -255,14 +272,18 @@ fn set_entitlement_token(
             // (dev secret doesn't match production server secret)
             #[cfg(debug_assertions)]
             if let Some(hint) = plan_hint {
+                let now = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_err(|_| "System clock error".to_string())?
+                    .as_secs();
                 let verified = VerifiedPlan {
                     plan: hint,
                     device_active: true,
-                    expires_at: 0,
+                    expires_at: now + 3600, // 1 hour in dev
                 };
                 let mut lock = state.0.lock().map_err(|_| "Internal state error (mutex poisoned)".to_string())?;
                 *lock = verified.clone();
-                eprintln!("[entitlements] JWT verification failed in dev, using plan_hint: {:?}", verified.plan);
+                eprintln!("[entitlements] JWT verification failed in dev, using plan_hint: {:?} (expires in 1h)", verified.plan);
                 return Ok(verified);
             }
             return Err(e);
@@ -318,7 +339,7 @@ fn get_verified_plan(state: State<'_, EntitlementState>) -> Result<VerifiedPlan,
 fn require_plan(state: &EntitlementState, min_plan: &str) -> Result<(), String> {
     let lock = state.0.lock().map_err(|e| e.to_string())?;
     let level = match lock.plan.as_str() {
-        "max" => 3,
+        "max" | "friends_family" => 3,
         "pro" => 2,
         "free" => 1,
         _ => 0,
@@ -2897,7 +2918,11 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
     let cache_key = format!("{}::{}", source, playlist_id);
 
     // Check cache
-    if let Ok(guard) = MEMBERSHIP_CACHE.lock() {
+    {
+        let guard = MEMBERSHIP_CACHE.lock().unwrap_or_else(|e| {
+            eprintln!("[warn] MEMBERSHIP_CACHE poisoned, recovering");
+            e.into_inner()
+        });
         if let Some(map) = guard.as_ref() {
             if let Some(cached) = map.get(&cache_key) {
                 return cached.clone();
@@ -2964,7 +2989,11 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
     };
 
     // Store in cache
-    if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() {
+    {
+        let mut guard = MEMBERSHIP_CACHE.lock().unwrap_or_else(|e| {
+            eprintln!("[warn] MEMBERSHIP_CACHE poisoned, recovering");
+            e.into_inner()
+        });
         let map = guard.get_or_insert_with(HashMap::new);
         map.insert(cache_key, paths.clone());
     }
@@ -4319,16 +4348,25 @@ async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, 
 /// Upload a file to a presigned URL (runs async, no UI freeze).
 #[tauri::command]
 async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(), String> {
-    // Validate upload URL is HTTPS and points to a known host
-    if !upload_url.starts_with("https://") {
+    // Validate upload URL using proper URL parsing to prevent SSRF
+    let parsed_url = url::Url::parse(&upload_url)
+        .map_err(|e| format!("Invalid upload URL: {e}"))?;
+
+    // Must be HTTPS
+    if parsed_url.scheme() != "https" {
         return Err("Upload URL must use HTTPS".into());
     }
-    let url_host = upload_url.strip_prefix("https://")
-        .and_then(|s| s.split('/').next())
-        .and_then(|s| s.split('?').next())
-        .and_then(|s| s.split(':').next())
-        .unwrap_or("");
-    let allowed_hosts = ["cadencedj.com", "vercel-storage.com", "r2.cloudflarestorage.com"];
+
+    // Reject URLs with userinfo (credentials) — classic SSRF bypass vector
+    // e.g. https://allowed.com@attacker.com/path
+    if !parsed_url.username().is_empty() || parsed_url.password().is_some() {
+        return Err("Upload URL must not contain credentials".into());
+    }
+
+    let url_host = parsed_url.host_str()
+        .ok_or("Upload URL is missing a hostname")?;
+
+    let allowed_hosts: &[&str] = &["cadencedj.com", "vercel-storage.com", "r2.cloudflarestorage.com"];
     if !allowed_hosts.iter().any(|h| url_host == *h || url_host.ends_with(&format!(".{}", h))) {
         return Err(format!("Upload URL host '{}' is not in the allowed list", url_host));
     }
@@ -5109,7 +5147,8 @@ struct BatchTagResult {
 }
 
 #[tauri::command]
-fn batch_write_tags(request: BatchTagEdit) -> Result<BatchTagResult, String> {
+fn batch_write_tags(request: BatchTagEdit, entitlements: State<'_, EntitlementState>) -> Result<BatchTagResult, String> {
+    require_plan(&entitlements, "pro")?;
     use lofty::prelude::*;
     use lofty::config::WriteOptions;
 
@@ -5475,7 +5514,8 @@ fn rewrite_serato_tags(
 }
 
 #[tauri::command]
-fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResult, String> {
+fn publish_tags_to_serato(request: PublishTagsRequest, entitlements: State<'_, EntitlementState>) -> Result<PublishTagsResult, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let db_path = format!("{}/database V2", serato_dir(&home));
 
@@ -5520,7 +5560,8 @@ fn publish_tags_to_serato(request: PublishTagsRequest) -> Result<PublishTagsResu
 // ─────────────────────────────────────────────────────────────
 
 #[tauri::command]
-fn publish_tags_to_rekordbox(request: PublishTagsRequest) -> Result<PublishTagsResult, String> {
+fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_, EntitlementState>) -> Result<PublishTagsResult, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let master_db = format!("{}/master.db", rb_dir(&home));
 

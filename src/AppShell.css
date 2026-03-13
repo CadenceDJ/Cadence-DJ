@@ -47,6 +47,7 @@
   --border: rgba(255,255,255,0.06);
   --border-glass: rgba(255,255,255,0.08);
   --border-glass-strong: rgba(255,255,255,0.12);
+  --border-strong: rgba(255,255,255,0.12);
 
   /* Blur tiers */
   --blur: 20px;
@@ -105,6 +106,7 @@
   --border: rgba(0,0,0,0.06);
   --border-glass: rgba(0,0,0,0.08);
   --border-glass-strong: rgba(0,0,0,0.12);
+  --border-strong: rgba(0,0,0,0.12);
   --text-1: rgba(0,0,20,0.90);
   --text-2: rgba(0,0,20,0.55);
   --text-3: rgba(0,0,20,0.50);

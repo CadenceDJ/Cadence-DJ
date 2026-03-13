@@ -30,6 +30,7 @@
   --t-theme:     0.55s;
   --t-slide:     240ms;
   --t-hover:     160ms;
+  --t-fast:      150ms;
   --ease:        cubic-bezier(0.22, 1, 0.36, 1);
 }
 

@@ -281,7 +281,8 @@ function ResultRow({ result }: {
 
 // ── Cross-Analyze panel ────────────────────────────────────────
 function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
-  const [trackId,     setTrackId]     = useState("");
+  const [titleInput,  setTitleInput]  = useState("");
+  const [artistInput, setArtistInput] = useState("");
   const [analyzing,   setAnalyzing]   = useState(false);
   const [analysis,    setAnalysis]    = useState<AnalysisResult | null>(null);
   const [applyDone,   setApplyDone]   = useState<Record<string,boolean>>({});
@@ -293,34 +294,56 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
     .map(([k]) => k);
 
   async function handleAnalyze() {
-    const id = parseInt(trackId.trim(), 10);
-    if (isNaN(id) || id < 0) return;
+    const title = titleInput.trim();
+    const artist = artistInput.trim();
+    if (!title || !artist) return;
     setAnalyzing(true); setAnalysis(null); setError(null); setApplyDone({});
     try {
-      const res  = await fetch(`${API}/metadata/analyze/${id}`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}"
-      });
-      if (!res.ok) { setError(`HTTP ${res.status}`); setAnalyzing(false); return; }
-      const data: AnalysisResult = await res.json();
-      if ("error" in (data as unknown as Record<string, unknown>)) { setError((data as unknown as Record<string, unknown>).error as string); }
-      else {
-        // If the backend didn't return a file path, look it up locally
-        if (!data.track_file_path) {
-          try {
-            const allTracks = await invoke<LibraryTrack[]>("list_library_tracks");
-            const match = allTracks.find(t => {
-              // Match by title + artist since we don't have a stable numeric ID from the local library
-              return t.title === data.track_title && t.artist === data.track_artist;
-            });
-            if (match) data.track_file_path = match.file_path;
-          } catch { /* library lookup failed — apply will still work via backend API */ }
+      // Look up local track to get current metadata + file path
+      let currentMetadata: Record<string, string|number|null> = {};
+      let filePath: string | undefined;
+      try {
+        const allTracks = await invoke<LibraryTrack[]>("list_library_tracks");
+        const match = allTracks.find(t =>
+          t.title.toLowerCase() === title.toLowerCase() &&
+          t.artist.toLowerCase() === artist.toLowerCase()
+        );
+        if (match) {
+          filePath = match.file_path;
+          currentMetadata = {
+            title: match.title, artist: match.artist,
+            album: (match.album as string) ?? null,
+            genre: (match.genre as string) ?? null,
+            year: (match.year as number) ?? null,
+            bpm: (match.bpm as string) ?? null,
+            key: (match.key as string) ?? null,
+            label: (match.label as string) ?? null,
+          };
         }
+      } catch { /* library lookup is best-effort */ }
+
+      const hdrs = await authHeaders({ "Content-Type": "application/json" });
+      const res = await fetch(`${API}/metadata/analyze`, {
+        method: "POST", headers: hdrs,
+        body: JSON.stringify({ title, artist, currentMetadata }),
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setError(errData.error || `HTTP ${res.status}`);
+        setAnalyzing(false);
+        return;
+      }
+      const data: AnalysisResult = await res.json();
+      if ("error" in (data as unknown as Record<string, unknown>)) {
+        setError((data as unknown as Record<string, unknown>).error as string);
+      } else {
+        if (filePath) data.track_file_path = filePath;
         setAnalysis(data);
         const flags: Record<string,boolean> = {};
         data.diff.forEach(d => { flags[d.field] = d.apply; });
         setFieldFlags(flags);
       }
-    } catch { setError("Could not reach backend."); }
+    } catch { setError("Could not reach Cadence servers."); }
     setAnalyzing(false);
   }
 
@@ -371,16 +394,18 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
       <div className="stores-analyze-intro">
         <SparkIcon />
         <span>
-          Query all connected services at once and get a field-by-field metadata diff.
-          {connectedServices.length === 0 && <> Connect at least one service above first.</>}
+          Enter a track&apos;s title and artist to cross-check metadata across all connected services.
         </span>
       </div>
       <div className="stores-analyze-search">
-        <input className="stores-analyze-input" type="number" placeholder="Track ID from your library"
-          value={trackId} onChange={e => setTrackId(e.target.value)}
+        <input className="stores-analyze-input" type="text" placeholder="Title"
+          value={titleInput} onChange={e => setTitleInput(e.target.value)}
+          onKeyDown={e => e.key === "Enter" && handleAnalyze()}/>
+        <input className="stores-analyze-input" type="text" placeholder="Artist"
+          value={artistInput} onChange={e => setArtistInput(e.target.value)}
           onKeyDown={e => e.key === "Enter" && handleAnalyze()}/>
         <button className="stores-analyze-btn" onClick={handleAnalyze}
-          disabled={!trackId.trim() || analyzing || connectedServices.length === 0}>
+          disabled={!titleInput.trim() || !artistInput.trim() || analyzing}>
           {analyzing ? <div className="stores-spinner"/> : "Analyze"}
         </button>
       </div>
@@ -596,15 +621,20 @@ export default function StoresPanel() {
       const devParam = import.meta.env.DEV ? "?dev=1" : "";
       const res  = await fetch(`${API}/oauth/${provider}/start${devParam}`);
       const data = await res.json();
-      if (data.error) throw new Error(data.error);
+      if (data.error) {
+        const msg = data.error.includes("not configured")
+          ? `${PLATFORMS.find(p=>p.id===provider)?.label} is not available yet.`
+          : data.error;
+        throw new Error(msg);
+      }
       if (data.url) {
         setPolling(p => ({ ...p, [provider]: true }));
         await openUrl(data.url);
         startPolling(provider);
       }
     } catch (err) {
-      if (import.meta.env.DEV) console.error("OAuth start failed:", err);
       setPolling(p => ({ ...p, [provider]: false }));
+      throw err; // Re-throw so ConnectCard's catch displays the error
     }
   }
 
@@ -630,25 +660,32 @@ export default function StoresPanel() {
   const isConnectedRef = useRef(isConnected);
   isConnectedRef.current = isConnected;
 
+  const [searchError, setSearchError] = useState<string|null>(null);
+
   async function handleSearch(e?: React.FormEvent, tabOverride?: string) {
     if (e) e.preventDefault();
     const activeTab = tabOverride || tab;
     const activePlatform = PLATFORMS.find(p => p.id === activeTab);
     const q = query.trim();
     if (!q || activeTab === "analyze" || !activePlatform?.hasApi) return;
-    setLoading(true); setResults([]);
+    setLoading(true); setResults([]); setSearchError(null);
     try {
       const hdrs = await authHeaders();
-      const searchRes = await fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`, { headers: hdrs }).then(r=>r.json());
+      const res = await fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`, { headers: hdrs });
+      const searchRes = await res.json();
       if (searchRes.error === "not_connected") {
         await loadStatus();
         setResults([]);
+        setSearchError(`Sign in to ${activePlatform.label} to search.`);
+      } else if (searchRes.error) {
+        setResults([]);
+        setSearchError(searchRes.error === "Too many requests" ? "Too many searches — wait a moment and try again." : `Search failed: ${searchRes.error}`);
       } else {
         setResults(searchRes.results || []);
       }
-    } catch (err) {
-      if (import.meta.env.DEV) console.error("Search failed:", err);
+    } catch {
       setResults([]);
+      setSearchError("Could not reach Cadence servers. Check your connection.");
     }
     setLoading(false);
   }
@@ -738,7 +775,7 @@ export default function StoresPanel() {
               </div>
             )}
             {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching Apple Music…</div></div>}
-            {!loading && query && results.length === 0 && <div className="stores-empty-state"><div className="stores-empty-label">No results for "{query}"</div></div>}
+            {!loading && query && results.length === 0 && <div className="stores-empty-state">{searchError ? <div className="stores-search-error">{searchError}</div> : <div className="stores-empty-label">No results for &ldquo;{query}&rdquo;</div>}</div>}
             {results.length > 0 && !loading && (
               <div className="stores-results">
                 {results.map((r,i) => (
@@ -766,7 +803,7 @@ export default function StoresPanel() {
                   </div>
                 )}
                 {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching {currentPlatform.label}…</div></div>}
-                {!loading && query && results.length === 0 && <div className="stores-empty-state"><div className="stores-empty-label">No results for "{query}"</div></div>}
+                {!loading && query && results.length === 0 && <div className="stores-empty-state">{searchError ? <div className="stores-search-error">{searchError}</div> : <div className="stores-empty-label">No results for &ldquo;{query}&rdquo;</div>}</div>}
                 {results.length > 0 && !loading && (
                   <div className="stores-results">
                     {results.map((r,i) => (
@@ -811,7 +848,7 @@ export default function StoresPanel() {
               </div>
             )}
             {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching {currentPlatform.label}…</div></div>}
-            {!loading && query && results.length === 0 && <div className="stores-empty-state"><div className="stores-empty-label">No results for "{query}"</div></div>}
+            {!loading && query && results.length === 0 && <div className="stores-empty-state">{searchError ? <div className="stores-search-error">{searchError}</div> : <div className="stores-empty-label">No results for &ldquo;{query}&rdquo;</div>}</div>}
             {results.length > 0 && !loading && (
               <div className="stores-results">
                 {results.map((r,i) => (

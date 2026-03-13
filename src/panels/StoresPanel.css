@@ -272,6 +272,11 @@
   background: rgba(239,68,68,0.12); border: 1px solid rgba(239,68,68,0.2);
   color: #f87171; font-size: 12px;
 }
+.stores-search-error {
+  padding: 10px 16px; border-radius: 8px;
+  background: rgba(239,68,68,0.08); border: 1px solid rgba(239,68,68,0.15);
+  color: #f87171; font-size: 12px; text-align: center;
+}
 
 /* ═══════════════════════════════════════════════════════════
    Connected Header — avatar + name + disconnect

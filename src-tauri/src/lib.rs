@@ -5870,7 +5870,13 @@ fn location_label(path: &str) -> String {
 }
 
 #[tauri::command]
-fn consolidation_preview(source: String) -> Result<ConsolidationPreview, String> {
+async fn consolidation_preview(source: String) -> Result<ConsolidationPreview, String> {
+    tokio::task::spawn_blocking(move || consolidation_preview_sync(source))
+        .await
+        .map_err(|e| format!("Preview task panicked: {}", e))?
+}
+
+fn consolidation_preview_sync(source: String) -> Result<ConsolidationPreview, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let dest_root = format!("{}/Music/Cadence/Organized", home);
 
@@ -6018,7 +6024,7 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
     };
 
     // 1. Get the preview to know what to move
-    let preview = consolidation_preview(request.source.clone())
+    let preview = consolidation_preview_sync(request.source.clone())
         .map_err(|e| format!("Preview failed: {}", e))?;
 
     if preview.moves.is_empty() {

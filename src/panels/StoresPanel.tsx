@@ -280,7 +280,7 @@ function ResultRow({ result }: {
 }
 
 // ── Cross-Analyze panel ────────────────────────────────────────
-function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
+function CrossAnalysisPanel() {
   const [titleInput,  setTitleInput]  = useState("");
   const [artistInput, setArtistInput] = useState("");
   const [analyzing,   setAnalyzing]   = useState(false);
@@ -288,10 +288,6 @@ function CrossAnalysisPanel({ authStatus }: { authStatus: AllStatus }) {
   const [applyDone,   setApplyDone]   = useState<Record<string,boolean>>({});
   const [fieldFlags,  setFieldFlags]  = useState<Record<string,boolean>>({});
   const [error,       setError]       = useState<string|null>(null);
-
-  const connectedServices = Object.entries(authStatus)
-    .filter(([,s]) => s.connected)
-    .map(([k]) => k);
 
   async function handleAnalyze() {
     const title = titleInput.trim();
@@ -762,7 +758,7 @@ export default function StoresPanel() {
       <div className="stores-content">
 
         {/* Cross-Analyze */}
-        {tab === "analyze" && <CrossAnalysisPanel authStatus={authStatus}/>}
+        {tab === "analyze" && <CrossAnalysisPanel/>}
 
         {/* Apple Music — always on, no connect needed */}
         {tab === "apple" && (

@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::process::Command;
 use std::sync::Mutex;
+use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -3608,6 +3609,15 @@ async fn keychain_delete(key: String) -> Result<(), String> {
     }).await.map_err(|e| format!("keychain task error: {e}"))?
 }
 
+/// Shared state for dev-mode auth callback polling.
+/// The dev server stores the deep-link URL here, and the frontend polls for it.
+struct AuthCallbackState(Arc<Mutex<Option<String>>>);
+
+#[tauri::command]
+fn poll_auth_callback(state: State<'_, AuthCallbackState>) -> Option<String> {
+    state.0.lock().ok().and_then(|mut s| s.take())
+}
+
 #[tauri::command]
 fn open_url_fallback(url: String) -> Result<(), String> {
     if !url.starts_with("http://") && !url.starts_with("https://") {
@@ -7126,12 +7136,14 @@ pub fn run() {
                 }
             }))
         .manage(EntitlementState(Mutex::new(VerifiedPlan::default())))
+        .manage(AuthCallbackState(Arc::new(Mutex::new(None))))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             open_url_fallback,
+            poll_auth_callback,
             close_browser_auth_tab,
             keychain_store,
             keychain_load,
@@ -7437,6 +7449,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             {
                 let app_handle = app.handle().clone();
+                let auth_cb_state = app.state::<AuthCallbackState>().0.clone();
                 std::thread::spawn(move || {
                     use std::io::{Read as _, Write as _};
                     let listener = match std::net::TcpListener::bind("127.0.0.1:8429") {
@@ -7470,8 +7483,15 @@ pub fn run() {
                         if path == "/auth/callback" || path.starts_with("/auth/callback?")
                            || is_oauth_provider {
                             let deep_url = format!("cadence:/{path}");
-                            eprintln!("[deep-link-dev] Received callback, emitting: {deep_url}");
+                            eprintln!("[deep-link-dev] Received callback: {deep_url}");
+                            // Emit via Tauri event system
+                            let _ = app_handle.emit_to("main", "deep-link-oauth", &deep_url);
                             let _ = app_handle.emit("deep-link-oauth", &deep_url);
+                            // Also store in shared state for polling fallback
+                            if let Ok(mut slot) = auth_cb_state.lock() {
+                                *slot = Some(deep_url.clone());
+                                eprintln!("[deep-link-dev] Stored callback URL for polling");
+                            }
 
                             // Parse user_avatar and user_name from callback query params
                             let query = path.split('?').nth(1).unwrap_or("");

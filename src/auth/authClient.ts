@@ -302,16 +302,14 @@ export function initAuthListener() {
     if (import.meta.env.DEV) console.error("[auth] Failed to register deep-link listener:", e);
   });
 
-  // Dev-mode fallback: poll sessionStorage for auth callback data
-  // (in case deep-link event doesn't fire)
+  // Dev-mode fallback: poll Rust backend for auth callback data
+  // (in case the Tauri event system doesn't deliver the event)
   if (import.meta.env.DEV) {
-    const POLL_KEY = "cadence_auth_callback_url";
-    const pollInterval = setInterval(() => {
+    const pollInterval = setInterval(async () => {
       try {
-        const url = sessionStorage.getItem(POLL_KEY);
+        const url = await invoke<string | null>("poll_auth_callback");
         if (url) {
-          sessionStorage.removeItem(POLL_KEY);
-          if (import.meta.env.DEV) console.warn("[auth] Found auth callback in sessionStorage fallback:", url);
+          if (import.meta.env.DEV) console.warn("[auth] Found auth callback via polling fallback:", url);
           handleDeepLink(url);
         }
       } catch { /* ignore */ }

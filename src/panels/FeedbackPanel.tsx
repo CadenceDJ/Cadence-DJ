@@ -5,6 +5,31 @@ import { useAuth } from "../auth/useAuth.ts";
 import { getSystemInfo } from "../lib/systemInfo.ts";
 import "./FeedbackPanel.css";
 
+/** Resize image to max 1920px and compress to JPEG ~0.8 quality.
+ *  Returns a data URL suitable for JSON transport (typically 100-400KB). */
+function compressImage(dataUrl: string): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1920;
+      let { width, height } = img;
+      if (width > MAX || height > MAX) {
+        const scale = MAX / Math.max(width, height);
+        width = Math.round(width * scale);
+        height = Math.round(height * scale);
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, width, height);
+      resolve(canvas.toDataURL("image/jpeg", 0.8));
+    };
+    img.onerror = () => resolve(dataUrl); // fallback: send original
+    img.src = dataUrl;
+  });
+}
+
 const CATEGORIES = [
   { id: "bug", label: "Bug Report", icon: "🐛", desc: "Something isn't working right" },
   { id: "feature", label: "Feature Request", icon: "💡", desc: "Something you'd love to see" },
@@ -38,12 +63,13 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
     if (!files) return;
     Array.from(files).forEach(file => {
       if (!file.type.startsWith("image/")) return;
-      if (file.size > 5 * 1024 * 1024) return; // 5MB limit
+      if (file.size > 10 * 1024 * 1024) return; // 10MB raw limit (compressed later)
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
+        const compressed = await compressImage(reader.result as string);
         setScreenshots(prev => {
           if (prev.length >= 3) return prev; // max 3
-          return [...prev, { name: file.name, dataUrl: reader.result as string }];
+          return [...prev, { name: file.name, dataUrl: compressed }];
         });
       };
       reader.readAsDataURL(file);
@@ -73,6 +99,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
           category,
           message: message.trim(),
           ...sysInfo,
+          ...(screenshots.length > 0 ? { screenshots: screenshots.map(s => ({ name: s.name, dataUrl: s.dataUrl })) } : {}),
         }),
         signal: abort.signal,
       });

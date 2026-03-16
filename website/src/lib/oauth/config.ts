@@ -58,7 +58,7 @@ export async function createStateToken(payload: OAuthStatePayload): Promise<stri
     .sign(getOAuthSecret());
 }
 
-/** Verify and decode an OAuth state JWT. Returns null if invalid, expired, or already used. */
+/** Verify and decode an OAuth state JWT. Returns null if invalid, expired, or already used. Consumes the JTI (replay prevention). */
 export async function verifyStateToken(token: string): Promise<OAuthStatePayload | null> {
   try {
     const { payload } = await jwtVerify(token, getOAuthSecret());
@@ -73,6 +73,16 @@ export async function verifyStateToken(token: string): Promise<OAuthStatePayload
     }
 
     return statePayload;
+  } catch {
+    return null;
+  }
+}
+
+/** Peek at a state JWT without consuming it (no replay prevention). Use for read-only checks like the callback redirect. */
+export async function peekStateToken(token: string): Promise<OAuthStatePayload | null> {
+  try {
+    const { payload } = await jwtVerify(token, getOAuthSecret());
+    return payload as unknown as OAuthStatePayload;
   } catch {
     return null;
   }

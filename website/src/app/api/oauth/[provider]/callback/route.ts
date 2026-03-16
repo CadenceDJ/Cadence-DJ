@@ -7,7 +7,7 @@
  *   - http://127.0.0.1:8429 (dev mode, when state contains dev flag)
  */
 import { NextRequest, NextResponse } from "next/server";
-import { verifyStateToken } from "@/lib/oauth/config";
+import { peekStateToken } from "@/lib/oauth/config";
 
 /** Escape user-controlled values before interpolating into HTML. */
 function escapeHtml(str: string): string {
@@ -52,7 +52,7 @@ export async function GET(
   // Check if this is a dev-mode request by peeking at the state JWT
   let isDev = false;
   try {
-    const statePayload = await verifyStateToken(state);
+    const statePayload = await peekStateToken(state);
     if (statePayload?.dev) isDev = true;
   } catch { /* non-fatal — default to production deep link */ }
 

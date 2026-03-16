@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { withCors, handlePreflight } from "@/lib/cors";
 import { db } from "@/lib/db";
 import { referralCodes } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
@@ -14,11 +15,15 @@ function generateCode(): string {
   return code;
 }
 
+export async function OPTIONS(req: NextRequest) {
+  return handlePreflight(req) ?? new NextResponse(null, { status: 204 });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return withCors(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), req);
     }
 
     // Check if user already has a referral code
@@ -29,11 +34,11 @@ export async function POST(req: NextRequest) {
       .limit(1);
 
     if (existing) {
-      return NextResponse.json({
+      return withCors(NextResponse.json({
         code: existing.code,
         redemptions: existing.redemptions,
         maxRedemptions: existing.maxRedemptions,
-      });
+      }), req);
     }
 
     // Generate a unique code
@@ -60,10 +65,10 @@ export async function POST(req: NextRequest) {
       createdAt: now,
     });
 
-    return NextResponse.json({ code, redemptions: 0, maxRedemptions: null });
+    return withCors(NextResponse.json({ code, redemptions: 0, maxRedemptions: null }), req);
   } catch (err) {
     console.error("Referral generate error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return withCors(NextResponse.json({ error: "Internal server error" }, { status: 500 }), req);
   }
 }
 
@@ -71,7 +76,7 @@ export async function GET(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return withCors(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), req);
     }
 
     const [existing] = await db
@@ -81,16 +86,16 @@ export async function GET(req: NextRequest) {
       .limit(1);
 
     if (!existing) {
-      return NextResponse.json({ code: null });
+      return withCors(NextResponse.json({ code: null }), req);
     }
 
-    return NextResponse.json({
+    return withCors(NextResponse.json({
       code: existing.code,
       redemptions: existing.redemptions,
       maxRedemptions: existing.maxRedemptions,
-    });
+    }), req);
   } catch (err) {
     console.error("Referral get error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return withCors(NextResponse.json({ error: "Internal server error" }, { status: 500 }), req);
   }
 }

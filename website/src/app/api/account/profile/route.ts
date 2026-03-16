@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { withCors, handlePreflight } from "@/lib/cors";
 import { db } from "@/lib/db";
 import { users, emailVerificationTokens, oauthAccounts } from "@/lib/db/schema";
 import { eq, and, ne } from "drizzle-orm";
@@ -11,11 +12,15 @@ import { sendEmailChangeVerification } from "@/lib/email/send";
  * PUT  — update profile fields (name, email, phone).
  */
 
+export async function OPTIONS(req: NextRequest) {
+  return handlePreflight(req) ?? new NextResponse(null, { status: 204 });
+}
+
 export async function GET(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return withCors(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), req);
     }
 
     const [user] = await db
@@ -36,7 +41,7 @@ export async function GET(req: NextRequest) {
       .limit(1);
 
     if (!user) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
+      return withCors(NextResponse.json({ error: "User not found" }, { status: 404 }), req);
     }
 
     // Fetch linked OAuth providers
@@ -45,7 +50,7 @@ export async function GET(req: NextRequest) {
       .from(oauthAccounts)
       .where(eq(oauthAccounts.userId, session.userId));
 
-    return NextResponse.json({
+    return withCors(NextResponse.json({
       name: user.name ?? "",
       firstName: user.firstName ?? "",
       lastName: user.lastName ?? "",
@@ -57,10 +62,10 @@ export async function GET(req: NextRequest) {
       emailVerified: user.emailVerified ?? false,
       betaAccess: user.betaAccess ?? false,
       providers: oauthRows.map((o) => o.provider),
-    });
+    }), req);
   } catch (err) {
     console.error("Profile GET error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return withCors(NextResponse.json({ error: "Internal server error" }, { status: 500 }), req);
   }
 }
 
@@ -68,7 +73,7 @@ export async function PUT(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return withCors(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), req);
     }
 
     const body = await req.json();
@@ -88,8 +93,8 @@ export async function PUT(req: NextRequest) {
     if (typeof firstName === "string" || typeof lastName === "string") {
       const fn = (firstName ?? "").trim();
       const ln = (lastName ?? "").trim();
-      if (fn.length > 50) return NextResponse.json({ error: "First name is too long" }, { status: 400 });
-      if (ln.length > 50) return NextResponse.json({ error: "Last name is too long" }, { status: 400 });
+      if (fn.length > 50) return withCors(NextResponse.json({ error: "First name is too long" }, { status: 400 }), req);
+      if (ln.length > 50) return withCors(NextResponse.json({ error: "Last name is too long" }, { status: 400 }), req);
       updates.firstName = fn || null;
       updates.lastName = ln || null;
       updates.name = [fn, ln].filter(Boolean).join(" ") || null;
@@ -98,14 +103,14 @@ export async function PUT(req: NextRequest) {
     // artistName
     if (typeof artistName === "string") {
       const trimmed = artistName.trim();
-      if (trimmed.length > 100) return NextResponse.json({ error: "Artist name is too long" }, { status: 400 });
+      if (trimmed.length > 100) return withCors(NextResponse.json({ error: "Artist name is too long" }, { status: 400 }), req);
       updates.artistName = trimmed || null;
     }
 
     // country
     if (typeof country === "string") {
       const trimmed = country.trim();
-      if (trimmed.length > 100) return NextResponse.json({ error: "Country is too long" }, { status: 400 });
+      if (trimmed.length > 100) return withCors(NextResponse.json({ error: "Country is too long" }, { status: 400 }), req);
       updates.country = trimmed || null;
     }
 
@@ -113,7 +118,7 @@ export async function PUT(req: NextRequest) {
     if (phone !== undefined) {
       const trimmed = (phone as string).trim();
       if (trimmed && (!/\d/.test(trimmed) || trimmed.length > 30 || trimmed.length < 7)) {
-        return NextResponse.json({ error: "Invalid phone number" }, { status: 400 });
+        return withCors(NextResponse.json({ error: "Invalid phone number" }, { status: 400 }), req);
       }
       updates.phone = trimmed || null;
     }
@@ -122,7 +127,7 @@ export async function PUT(req: NextRequest) {
     if (typeof email === "string") {
       const emailNorm = email.toLowerCase().trim();
       if (!emailNorm || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
-        return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+        return withCors(NextResponse.json({ error: "Invalid email address" }, { status: 400 }), req);
       }
 
       // Check current email
@@ -141,7 +146,7 @@ export async function PUT(req: NextRequest) {
           .limit(1);
 
         if (existing) {
-          return NextResponse.json({ error: "Email is already in use" }, { status: 409 });
+          return withCors(NextResponse.json({ error: "Email is already in use" }, { status: 409 }), req);
         }
 
         // Delete any existing verification tokens for this user
@@ -177,19 +182,19 @@ export async function PUT(req: NextRequest) {
     // Apply updates
     const fieldsToUpdate = Object.keys(updates).length;
     if (fieldsToUpdate === 0 && !emailPending) {
-      return NextResponse.json({ error: "No fields to update" }, { status: 400 });
+      return withCors(NextResponse.json({ error: "No fields to update" }, { status: 400 }), req);
     }
 
     if (fieldsToUpdate > 0) {
       await db.update(users).set(updates).where(eq(users.id, session.userId));
     }
 
-    return NextResponse.json({
+    return withCors(NextResponse.json({
       ok: true,
       ...(emailPending ? { emailPending: true, message: "Verification email sent to new address" } : {}),
-    });
+    }), req);
   } catch (err) {
     console.error("Profile PUT error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return withCors(NextResponse.json({ error: "Internal server error" }, { status: 500 }), req);
   }
 }

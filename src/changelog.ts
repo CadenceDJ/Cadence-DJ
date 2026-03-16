@@ -7,6 +7,21 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.8.4",
+    date: "2026-03-16",
+    highlights: [
+      "Refresh tokens now rotate on every use — stolen tokens are automatically invalidated",
+      "Credentials moved from browser storage to macOS Keychain for stronger protection",
+      "Audio playback streams directly from disk — no more loading entire files into memory",
+      "Email verification re-enabled for all new accounts",
+      "Account page now shows clear error messages when profile fails to load",
+      "Command palette keeps focus trapped inside — no more Tab escaping",
+      "Country field replaced with a proper dropdown selector",
+      "Cloud backup downloads now show a confirmation before opening your browser",
+      "Improved screen reader support in onboarding flow",
+    ],
+  },
+  {
     version: "0.8.3",
     date: "2026-03-12",
     highlights: [

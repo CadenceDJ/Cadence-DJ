@@ -1,7 +1,7 @@
 /** Central site configuration — edit content here, not scattered across pages */
 
 export const siteConfig = {
-  appVersion: "0.8.3",
+  appVersion: "0.8.4",
   minAppVersion: "0.8.2",
   name: "Cadence",
   tagline: "Your Music Library, Perfected.",

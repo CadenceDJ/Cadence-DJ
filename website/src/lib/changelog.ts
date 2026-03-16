@@ -9,6 +9,26 @@ export type ChangelogEntry = {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.8.4",
+    date: "2026-03-16",
+    title: "Security & UX Audit",
+    highlights: [
+      "Refresh tokens rotate on every use — stolen tokens are automatically invalidated",
+      "Credentials moved to macOS Keychain for stronger protection",
+      "Audio playback streams directly from disk instead of loading entire files into memory",
+      "Email verification re-enabled for all new accounts",
+    ],
+    improvements: [
+      "Account page shows clear error messages with retry when profile fails to load",
+      "Command palette focus is properly trapped — no Tab escaping",
+      "Country field replaced with dropdown selector",
+      "Cloud backup downloads show confirmation before opening browser",
+      "Screen reader support added to onboarding flow",
+      "Font consistency fixed across all panels",
+      "Light theme temporarily hidden until visual audit is complete",
+    ],
+  },
+  {
     version: "0.8.3",
     date: "2026-03-12",
     title: "Security Hardening & Audio Fix",

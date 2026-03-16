@@ -38,7 +38,7 @@ lofty = "0.22"
 keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-window-vibrancy = "0.5"
+window-vibrancy = "0.7"
 cocoa = "0.25"
 objc = "0.2"
 

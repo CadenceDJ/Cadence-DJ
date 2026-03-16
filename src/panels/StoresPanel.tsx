@@ -548,14 +548,18 @@ export default function StoresPanel() {
           body:    JSON.stringify({ provider, code, state }),
         });
         if (!res.ok) {
-          if (import.meta.env.DEV) console.error("Token exchange HTTP error:", res.status);
+          const errBody = await res.json().catch(() => ({}));
+          const errMsg = errBody.error || `Connection failed (HTTP ${res.status})`;
+          if (import.meta.env.DEV) console.error("Token exchange HTTP error:", res.status, errBody);
           setPolling(p => ({ ...p, [provider]: false }));
+          setSearchError(errMsg);
           return;
         }
         const data = await res.json();
 
         if (data.ok) {
           setPolling(p => ({ ...p, [provider]: false }));
+          setSearchError(null);
           // Refresh status to get profile info
           const statusRes = await fetch(`${API}/oauth/${provider}/status`, { headers: await authHeaders() });
           if (statusRes.ok) {
@@ -563,8 +567,10 @@ export default function StoresPanel() {
             setAuthStatus(prev => ({ ...prev, [provider]: status }));
           }
         } else {
+          const errMsg = data.error || "Token exchange failed. Please try again.";
           if (import.meta.env.DEV) console.error("Token exchange failed:", data.error);
           setPolling(p => ({ ...p, [provider]: false }));
+          setSearchError(errMsg);
         }
       } catch (err) {
         if (import.meta.env.DEV) console.error("Deep-link parse error:", err);
@@ -578,11 +584,17 @@ export default function StoresPanel() {
     };
   }, []);
 
-  async function loadStatus() {
+  async function loadStatus(retryCount = 0) {
     try {
-      const res  = await fetch(`${API}/oauth/status`, { headers: await authHeaders() });
+      const hdrs = await authHeaders();
+      const res  = await fetch(`${API}/oauth/status`, { headers: hdrs });
       const data = await res.json();
       setAuthStatus(data);
+      // If no auth token was available, retry once after a short delay
+      // to allow background token refresh to complete
+      if (!hdrs["Authorization"] && retryCount < 1) {
+        setTimeout(() => loadStatus(retryCount + 1), 2000);
+      }
     } catch (e) { console.error("[stores] loadStatus failed:", e); }
   }
 

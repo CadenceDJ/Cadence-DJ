@@ -3029,7 +3029,9 @@ fn export_playlist(
     playlist_id: String,
     playlist_name: String,
     format: String,
+    entitlements: State<'_, EntitlementState>,
 ) -> Result<String, String> {
+    require_plan(&entitlements, "pro")?;
     // Get the track paths for this playlist
     let paths = get_playlist_membership(source.clone(), playlist_id.clone());
     if paths.is_empty() {
@@ -3195,7 +3197,8 @@ fn list_cadence_playlists() -> Vec<CadencePlaylist> {
 }
 
 #[tauri::command]
-fn create_cadence_playlist(name: String) -> Result<CadencePlaylist, String> {
+fn create_cadence_playlist(name: String, entitlements: State<'_, EntitlementState>) -> Result<CadencePlaylist, String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     let id = format!("cd:{}", chrono::Utc::now().timestamp_millis());
     let pl = CadencePlaylist {
@@ -3212,7 +3215,8 @@ fn create_cadence_playlist(name: String) -> Result<CadencePlaylist, String> {
 }
 
 #[tauri::command]
-fn rename_cadence_playlist(playlist_id: String, new_name: String) -> Result<(), String> {
+fn rename_cadence_playlist(playlist_id: String, new_name: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
         .ok_or("Playlist not found")?;
@@ -3221,14 +3225,16 @@ fn rename_cadence_playlist(playlist_id: String, new_name: String) -> Result<(), 
 }
 
 #[tauri::command]
-fn delete_cadence_playlist(playlist_id: String) -> Result<(), String> {
+fn delete_cadence_playlist(playlist_id: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     store.playlists.retain(|p| p.id != playlist_id);
     save_cadence_playlists(&store)
 }
 
 #[tauri::command]
-fn add_tracks_to_cadence_playlist(playlist_id: String, file_paths: Vec<String>) -> Result<usize, String> {
+fn add_tracks_to_cadence_playlist(playlist_id: String, file_paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<usize, String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
         .ok_or("Playlist not found")?;
@@ -3245,7 +3251,8 @@ fn add_tracks_to_cadence_playlist(playlist_id: String, file_paths: Vec<String>) 
 }
 
 #[tauri::command]
-fn remove_tracks_from_cadence_playlist(playlist_id: String, file_paths: Vec<String>) -> Result<usize, String> {
+fn remove_tracks_from_cadence_playlist(playlist_id: String, file_paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<usize, String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
         .ok_or("Playlist not found")?;
@@ -3258,7 +3265,8 @@ fn remove_tracks_from_cadence_playlist(playlist_id: String, file_paths: Vec<Stri
 }
 
 #[tauri::command]
-fn create_smart_playlist(name: String, rules: Vec<SmartRule>, match_mode: String) -> Result<CadencePlaylist, String> {
+fn create_smart_playlist(name: String, rules: Vec<SmartRule>, match_mode: String, entitlements: State<'_, EntitlementState>) -> Result<CadencePlaylist, String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     let id = format!("cd:smart:{}", chrono::Utc::now().timestamp_millis());
     let pl = CadencePlaylist {
@@ -3275,7 +3283,8 @@ fn create_smart_playlist(name: String, rules: Vec<SmartRule>, match_mode: String
 }
 
 #[tauri::command]
-fn update_smart_playlist_rules(playlist_id: String, rules: Vec<SmartRule>, match_mode: String) -> Result<(), String> {
+fn update_smart_playlist_rules(playlist_id: String, rules: Vec<SmartRule>, match_mode: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
+    require_plan(&entitlements, "pro")?;
     let mut store = load_cadence_playlists();
     let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
         .ok_or("Playlist not found")?;
@@ -3940,7 +3949,8 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<()
 
 /// Restore Serato files from a previous backup directory
 #[tauri::command]
-fn restore_serato_backup(backup_dir: String) -> Result<serde_json::Value, String> {
+fn restore_serato_backup(backup_dir: String, entitlements: State<'_, EntitlementState>) -> Result<serde_json::Value, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let serato_root = serato_dir(&home);
     let backup_path = std::path::Path::new(&backup_dir);
@@ -4243,7 +4253,8 @@ fn get_backup_log(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-fn delete_backup(path: String) -> Result<(), String> {
+fn delete_backup(path: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
+    require_plan(&entitlements, "pro")?;
     let p = std::path::Path::new(&path);
     if !p.exists() {
         return Err("Backup not found".into());
@@ -4270,7 +4281,8 @@ fn delete_backup(path: String) -> Result<(), String> {
 /// Zip a local backup directory into a temporary .zip file.
 /// Returns { "zipPath": "/tmp/...", "sizeBytes": 12345 }
 #[tauri::command]
-async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, String> {
+async fn prepare_cloud_backup(backup_path: String, entitlements: State<'_, EntitlementState>) -> Result<serde_json::Value, String> {
+    require_plan(&entitlements, "pro")?;
     // Run all blocking I/O on a background thread
     tokio::task::spawn_blocking(move || {
         let src = std::path::Path::new(&backup_path);
@@ -4342,7 +4354,8 @@ async fn prepare_cloud_backup(backup_path: String) -> Result<serde_json::Value, 
 
 /// Upload a file to a presigned URL (runs async, no UI freeze).
 #[tauri::command]
-async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(), String> {
+async fn upload_file_to_url(file_path: String, upload_url: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
+    require_plan(&entitlements, "pro")?;
     // Validate upload URL using proper URL parsing to prevent SSRF
     let parsed_url = url::Url::parse(&upload_url)
         .map_err(|e| format!("Invalid upload URL: {e}"))?;
@@ -4362,7 +4375,19 @@ async fn upload_file_to_url(file_path: String, upload_url: String) -> Result<(),
         .ok_or("Upload URL is missing a hostname")?;
 
     let allowed_hosts: &[&str] = &["cadencedj.com", "vercel-storage.com", "r2.cloudflarestorage.com"];
-    if !allowed_hosts.iter().any(|h| url_host == *h || url_host.ends_with(&format!(".{}", h))) {
+    let host_allowed = allowed_hosts.iter().any(|allowed| {
+        if url_host == *allowed {
+            return true;
+        }
+        // Subdomain check: host must end with ".{allowed}" — split on '.' and compare
+        // the rightmost labels to prevent bypasses like "evil-cadencedj.com"
+        let host_labels: Vec<&str> = url_host.rsplitn(allowed.matches('.').count() + 2, '.').collect();
+        let allowed_labels: Vec<&str> = allowed.rsplitn(allowed.matches('.').count() + 2, '.').collect();
+        // Must have more labels than the allowed domain (i.e., it's a subdomain)
+        host_labels.len() > allowed_labels.len()
+            && host_labels.iter().zip(allowed_labels.iter()).all(|(h, a)| h == a)
+    });
+    if !host_allowed {
         return Err(format!("Upload URL host '{}' is not in the allowed list", url_host));
     }
 
@@ -4413,7 +4438,8 @@ fn delete_temp_file(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn restore_rekordbox_backup(backup_dir: String) -> Result<serde_json::Value, String> {
+fn restore_rekordbox_backup(backup_dir: String, entitlements: State<'_, EntitlementState>) -> Result<serde_json::Value, String> {
+    require_plan(&entitlements, "pro")?;
     let home = std::env::var("HOME").unwrap_or_default();
     let rb_root = rb_dir(&home);
     let backup_path = std::path::Path::new(&backup_dir);
@@ -5887,7 +5913,8 @@ fn location_label(path: &str) -> String {
 }
 
 #[tauri::command]
-async fn consolidation_preview(source: String) -> Result<ConsolidationPreviewSummary, String> {
+async fn consolidation_preview(source: String, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationPreviewSummary, String> {
+    require_plan(&entitlements, "max")?;
     let preview = tokio::task::spawn_blocking(move || consolidation_preview_sync(source))
         .await
         .map_err(|e| format!("Preview task panicked: {}", e))??;
@@ -6570,7 +6597,12 @@ struct SyncPreview {
 }
 
 #[tauri::command]
-fn cross_library_sync_preview() -> Result<SyncPreview, String> {
+fn cross_library_sync_preview(entitlements: State<'_, EntitlementState>) -> Result<SyncPreview, String> {
+    require_plan(&entitlements, "pro")?;
+    cross_library_sync_preview_inner()
+}
+
+fn cross_library_sync_preview_inner() -> Result<SyncPreview, String> {
     let home = std::env::var("HOME").unwrap_or_default();
 
     // 1. Load all tracks from both libraries
@@ -6875,7 +6907,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
     let do_to_sr = request.direction == "rb_to_serato" || request.direction == "bidirectional";
 
     // Get the preview data to know what to sync
-    let preview = cross_library_sync_preview()?;
+    let preview = cross_library_sync_preview_inner()?;
 
     // Filter tracks if specific file_paths were provided
     let filter_set: HashSet<String> = if request.file_paths.is_empty() {
@@ -7578,8 +7610,8 @@ pub fn run() {
                             continue;
                         }
 
-                        // Validate path: /auth/callback (user login) or /oauth/{spotify,soundcloud}/callback (service OAuth)
-                        let is_oauth_provider = path.starts_with("/oauth/spotify/") || path.starts_with("/oauth/soundcloud/");
+                        // Validate path: /auth/callback (user login) or /oauth/{provider}/callback (service OAuth)
+                        let is_oauth_provider = path.starts_with("/oauth/spotify/") || path.starts_with("/oauth/soundcloud/") || path.starts_with("/oauth/tidal/");
                         if path == "/auth/callback" || path.starts_with("/auth/callback?")
                            || is_oauth_provider {
                             let deep_url = format!("cadence:/{path}");

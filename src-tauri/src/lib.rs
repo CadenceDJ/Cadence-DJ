@@ -2837,12 +2837,28 @@ static MEMBERSHIP_CACHE: std::sync::Mutex<Option<HashMap<String, Vec<String>>>> 
 /// Canonical path normalization used everywhere in Cadence.
 /// Handles file:// URLs, percent-encoding, backslashes, case, whitespace,
 /// surrounding quotes, and repeated slashes.
-/// Sanitize a string for safe interpolation into a SQL literal (single-quoted).
-/// Strips null bytes, escapes backslashes, and escapes single quotes.
+/// Sanitize a string for safe interpolation into a SQLite single-quoted literal.
+///
+/// Threat model: all input values originate from local library files (track metadata,
+/// file paths), not from network sources. This sanitizer is defense-in-depth.
+///
+/// SQLite string literals only require single-quote doubling (' → '').
+/// We also strip null bytes and ASCII control characters (except tab/newline)
+/// to prevent truncation and injection via non-printable characters.
+/// Max length is capped to prevent excessively large SQL statements.
+///
+/// Future: migrate to rusqlite with bundled-sqlcipher for parameterized queries.
 fn sanitize_sql_string(s: &str) -> String {
-    s.replace('\0', "")
-     .replace('\\', "\\\\")
-     .replace('\'', "''")
+    const MAX_SQL_STRING_LEN: usize = 4096;
+    let truncated = if s.len() > MAX_SQL_STRING_LEN { &s[..MAX_SQL_STRING_LEN] } else { s };
+    truncated
+        .chars()
+        .filter(|c| {
+            // Allow printable chars, tab, newline, carriage return; strip other control chars
+            !c.is_control() || *c == '\t' || *c == '\n' || *c == '\r'
+        })
+        .collect::<String>()
+        .replace('\'', "''")
 }
 
 fn normalize_path(p: &str) -> String {
@@ -3397,29 +3413,8 @@ fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
     }
 }
 
-#[tauri::command]
-fn get_audio_data(file_path: String) -> Result<String, String> {
-    validate_file_path(&file_path)?;
-    let data = std::fs::read(&file_path)
-        .map_err(|e| format!("Failed to read audio file: {}", e))?;
-    let ext = std::path::Path::new(&file_path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or("mp3")
-        .to_lowercase();
-    let mime = match ext.as_str() {
-        "mp3" => "audio/mpeg",
-        "m4a" | "aac" => "audio/mp4",
-        "flac" => "audio/flac",
-        "wav" => "audio/wav",
-        "aif" | "aiff" => "audio/aiff",
-        "ogg" => "audio/ogg",
-        _ => "audio/mpeg",
-    };
-    use base64::Engine;
-    let b64 = base64::engine::general_purpose::STANDARD.encode(&data);
-    Ok(format!("data:{};base64,{}", mime, b64))
-}
+// get_audio_data removed — frontend now uses Tauri asset protocol (convertFileSrc)
+// for streaming audio directly without base64 encoding the entire file.
 
 #[tauri::command]
 async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
@@ -5803,7 +5798,7 @@ struct ConsolidationMoveItem {
     source: String,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, Clone)]
 struct ConsolidationPreview {
     moves: Vec<ConsolidationMoveItem>,
     total: usize,
@@ -5814,6 +5809,28 @@ struct ConsolidationPreview {
     dest_root: String,
     source: String,
 }
+
+/// Summary-only version (no moves array) to avoid serializing 20K+ items over IPC
+#[derive(serde::Serialize)]
+struct ConsolidationPreviewSummary {
+    total: usize,
+    flagged_count: usize,
+    conflict_count: usize,
+    already_organized: usize,
+    missing: usize,
+    dest_root: String,
+    source: String,
+}
+
+/// Paginated slice of preview moves
+#[derive(serde::Serialize)]
+struct ConsolidationPreviewPage {
+    rows: Vec<ConsolidationMoveItem>,
+    total: usize,
+    offset: usize,
+}
+
+static CONSOLIDATION_CACHE: std::sync::Mutex<Option<ConsolidationPreview>> = std::sync::Mutex::new(None);
 
 #[derive(serde::Serialize)]
 struct ConsolidationResult {
@@ -5870,10 +5887,43 @@ fn location_label(path: &str) -> String {
 }
 
 #[tauri::command]
-async fn consolidation_preview(source: String) -> Result<ConsolidationPreview, String> {
-    tokio::task::spawn_blocking(move || consolidation_preview_sync(source))
+async fn consolidation_preview(source: String) -> Result<ConsolidationPreviewSummary, String> {
+    let preview = tokio::task::spawn_blocking(move || consolidation_preview_sync(source))
         .await
-        .map_err(|e| format!("Preview task panicked: {}", e))?
+        .map_err(|e| format!("Preview task panicked: {}", e))??;
+
+    let summary = ConsolidationPreviewSummary {
+        total: preview.total,
+        flagged_count: preview.flagged_count,
+        conflict_count: preview.conflict_count,
+        already_organized: preview.already_organized,
+        missing: preview.missing,
+        dest_root: preview.dest_root.clone(),
+        source: preview.source.clone(),
+    };
+
+    // Cache full preview for page requests and execute
+    let mut cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    *cache = Some(preview);
+
+    Ok(summary)
+}
+
+#[tauri::command]
+fn consolidation_preview_page(offset: usize, limit: usize) -> Result<ConsolidationPreviewPage, String> {
+    let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let preview = cache.as_ref().ok_or("No preview cached — run consolidation_preview first")?;
+    let end = (offset + limit).min(preview.moves.len());
+    let rows = if offset < preview.moves.len() {
+        preview.moves[offset..end].to_vec()
+    } else {
+        vec![]
+    };
+    Ok(ConsolidationPreviewPage {
+        rows,
+        total: preview.moves.len(),
+        offset,
+    })
 }
 
 fn consolidation_preview_sync(source: String) -> Result<ConsolidationPreview, String> {
@@ -6023,9 +6073,11 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         xml_export_path: None,
     };
 
-    // 1. Get the preview to know what to move
-    let preview = consolidation_preview_sync(request.source.clone())
-        .map_err(|e| format!("Preview failed: {}", e))?;
+    // 1. Get the cached preview (already computed by consolidation_preview)
+    let preview = {
+        let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        cache.clone().ok_or("No preview cached — run consolidation_preview first")?
+    };
 
     if preview.moves.is_empty() {
         return Ok(result);
@@ -7245,6 +7297,7 @@ pub fn run() {
             detect_duplicates,
             export_rekordbox_cleanup_xml,
             consolidation_preview,
+            consolidation_preview_page,
             consolidation_execute,
             cross_library_sync_preview,
             cross_library_sync_execute,
@@ -7261,7 +7314,7 @@ pub fn run() {
             set_entitlement_token,
             reset_entitlement_state,
             get_verified_plan,
-            get_audio_data,
+            // get_audio_data removed — using asset protocol
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};

@@ -132,12 +132,12 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
   };
 
   const handleDownload = async (backup: CloudBackup) => {
+    if (!confirm(`Download cloud backup?\n${backup.sources.join(", ")} — ${formatSize(backup.sizeBytes)}\n\nThis will open your browser to download the file.`)) return;
     setDownloading(backup.id);
     try {
       const url = await getDownloadUrl(backup.id);
-      // Open in browser for download
       window.open(url, "_blank");
-      toast.success("Cloud backup downloading", `${backup.sources.join(", ")} — ${formatSize(backup.sizeBytes)}`);
+      toast.success("Cloud backup download started", "Check your browser for the downloaded file.");
     } catch (e) {
       toast.error("Download failed", String(e));
     } finally {

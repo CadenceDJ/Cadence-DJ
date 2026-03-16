@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
@@ -1280,24 +1281,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       audioEndedRef.current = onEnded;
       audioRef.current = audio;
       audio.preload = "auto";
-      invoke<string>("get_audio_data", { filePath })
-        .then(dataUrl => {
-          if (deckRequestRef.current !== reqId) return; // stale
-          // Convert data URL to blob URL for efficient playback
-          const [header, b64] = dataUrl.split(",");
-          const mime = header.match(/data:([^;]+)/)?.[1] || "audio/mpeg";
-          const binary = atob(b64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-          const blob = new Blob([bytes], { type: mime });
-          const blobUrl = URL.createObjectURL(blob);
-          audio.src = blobUrl;
-          if (import.meta.env.DEV) console.log("[deck] blob URL created, loading audio");
-          audio.load();
-        })
-        .catch(err => {
-          if (import.meta.env.DEV) console.error("[deck] get_audio_data failed:", err);
-        });
+      // Stream audio directly via Tauri asset protocol — no base64 roundtrip
+      audio.src = convertFileSrc(filePath);
+      if (import.meta.env.DEV) console.log("[deck] asset URL set, loading audio");
+      audio.load();
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }

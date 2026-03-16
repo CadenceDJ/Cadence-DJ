@@ -63,14 +63,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
-    // NOTE: email verification check disabled to conserve Resend quota.
-    // Re-enable when email volume justifies the cost:
-    // if (!user.emailVerified) {
-    //   return NextResponse.json(
-    //     { error: "Please verify your email before signing in." },
-    //     { status: 403 },
-    //   );
-    // }
+    if (!user.emailVerified) {
+      return NextResponse.json(
+        { error: "Please verify your email before signing in." },
+        { status: 403 },
+      );
+    }
 
     // Issue tokens
     const accessToken = await signAccessToken({ sub: user.id, email: user.email });
@@ -99,6 +97,7 @@ export async function POST(req: NextRequest) {
     callbackUrl.searchParams.set("user_id", user.id);
     callbackUrl.searchParams.set("user_name", user.name || "Cadence User");
     if (user.avatarUrl) callbackUrl.searchParams.set("user_avatar", user.avatarUrl);
+    callbackUrl.searchParams.set("user_email", user.email);
 
     return NextResponse.json({
       ok: true,

@@ -1,6 +1,10 @@
 /**
- * Simple in-memory rate limiter for auth endpoints.
- * Swap to Upstash Redis in production for multi-instance deployments.
+ * In-memory rate limiter for auth endpoints.
+ *
+ * Limitation: on Vercel serverless, each function instance has its own Map —
+ * cold starts reset the store, so this only catches rapid-fire abuse within
+ * a single warm instance. Acceptable for beta scale. For production scale,
+ * replace with a persistent store (e.g. Turso rate_limit_entries table).
  */
 
 type RateLimitEntry = { count: number; resetAt: number };

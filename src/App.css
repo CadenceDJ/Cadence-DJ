@@ -4,7 +4,7 @@
    ══════════════════════════════════════════════════════════ */
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   background: transparent;
   color: var(--text-1);
   height: 100vh;

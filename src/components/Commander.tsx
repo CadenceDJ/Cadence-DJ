@@ -38,19 +38,7 @@ const IconClock = () => (
     <path d="M7 4.5V7l2 1.5"/>
   </svg>
 );
-const IconHeadphones = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M2.5 8V7a4.5 4.5 0 019 0v1"/>
-    <rect x="1.5" y="8" width="2.5" height="4" rx="1.25"/>
-    <rect x="10" y="8" width="2.5" height="4" rx="1.25"/>
-  </svg>
-);
-const IconSparkle = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M7 1.5v2M7 10.5v2M1.5 7h2M10.5 7h2M3.2 3.2l1.4 1.4M9.4 9.4l1.4 1.4M9.4 4.6l1.4-1.4M3.2 10.8l1.4-1.4"/>
-    <circle cx="7" cy="7" r="2.2" fill="currentColor" fillOpacity=".2"/>
-  </svg>
-);
+// IconHeadphones and IconSparkle removed — Prep commands hidden until implemented
 const IconHeart = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
     <path d="M7 11.5S1.5 8 1.5 4.5a2.83 2.83 0 015.5-1 2.83 2.83 0 015.5 1C12.5 8 7 11.5 7 11.5z"/>
@@ -174,18 +162,7 @@ export default function Commander({
       keywords: ["recent","added","new","latest"],
       action: () => { onNavigate("library-recent"); onClose(); },
     },
-    {
-      id: "nav-prep",      label: "Gig Sets",         subtitle: "Manage your gig playlists",
-      icon: <IconHeadphones />, iconColor: "purple", category: "Navigate",
-      keywords: ["prep","gig","sets","playlist","performance"],
-      action: () => { onNavigate("prep-sets"); onClose(); },
-    },
-    {
-      id: "nav-suggestions", label: "Suggestions",   subtitle: "AI-powered track recommendations",
-      icon: <IconSparkle />, iconColor: "purple", category: "Navigate",
-      keywords: ["suggestions","ai","recommend","ideas"],
-      action: () => { onNavigate("prep-suggestions"); onClose(); },
-    },
+    // Prep features (AI Set Builder, Suggestions, Gig Prep) hidden until implemented
     {
       id: "nav-health",    label: "Library Health",   subtitle: "Fix your library",
       icon: <IconHeart />, iconColor: "amber", category: "Navigate",
@@ -356,6 +333,10 @@ export default function Commander({
       filtered[selectedIdx]?.action();
     } else if (e.key === "Escape") {
       onClose();
+    } else if (e.key === "Tab") {
+      // Trap focus inside the command palette
+      e.preventDefault();
+      inputRef.current?.focus();
     }
   }, [filtered, selectedIdx, onClose]);
 

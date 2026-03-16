@@ -56,7 +56,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  const userEmail = auth.status === "signedIn" ? auth.profile?.displayName : undefined;
+  const userEmail = auth.status === "signedIn" ? auth.profile?.email : undefined;
 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = e.target.files;

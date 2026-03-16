@@ -277,6 +277,11 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
       {/* Titlebar drag zone (native traffic lights via titleBarStyle: Overlay) */}
       <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as CSSCustomProperties} />
 
+      {/* Screen reader step announcement */}
+      <div aria-live="polite" aria-atomic="true" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0,0,0,0)" }}>
+        Step {step + 1} of {TOTAL_STEPS}
+      </div>
+
       {/* Slide container */}
       <div style={{
         flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",

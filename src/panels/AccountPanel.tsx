@@ -72,7 +72,9 @@ export default function AccountPanel() {
 
 
   // ── Fetch profile on mount ──
+  const [profileLoadError, setProfileLoadError] = useState(false);
   const fetchProfile = useCallback(async () => {
+    setProfileLoadError(false);
     try {
       const res = await apiFetch("/account/profile");
       if (import.meta.env.DEV) console.log("[account] profile response status:", res.status);
@@ -90,10 +92,14 @@ export default function AccountPanel() {
         setEmailVerified(!!data.emailVerified);
         setBetaAccess(!!data.betaAccess);
       } else {
-        if (import.meta.env.DEV) console.warn("[account] profile fetch failed:", res.status, await res.text().catch(() => ""));
+        setProfileLoadError(true);
+        toast.error("Failed to load profile", "Try again later.");
       }
-    } catch (err) { if (import.meta.env.DEV) console.error("[account] profile fetch error:", err); }
-  }, []);
+    } catch (err) {
+      setProfileLoadError(true);
+      toast.error("Failed to load profile", "Check your connection.");
+    }
+  }, [toast]);
 
   const fetchNotifPrefs = useCallback(async () => {
     try {
@@ -291,7 +297,13 @@ export default function AccountPanel() {
               </div>
             )}
           </div>
-          <div className="ap-card">
+          {profileLoadError && (
+            <div className="ap-card" style={{ textAlign: "center", padding: "24px 16px", opacity: 0.7 }}>
+              <div style={{ marginBottom: 8 }}>Failed to load profile</div>
+              <button className="ap-link" onClick={fetchProfile}>Retry</button>
+            </div>
+          )}
+          {!profileLoadError && <div className="ap-card">
             <div className="ap-field-row">
               <div className="ap-field">
                 <label className="ap-field-label">First Name</label>
@@ -359,13 +371,45 @@ export default function AccountPanel() {
               <div className="ap-field">
                 <label className="ap-field-label">Country</label>
                 {profileEditing ? (
-                  <input className="ap-input" value={profileCountry} onChange={e => setProfileCountry(e.target.value.toUpperCase().slice(0, 2))} maxLength={2} placeholder="US" />
+                  <select className="ap-input" value={profileCountry} onChange={e => setProfileCountry(e.target.value)}>
+                    <option value="">Select country</option>
+                    <option value="US">United States</option>
+                    <option value="GB">United Kingdom</option>
+                    <option value="CA">Canada</option>
+                    <option value="AU">Australia</option>
+                    <option value="DE">Germany</option>
+                    <option value="FR">France</option>
+                    <option value="NL">Netherlands</option>
+                    <option value="ES">Spain</option>
+                    <option value="IT">Italy</option>
+                    <option value="BR">Brazil</option>
+                    <option value="MX">Mexico</option>
+                    <option value="JP">Japan</option>
+                    <option value="KR">South Korea</option>
+                    <option value="IN">India</option>
+                    <option value="SE">Sweden</option>
+                    <option value="NO">Norway</option>
+                    <option value="DK">Denmark</option>
+                    <option value="BE">Belgium</option>
+                    <option value="AT">Austria</option>
+                    <option value="CH">Switzerland</option>
+                    <option value="IE">Ireland</option>
+                    <option value="PT">Portugal</option>
+                    <option value="NZ">New Zealand</option>
+                    <option value="ZA">South Africa</option>
+                    <option value="AR">Argentina</option>
+                    <option value="CO">Colombia</option>
+                    <option value="CL">Chile</option>
+                    <option value="PL">Poland</option>
+                    <option value="SG">Singapore</option>
+                    <option value="AE">United Arab Emirates</option>
+                  </select>
                 ) : (
                   <div className="ap-field-value">{profileCountry || <span className="ap-placeholder">Not set</span>}</div>
                 )}
               </div>
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* ── Password (inline when collapsed) ── */}

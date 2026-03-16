@@ -56,45 +56,43 @@ function loadCachedProfile(): UserProfile | undefined {
   return undefined;
 }
 
-// Refresh token stored in localStorage.
-// (Keychain was removed — unsigned apps trigger macOS password prompts.)
+// Refresh token stored in macOS keychain (signed app = silent access).
 
 async function persistRefreshToken(token: string) {
-  try { localStorage.setItem(REFRESH_KEY, token); } catch {} // best-effort
-  // Clean up old sessionStorage if present
-  try { sessionStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
+  try {
+    await invoke("keychain_store", { key: "refresh_token", value: token });
+  } catch (e) {
+    if (import.meta.env.DEV) console.warn("[auth] keychain_store failed:", e);
+  }
+  // Clean up old localStorage/sessionStorage entries from previous versions
+  try { localStorage.removeItem(REFRESH_KEY); } catch {}
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
 }
 
 async function loadRefreshToken(): Promise<string | null> {
-  try {
-    const local = localStorage.getItem(REFRESH_KEY);
-    if (local) return local;
-    // Migrate from sessionStorage if present
-    const session = sessionStorage.getItem(REFRESH_KEY);
-    if (session) {
-      try { localStorage.setItem(REFRESH_KEY, session); } catch {} // best-effort
-      try { sessionStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
-      return session;
-    }
-  } catch {} // best-effort localStorage read
-  // Migrate from keychain if user had tokens stored there
+  // Primary: load from keychain
   try {
     const val = await invoke<string | null>("keychain_load", { key: "refresh_token" });
-    if (val) {
-      try { localStorage.setItem(REFRESH_KEY, val); } catch {} // best-effort
-      // Clean up keychain entry
-      invoke("keychain_delete", { key: "refresh_token" }).catch(() => {}); // best-effort cleanup
-      return val;
+    if (val) return val;
+  } catch (e) {
+    if (import.meta.env.DEV) console.warn("[auth] keychain_load failed:", e);
+  }
+  // Migrate from localStorage/sessionStorage if present (one-time upgrade)
+  try {
+    const local = localStorage.getItem(REFRESH_KEY) || sessionStorage.getItem(REFRESH_KEY);
+    if (local) {
+      await persistRefreshToken(local); // moves it to keychain
+      return local;
     }
-  } catch {} // best-effort keychain migration
+  } catch {}
   return null;
 }
 
 async function clearRefreshToken() {
-  try { localStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
-  try { sessionStorage.removeItem(REFRESH_KEY); } catch {} // best-effort
-  // Also clear keychain in case old token exists there
-  invoke("keychain_delete", { key: "refresh_token" }).catch(() => {}); // best-effort cleanup
+  try { await invoke("keychain_delete", { key: "refresh_token" }); } catch {}
+  // Also clear old localStorage/sessionStorage entries
+  try { localStorage.removeItem(REFRESH_KEY); } catch {}
+  try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
 }
 
 // ── Token refresh ────────────────────────────────────────────
@@ -139,7 +137,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     const expiresAt = new Date(Date.now() + expNum * 1000).toISOString();
 
     const profile: UserProfile | undefined = data.user
-      ? { id: data.user.id, displayName: data.user.name || "Cadence User", avatarUrl: data.user.avatarUrl || null }
+      ? { id: data.user.id, displayName: data.user.name || "Cadence User", email: data.user.email || undefined, avatarUrl: data.user.avatarUrl || null }
       : state.profile;
 
     const activeRefreshToken = data.refreshToken ?? refreshToken;
@@ -219,6 +217,7 @@ async function handleDeepLink(url: string) {
         ? {
             id:          parsed.searchParams.get("user_id")!,
             displayName: parsed.searchParams.get("user_name") || "Cadence User",
+            email:       parsed.searchParams.get("user_email") || undefined,
             avatarUrl:   parsed.searchParams.get("user_avatar") || null,
           }
         : undefined;

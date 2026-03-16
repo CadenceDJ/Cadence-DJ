@@ -81,7 +81,7 @@ export async function GET(req: NextRequest) {
 
         results[type]++;
       } catch (err) {
-        console.error(`Win-back error for ${user.email}:`, err);
+        console.error(`Win-back error for userId=${user.id}:`, err);
         results.errors++;
       }
     }

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const ALLOWED_ORIGINS = [
+export const ALLOWED_ORIGINS = [
   "tauri://localhost",
   "https://tauri.localhost",
   "http://localhost:1420",  // Vite dev server (tauri dev)

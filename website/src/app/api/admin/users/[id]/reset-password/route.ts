@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
-import { users, passwordResetTokens } from "@/lib/db/schema";
+import { users, passwordResetTokens, adminCredits } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { generateRefreshToken, hashToken } from "@/lib/auth/jwt";
 import { sendPasswordResetEmail } from "@/lib/email/send";
@@ -12,7 +12,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error } = await requireAdmin(req);
+    const { session, error } = await requireAdmin(req);
     if (error) return error;
 
     const { id } = await params;
@@ -40,6 +40,15 @@ export async function POST(
 
     // Send email (non-blocking)
     sendPasswordResetEmail(user.email, resetUrl).catch(() => {});
+
+    // Audit log
+    await db.insert(adminCredits).values({
+      id: randomUUID(),
+      userId: id,
+      adminEmail: session.email,
+      action: "reset_password",
+      createdAt: new Date(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

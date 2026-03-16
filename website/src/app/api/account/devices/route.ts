@@ -77,7 +77,6 @@ export async function GET(req: NextRequest) {
       devices: userDevices.map((d) => ({
         id: d.id,
         name: d.deviceName,
-        fingerprint: d.deviceFingerprint,
         isActive: activeIds.includes(d.id),
         lastSeenAt: d.lastSeenAt.toISOString(),
         createdAt: d.createdAt.toISOString(),

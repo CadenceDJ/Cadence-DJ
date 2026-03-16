@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
-import { users, subscriptions } from "@/lib/db/schema";
+import { users, subscriptions, adminCredits } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import { stripe } from "@/lib/stripe";
 
 export async function POST(
@@ -10,7 +11,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error } = await requireAdmin(req);
+    const { session, error } = await requireAdmin(req);
     if (error) return error;
 
     const { id } = await params;
@@ -44,6 +45,17 @@ export async function POST(
 
     // Cancel via Stripe — webhook will update DB
     await stripe.subscriptions.cancel(sub.stripeSubscriptionId);
+
+    // Audit log
+    await db.insert(adminCredits).values({
+      id: randomUUID(),
+      userId: id,
+      adminEmail: session.email,
+      action: "cancel_subscription",
+      subscriptionId: sub.id,
+      plan: sub.plan,
+      createdAt: new Date(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

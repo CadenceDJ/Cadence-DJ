@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
     const fingerprint = req.nextUrl.searchParams.get("device_fingerprint") ?? undefined;
     const entitlements = await getEntitlements(session.userId, fingerprint);
 
-    console.log(`[entitlements] userId=${session.userId} email=${session.email} rawPlan=${entitlements.plan} hasSub=${!!entitlements.subscription} subStatus=${entitlements.subscription?.status ?? "none"} fp=${fingerprint ?? "none"}`);
+    console.log(`[entitlements] userId=${session.userId} rawPlan=${entitlements.plan} hasSub=${!!entitlements.subscription} subStatus=${entitlements.subscription?.status ?? "none"} fp=${fingerprint ?? "none"}`);
 
     // Admin override: always return Max entitlements
     const admin = isAdmin(session);

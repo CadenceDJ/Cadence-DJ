@@ -1,15 +1,21 @@
+import { siteConfig } from "@/lib/site-config";
+import { CONTACT_EMAIL } from "@/lib/schema";
+import Section from "@/components/Section";
 import GlassCard from "@/components/GlassCard";
+import LocalTime from "./LocalTime";
+import StatusRefresh from "./StatusRefresh";
 
 export const dynamic = "force-dynamic";
 
 export const metadata = {
   title: "Status — Cadence",
   description: "Cadence system status and service health.",
-  alternates: { canonical: "https://cadencedj.com/status" },
+  alternates: { canonical: `${siteConfig.url}/status` },
 };
 
 interface HealthCheck {
   name: string;
+  description: string;
   status: "operational" | "degraded" | "down";
   latency?: number;
 }
@@ -17,60 +23,38 @@ interface HealthCheck {
 async function getHealth(): Promise<{ checks: HealthCheck[]; timestamp: string }> {
   const checks: HealthCheck[] = [];
   const baseUrl =
-    process.env.NEXT_PUBLIC_BASE_URL ||
     (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : null) ||
-    "https://cadencedj.com";
+    siteConfig.url;
 
-  // Check API
-  try {
-    const start = Date.now();
-    const res = await fetch(`${baseUrl}/api/health`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    });
-    const latency = Date.now() - start;
-    checks.push({
-      name: "API",
-      status: res.ok ? "operational" : "degraded",
-      latency,
-    });
-  } catch {
-    checks.push({ name: "API", status: "down" });
+  // Helper: any response means the service is reachable.
+  // 5xx = degraded, network error / timeout = down, everything else = operational.
+  function classify(status: number): HealthCheck["status"] {
+    if (status >= 500) return "degraded";
+    return "operational";
   }
 
-  // Check Database
-  try {
-    const start = Date.now();
-    const res = await fetch(`${baseUrl}/api/health/db`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    });
-    const latency = Date.now() - start;
-    checks.push({
-      name: "Database",
-      status: res.ok ? "operational" : "degraded",
-      latency,
-    });
-  } catch {
-    checks.push({ name: "Database", status: "down" });
-  }
+  const endpoints: { name: string; description: string; path: string }[] = [
+    { name: "API", description: "Core API and website endpoints", path: "/api/health" },
+    { name: "Database", description: "User accounts, licenses, and app data", path: "/api/health/db" },
+    { name: "Authentication", description: "Login, signup, and session management", path: "/api/auth/providers" },
+    { name: "License Verification", description: "Plan entitlements and device activation", path: "/api/entitlements" },
+  ];
 
-  // Check Auth
-  try {
-    const start = Date.now();
-    const res = await fetch(`${baseUrl}/api/auth/session`, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(5000),
-    });
-    const latency = Date.now() - start;
-    checks.push({
-      name: "Authentication",
-      status: res.ok ? "operational" : "degraded",
-      latency,
-    });
-  } catch {
-    checks.push({ name: "Authentication", status: "down" });
-  }
+  await Promise.all(
+    endpoints.map(async (ep) => {
+      try {
+        const start = Date.now();
+        const res = await fetch(`${baseUrl}${ep.path}`, {
+          cache: "no-store",
+          signal: AbortSignal.timeout(5000),
+        });
+        const latency = Date.now() - start;
+        checks.push({ name: ep.name, description: ep.description, status: classify(res.status), latency });
+      } catch {
+        checks.push({ name: ep.name, description: ep.description, status: "down" });
+      }
+    })
+  );
 
   return {
     checks,
@@ -78,10 +62,16 @@ async function getHealth(): Promise<{ checks: HealthCheck[]; timestamp: string }
   };
 }
 
-const statusColors = {
-  operational: "bg-accent-green",
-  degraded: "bg-accent-orange",
-  down: "bg-accent-red",
+const statusDotClass = {
+  operational: "bg-accent-green shadow-[0_0_8px_rgba(40,200,64,0.5)]",
+  degraded: "bg-accent-orange shadow-[0_0_8px_rgba(232,169,62,0.5)]",
+  down: "bg-accent-red shadow-[0_0_8px_rgba(239,68,68,0.5)]",
+};
+
+const statusTextClass = {
+  operational: "text-accent-green",
+  degraded: "text-accent-orange",
+  down: "text-accent-red",
 };
 
 const statusLabels = {
@@ -93,83 +83,105 @@ const statusLabels = {
 export default async function StatusPage() {
   const { checks, timestamp } = await getHealth();
   const allOperational = checks.every((c) => c.status === "operational");
+  const anyDown = checks.some((c) => c.status === "down");
+
+  const overallStatus = allOperational
+    ? "operational"
+    : anyDown
+      ? "down"
+      : "degraded";
+
+  const overallLabel = allOperational
+    ? "All Systems Operational"
+    : anyDown
+      ? "Service Disruption Detected"
+      : "Some Systems Experiencing Issues";
+
 
   return (
-    <div className="mx-auto max-w-2xl px-6 pt-16 pb-24">
-      <div className="space-y-8">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold tracking-tight">System Status</h1>
-          <p className="mt-2 text-sm text-text-3">
-            Last checked: {new Date(timestamp).toLocaleString()}
-          </p>
-        </div>
+    <>
+      <Section
+        as="h1"
+        eyebrow="System Status"
+        title="Cadence Status"
+        subtitle="Real-time operational status for all Cadence services."
+        className="pt-8 pb-2 [&>div]:mb-4"
+      />
 
-        {/* Overall status */}
-        <GlassCard className="text-center">
-          <div className="flex items-center justify-center gap-3">
-            <span
-              className={`h-3 w-3 rounded-full ${
-                allOperational ? "bg-accent-green" : "bg-accent-orange"
-              }`}
-            />
-            <span className="text-lg font-semibold text-text-1">
-              {allOperational
-                ? "All Systems Operational"
-                : "Some Systems Experiencing Issues"}
-            </span>
-          </div>
-        </GlassCard>
+      <div className="mx-auto max-w-lg px-6 pb-24">
+        <div className="space-y-6">
 
-        {/* Individual services */}
-        <GlassCard>
-          <h2 className="text-lg font-semibold mb-4">Services</h2>
-          <div className="divide-y divide-border-glass">
-            {checks.map((check) => (
+          {/* ── Status Card ─────────────────────────── */}
+          <GlassCard gradientBorder={!allOperational} className="!p-0 overflow-hidden">
+            {/* Banner */}
+            <div className="flex items-center gap-4 px-6 py-5">
+              <span
+                className={`h-3.5 w-3.5 shrink-0 rounded-full animate-pulse ${statusDotClass[overallStatus]}`}
+              />
+              <div className="flex-1">
+                <p className="text-lg font-bold text-text-1">
+                  {overallLabel}
+                </p>
+                <LocalTime iso={timestamp} />
+              </div>
+            </div>
+
+            {/* Services */}
+            <div className="border-t border-border-default px-6 py-3">
+              <h2 className="text-xs font-semibold uppercase tracking-widest text-text-3">
+                Services
+              </h2>
+            </div>
+            {checks.map((check, i) => (
               <div
                 key={check.name}
-                className="flex items-center justify-between py-3"
+                className={`flex items-center justify-between px-6 py-4 ${
+                  i < checks.length - 1 ? "border-b border-border-default/50" : ""
+                }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3.5">
                   <span
-                    className={`h-2.5 w-2.5 rounded-full ${statusColors[check.status]}`}
+                    className={`h-2 w-2 shrink-0 rounded-full ${statusDotClass[check.status]}`}
                   />
-                  <span className="text-sm font-medium text-text-1">
-                    {check.name}
-                  </span>
+                  <div>
+                    <p className="text-sm font-medium text-text-1">
+                      {check.name}
+                    </p>
+                    <p className="text-xs text-text-3 mt-0.5">
+                      {check.description}
+                    </p>
+                  </div>
                 </div>
-                <div className="flex items-center gap-4">
+                <div className="flex items-center gap-4 shrink-0">
                   {check.latency != null && (
-                    <span className="text-xs text-text-3">
+                    <span className="text-xs tabular-nums text-text-3">
                       {check.latency}ms
                     </span>
                   )}
                   <span
-                    className={`text-xs font-medium ${
-                      check.status === "operational"
-                        ? "text-accent-green"
-                        : check.status === "degraded"
-                          ? "text-accent-orange"
-                          : "text-accent-red"
-                    }`}
+                    className={`text-xs font-semibold ${statusTextClass[check.status]}`}
                   >
                     {statusLabels[check.status]}
                   </span>
                 </div>
               </div>
             ))}
-          </div>
-        </GlassCard>
+          </GlassCard>
 
-        <p className="text-center text-xs text-text-3">
-          For urgent issues, email{" "}
-          <a
-            href="mailto:support@cadencedj.com"
-            className="text-accent-pink hover:text-accent-orange"
-          >
-            support@cadencedj.com
-          </a>
-        </p>
+          <StatusRefresh />
+
+          {/* ── Support Contact ───────────────────────── */}
+          <p className="text-center text-sm text-text-3 pt-4">
+            Experiencing issues? Contact{" "}
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="font-medium text-text-2 underline underline-offset-2 transition-colors hover:text-text-1"
+            >
+              {CONTACT_EMAIL}
+            </a>
+          </p>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

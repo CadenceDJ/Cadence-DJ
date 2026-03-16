@@ -1,21 +1,13 @@
 import type { ReactNode } from "react";
 
-/* ═══════════════════════════════════════════════════════
-   Section — page section wrapper with optional heading block
-   Provides consistent max-width, padding, and anchor-link id.
-   ═══════════════════════════════════════════════════════ */
-
 type SectionProps = {
   children?: ReactNode;
   className?: string;
-  /** HTML id for anchor links (e.g. "features") */
   id?: string;
-  /** Small uppercase label above the title */
   eyebrow?: string;
-  /** Section heading */
   title?: string;
-  /** Supporting text below the title */
   subtitle?: string;
+  as?: "h1" | "h2" | "h3";
 };
 
 export default function Section({
@@ -25,26 +17,26 @@ export default function Section({
   eyebrow,
   title,
   subtitle,
+  as: Heading = "h2",
 }: SectionProps) {
   return (
     <section id={id} className={`mx-auto max-w-6xl px-6 py-20 ${className}`}>
-      {/* ── Optional heading block ───────────────────── */}
       {(eyebrow || title || subtitle) && (
         <div className="mx-auto mb-14 max-w-2xl text-center">
           {eyebrow && (
-            <p className="mb-3 text-xs font-semibold uppercase tracking-widest text-accent-pink">
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
               {eyebrow}
             </p>
           )}
 
           {title && (
-            <h2 className="text-3xl font-bold tracking-tight text-text-1 sm:text-4xl">
+            <Heading className={`font-bold tracking-tight text-text-1 ${Heading === "h1" ? "text-4xl sm:text-5xl" : "text-3xl sm:text-4xl"}`}>
               {title}
-            </h2>
+            </Heading>
           )}
 
           {subtitle && (
-            <p className="mt-4 text-lg leading-relaxed text-text-2">
+            <p className="mt-4 text-[15px] leading-relaxed text-text-2">
               {subtitle}
             </p>
           )}

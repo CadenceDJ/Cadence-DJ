@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { users, adminCredits } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { randomUUID } from "crypto";
 import bcrypt from "bcryptjs";
 import { sendTempPasswordEmail } from "@/lib/email/send";
 
@@ -11,7 +12,7 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error } = await requireAdmin(req);
+    const { session, error } = await requireAdmin(req);
     if (error) return error;
 
     const { id } = await params;
@@ -43,6 +44,16 @@ export async function POST(
         tempPassword,
       }).catch(() => {});
     }
+
+    // Audit log
+    await db.insert(adminCredits).values({
+      id: randomUUID(),
+      userId: id,
+      adminEmail: session.email,
+      action: "set_password",
+      note: sendEmail ? "Set temp password and sent email" : "Set temp password (no email)",
+      createdAt: new Date(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

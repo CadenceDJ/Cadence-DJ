@@ -16,12 +16,39 @@ export default function GlobalError({
 
   return (
     <html lang="en">
-      <body className="antialiased min-h-screen flex flex-col items-center justify-center bg-[#07070d] text-white font-sans">
-        <h1 className="text-2xl font-bold mb-4">Something went wrong</h1>
-        <p className="text-gray-400 mb-6">An unexpected error occurred.</p>
+      <body
+        style={{
+          margin: 0,
+          minHeight: "100vh",
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          justifyContent: "center",
+          backgroundColor: "#07070d",
+          color: "#ffffff",
+          fontFamily:
+            "'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, sans-serif",
+        }}
+      >
+        <h1 style={{ fontSize: "1.5rem", fontWeight: 700, marginBottom: "1rem" }}>
+          Something went wrong
+        </h1>
+        <p style={{ color: "#9ca3af", marginBottom: "1.5rem" }}>
+          An unexpected error occurred.
+        </p>
         <button
           onClick={reset}
-          className="rounded-full px-6 py-2.5 text-sm font-semibold bg-gradient-to-r from-[#E8A93E] via-[#D85C74] to-[#6656B2] text-white"
+          style={{
+            border: "none",
+            borderRadius: "9999px",
+            padding: "0.625rem 1.5rem",
+            fontSize: "0.875rem",
+            fontWeight: 600,
+            color: "#ffffff",
+            background:
+              "linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2)",
+            cursor: "pointer",
+          }}
         >
           Try Again
         </button>

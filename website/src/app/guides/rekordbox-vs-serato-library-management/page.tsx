@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -9,8 +10,12 @@ export const metadata: Metadata = {
   description:
     "Strategies for DJs who use both rekordbox and Serato. Keep playlists, metadata, and files in sync without duplication or broken paths.",
   alternates: {
-    canonical:
-      "https://cadencedj.com/guides/rekordbox-vs-serato-library-management",
+    canonical: `${siteConfig.url}/guides/rekordbox-vs-serato-library-management`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("rekordbox vs Serato: Managing Your Library Across Both Platforms")}&subtitle=${encodeURIComponent("Strategies for DJs who use both rekordbox and Serato. Keep playlists, metadata, and files in sync.")}&type=guide`,
+    ],
   },
 };
 
@@ -33,7 +38,7 @@ const faqItems = [
   },
 ];
 
-export default function RekordboxVsSeratoLibraryManagement() {
+export default function rekordboxVsSeratoLibraryManagement() {
   return (
     <>
       <script
@@ -48,19 +53,19 @@ export default function RekordboxVsSeratoLibraryManagement() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "rekordbox vs Serato Library Management",
-                  item: "https://cadencedj.com/guides/rekordbox-vs-serato-library-management",
+                  item: `${siteConfig.url}/guides/rekordbox-vs-serato-library-management`,
                 },
               ],
             },
@@ -81,7 +86,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -178,7 +183,7 @@ export default function RekordboxVsSeratoLibraryManagement() {
             application copy or move your files into its own managed folder.
             Instead, organize your music in a single, well-structured directory
             &mdash; something like{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Music/DJ Library/
             </code>{" "}
             &mdash; and point both rekordbox and Serato at that same location.
@@ -218,11 +223,11 @@ export default function RekordboxVsSeratoLibraryManagement() {
           <p className="text-text-2 leading-relaxed">
             <strong className="text-text-1">rekordbox</strong> uses a SQLite
             database (
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               master.db
             </code>
             ) stored in{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Library/Pioneer/rekordbox/
             </code>
             . This database contains your playlists, cue points, beat grids,
@@ -233,11 +238,11 @@ export default function RekordboxVsSeratoLibraryManagement() {
           <p className="text-text-2 leading-relaxed">
             <strong className="text-text-1">Serato</strong> takes a hybrid
             approach. Crate definitions are stored as{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               .crate
             </code>{" "}
             files in the{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               _Serato_/SubCrates/
             </code>{" "}
             folder. But track-level data &mdash; cue points, beat grids, loops,
@@ -347,17 +352,6 @@ export default function RekordboxVsSeratoLibraryManagement() {
             kind of cross-library analysis is something neither rekordbox nor
             Serato can do on their own.
           </p>
-          <p className="text-text-2 leading-relaxed">
-            If you are evaluating other tools for cross-platform library
-            management, see the{" "}
-            <Link
-              href="/compare/lexicon"
-              className="text-accent-pink hover:underline"
-            >
-              Cadence vs. Lexicon comparison
-            </Link>{" "}
-            for a breakdown of the different approaches.
-          </p>
         </section>
 
         {/* Common Mistakes */}
@@ -431,19 +425,19 @@ export default function RekordboxVsSeratoLibraryManagement() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/serato-crate-organization"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Serato Crate Organization
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ Metadata Cleanup
             </Link>
             <Link
               href="/guides/best-dj-library-folder-structure"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Best DJ Library Folder Structure
             </Link>

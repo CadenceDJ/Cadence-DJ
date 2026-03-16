@@ -1,50 +1,43 @@
-import AdminGuard from "@/components/AdminGuard";
+"use client";
 
-export const metadata = {
-  title: "Admin — Cadence",
-  robots: { index: false, follow: false },
-};
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import AdminNav from "./AdminNav";
 
-const sidebarLinks = [
-  { label: "Dashboard", href: "/admin" },
-  { label: "Users", href: "/admin/users" },
-  { label: "Waitlist", href: "/admin/waitlist" },
-  { label: "Marketing", href: "/admin/marketing" },
-  { label: "Activity", href: "/admin/activity" },
-  { label: "Webhooks", href: "/admin/webhooks" },
-] as const;
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const [authorized, setAuthorized] = useState(false);
+  const [checking, setChecking] = useState(true);
 
-export default function AdminLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="mx-auto max-w-6xl px-6 pt-28 pb-24">
-      <AdminGuard>
-        <div className="flex gap-8">
-          {/* Sidebar */}
-          <aside className="hidden w-48 shrink-0 md:block">
-            <p className="mb-4 text-xs font-semibold uppercase tracking-widest text-[var(--text-3)]">
-              Admin
-            </p>
-            <nav className="flex flex-col gap-1">
-              {sidebarLinks.map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  className="rounded-lg px-3 py-2 text-sm font-medium text-text-2 transition-colors hover:bg-bg-glass-hover hover:text-text-1"
-                >
-                  {link.label}
-                </a>
-              ))}
-            </nav>
-          </aside>
+  useEffect(() => {
+    fetch("/api/admin/check")
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.isAdmin) {
+          setAuthorized(true);
+        } else {
+          router.replace("/");
+        }
+      })
+      .catch(() => router.replace("/"))
+      .finally(() => setChecking(false));
+  }, [router]);
 
-          {/* Main content */}
-          <main className="min-w-0 flex-1">{children}</main>
+  if (checking) {
+    return (
+      <div className="admin-shell mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
+        <div className="flex items-center justify-center py-32">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-border-default border-t-accent-pink" />
         </div>
-      </AdminGuard>
+      </div>
+    );
+  }
+
+  if (!authorized) return null;
+
+  return (
+    <div className="admin-shell mx-auto w-full max-w-7xl px-4 py-8 sm:px-6">
+      <AdminNav>{children}</AdminNav>
     </div>
   );
 }

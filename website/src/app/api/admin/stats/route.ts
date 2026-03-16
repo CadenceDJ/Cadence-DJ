@@ -12,8 +12,12 @@ export async function GET(req: NextRequest) {
     const now = new Date();
     const sevenDaysAgo = new Date(now);
     sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const fourteenDaysAgo = new Date(now);
+    fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
     const thirtyDaysAgo = new Date(now);
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    const sixtyDaysAgo = new Date(now);
+    sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
 
     // Core counts
     const [totalUsers] = await db
@@ -38,6 +42,17 @@ export async function GET(req: NextRequest) {
       .select({ count: sql<number>`count(*)` })
       .from(users)
       .where(gte(users.createdAt, thirtyDaysAgo));
+
+    // Previous period comparisons for trend indicators
+    const [newUsersPrev7d] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(users)
+      .where(and(gte(users.createdAt, fourteenDaysAgo), sql`${users.createdAt} < ${sevenDaysAgo}`));
+
+    const [newUsersPrev30d] = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(users)
+      .where(and(gte(users.createdAt, sixtyDaysAgo), sql`${users.createdAt} < ${thirtyDaysAgo}`));
 
     const [marketingOptIns] = await db
       .select({ count: sql<number>`count(*)` })
@@ -138,6 +153,8 @@ export async function GET(req: NextRequest) {
       waitlistEntries: totalWaitlist.count,
       newUsersLast7Days: newUsers7d.count,
       newUsersLast30Days: newUsers30d.count,
+      newUsersPrev7Days: newUsersPrev7d.count,
+      newUsersPrev30Days: newUsersPrev30d.count,
       marketingOptIns: marketingOptIns.count,
       freeUsers,
       plans: {

@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
+import { CONTACT_EMAIL } from "@/lib/schema";
 import Section from "@/components/Section";
 
 export const metadata: Metadata = {
   title: "Privacy Policy — Cadence",
   description:
     "How Cadence handles your data. Simple, honest, no surprises.",
-  alternates: { canonical: "https://cadencedj.com/privacy" },
+  alternates: { canonical: `${siteConfig.url}/privacy` },
 };
 
 export default function PrivacyPage() {
   return (
     <Section
+      as="h1"
       eyebrow="Legal"
       title="Privacy Policy"
       subtitle="Last updated: March 2026"
@@ -262,10 +265,10 @@ export default function PrivacyPage() {
           <p className="mt-4">
             To exercise any of these rights, contact us at{" "}
             <a
-              href="mailto:hello@cadencedj.com"
+              href={`mailto:${CONTACT_EMAIL}`}
               className="text-accent-pink underline underline-offset-4 transition-colors hover:text-text-1"
             >
-              hello@cadencedj.com
+              {CONTACT_EMAIL}
             </a>
             . We will respond within 30 days.
           </p>
@@ -353,10 +356,10 @@ export default function PrivacyPage() {
           <p>
             Questions about this policy? Reach out at{" "}
             <a
-              href="mailto:hello@cadencedj.com"
+              href={`mailto:${CONTACT_EMAIL}`}
               className="text-accent-pink underline underline-offset-4 transition-colors hover:text-text-1"
             >
-              hello@cadencedj.com
+              {CONTACT_EMAIL}
             </a>
             .
           </p>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   description:
     "Fix missing-file errors in rekordbox with this step-by-step guide. Learn why tracks go missing, how to relocate them, and how to prevent broken paths.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/fix-missing-files-rekordbox",
+    canonical: `${siteConfig.url}/guides/fix-missing-files-rekordbox`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("Missing Files in rekordbox? Here's How to Fix Them")}&subtitle=${encodeURIComponent("Fix missing-file errors in rekordbox with this step-by-step guide.")}&type=guide`,
+    ],
   },
 };
 
@@ -32,7 +38,7 @@ const faqItems = [
   },
 ];
 
-export default function FixMissingFilesRekordbox() {
+export default function FixMissingFilesrekordbox() {
   return (
     <>
       <script
@@ -47,19 +53,19 @@ export default function FixMissingFilesRekordbox() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "Fix Missing Files in rekordbox",
-                  item: "https://cadencedj.com/guides/fix-missing-files-rekordbox",
+                  item: `${siteConfig.url}/guides/fix-missing-files-rekordbox`,
                 },
               ],
             },
@@ -80,7 +86,7 @@ export default function FixMissingFilesRekordbox() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -137,7 +143,7 @@ export default function FixMissingFilesRekordbox() {
           <p className="text-text-2 leading-relaxed">
             rekordbox stores the absolute file path for every track in your
             collection. When you import{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               /Volumes/Music SSD/House/track.mp3
             </code>
             , that exact string gets saved in the rekordbox database. If
@@ -259,7 +265,7 @@ export default function FixMissingFilesRekordbox() {
               Consolidate to one location.
             </strong>{" "}
             Keep all your DJ music in a single root folder — something like{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Music/DJ Library/
             </code>{" "}
             or a dedicated external SSD. When every file lives under one root,
@@ -430,19 +436,19 @@ export default function FixMissingFilesRekordbox() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/dj-file-consolidation"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ File Consolidation
             </Link>
             <Link
               href="/guides/best-dj-library-folder-structure"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Best DJ Library Folder Structure
             </Link>
             <Link
               href="/guides/clean-duplicate-tracks-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Clean Duplicate Tracks in rekordbox
             </Link>

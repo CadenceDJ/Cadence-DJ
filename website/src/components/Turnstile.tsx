@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from "react";
 
 declare global {
   interface Window {
@@ -15,6 +15,10 @@ declare global {
   }
 }
 
+export type TurnstileHandle = {
+  reset: () => void;
+};
+
 type TurnstileProps = {
   onVerify: (token: string) => void;
   onExpire?: () => void;
@@ -24,13 +28,20 @@ type TurnstileProps = {
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 const SCRIPT_ID = "cf-turnstile-script";
 
-export default function Turnstile({
-  onVerify,
-  onExpire,
-  className = "",
-}: TurnstileProps) {
+const Turnstile = forwardRef<TurnstileHandle, TurnstileProps>(function Turnstile(
+  { onVerify, onExpire, className = "" },
+  ref,
+) {
   const containerRef = useRef<HTMLDivElement>(null);
   const widgetIdRef = useRef<string | null>(null);
+
+  useImperativeHandle(ref, () => ({
+    reset() {
+      if (widgetIdRef.current && window.turnstile) {
+        window.turnstile.reset(widgetIdRef.current);
+      }
+    },
+  }));
 
   const renderWidget = useCallback(() => {
     if (!containerRef.current || !window.turnstile || !SITE_KEY) return;
@@ -77,4 +88,6 @@ export default function Turnstile({
   if (!SITE_KEY) return null;
 
   return <div ref={containerRef} className={className} />;
-}
+});
+
+export default Turnstile;

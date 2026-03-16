@@ -1,16 +1,26 @@
-import { sqliteTable, text, integer, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /* ── Users ────────────────────────────────────────────── */
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(), // nanoid or UUID
   email: text("email").notNull().unique(),
   name: text("name"),
+  firstName: text("first_name"),
+  lastName: text("last_name"),
+  artistName: text("artist_name"),
+  country: text("country"),
   phone: text("phone"),
   avatarUrl: text("avatar_url"),
   passwordHash: text("password_hash"),
   stripeCustomerId: text("stripe_customer_id").unique(),
   emailVerified: integer("email_verified", { mode: "boolean" }).default(false),
   marketingOptIn: integer("marketing_opt_in", { mode: "boolean" }).default(false),
+  betaAccess: integer("beta_access", { mode: "boolean" }).default(false),
+  betaInterest: integer("beta_interest", { mode: "boolean" }).default(false),
+  betaInviteStatus: text("beta_invite_status"), // "active" | "invited" | "revoked" | null
+  betaInvitedBy: text("beta_invited_by"),
+  betaInvitedAt: integer("beta_invited_at", { mode: "timestamp" }),
+  deletedAt: integer("deleted_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
 
@@ -66,7 +76,9 @@ export const devices = sqliteTable("devices", {
   deviceName: text("device_name"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
   lastSeenAt: integer("last_seen_at", { mode: "timestamp" }).notNull(),
-});
+}, (table) => ({
+  userFingerprintUniq: uniqueIndex("uniq_devices_user_fingerprint").on(table.userId, table.deviceFingerprint),
+}));
 
 /* ── Device Transfers ─────────────────────────────────── */
 export const deviceTransfers = sqliteTable("device_transfers", {
@@ -112,7 +124,9 @@ export const oauthAccounts = sqliteTable("oauth_accounts", {
   provider: text("provider").notNull(), // "google" | "apple"
   providerAccountId: text("provider_account_id").notNull(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
-});
+}, (table) => ({
+  providerAccountUniq: uniqueIndex("uniq_oauth_provider_account").on(table.provider, table.providerAccountId),
+}));
 
 /* ── Admin Credits (audit log for admin actions) ─────── */
 export const adminCredits = sqliteTable("admin_credits", {
@@ -123,7 +137,12 @@ export const adminCredits = sqliteTable("admin_credits", {
   subscriptionId: text("subscription_id").references(() => subscriptions.id),
   adminEmail: text("admin_email").notNull(),
   action: text("action", {
-    enum: ["grant", "extension", "plan_change", "revoke"],
+    enum: [
+      "grant", "extension", "plan_change", "revoke",
+      "delete_user", "set_password", "reset_password",
+      "cancel_subscription", "deactivate_device", "delete_device",
+      "unlink_oauth", "create_user",
+    ],
   }).notNull(),
   plan: text("plan"), // plan at time of action
   daysGranted: integer("days_granted"), // null for revoke
@@ -222,3 +241,55 @@ export const waitlistEntries = sqliteTable("waitlist_entries", {
   email: text("email").notNull().unique(),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });
+
+/* ── Music Service Tokens (Spotify, SoundCloud OAuth) ── */
+export const musicServiceTokens = sqliteTable("music_service_tokens", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  provider: text("provider").notNull(), // "spotify" | "soundcloud"
+  accessToken: text("access_token").notNull(),
+  refreshToken: text("refresh_token"),
+  expiresAt: integer("expires_at", { mode: "timestamp" }),
+  profile: text("profile"), // JSON string
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+  updatedAt: integer("updated_at", { mode: "timestamp" }).notNull(),
+}, (table) => ({
+  userProviderUniq: uniqueIndex("uniq_music_tokens_user_provider").on(table.userId, table.provider),
+}));
+
+/* ── Cloud Backups ───────────────────────────────────── */
+export const backups = sqliteTable("backups", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  sizeBytes: integer("size_bytes").notNull(),
+  sources: text("sources").notNull(), // JSON string — e.g. ["rekordbox","serato"]
+  r2Key: text("r2_key").notNull(), // "backups/{userId}/{backupId}.zip"
+  keyVersion: integer("key_version").notNull().default(1), // encryption secret rotation
+  encryptionSalt: text("encryption_salt"), // per-backup random salt for key derivation
+  status: text("status", { enum: ["pending", "complete"] }).notNull().default("pending"),
+  deletedAt: integer("deleted_at", { mode: "timestamp" }),
+  createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
+}, (table) => ({
+  userIdx: index("idx_backups_user_id").on(table.userId),
+  statusIdx: index("idx_backups_status").on(table.status),
+}));
+
+/* ── Downloads ─────────────────────────────────────────── */
+export const downloads = sqliteTable("downloads", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  version: text("version").notNull(),
+  platform: text("platform").notNull(), // "macos" | "windows" | "linux"
+  userAgent: text("user_agent"),
+  ipAddress: text("ip_address"),
+  downloadedAt: integer("downloaded_at", { mode: "timestamp" }).notNull(),
+}, (table) => ({
+  userIdx: index("idx_downloads_user_id").on(table.userId),
+  versionIdx: index("idx_downloads_version").on(table.version),
+}));

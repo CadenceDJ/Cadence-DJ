@@ -116,8 +116,8 @@ export async function GET(req: NextRequest) {
 
         sent++;
       } catch (err) {
-        console.error(`Convert funnel error for ${user.email}:`, err);
-        errors.push(user.email);
+        console.error(`Convert funnel error for userId=${user.id}:`, err);
+        errors.push(user.id);
       }
     }
 

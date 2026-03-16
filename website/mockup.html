@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cadence — Redesign Mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-base: #09090f;
+    --bg-elevated: #111118;
+    --bg-hover: #1a1a24;
+    --border: #1e1e2a;
+    --border-hover: #2a2a3a;
+    --text-1: #ededef;
+    --text-2: #8f8fa3;
+    --text-3: #5c5c6f;
+    --accent: #D85C74;
+    --accent-subtle: rgba(216, 92, 116, 0.10);
+  }
+
+  body {
+    background: var(--bg-base);
+    color: var(--text-1);
+    font-family: 'Plus Jakarta Sans', -apple-system, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    line-height: 1.5;
+  }
+
+  /* ── NAV ──────────────────────────────────────────── */
+  nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    height: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 40px;
+    background: var(--bg-base);
+    border-bottom: 1px solid var(--border);
+    transition: background 0.2s;
+  }
+  .nav-logo {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--text-1);
+    letter-spacing: -0.02em;
+    text-decoration: none;
+  }
+  .nav-links {
+    display: flex;
+    gap: 32px;
+    list-style: none;
+  }
+  .nav-links a {
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text-2);
+    text-decoration: none;
+    transition: color 0.15s;
+  }
+  .nav-links a:hover { color: var(--text-1); }
+  .nav-cta {
+    font-size: 13px;
+    font-weight: 600;
+    color: white;
+    background: var(--accent);
+    padding: 8px 20px;
+    border-radius: 8px;
+    text-decoration: none;
+    transition: opacity 0.15s;
+  }
+  .nav-cta:hover { opacity: 0.9; }
+
+  /* ── HERO ─────────────────────────────────────────── */
+  .hero {
+    padding: 160px 40px 80px;
+    max-width: 1200px;
+    margin: 0 auto;
+    text-align: center;
+  }
+  .hero-eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin-bottom: 20px;
+  }
+  .hero h1 {
+    font-size: 64px;
+    font-weight: 800;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    color: var(--text-1);
+    margin-bottom: 24px;
+  }
+  .hero h1 .accent { color: var(--accent); }
+  .hero-sub {
+    font-size: 18px;
+    color: var(--text-2);
+    max-width: 480px;
+    margin: 0 auto 40px;
+    line-height: 1.6;
+  }
+  .hero-buttons {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    margin-bottom: 80px;
+  }
+  .btn-primary {
+    display: inline-flex;
+    align-items: center;
+    padding: 12px 28px;
+    background: var(--accent);
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 10px;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  .btn-primary:hover { opacity: 0.9; }
+  .btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    padding: 12px 28px;
+    background: transparent;
+    color: var(--text-1);
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 10px;
+    border: 1px solid var(--border-hover);
+    text-decoration: none;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .btn-secondary:hover {
+    border-color: #3a3a4a;
+    background: var(--bg-elevated);
+  }
+
+  /* ── HERO SCREENSHOT ──────────────────────────────── */
+  .hero-screenshot {
+    position: relative;
+    max-width: 1000px;
+    margin: 0 auto;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
+    transform: perspective(2000px) rotateX(2deg);
+  }
+  .hero-screenshot img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  /* ── SOCIAL PROOF ─────────────────────────────────── */
+  .proof {
+    padding: 48px 40px;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .proof-inner {
+    max-width: 600px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 32px;
+    flex-wrap: wrap;
+  }
+  .proof-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-3);
+  }
+  .proof-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+  }
+  .proof-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  /* ── SECTIONS ─────────────────────────────────────── */
+  .section {
+    padding: 120px 40px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .section-header {
+    text-align: center;
+    margin-bottom: 64px;
+  }
+  .section-eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+  .section-title {
+    font-size: 40px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: var(--text-1);
+    margin-bottom: 16px;
+  }
+  .section-subtitle {
+    font-size: 16px;
+    color: var(--text-2);
+    max-width: 520px;
+    margin: 0 auto;
+    line-height: 1.6;
+  }
+
+  /* ── FEATURE SHOWCASE (alternating) ───────────────── */
+  .showcase {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 80px;
+    align-items: center;
+    padding: 80px 40px;
+    max-width: 1200px;
+    margin: 0 auto;
+  }
+  .showcase + .showcase { padding-top: 0; }
+  .showcase-image {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  }
+  .showcase-image img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .showcase-text .showcase-eyebrow {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--accent);
+    margin-bottom: 12px;
+  }
+  .showcase-text h2 {
+    font-size: 32px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--text-1);
+    margin-bottom: 8px;
+  }
+  .showcase-text .showcase-tagline {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+  .showcase-text p {
+    font-size: 15px;
+    color: var(--text-2);
+    line-height: 1.7;
+    margin-bottom: 24px;
+  }
+  .text-link {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-1);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.15s;
+  }
+  .text-link:hover { color: var(--accent); }
+  .text-link svg {
+    transition: transform 0.15s;
+  }
+  .text-link:hover svg { transform: translateX(3px); }
+
+  /* ── FEATURE GRID ─────────────────────────────────── */
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+  .feature-cell {
+    background: var(--bg-elevated);
+    padding: 32px;
+    transition: background 0.15s;
+  }
+  .feature-cell:hover {
+    background: var(--bg-hover);
+  }
+  .feature-icon {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    margin-bottom: 16px;
+  }
+  .feature-cell h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+    margin-bottom: 6px;
+  }
+  .feature-cell p {
+    font-size: 13px;
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+
+  /* ── SAFETY ───────────────────────────────────────── */
+  .safety-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 48px;
+    text-align: center;
+  }
+  .safety-icon {
+    width: 48px;
+    height: 48px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent);
+    background: var(--accent-subtle);
+    border-radius: 12px;
+  }
+  .safety-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-1);
+    margin-bottom: 8px;
+  }
+  .safety-desc {
+    font-size: 14px;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+
+  /* ── FULL-WIDTH SCREENSHOT ────────────────────────── */
+  .full-screenshot {
+    padding: 0 40px 120px;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  .full-screenshot-img {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.35);
+  }
+  .full-screenshot-img img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .full-screenshot-caption {
+    text-align: center;
+    margin-top: 24px;
+    font-size: 14px;
+    color: var(--text-3);
+  }
+
+  /* ── FAQ ───────────────────────────────────────────── */
+  .faq-list {
+    max-width: 680px;
+    margin: 0 auto;
+  }
+  .faq-item {
+    border-bottom: 1px solid var(--border);
+    padding: 24px 0;
+  }
+  .faq-q {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-1);
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .faq-q span { color: var(--text-3); font-size: 18px; }
+  .faq-a {
+    font-size: 14px;
+    color: var(--text-2);
+    line-height: 1.7;
+    margin-top: 12px;
+    display: none;
+  }
+  .faq-item.open .faq-a { display: block; }
+  .faq-item.open .faq-q span { transform: rotate(45deg); }
+
+  /* ── CTA ───────────────────────────────────────────── */
+  .cta {
+    padding: 120px 40px;
+    text-align: center;
+    border-top: 1px solid var(--border);
+  }
+  .cta h2 {
+    font-size: 48px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .cta-sub {
+    font-size: 16px;
+    color: var(--text-2);
+    max-width: 440px;
+    margin: 0 auto 36px;
+    line-height: 1.6;
+  }
+  .cta-fine {
+    font-size: 13px;
+    color: var(--text-3);
+    margin-top: 16px;
+  }
+
+  /* ── FOOTER ───────────────────────────────────────── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 48px 40px;
+    max-width: 1200px;
+    margin: 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+  }
+  .footer-brand {
+    font-size: 14px;
+    color: var(--text-3);
+  }
+  .footer-links {
+    display: flex;
+    gap: 48px;
+  }
+  .footer-col h4 {
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-3);
+    margin-bottom: 16px;
+  }
+  .footer-col a {
+    display: block;
+    font-size: 13px;
+    color: var(--text-2);
+    text-decoration: none;
+    margin-bottom: 10px;
+    transition: color 0.15s;
+  }
+  .footer-col a:hover { color: var(--text-1); }
+
+  /* ── DIVIDER ──────────────────────────────────────── */
+  .divider {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 0;
+  }
+
+  /* ── SCROLL ANIMATIONS (clean, no blur) ───────────── */
+  .reveal {
+    opacity: 0;
+    transform: translateY(16px);
+    transition: opacity 0.6s cubic-bezier(0.23, 1, 0.32, 1),
+                transform 0.6s cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .reveal.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* ── RESPONSIVE ───────────────────────────────────── */
+  @media (max-width: 768px) {
+    .hero h1 { font-size: 40px; }
+    .hero { padding: 120px 24px 60px; }
+    .showcase { grid-template-columns: 1fr; gap: 40px; padding: 60px 24px; }
+    .showcase.reverse .showcase-image { order: -1; }
+    .feature-grid { grid-template-columns: 1fr; }
+    .safety-grid { grid-template-columns: 1fr; gap: 32px; }
+    .section { padding: 80px 24px; }
+    .cta h2 { font-size: 32px; }
+    nav { padding: 0 24px; }
+    .nav-links { display: none; }
+    footer { flex-direction: column; gap: 32px; }
+    .section-title { font-size: 28px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ════════════════════════════════════════════════════════
+     NAV
+     ════════════════════════════════════════════════════════ -->
+<nav>
+  <a href="/" class="nav-logo">Cadence</a>
+  <ul class="nav-links">
+    <li><a href="/product">Features</a></li>
+    <li><a href="/how-it-works">How It Works</a></li>
+    <li><a href="/pricing">Pricing</a></li>
+    <li><a href="/guides">Guides</a></li>
+  </ul>
+  <a href="/waitlist" class="nav-cta">Join Waitlist</a>
+</nav>
+
+<!-- ════════════════════════════════════════════════════════
+     HERO
+     ════════════════════════════════════════════════════════ -->
+<section class="hero">
+  <p class="hero-eyebrow">DJ Library Manager for macOS</p>
+  <h1>
+    Your music library,<br>
+    <span class="accent">perfected.</span>
+  </h1>
+  <p class="hero-sub">
+    Organize, clean, and sync your rekordbox &amp; Serato libraries
+    with a native desktop app built safety&#8209;first.
+  </p>
+  <div class="hero-buttons">
+    <a href="/waitlist" class="btn-primary">Join the Waitlist</a>
+    <a href="/how-it-works" class="btn-secondary">How It Works</a>
+  </div>
+  <div class="hero-screenshot">
+    <img src="screenshots/app-health.png" alt="Cadence — Library Health Overview">
+  </div>
+</section>
+
+<!-- ════════════════════════════════════════════════════════
+     SOCIAL PROOF
+     ════════════════════════════════════════════════════════ -->
+<div class="proof">
+  <div class="proof-inner">
+    <span class="proof-label">Built for</span>
+    <div class="proof-item">
+      <span class="proof-dot" style="background: #ff9f0a;"></span>
+      rekordbox
+    </div>
+    <div class="proof-item">
+      <span class="proof-dot" style="background: #0a84ff;"></span>
+      Serato DJ
+    </div>
+    <div class="proof-item">
+      <span class="proof-dot" style="background: #fff;"></span>
+      macOS Native
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     FEATURE 1 — File Consolidation
+     ════════════════════════════════════════════════════════ -->
+<div class="showcase reveal">
+  <div class="showcase-image">
+    <img src="screenshots/app-consolidator.png" alt="Cadence — File Consolidation">
+  </div>
+  <div class="showcase-text">
+    <p class="showcase-eyebrow">Flagship Feature</p>
+    <h2>File Consolidation</h2>
+    <p class="showcase-tagline">One folder. Zero broken links.</p>
+    <p>
+      Scattered music files across random folders? Cadence moves everything
+      into one organized folder by artist, then rewrites the paths directly
+      inside your rekordbox and Serato databases.
+    </p>
+    <a href="/product/file-consolidation" class="text-link">
+      Learn more
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 9.5 7 5 11.5"/></svg>
+    </a>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     FEATURE 2 — Library Health (reversed)
+     ════════════════════════════════════════════════════════ -->
+<div class="showcase reverse reveal" style="direction:rtl;">
+  <div class="showcase-image" style="direction:ltr;">
+    <img src="screenshots/app-health-ready.png" alt="Cadence — Library Health">
+  </div>
+  <div class="showcase-text" style="direction:ltr;">
+    <p class="showcase-eyebrow">Deep Analysis</p>
+    <h2>Library Health</h2>
+    <p class="showcase-tagline">8 scans. Every issue found.</p>
+    <p>
+      Missing files, duplicates, low quality audio, empty tags, stale entries,
+      sync conflicts — Cadence scans for everything. See your health score at a
+      glance and fix issues one category at a time.
+    </p>
+    <a href="/product/health" class="text-link">
+      Learn more
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 9.5 7 5 11.5"/></svg>
+    </a>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     FEATURE 3 — Duplicate Finder
+     ════════════════════════════════════════════════════════ -->
+<div class="showcase reveal">
+  <div class="showcase-image">
+    <img src="screenshots/app-duplicates.png" alt="Cadence — Duplicate Finder">
+  </div>
+  <div class="showcase-text">
+    <p class="showcase-eyebrow">Smart Detection</p>
+    <h2>Safe Duplicate Finder</h2>
+    <p class="showcase-tagline">Find doubles. Review first. Undo always.</p>
+    <p>
+      Cadence groups duplicates by match type — exact copies, same name
+      different location, shared across platforms. Review every group, pick
+      what stays, and clean up with confidence.
+    </p>
+    <a href="/product/duplicates" class="text-link">
+      Learn more
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2.5 9.5 7 5 11.5"/></svg>
+    </a>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ════════════════════════════════════════════════════════
+     MORE FEATURES — Grid
+     ════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header reveal">
+    <p class="section-eyebrow">And More</p>
+    <h2 class="section-title">Everything your library needs</h2>
+    <p class="section-subtitle">Every tool includes preview, backup, and undo.</p>
+  </div>
+  <div class="feature-grid reveal">
+    <div class="feature-cell">
+      <div class="feature-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+      </div>
+      <h3>Unified Library View</h3>
+      <p>Browse rekordbox and Serato side by side in a single interface.</p>
+    </div>
+    <div class="feature-cell">
+      <div class="feature-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 12.572l-7.5 7.428-7.5-7.428A5 5 0 0 1 7.5 5c1.56 0 3.05.73 4 1.86V11h1l2-3 2 3h1V6.86A5.49 5.49 0 0 1 21.5 8a5 5 0 0 1-2 4.572Z"/></svg>
+      </div>
+      <h3>Health Checks</h3>
+      <p>Scan for missing files, tag gaps, low quality, and orphaned entries.</p>
+    </div>
+    <div class="feature-cell">
+      <div class="feature-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></svg>
+      </div>
+      <h3>Batch Metadata Editor</h3>
+      <p>Edit genres, artists, and titles across hundreds of tracks at once.</p>
+    </div>
+    <div class="feature-cell">
+      <div class="feature-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="11.5" cy="14.5" r="2.5"/><path d="M13.3 16.3 15 18"/></svg>
+      </div>
+      <h3>Missing File Recovery</h3>
+      <p>Find and fix broken links. Relocate moved files automatically.</p>
+    </div>
+    <div class="feature-cell">
+      <div class="feature-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H20a2 2 0 0 1 2 2v1"/><path d="M12 10v4h4"/><path d="m12 14 1.5-1.5c.9-.9 2.2-1.5 3.5-1.5s2.6.6 3.5 1.5c.4.4.8 1 1 1.5"/><path d="M22 22v-4h-4"/><path d="m22 18-1.5 1.5c-.9.9-2.2 1.5-3.5 1.5s-2.6-.6-3.5-1.5c-.4-.4-.8-1-1-1.5"/></svg>
+      </div>
+      <h3>Library Sync</h3>
+      <p>Sync metadata changes between rekordbox and Serato automatically.</p>
+    </div>
+    <div class="feature-cell">
+      <div class="feature-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      </div>
+      <h3>Automatic Backups</h3>
+      <p>iCloud sync + cloud backup. Restore any snapshot with one click.</p>
+    </div>
+  </div>
+</div>
+
+<hr class="divider">
+
+<!-- ════════════════════════════════════════════════════════
+     SAFETY
+     ════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header reveal">
+    <p class="section-eyebrow">Safety First</p>
+    <h2 class="section-title">Your library. Your rules.</h2>
+    <p class="section-subtitle">Every destructive action is gated, backed up, and reversible.</p>
+  </div>
+  <div class="safety-grid reveal">
+    <div>
+      <div class="safety-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+      </div>
+      <p class="safety-title">Preview Before Acting</p>
+      <p class="safety-desc">See exactly what will change before anything is modified.</p>
+    </div>
+    <div>
+      <div class="safety-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+      </div>
+      <p class="safety-title">Automatic Backups</p>
+      <p class="safety-desc">Snapshots before every mutation. Restore with one click.</p>
+    </div>
+    <div>
+      <div class="safety-icon">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+      </div>
+      <p class="safety-title">Trash, Never Delete</p>
+      <p class="safety-desc">Removed files go to your system Trash. Recover anything.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     FULL-WIDTH SCREENSHOT
+     ════════════════════════════════════════════════════════ -->
+<div class="full-screenshot reveal">
+  <div class="full-screenshot-img">
+    <img src="screenshots/app-tracks.png" alt="Cadence — Full track browser">
+  </div>
+  <p class="full-screenshot-caption">Built native for macOS. Fast, lightweight, and beautiful.</p>
+</div>
+
+<hr class="divider">
+
+<!-- ════════════════════════════════════════════════════════
+     FAQ
+     ════════════════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-header reveal">
+    <h2 class="section-title">Questions? Answered.</h2>
+  </div>
+  <div class="faq-list reveal">
+    <div class="faq-item open">
+      <div class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+        Does Cadence modify my libraries directly?
+        <span>+</span>
+      </div>
+      <div class="faq-a">
+        Cadence always creates a backup before making any changes. Every action can be previewed before executing, and you can restore any previous state with one click.
+      </div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+        Do I need both rekordbox and Serato?
+        <span>+</span>
+      </div>
+      <div class="faq-a">
+        No. Cadence works with either platform individually or both together. Use whichever combination fits your workflow.
+      </div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+        Is Cadence free?
+        <span>+</span>
+      </div>
+      <div class="faq-a">
+        Cadence has a free tier that lets you browse and scan your libraries. Pro and Max tiers unlock full editing, consolidation, and sync features.
+      </div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+        What makes Cadence different from other tools?
+        <span>+</span>
+      </div>
+      <div class="faq-a">
+        Safety-first approach with automatic backups, preview before every action, and full undo. Plus native macOS performance — no Electron, no web wrapper.
+      </div>
+    </div>
+    <div class="faq-item">
+      <div class="faq-q" onclick="this.parentElement.classList.toggle('open')">
+        Will Cadence mess up my cue points or beat grids?
+        <span>+</span>
+      </div>
+      <div class="faq-a">
+        No. Cadence only touches file paths and metadata fields you explicitly choose. Cue points, beat grids, and hot cues are never modified.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     CTA
+     ════════════════════════════════════════════════════════ -->
+<div class="cta reveal">
+  <h2>Ready to perfect your library?</h2>
+  <p class="cta-sub">
+    Join the waitlist and be first to experience a cleaner, faster,
+    safer way to manage your DJ collection.
+  </p>
+  <a href="/waitlist" class="btn-primary" style="font-size: 15px; padding: 14px 32px;">
+    Join the Waitlist
+  </a>
+  <p class="cta-fine">Free to start &middot; No credit card required</p>
+</div>
+
+<!-- ════════════════════════════════════════════════════════
+     FOOTER
+     ════════════════════════════════════════════════════════ -->
+<footer>
+  <div class="footer-brand">
+    &copy; 2025 Cadence. All rights reserved.
+  </div>
+  <div class="footer-links">
+    <div class="footer-col">
+      <h4>Product</h4>
+      <a href="/product">Features</a>
+      <a href="/how-it-works">How It Works</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/download">Download</a>
+    </div>
+    <div class="footer-col">
+      <h4>Resources</h4>
+      <a href="/guides">Guides</a>
+      <a href="/changelog">Changelog</a>
+      <a href="/support">Support</a>
+      <a href="/status">Status</a>
+    </div>
+    <div class="footer-col">
+      <h4>Legal</h4>
+      <a href="/privacy">Privacy</a>
+      <a href="/terms">Terms</a>
+      <a href="/brand">Brand</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+// Simple scroll reveal
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.classList.add('visible');
+    }
+  });
+}, { threshold: 0.1 });
+
+document.querySelectorAll('.reveal').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>

@@ -30,19 +30,19 @@ export default function DuplicatesPage() {
                 "@type": "ListItem",
                 position: 1,
                 name: "Home",
-                item: "https://cadencedj.com",
+                item: siteConfig.url,
               },
               {
                 "@type": "ListItem",
                 position: 2,
                 name: "Product",
-                item: "https://cadencedj.com/product",
+                item: `${siteConfig.url}/product`,
               },
               {
                 "@type": "ListItem",
                 position: 3,
                 name: "Duplicate Finder",
-                item: "https://cadencedj.com/product/duplicates",
+                item: `${siteConfig.url}/product/duplicates`,
               },
             ],
           }),
@@ -53,10 +53,11 @@ export default function DuplicatesPage() {
           Hero
       ──────────────────────────────────────────────────────── */}
       <Section
+        as="h1"
         eyebrow="Product &middot; Duplicate Finder"
         title="Find duplicates. Review first. Undo always."
         subtitle="Cadence scans your entire DJ library for duplicate tracks, groups them for review, and lets you decide what to keep — with automatic backups and zero permanent deletions."
-        className="pt-16 pb-2 [&>div]:mb-4"
+        className="pt-8 pb-2 [&>div]:mb-4"
       />
 
       {/* ───────────────────────────────────────────────────────
@@ -65,20 +66,20 @@ export default function DuplicatesPage() {
       <section className="mx-auto max-w-6xl px-6 py-20">
         <div className="flex flex-col items-center gap-12 lg:flex-row">
           <div className="flex-1 space-y-4">
-            <p className="gradient-text text-sm font-semibold uppercase tracking-widest">
+            <p className="text-sm font-semibold uppercase tracking-widest text-accent-pink">
               The Problem
             </p>
-            <h2 className="text-3xl font-bold tracking-tight text-[var(--text-1)] sm:text-4xl">
+            <h2 className="text-3xl font-bold tracking-tight text-text-1 sm:text-4xl">
               Duplicates waste space and slow you down.
             </h2>
-            <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
+            <p className="max-w-xl text-lg leading-relaxed text-text-2">
               Every DJ accumulates duplicate tracks over time. Downloads from
               different sources, re-imports after switching drives, files copied
               to multiple folders — it adds up. A library with hundreds of
               duplicates means longer search times, wasted disk space, and
               confusion about which version has the best metadata or quality.
             </p>
-            <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
+            <p className="max-w-xl text-lg leading-relaxed text-text-2">
               Most file-level dedup tools don&apos;t understand DJ libraries.
               They can&apos;t tell you which copy is referenced in a rekordbox
               playlist or a Serato crate. Cadence can.
@@ -89,9 +90,9 @@ export default function DuplicatesPage() {
             <AppScreenshot
               src="/screenshots/app-duplicates.png"
               alt="Cadence — Duplicate Finder showing duplicate clusters, track comparison with BPM, key, and file path details"
-              width={3456}
-              height={2234}
-              className="ring-1 ring-white/5"
+              width={2312}
+              height={1412}
+              className="ring-1 ring-border-default"
             />
           </div>
         </div>
@@ -103,13 +104,13 @@ export default function DuplicatesPage() {
       <section className="mx-auto max-w-6xl px-6 py-20">
         <div className="flex flex-col items-center gap-12 lg:flex-row-reverse">
           <div className="flex-1 space-y-4">
-            <p className="gradient-text text-sm font-semibold uppercase tracking-widest">
+            <p className="text-sm font-semibold uppercase tracking-widest text-accent-pink">
               Detection Approach
             </p>
-            <h2 className="text-3xl font-bold tracking-tight text-[var(--text-1)] sm:text-4xl">
+            <h2 className="text-3xl font-bold tracking-tight text-text-1 sm:text-4xl">
               Multiple detection methods for accurate results.
             </h2>
-            <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
+            <p className="max-w-xl text-lg leading-relaxed text-text-2">
               Cadence uses multiple strategies to identify duplicates across
               your library. It compares filenames, metadata fields (artist,
               title, duration), and file characteristics to group potential
@@ -118,17 +119,21 @@ export default function DuplicatesPage() {
               under different names, or re-encoded versions with slightly
               different file sizes.
             </p>
-            <p className="max-w-xl text-lg leading-relaxed text-[var(--text-2)]">
+            <p className="max-w-xl text-lg leading-relaxed text-text-2">
               Each group of potential duplicates is presented side by side so
               you can compare quality, file size, format, and which playlists
               or crates reference each copy.
             </p>
           </div>
 
-          <div className="glass-panel flex aspect-video w-full flex-1 items-center justify-center rounded-2xl">
-            <p className="text-sm font-medium text-[var(--text-3)]">
-              [Screenshot: Side-by-side duplicate comparison]
-            </p>
+          <div className="w-full flex-1">
+            <AppScreenshot
+              src="/screenshots/app-duplicates.png"
+              alt="Cadence — Duplicate Finder showing grouped duplicate tracks with comparison details"
+              width={2312}
+              height={1412}
+              className="ring-1 ring-border-default"
+            />
           </div>
         </div>
       </section>
@@ -165,10 +170,10 @@ export default function DuplicatesPage() {
           ].map((feature) => (
             <GlassCard key={feature.title} hover>
               <div className="flex h-full flex-col gap-3">
-                <h3 className="text-lg font-semibold text-[var(--text-1)]">
+                <h3 className="text-lg font-semibold text-text-1">
                   {feature.title}
                 </h3>
-                <p className="mt-auto text-sm leading-relaxed text-[var(--text-2)]">
+                <p className="mt-auto text-sm leading-relaxed text-text-2">
                   {feature.description}
                 </p>
               </div>
@@ -205,15 +210,15 @@ export default function DuplicatesPage() {
                 "Select which copies to remove. Cadence moves them to Trash, creates a backup, and updates your DJ app references automatically.",
             },
           ].map((item) => (
-            <GlassCard key={item.step} gradientBorder>
+            <GlassCard key={item.step}>
               <div className="space-y-3 p-2">
-                <span className="gradient-text text-4xl font-extrabold">
+                <span className="text-4xl font-extrabold text-accent-pink">
                   {item.step}
                 </span>
-                <h3 className="text-lg font-bold text-[var(--text-1)]">
+                <h3 className="text-lg font-bold text-text-1">
                   {item.title}
                 </h3>
-                <p className="text-sm leading-relaxed text-[var(--text-2)]">
+                <p className="text-sm leading-relaxed text-text-2">
                   {item.description}
                 </p>
               </div>
@@ -235,10 +240,10 @@ export default function DuplicatesPage() {
               href="/guides/clean-duplicate-tracks-rekordbox"
               className="block space-y-2"
             >
-              <h3 className="text-lg font-semibold text-[var(--text-1)]">
+              <h3 className="text-lg font-semibold text-text-1">
                 Clean Duplicates in rekordbox Guide &rarr;
               </h3>
-              <p className="text-sm leading-relaxed text-[var(--text-2)]">
+              <p className="text-sm leading-relaxed text-text-2">
                 A step-by-step walkthrough for finding and removing duplicate
                 tracks from your rekordbox collection.
               </p>
@@ -247,10 +252,10 @@ export default function DuplicatesPage() {
 
           <GlassCard hover>
             <Link href="/product/rekordbox" className="block space-y-2">
-              <h3 className="text-lg font-semibold text-[var(--text-1)]">
+              <h3 className="text-lg font-semibold text-text-1">
                 rekordbox Library Manager &rarr;
               </h3>
-              <p className="text-sm leading-relaxed text-[var(--text-2)]">
+              <p className="text-sm leading-relaxed text-text-2">
                 Manage your entire rekordbox library from Cadence — duplicates,
                 health checks, consolidation, and more.
               </p>
@@ -259,10 +264,10 @@ export default function DuplicatesPage() {
 
           <GlassCard hover>
             <Link href="/product/serato" className="block space-y-2">
-              <h3 className="text-lg font-semibold text-[var(--text-1)]">
+              <h3 className="text-lg font-semibold text-text-1">
                 Serato Crate Manager &rarr;
               </h3>
-              <p className="text-sm leading-relaxed text-[var(--text-2)]">
+              <p className="text-sm leading-relaxed text-text-2">
                 Find duplicates across your Serato crates and clean up your
                 library with crate-aware deduplication.
               </p>
@@ -274,16 +279,16 @@ export default function DuplicatesPage() {
       {/* ───────────────────────────────────────────────────────
           CTA
       ──────────────────────────────────────────────────────── */}
-      <section className="px-6 py-32 text-center">
-        <h2 className="gradient-text text-4xl font-extrabold tracking-tight sm:text-5xl">
+      <section className="px-6 py-20 text-center">
+        <h2 className="text-4xl font-extrabold tracking-tight text-text-1 sm:text-5xl">
           Stop hoarding duplicates.
         </h2>
-        <p className="mx-auto mt-4 max-w-lg text-lg text-[var(--text-2)]">
+        <p className="mx-auto mt-4 max-w-lg text-lg text-text-2">
           Join the waitlist and clean up your library with confidence.
         </p>
         <div className="mt-10">
           <Button href="/waitlist" variant="primary" size="lg">
-            Get Early Access
+            Join the Waitlist
           </Button>
         </div>
       </section>

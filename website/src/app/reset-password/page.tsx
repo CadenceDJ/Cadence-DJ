@@ -63,9 +63,9 @@ function ResetPasswordForm() {
 
   if (!token) {
     return (
-      <div className="page-transition flex min-h-[calc(100vh-80px)] items-center justify-center px-4 py-16">
-        <div className="glass-panel gradient-border w-full max-w-md p-8 text-center">
-          <CadenceLogo size={36} />
+      <div className="auth-bg page-transition flex min-h-[calc(100vh-80px)] items-center justify-center px-4 py-16">
+        <div className="rounded-2xl border border-border-default bg-bg-elevated shadow-[0_8px_32px_rgba(0,0,0,0.3)] w-full max-w-md p-8 sm:p-10 text-center">
+          <CadenceLogo size={40} />
           <p className="mt-6 text-sm text-text-2">
             Invalid reset link. Please request a new one.
           </p>
@@ -81,10 +81,10 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="page-transition flex min-h-[calc(100vh-80px)] items-center justify-center px-4 py-16">
-      <div className="glass-panel gradient-border w-full max-w-md p-8">
-        <div className="mb-8 flex flex-col items-center gap-3">
-          <CadenceLogo size={36} />
+    <div className="auth-bg page-transition flex min-h-[calc(100vh-80px)] items-center justify-center px-4 py-16">
+      <div className="rounded-2xl border border-border-default bg-bg-elevated shadow-[0_8px_32px_rgba(0,0,0,0.3)] w-full max-w-md p-8 sm:p-10">
+        <div className="mb-8 flex flex-col items-center gap-4">
+          <CadenceLogo size={40} />
           <h1 className="gradient-text text-2xl font-bold tracking-tight">
             Set new password
           </h1>
@@ -98,9 +98,9 @@ function ResetPasswordForm() {
             <Link
               href="/login"
               className="
-                mt-2 inline-block rounded-full px-8 py-2.5 text-sm font-semibold text-white
-                bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
-                shadow-lg shadow-accent-pink/20
+                mt-2 inline-block rounded-[10px] px-8 py-2.5 text-sm font-semibold text-white
+                bg-accent-pink
+                shadow-[0_2px_8px_rgba(216,92,116,0.2)]
                 transition-opacity hover:opacity-90
               "
             >
@@ -122,8 +122,8 @@ function ResetPasswordForm() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="
-                  w-full rounded-lg border border-border-glass-strong
-                  bg-bg-glass px-4 py-2.5 text-sm text-text-1
+                  w-full rounded-lg border border-border-default
+                  bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1
                   placeholder:text-text-3
                   transition-colors focus:border-accent-pink focus:outline-none
                 "
@@ -144,8 +144,8 @@ function ResetPasswordForm() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="
-                  w-full rounded-lg border border-border-glass-strong
-                  bg-bg-glass px-4 py-2.5 text-sm text-text-1
+                  w-full rounded-lg border border-border-default
+                  bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1
                   placeholder:text-text-3
                   transition-colors focus:border-accent-pink focus:outline-none
                 "
@@ -163,9 +163,9 @@ function ResetPasswordForm() {
               type="submit"
               disabled={loading}
               className="
-                mt-2 rounded-full py-2.5 text-sm font-semibold text-white
-                bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
-                shadow-lg shadow-accent-pink/20
+                mt-2 rounded-[10px] py-2.5 text-sm font-semibold text-white
+                bg-accent-pink
+                shadow-[0_2px_8px_rgba(216,92,116,0.2)]
                 transition-opacity hover:opacity-90
                 disabled:opacity-50 disabled:cursor-not-allowed
               "

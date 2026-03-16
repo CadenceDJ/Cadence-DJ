@@ -1,12 +1,14 @@
 /** Central site configuration — edit content here, not scattered across pages */
 
 export const siteConfig = {
+  appVersion: "0.8.3",
+  minAppVersion: "0.8.2",
   name: "Cadence",
   tagline: "Your Music Library, Perfected.",
   description:
     "The DJ library manager that actually understands how you work. Organize, enrich, and sync your rekordbox and Serato libraries.",
   url: "https://cadencedj.com",
-  ogImage: "/og-default.png",
+  ogImage: "https://cadencedj.com/og-default.png",
   creator: "Cadence",
   keywords: [
     "DJ library management",
@@ -16,9 +18,10 @@ export const siteConfig = {
     "DJ file consolidation",
     "Camelot key colors",
     "DJ metadata cleanup",
-    "macOS DJ app",
+    "DJ desktop app",
   ],
   links: {
+    download: "/download",
     waitlist: "/waitlist",
     product: "/product",
     howItWorks: "/how-it-works",
@@ -35,7 +38,8 @@ export const siteConfig = {
     sr: "#0a84ff",
     /** Cadence brand gradient — matches globals.css tokens */
     gradientStart: "#E8A93E",
-    gradientMid: "#D85C74",
+    gradientMidRose: "#D85C74",
+    gradientMidOrchid: "#C47AAC",
     gradientEnd: "#6656B2",
   },
 } as const;
@@ -138,15 +142,15 @@ export const faqs = [
   },
   {
     q: "Is Cadence free?",
-    a: "Cadence offers a free tier for core library browsing and health checks. Advanced features like duplicate removal and file consolidation are available on Pro ($69/yr) and Max ($119/yr) plans. See the pricing page for details.",
+    a: "Cadence is currently in invite-only beta, and all features are free for beta users — no credit card required. After beta, there will be a free tier for core browsing and health checks, plus paid Pro and Max plans for advanced features. Request access or join the waitlist to get started.",
   },
   {
     q: "What makes Cadence different from other DJ tools?",
-    a: "Most library tools treat your collection like a spreadsheet — Cadence treats it like a patient. It's a native macOS app built safety-first: every destructive action requires confirmation, includes automatic backups, and can be undone. No cloud syncing, no format conversion rabbit holes — just a clean, focused toolkit for keeping your library healthy.",
+    a: "Most library tools treat your collection like a spreadsheet — Cadence treats it like a patient. It's a native app built safety-first: every destructive action requires confirmation, includes automatic backups, and can be undone. No cloud syncing, no format conversion rabbit holes — just a clean, focused toolkit for keeping your library healthy.",
   },
   {
-    q: "Does Cadence work on Windows?",
-    a: "Cadence is currently macOS-only. Windows support may come in the future based on demand.",
+    q: "What platforms does Cadence support?",
+    a: "Cadence is a native desktop app. macOS is supported first, with Windows on the roadmap. Join the waitlist to be notified when your platform is ready.",
   },
   {
     q: "Will Cadence mess up my cue points or beat grids?",

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import GlassCard from "@/components/GlassCard";
+import { timeAgo } from "@/lib/utils";
 
 interface WebhookEvent {
   id: string;
@@ -24,7 +25,7 @@ const PAGE_SIZE = 50;
 const statusStyles: Record<string, string> = {
   processed: "bg-accent-green/10 text-accent-green",
   failed: "bg-accent-red/10 text-accent-red",
-  ignored: "bg-bg-glass text-text-3",
+  ignored: "bg-bg-hover text-text-3",
 };
 
 export default function AdminWebhooksPage() {
@@ -54,46 +55,57 @@ export default function AdminWebhooksPage() {
 
   const totalPages = data ? Math.ceil(data.stats.total / PAGE_SIZE) : 0;
 
+  const filterOptions: { value: string | null; label: string }[] = [
+    { value: null, label: "All" },
+    { value: "processed", label: "Processed" },
+    { value: "failed", label: "Failed" },
+    { value: "ignored", label: "Ignored" },
+  ];
+
   return (
     <div className="space-y-6">
+      {/* Page header */}
       <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-[var(--text-3)] mb-2">
-          Admin
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+          Integrations
         </p>
-        <h1 className="text-3xl font-bold tracking-tight">Stripe Webhooks</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Stripe Webhooks</h1>
+        <p className="mt-1 text-[13px] text-text-3">
+          Incoming webhook events and processing status
+        </p>
       </div>
 
       {/* Stats */}
       {data && (
-        <div className="grid grid-cols-3 gap-4">
-          <GlassCard>
-            <p className="text-xs font-medium text-text-3 uppercase tracking-wider">Total</p>
-            <p className="text-2xl font-bold text-text-1 mt-1">{data.stats.total}</p>
-          </GlassCard>
-          <GlassCard>
-            <p className="text-xs font-medium text-text-3 uppercase tracking-wider">Processed</p>
-            <p className="text-2xl font-bold text-accent-green mt-1">{data.stats.processed}</p>
-          </GlassCard>
-          <GlassCard>
-            <p className="text-xs font-medium text-text-3 uppercase tracking-wider">Failed</p>
-            <p className="text-2xl font-bold text-accent-red mt-1">{data.stats.failed}</p>
-          </GlassCard>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="rounded-xl border border-border-default bg-bg-elevated p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-text-3">Total</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-text-1">{data.stats.total}</p>
+          </div>
+          <div className="rounded-xl border border-border-default bg-bg-elevated p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-text-3">Processed</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-accent-green">{data.stats.processed}</p>
+          </div>
+          <div className="rounded-xl border border-border-default bg-bg-elevated p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-text-3">Failed</p>
+            <p className="mt-1.5 text-2xl font-bold tabular-nums text-accent-red">{data.stats.failed}</p>
+          </div>
         </div>
       )}
 
-      {/* Filter tabs */}
-      <div className="flex gap-2">
-        {[null, "processed", "failed", "ignored"].map((f) => (
+      {/* Segmented filter */}
+      <div className="inline-flex rounded-xl border border-border-default bg-bg-surface p-1">
+        {filterOptions.map((opt) => (
           <button
-            key={f ?? "all"}
-            onClick={() => { setStatusFilter(f); setPage(0); }}
-            className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-              statusFilter === f
+            key={opt.value ?? "all"}
+            onClick={() => { setStatusFilter(opt.value); setPage(0); }}
+            className={`rounded-lg px-4 py-1.5 text-[11px] font-medium transition-colors ${
+              statusFilter === opt.value
                 ? "bg-accent-pink/10 text-accent-pink"
-                : "text-text-3 hover:text-text-1 hover:bg-bg-glass-hover"
+                : "text-text-3 hover:text-text-1"
             }`}
           >
-            {f ? f.charAt(0).toUpperCase() + f.slice(1) : "All"}
+            {opt.label}
           </button>
         ))}
       </div>
@@ -101,26 +113,26 @@ export default function AdminWebhooksPage() {
       {/* Table */}
       <GlassCard className="overflow-hidden !p-0">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full">
             <thead>
-              <tr className="border-b border-border-glass text-left">
-                <th className="px-4 py-3 font-medium text-text-3">When</th>
-                <th className="px-4 py-3 font-medium text-text-3">Type</th>
-                <th className="px-4 py-3 font-medium text-text-3">Status</th>
-                <th className="px-4 py-3 font-medium text-text-3">Event ID</th>
-                <th className="px-4 py-3 font-medium text-text-3">Error</th>
+              <tr className="border-b border-border-default text-left">
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">When</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Type</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Status</th>
+                <th className="hidden px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3 md:table-cell">Event ID</th>
+                <th className="hidden px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3 lg:table-cell">Error</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-text-3">
-                    Loading...
+                  <td colSpan={5} className="px-4 py-12 text-center">
+                    <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-border-default border-t-accent-pink" />
                   </td>
                 </tr>
               ) : data?.events.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-text-3">
+                  <td colSpan={5} className="px-4 py-12 text-center text-[13px] text-text-3">
                     No webhook events recorded yet.
                   </td>
                 </tr>
@@ -128,28 +140,32 @@ export default function AdminWebhooksPage() {
                 data?.events.map((e) => (
                   <tr
                     key={e.id}
-                    className="border-b border-border-glass transition-colors hover:bg-bg-glass-hover"
+                    className="border-b border-border-default transition-colors hover:bg-bg-hover"
                   >
-                    <td className="px-4 py-3 text-text-3 whitespace-nowrap">
-                      {new Date(e.createdAt).toLocaleString()}
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <span className="text-[11px] text-text-3" title={new Date(e.createdAt).toLocaleString()}>
+                        {timeAgo(e.createdAt)}
+                      </span>
                     </td>
-                    <td className="px-4 py-3 text-text-1 font-mono text-xs">
-                      {e.type}
+                    <td className="px-4 py-3">
+                      <span className="font-mono text-[11px] text-text-1">{e.type}</span>
                     </td>
                     <td className="px-4 py-3">
                       <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium capitalize ${
+                        className={`inline-flex rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase ${
                           statusStyles[e.status] ?? ""
                         }`}
                       >
                         {e.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-text-3 font-mono text-xs truncate max-w-[180px]">
-                      {e.stripeEventId}
+                    <td className="hidden max-w-[180px] truncate px-4 py-3 md:table-cell">
+                      <span className="font-mono text-[11px] text-text-3">{e.stripeEventId}</span>
                     </td>
-                    <td className="px-4 py-3 text-accent-red text-xs truncate max-w-[200px]">
-                      {e.error || "—"}
+                    <td className="hidden max-w-[200px] truncate px-4 py-3 lg:table-cell">
+                      <span className="text-[11px] text-accent-red">
+                        {e.error || "—"}
+                      </span>
                     </td>
                   </tr>
                 ))
@@ -165,17 +181,17 @@ export default function AdminWebhooksPage() {
           <button
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-glass-hover disabled:opacity-30"
+            className="rounded-md border border-border-default px-3 py-1 text-[11px] text-text-2 transition-colors hover:bg-bg-hover disabled:opacity-40"
           >
             Previous
           </button>
-          <span className="text-sm text-text-3">
+          <span className="text-[11px] text-text-3">
             Page {page + 1} of {totalPages}
           </span>
           <button
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-glass-hover disabled:opacity-30"
+            className="rounded-md border border-border-default px-3 py-1 text-[11px] text-text-2 transition-colors hover:bg-bg-hover disabled:opacity-40"
           >
             Next
           </button>

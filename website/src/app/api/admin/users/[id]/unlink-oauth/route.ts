@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
-import { users, oauthAccounts } from "@/lib/db/schema";
+import { users, oauthAccounts, adminCredits } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { randomUUID } from "crypto";
 
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { error } = await requireAdmin(req);
+    const { session, error } = await requireAdmin(req);
     if (error) return error;
 
     const { id } = await params;
@@ -49,6 +50,16 @@ export async function POST(
     }
 
     await db.delete(oauthAccounts).where(eq(oauthAccounts.id, oauthAccountId));
+
+    // Audit log
+    await db.insert(adminCredits).values({
+      id: randomUUID(),
+      userId: id,
+      adminEmail: session.email,
+      action: "unlink_oauth",
+      note: `Unlinked ${oauth.provider} account`,
+      createdAt: new Date(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

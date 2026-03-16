@@ -48,7 +48,7 @@ export type TransferResult =
   | { ok: true; deviceId: string; seat: SeatInfo }
   | {
       ok: false;
-      error: "no_active_subscription" | "transfer_limit_reached";
+      error: "no_active_subscription" | "transfer_limit_reached" | "device_not_owned";
       transfersRemaining: number;
     };
 
@@ -328,6 +328,11 @@ export async function transferDevice(
   const transfersUsed = await getTransfersInWindow(sub.id);
   if (transfersUsed >= TRANSFER_LIMIT) {
     return { ok: false, error: "transfer_limit_reached", transfersRemaining: 0 };
+  }
+
+  // Verify the device being replaced belongs to this user
+  if (sub.activeDeviceId !== replaceDeviceId && sub.activeDeviceId2 !== replaceDeviceId) {
+    return { ok: false, error: "device_not_owned", transfersRemaining: Math.max(0, TRANSFER_LIMIT - transfersUsed) };
   }
 
   const device = await ensureDevice(userId, fingerprint, name);

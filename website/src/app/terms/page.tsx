@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
+import { CONTACT_EMAIL } from "@/lib/schema";
 import Section from "@/components/Section";
 
 export const metadata: Metadata = {
   title: "Terms of Service — Cadence",
   description:
     "Terms of Service for Cadence, the macOS DJ library management app.",
-  alternates: { canonical: "https://cadencedj.com/terms" },
+  alternates: { canonical: `${siteConfig.url}/terms` },
 };
 
 export default function TermsPage() {
   return (
     <Section
+      as="h1"
       eyebrow="Legal"
       title="Terms of Service"
       subtitle="Last updated: March 2026"
@@ -389,10 +392,10 @@ export default function TermsPage() {
           <p>
             Questions about these Terms? Reach out at{" "}
             <a
-              href="mailto:hello@cadencedj.com"
+              href={`mailto:${CONTACT_EMAIL}`}
               className="text-accent-pink underline underline-offset-4 transition-colors hover:text-text-1"
             >
-              hello@cadencedj.com
+              {CONTACT_EMAIL}
             </a>
             .
           </p>

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
+import { CONTACT_EMAIL } from "@/lib/schema";
 import Link from "next/link";
 import Section from "@/components/Section";
 import GlassCard from "@/components/GlassCard";
@@ -9,7 +11,7 @@ export const metadata: Metadata = {
   title: "Support",
   description:
     "Get help with Cadence. Find answers, browse guides, or submit a support ticket. We respond within one business day.",
-  alternates: { canonical: "https://cadencedj.com/support" },
+  alternates: { canonical: `${siteConfig.url}/support` },
 };
 
 /* ── Quick help topics ──────────────────────────────────── */
@@ -110,7 +112,7 @@ const supportFaqs = [
   },
   {
     q: "I've reached my device transfer limit. What now?",
-    a: "Transfer limits reset on a rolling 365-day window. If you need an emergency transfer — for example, after a hardware failure — contact support at support@cadencedj.com and we'll sort it out.",
+    a: `Transfer limits reset on a rolling 365-day window. If you need an emergency transfer — for example, after a hardware failure — contact support at ${CONTACT_EMAIL} and we'll sort it out.`,
   },
   {
     q: "How do I cancel my subscription?",
@@ -118,7 +120,7 @@ const supportFaqs = [
   },
   {
     q: "Can I get a refund?",
-    a: "We offer refunds within 7 days of purchase if Cadence doesn't work as described. Contact support@cadencedj.com with your order details.",
+    a: `We offer refunds within 7 days of purchase if Cadence doesn't work as described. Contact ${CONTACT_EMAIL} with your order details.`,
   },
   {
     q: "I forgot my password. How do I reset it?",
@@ -138,21 +140,39 @@ const supportFaqs = [
   },
   {
     q: "I still need help. How do I contact you?",
-    a: "Use the contact form below to open a support ticket. You can also email support@cadencedj.com directly. We aim to respond within one business day.",
+    a: `Use the contact form below to open a support ticket. You can also email ${CONTACT_EMAIL} directly. We aim to respond within one business day.`,
   },
 ] as const;
 
 /* ── Page ───────────────────────────────────────────────── */
 
+const faqJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: supportFaqs.map((faq) => ({
+    "@type": "Question",
+    name: faq.q,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: faq.a,
+    },
+  })),
+};
+
 export default function SupportPage() {
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
       {/* Hero */}
       <Section
+        as="h1"
         eyebrow="Support"
         title="How can we help?"
         subtitle="Find answers to common questions, browse topic guides, or send us a message. We usually respond within one business day."
-        className="pt-16 pb-2 [&>div]:mb-4"
+        className="pt-8 pb-2 [&>div]:mb-4"
       />
 
       {/* Quick Help */}
@@ -205,10 +225,10 @@ export default function SupportPage() {
         <p className="text-sm text-text-3">
           Can&apos;t find what you need? Email us directly at{" "}
           <a
-            href="mailto:support@cadencedj.com"
+            href={`mailto:${CONTACT_EMAIL}`}
             className="text-accent-pink transition-colors hover:text-accent-orange"
           >
-            support@cadencedj.com
+            {CONTACT_EMAIL}
           </a>
         </p>
       </section>

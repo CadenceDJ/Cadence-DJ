@@ -16,8 +16,15 @@ export async function GET(req: NextRequest) {
   // Only allow Google profile image domains
   try {
     const parsed = new URL(url);
-    if (!parsed.hostname.endsWith("googleusercontent.com")) {
+    if (
+      parsed.hostname !== "googleusercontent.com" &&
+      !parsed.hostname.endsWith(".googleusercontent.com")
+    ) {
       return NextResponse.json({ error: "Unsupported domain" }, { status: 400 });
+    }
+    // Reject credentials in URL (SSRF bypass vector)
+    if (parsed.username || parsed.password) {
+      return NextResponse.json({ error: "Invalid URL" }, { status: 400 });
     }
   } catch {
     return NextResponse.json({ error: "Invalid URL" }, { status: 400 });

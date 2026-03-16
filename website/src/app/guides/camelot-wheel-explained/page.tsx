@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   description:
     "Understand the Camelot wheel system for harmonic mixing. Learn key notation, compatible keys, energy changes, and how to use Camelot in your DJ sets.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/camelot-wheel-explained",
+    canonical: `${siteConfig.url}/guides/camelot-wheel-explained`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("Camelot Wheel Explained for DJs (With Practical Mixing Tips)")}&subtitle=${encodeURIComponent("Understand the Camelot wheel system for harmonic mixing. Learn key notation, compatible keys, energy changes, and how to use Camelot in your DJ sets.")}&type=guide`,
+    ],
   },
 };
 
@@ -47,19 +53,19 @@ export default function CamelotWheelExplained() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "Camelot Wheel Explained",
-                  item: "https://cadencedj.com/guides/camelot-wheel-explained",
+                  item: `${siteConfig.url}/guides/camelot-wheel-explained`,
                 },
               ],
             },
@@ -80,7 +86,7 @@ export default function CamelotWheelExplained() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -165,7 +171,7 @@ export default function CamelotWheelExplained() {
           <p className="text-text-2 leading-relaxed">
             Here are some common key mappings to help you recognize the system:
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 text-sm text-text-2">
             <div className="grid grid-cols-2 gap-2">
               <span>1A = A-flat minor</span>
               <span>1B = B major</span>
@@ -362,19 +368,19 @@ export default function CamelotWheelExplained() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/clean-duplicate-tracks-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Clean Duplicate Tracks in rekordbox
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ Metadata Cleanup
             </Link>
             <Link
               href="/guides/rekordbox-vs-serato-library-management"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               rekordbox vs Serato: Library Management
             </Link>

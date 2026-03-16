@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   description:
     "Learn how to organize Serato crates for any size collection. Practical workflow tips for DJs who want clean, scalable crate structures.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/serato-crate-organization",
+    canonical: `${siteConfig.url}/guides/serato-crate-organization`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("Serato Crate Organization: A Workflow That Scales")}&subtitle=${encodeURIComponent("Practical workflow tips for DJs who want clean, scalable crate structures.")}&type=guide`,
+    ],
   },
 };
 
@@ -47,19 +53,19 @@ export default function SeratoCrateOrganization() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "Serato Crate Organization",
-                  item: "https://cadencedj.com/guides/serato-crate-organization",
+                  item: `${siteConfig.url}/guides/serato-crate-organization`,
                 },
               ],
             },
@@ -80,7 +86,7 @@ export default function SeratoCrateOrganization() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -193,7 +199,7 @@ export default function SeratoCrateOrganization() {
             top-level crate, create subcrates that narrow the scope. For a
             genre-based system, this might look like:
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>House/</p>
             <p className="pl-4">Deep House/</p>
             <p className="pl-4">Tech House/</p>
@@ -346,19 +352,19 @@ export default function SeratoCrateOrganization() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/best-dj-library-folder-structure"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Best DJ Library Folder Structure
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ Metadata Cleanup
             </Link>
             <Link
               href="/guides/rekordbox-vs-serato-library-management"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               rekordbox vs Serato: Library Management
             </Link>

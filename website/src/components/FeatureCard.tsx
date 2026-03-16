@@ -1,12 +1,5 @@
 import Link from "next/link";
 
-/* ═══════════════════════════════════════════════════════
-   FeatureCard — feature grid card
-   Glass card with icon, title, accent tagline,
-   description, and link to /product#slug.
-   ═══════════════════════════════════════════════════════ */
-
-/** Inline SVG icons keyed by name from site-config features */
 const icons: Record<string, React.ReactNode> = {
   layers: (
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -72,24 +65,17 @@ export default function FeatureCard({
     <Link
       href={`/product#${slug}`}
       className={`
-        group glass-panel gradient-border
-        flex flex-col gap-4 rounded-2xl p-6
-        transition-all duration-500 ease-[cubic-bezier(0.23,1,0.32,1)]
-        hover:-translate-y-1.5 hover:scale-[1.02]
-        hover:shadow-xl hover:shadow-accent-pink/8
-        hover:border-border-glass-strong
+        group rounded-xl border border-border-default
+        flex flex-col gap-4 p-6
+        bg-bg-elevated
+        transition-all duration-200
+        hover:-translate-y-0.5
+        hover:border-border-hover hover:bg-bg-hover
         active:scale-[0.98] active:duration-100
         ${className}
       `}
     >
-      {/* ── Icon ───────────────────────────────────── */}
-      <div
-        className="
-          flex h-10 w-10 items-center justify-center
-          rounded-xl bg-bg-glass text-accent-pink
-          transition-colors group-hover:bg-bg-glass-hover
-        "
-      >
+      <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-pink/10 text-accent-pink">
         {icons[icon] ?? (
           <span className="text-xs font-bold uppercase text-text-3">
             {icon.slice(0, 2)}
@@ -97,22 +83,12 @@ export default function FeatureCard({
         )}
       </div>
 
-      {/* ── Title ──────────────────────────────────── */}
       <h3 className="text-lg font-semibold text-text-1">{title}</h3>
-
-      {/* ── Tagline ────────────────────────────────── */}
       <p className="text-sm font-medium text-accent-pink">{tagline}</p>
-
-      {/* ── Description ────────────────────────────── */}
       <p className="text-sm leading-relaxed text-text-2">{description}</p>
 
-      {/* ── Arrow hint ─────────────────────────────── */}
       <span
-        className="
-          mt-auto inline-flex items-center gap-1
-          text-xs font-medium text-text-3
-          transition-colors group-hover:text-accent-pink
-        "
+        className="mt-auto inline-flex items-center gap-1 text-xs font-medium text-text-3 transition-colors group-hover:text-accent-pink"
         aria-hidden="true"
       >
         Learn more

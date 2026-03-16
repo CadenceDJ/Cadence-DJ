@@ -1,0 +1,21 @@
+{
+  "name": "Cadence — DJ Library Management",
+  "short_name": "Cadence",
+  "description": "The DJ library manager that actually understands how you work. Organize, enrich, and sync your rekordbox and Serato libraries.",
+  "start_url": "/",
+  "display": "standalone",
+  "theme_color": "#07070d",
+  "background_color": "#07070d",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -10,7 +11,12 @@ export const metadata: Metadata = {
   description:
     "Step-by-step guide to finding and safely removing duplicate tracks in rekordbox. Learn the safe way to deduplicate your DJ library on macOS.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/clean-duplicate-tracks-rekordbox",
+    canonical: `${siteConfig.url}/guides/clean-duplicate-tracks-rekordbox`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("How to Clean Up Duplicate Tracks in rekordbox (Without Breaking Your Library)")}&subtitle=${encodeURIComponent("Step-by-step guide to finding and safely removing duplicate tracks in rekordbox.")}&type=guide`,
+    ],
   },
 };
 
@@ -33,7 +39,7 @@ const faqItems = [
   },
 ];
 
-export default function CleanDuplicateTracksRekordbox() {
+export default function CleanDuplicateTracksrekordbox() {
   return (
     <>
       <script
@@ -48,19 +54,19 @@ export default function CleanDuplicateTracksRekordbox() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "Clean Duplicate Tracks in rekordbox",
-                  item: "https://cadencedj.com/guides/clean-duplicate-tracks-rekordbox",
+                  item: `${siteConfig.url}/guides/clean-duplicate-tracks-rekordbox`,
                 },
               ],
             },
@@ -87,7 +93,7 @@ export default function CleanDuplicateTracksRekordbox() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -168,7 +174,7 @@ export default function CleanDuplicateTracksRekordbox() {
           </h2>
           <p className="text-text-2 leading-relaxed">
             Before touching anything, back up your rekordbox library. Navigate to{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Library/Pioneer/rekordbox
             </code>{" "}
             on macOS. Copy the entire folder to an external drive or a backup
@@ -178,7 +184,7 @@ export default function CleanDuplicateTracksRekordbox() {
           </p>
           <p className="text-text-2 leading-relaxed">
             rekordbox 6+ uses an SQLite database (
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               master.db
             </code>
             ), which means a simple file copy is all you need. You can also use
@@ -210,11 +216,11 @@ export default function CleanDuplicateTracksRekordbox() {
           <p className="text-text-2 leading-relaxed">
             The limitation of this approach is obvious: it only catches exact
             title matches. If one copy is named{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               Track Name (Original Mix).mp3
             </code>{" "}
             and another is{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               Track_Name_Original_Mix.mp3
             </code>
             , sorting by title won&rsquo;t group them together.
@@ -345,19 +351,19 @@ export default function CleanDuplicateTracksRekordbox() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/best-dj-library-folder-structure"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Best DJ Library Folder Structure
             </Link>
             <Link
               href="/guides/fix-missing-files-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Fix Missing Files in rekordbox
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ Metadata Cleanup
             </Link>
@@ -371,7 +377,7 @@ export default function CleanDuplicateTracksRekordbox() {
           </p>
           <p className="mt-2 text-sm text-text-2">
             Cadence finds duplicates across rekordbox and Serato — safely, with
-            full undo support.
+            full preview and automatic backups.
           </p>
           <div className="mt-4">
             <Button href="/waitlist" variant="primary" size="lg">

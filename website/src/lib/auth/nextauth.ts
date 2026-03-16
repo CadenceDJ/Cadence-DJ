@@ -1,13 +1,15 @@
 /**
  * NextAuth.js v5 configuration.
- * Providers: Credentials (email + password), Google.
+ * Providers: Credentials (email + password), Google, Apple.
  *
  * Env vars needed for OAuth:
  *   AUTH_GOOGLE_ID / AUTH_GOOGLE_SECRET
+ *   AUTH_APPLE_ID / AUTH_APPLE_SECRET (Apple Sign In)
  */
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
+import Apple from "next-auth/providers/apple";
 import { db } from "@/lib/db";
 import { users, oauthAccounts } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -61,6 +63,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           Google({
             clientId: process.env.AUTH_GOOGLE_ID,
             clientSecret: process.env.AUTH_GOOGLE_SECRET ?? "",
+          }),
+        ]
+      : []),
+    ...(process.env.AUTH_APPLE_ID
+      ? [
+          Apple({
+            clientId: process.env.AUTH_APPLE_ID,
+            clientSecret: process.env.AUTH_APPLE_SECRET!,
           }),
         ]
       : []),

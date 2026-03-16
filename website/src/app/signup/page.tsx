@@ -1,11 +1,12 @@
 "use client";
 
-import { Suspense, useState, useCallback } from "react";
+import { Suspense, useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { signIn } from "next-auth/react";
 import CadenceLogo from "@/components/CadenceLogo";
-import Turnstile from "@/components/Turnstile";
+import Turnstile, { type TurnstileHandle } from "@/components/Turnstile";
+import { detectCountryFromLocale } from "@/lib/countries";
 
 export default function SignupPage() {
   return (
@@ -18,17 +19,36 @@ export default function SignupPage() {
 function SignupForm() {
   const searchParams = useSearchParams();
   const isDesktop = searchParams.get("client") === "cadence-desktop";
+  const inviteToken = searchParams.get("invite");
+  const prefilledEmail = searchParams.get("email");
 
-  const [name, setName] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [phone, setPhone] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(prefilledEmail || "");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [marketingOptIn, setMarketingOptIn] = useState(false);
+  const [betaInterest, setBetaInterest] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
+  const [country, setCountry] = useState("");
+  const turnstileRef = useRef<TurnstileHandle>(null);
   const handleTurnstile = useCallback((token: string) => setTurnstileToken(token), []);
+
+  /** Reset Turnstile so the next submission gets a fresh single-use token. */
+  function resetCaptcha() {
+    setTurnstileToken("");
+    turnstileRef.current?.reset();
+  }
+
+  // Auto-detect country from browser locale on first load
+  useEffect(() => {
+    const detected = detectCountryFromLocale();
+    if (detected) setCountry(detected);
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -40,13 +60,25 @@ function SignupForm() {
       const res = await fetch("/api/auth/signup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password, name, phone: phone || undefined, marketingOptIn, turnstileToken }),
+        body: JSON.stringify({
+          email,
+          password,
+          firstName: firstName || undefined,
+          lastName: lastName || undefined,
+          phone: phone || undefined,
+          country: country || undefined,
+          marketingOptIn,
+          betaInterest,
+          turnstileToken,
+          inviteToken: inviteToken || undefined,
+        }),
       });
 
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Sign up failed");
         setLoading(false);
+        resetCaptcha();
         return;
       }
 
@@ -57,43 +89,67 @@ function SignupForm() {
     } catch {
       setError("Something went wrong. Please try again.");
       setLoading(false);
+      resetCaptcha();
     }
   }
 
   return (
-    <div className="page-transition flex min-h-[calc(100vh-80px)] items-center justify-center px-4 py-16">
-      <div className="glass-panel gradient-border w-full max-w-md p-8">
+    <div className="auth-bg page-transition flex min-h-[calc(100vh-80px)] items-center justify-center px-4 py-16">
+      <div className="rounded-2xl border border-border-default bg-bg-elevated shadow-[0_8px_32px_rgba(0,0,0,0.3)] w-full max-w-md p-8 sm:p-10">
         {/* Logo + title */}
-        <div className="mb-8 flex flex-col items-center gap-3">
-          <CadenceLogo size={36} />
+        <div className="mb-8 flex flex-col items-center gap-4">
+          <CadenceLogo size={40} />
           <h1 className="gradient-text text-2xl font-bold tracking-tight">
             Create your account
           </h1>
           <p className="text-center text-sm text-text-2">
-            Get started with Cadence for free
+            Sign up to request beta access
           </p>
         </div>
 
         {/* Form */}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <div>
-            <label htmlFor="name" className="mb-1.5 block text-sm font-medium text-text-2">
-              Name <span className="text-text-3">(optional)</span>
-            </label>
-            <input
-              id="name"
-              type="text"
-              autoComplete="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="
-                w-full rounded-lg border border-border-glass-strong
-                bg-bg-glass px-4 py-2.5 text-sm text-text-1
-                placeholder:text-text-3
-                transition-colors focus:border-accent-pink focus:outline-none
-              "
-              placeholder="DJ Name"
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="firstName" className="mb-1.5 block text-sm font-medium text-text-2">
+                First Name <span className="text-text-3">(optional)</span>
+              </label>
+              <input
+                id="firstName"
+                type="text"
+                autoComplete="given-name"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                maxLength={50}
+                className="
+                  w-full rounded-lg border border-border-default
+                  bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1
+                  placeholder:text-text-3
+                  transition-colors focus:border-accent-pink focus:outline-none
+                "
+                placeholder="First"
+              />
+            </div>
+            <div>
+              <label htmlFor="lastName" className="mb-1.5 block text-sm font-medium text-text-2">
+                Last Name <span className="text-text-3">(optional)</span>
+              </label>
+              <input
+                id="lastName"
+                type="text"
+                autoComplete="family-name"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                maxLength={50}
+                className="
+                  w-full rounded-lg border border-border-default
+                  bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1
+                  placeholder:text-text-3
+                  transition-colors focus:border-accent-pink focus:outline-none
+                "
+                placeholder="Last"
+              />
+            </div>
           </div>
 
           <div>
@@ -106,9 +162,10 @@ function SignupForm() {
               autoComplete="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
+              maxLength={30}
               className="
-                w-full rounded-lg border border-border-glass-strong
-                bg-bg-glass px-4 py-2.5 text-sm text-text-1
+                w-full rounded-lg border border-border-default
+                bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1
                 placeholder:text-text-3
                 transition-colors focus:border-accent-pink focus:outline-none
               "
@@ -127,9 +184,10 @@ function SignupForm() {
               autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              maxLength={128}
               className="
-                w-full rounded-lg border border-border-glass-strong
-                bg-bg-glass px-4 py-2.5 text-sm text-text-1
+                w-full rounded-lg border border-border-default
+                bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1
                 placeholder:text-text-3
                 transition-colors focus:border-accent-pink focus:outline-none
               "
@@ -141,22 +199,43 @@ function SignupForm() {
             <label htmlFor="password" className="mb-1.5 block text-sm font-medium text-text-2">
               Password
             </label>
-            <input
-              id="password"
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="
-                w-full rounded-lg border border-border-glass-strong
-                bg-bg-glass px-4 py-2.5 text-sm text-text-1
-                placeholder:text-text-3
-                transition-colors focus:border-accent-pink focus:outline-none
-              "
-              placeholder="At least 8 characters"
-            />
+            <div className="relative">
+              <input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                maxLength={128}
+                className="
+                  w-full rounded-lg border border-border-default
+                  bg-[var(--bg-surface)] px-4 py-2.5 pr-10 text-sm text-text-1
+                  placeholder:text-text-3
+                  transition-colors focus:border-accent-pink focus:outline-none
+                "
+                placeholder="At least 8 characters"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-3 transition-colors hover:text-text-1"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/>
+                    <line x1="1" y1="1" x2="23" y2="23"/>
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/>
+                    <circle cx="12" cy="12" r="3"/>
+                  </svg>
+                )}
+              </button>
+            </div>
           </div>
 
           {/* Checkboxes */}
@@ -167,8 +246,8 @@ function SignupForm() {
                 checked={acceptedTerms}
                 onChange={(e) => setAcceptedTerms(e.target.checked)}
                 className="
-                  mt-0.5 h-4 w-4 rounded border-border-glass-strong
-                  bg-bg-glass text-accent-pink
+                  mt-0.5 h-4 w-4 rounded border-border-default
+                  bg-[var(--bg-surface)] text-accent-pink
                   focus:ring-accent-pink focus:ring-offset-0
                   accent-[var(--accent-pink)]
                 "
@@ -191,8 +270,8 @@ function SignupForm() {
                 checked={marketingOptIn}
                 onChange={(e) => setMarketingOptIn(e.target.checked)}
                 className="
-                  mt-0.5 h-4 w-4 rounded border-border-glass-strong
-                  bg-bg-glass text-accent-pink
+                  mt-0.5 h-4 w-4 rounded border-border-default
+                  bg-[var(--bg-surface)] text-accent-pink
                   focus:ring-accent-pink focus:ring-offset-0
                   accent-[var(--accent-pink)]
                 "
@@ -201,9 +280,28 @@ function SignupForm() {
                 I&apos;d like to receive marketing emails &amp; SMS about product updates, tips, and offers
               </span>
             </label>
+
+            {!inviteToken && (
+              <label className="flex items-start gap-3 cursor-pointer group">
+                <input
+                  type="checkbox"
+                  checked={betaInterest}
+                  onChange={(e) => setBetaInterest(e.target.checked)}
+                  className="
+                    mt-0.5 h-4 w-4 rounded border-border-default
+                    bg-[var(--bg-surface)] text-accent-pink
+                    focus:ring-accent-pink focus:ring-offset-0
+                    accent-[var(--accent-pink)]
+                  "
+                />
+                <span className="text-xs text-text-3 leading-relaxed">
+                  I&apos;d like to be considered for the Cadence beta
+                </span>
+              </label>
+            )}
           </div>
 
-          <Turnstile onVerify={handleTurnstile} className="flex justify-center" />
+          <Turnstile ref={turnstileRef} onVerify={handleTurnstile} className="flex justify-center" />
 
           {error && (
             <p className="rounded-lg bg-accent-red/10 px-3 py-2 text-sm text-accent-red">
@@ -215,10 +313,10 @@ function SignupForm() {
             type="submit"
             disabled={loading || !acceptedTerms}
             className="
-              mt-2 rounded-full py-2.5 text-sm font-semibold text-white
-              bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
-              shadow-lg shadow-accent-pink/20
-              transition-opacity hover:opacity-90
+              mt-2 rounded-[10px] py-2.5 text-sm font-semibold text-white
+              btn-gradient
+              shadow-[0_4px_16px_rgba(216,92,116,0.25),0_2px_4px_rgba(232,169,62,0.15)]
+              transition-all
               disabled:opacity-50 disabled:cursor-not-allowed
             "
           >
@@ -228,20 +326,36 @@ function SignupForm() {
 
         {/* OAuth divider + buttons */}
         <div className="mt-6 flex items-center gap-3">
-          <div className="h-px flex-1 bg-border-glass" />
+          <div className="h-px flex-1 bg-border-default" />
           <span className="text-xs text-text-3">or sign up with</span>
-          <div className="h-px flex-1 bg-border-glass" />
+          <div className="h-px flex-1 bg-border-default" />
         </div>
 
         <div className="mt-4 flex flex-col gap-3">
           <button
             type="button"
+            onClick={() => signIn("apple", { callbackUrl: isDesktop ? "/login?client=cadence-desktop" : "/account" })}
+            className="
+              flex items-center justify-center gap-3 rounded-[10px] py-2.5
+              bg-white text-black
+              text-sm font-medium
+              transition-all hover:bg-white/90
+            "
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+              <path d="M17.05 20.28c-.98.95-2.05.88-3.08.4-1.09-.5-2.08-.48-3.24 0-1.44.62-2.2.44-3.06-.4C2.79 15.25 3.51 7.59 9.05 7.31c1.35.07 2.29.74 3.08.8 1.18-.24 2.31-.93 3.57-.84 1.51.12 2.65.72 3.4 1.8-3.12 1.87-2.38 5.98.48 7.13-.57 1.5-1.31 2.99-2.54 4.09zM12.03 7.25c-.15-2.23 1.66-4.07 3.74-4.25.29 2.58-2.34 4.5-3.74 4.25z" fill="currentColor"/>
+            </svg>
+            Continue with Apple
+          </button>
+
+          <button
+            type="button"
             onClick={() => signIn("google", { callbackUrl: isDesktop ? "/login?client=cadence-desktop" : "/account" })}
             className="
-              flex items-center justify-center gap-3 rounded-full py-2.5
-              border border-border-glass-strong bg-bg-glass
+              flex items-center justify-center gap-3 rounded-[10px] py-2.5
+              border border-border-default bg-bg-elevated
               text-sm font-medium text-text-1
-              transition-colors hover:bg-bg-glass-hover
+              transition-all hover:bg-bg-hover
             "
           >
             <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
@@ -252,7 +366,6 @@ function SignupForm() {
             </svg>
             Continue with Google
           </button>
-
         </div>
 
         {/* Footer link */}

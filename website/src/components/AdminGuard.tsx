@@ -23,7 +23,7 @@ export default function AdminGuard({ children }: { children: ReactNode }) {
   if (status === "loading" || adminStatus === "loading") {
     return (
       <div className="flex items-center justify-center py-32">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border-glass-strong border-t-accent-pink" />
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-border-default border-t-accent-pink" />
       </div>
     );
   }
@@ -35,7 +35,7 @@ export default function AdminGuard({ children }: { children: ReactNode }) {
         <p className="mt-2 text-sm text-text-3">You don&apos;t have permission to view this page.</p>
         <button
           onClick={() => router.push("/")}
-          className="mt-6 rounded-full bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple px-6 py-2 text-sm font-semibold text-white"
+          className="mt-6 rounded-full bg-accent-pink px-6 py-2 text-sm font-semibold text-white"
         >
           Go Home
         </button>

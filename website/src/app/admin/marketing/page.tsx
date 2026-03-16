@@ -93,26 +93,26 @@ export default function AdminMarketingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[var(--text-3)] mb-2">
             Admin
           </p>
-          <h1 className="text-3xl font-bold tracking-tight">Marketing List</h1>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Marketing List</h1>
           {data && (
             <p className="mt-1 text-sm text-text-3">{data.total} users matching filter</p>
           )}
         </div>
         <button
           onClick={handleExport}
-          className="rounded-lg border border-border-glass px-4 py-2 text-sm font-medium text-text-1 transition-colors hover:bg-bg-glass-hover"
+          className="self-start rounded-lg border border-border-default px-4 py-2 text-sm font-medium text-text-1 transition-colors hover:bg-bg-hover"
         >
           Export CSV
         </button>
       </div>
 
       {/* Filter tabs */}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {(["all", "opted-in", "opted-out"] as const).map((f) => (
           <button
             key={f}
@@ -120,7 +120,7 @@ export default function AdminMarketingPage() {
             className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
               filter === f
                 ? "bg-accent-pink/10 text-accent-pink"
-                : "text-text-3 hover:text-text-1 hover:bg-bg-glass-hover"
+                : "text-text-3 hover:text-text-1 hover:bg-bg-hover"
             }`}
           >
             {f === "all" ? "All Users" : f === "opted-in" ? "Opted In" : "Opted Out"}
@@ -129,17 +129,17 @@ export default function AdminMarketingPage() {
       </div>
 
       {/* Search */}
-      <form onSubmit={handleSearch} className="flex gap-3">
+      <form onSubmit={handleSearch} className="flex flex-col gap-3 sm:flex-row">
         <input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search by email..."
-          className="flex-1 rounded-lg border border-border-glass bg-bg-glass px-4 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-accent-pink focus:outline-none"
+          className="flex-1 rounded-lg border border-border-default bg-[var(--bg-surface)] px-4 py-2 text-sm text-text-1 placeholder:text-text-3 focus:border-accent-pink focus:outline-none"
         />
         <button
           type="submit"
-          className="rounded-lg bg-bg-glass-hover px-4 py-2 text-sm font-medium text-text-1 transition-colors hover:bg-border-glass"
+          className="self-start rounded-lg border border-border-default bg-bg-elevated px-4 py-2 text-sm font-medium text-text-1 transition-colors hover:bg-bg-hover sm:self-auto"
         >
           Search
         </button>
@@ -150,12 +150,12 @@ export default function AdminMarketingPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-border-glass text-left">
-                <th className="px-4 py-3 font-medium text-text-3">Email</th>
-                <th className="px-4 py-3 font-medium text-text-3">Name</th>
-                <th className="px-4 py-3 font-medium text-text-3">Phone</th>
-                <th className="px-4 py-3 font-medium text-text-3">Opted In</th>
-                <th className="px-4 py-3 font-medium text-text-3">Joined</th>
+              <tr className="border-b border-border-default text-left">
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Email</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Name</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Phone</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Opted In</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Joined</th>
               </tr>
             </thead>
             <tbody>
@@ -175,7 +175,7 @@ export default function AdminMarketingPage() {
                 data?.users.map((user) => (
                   <tr
                     key={user.id}
-                    className="border-b border-border-glass transition-colors hover:bg-bg-glass-hover"
+                    className="border-b border-border-default transition-colors hover:bg-bg-hover"
                   >
                     <td className="px-4 py-3 text-text-1">{user.email}</td>
                     <td className="px-4 py-3 text-text-2">{user.name || "—"}</td>
@@ -188,7 +188,7 @@ export default function AdminMarketingPage() {
                         aria-checked={user.marketingOptIn}
                         aria-label={`Toggle marketing opt-in for ${user.email}`}
                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors disabled:opacity-50 ${
-                          user.marketingOptIn ? "bg-accent-green" : "bg-border-glass-strong"
+                          user.marketingOptIn ? "bg-accent-green" : "bg-border-default"
                         }`}
                       >
                         <span
@@ -215,7 +215,7 @@ export default function AdminMarketingPage() {
           <button
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-glass-hover disabled:opacity-30"
+            className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-hover disabled:opacity-30"
           >
             Previous
           </button>
@@ -225,7 +225,7 @@ export default function AdminMarketingPage() {
           <button
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-glass-hover disabled:opacity-30"
+            className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-hover disabled:opacity-30"
           >
             Next
           </button>

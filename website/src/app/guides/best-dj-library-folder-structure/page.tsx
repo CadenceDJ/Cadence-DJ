@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   description:
     "Organize your DJ music files with the right folder structure. Practical templates for rekordbox and Serato users on macOS.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/best-dj-library-folder-structure",
+    canonical: `${siteConfig.url}/guides/best-dj-library-folder-structure`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("Best DJ Library Folder Structure for rekordbox and Serato")}&subtitle=${encodeURIComponent("Organize your DJ music files with the right folder structure. Practical templates for macOS.")}&type=guide`,
+    ],
   },
 };
 
@@ -47,19 +53,19 @@ export default function BestDjLibraryFolderStructure() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "Best DJ Library Folder Structure",
-                  item: "https://cadencedj.com/guides/best-dj-library-folder-structure",
+                  item: `${siteConfig.url}/guides/best-dj-library-folder-structure`,
                 },
               ],
             },
@@ -80,7 +86,7 @@ export default function BestDjLibraryFolderStructure() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -137,7 +143,7 @@ export default function BestDjLibraryFolderStructure() {
           <p className="text-text-2 leading-relaxed">
             DJ software stores absolute file paths in its database. When you
             import a track from{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Downloads/track.mp3
             </code>
             , rekordbox or Serato records that exact path. Move the file to a
@@ -172,14 +178,14 @@ export default function BestDjLibraryFolderStructure() {
             directory where all your music files live. Two common options on
             macOS:
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>~/Music/DJ Library/</p>
           </div>
           <p className="text-text-2 leading-relaxed">
             This works if your internal SSD has enough space. It is backed up by
             Time Machine by default and travels with your user account.
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>/Volumes/DJ SSD/DJ Library/</p>
           </div>
           <p className="text-text-2 leading-relaxed">
@@ -214,7 +220,7 @@ export default function BestDjLibraryFolderStructure() {
             sub-genres nested inside. This mirrors how most DJs think when
             preparing for a set.
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>DJ Library/</p>
             <p className="pl-4">House/</p>
             <p className="pl-8">Deep House/</p>
@@ -236,7 +242,7 @@ export default function BestDjLibraryFolderStructure() {
             Organize by year and month of acquisition. Works well for DJs who
             buy music regularly and want to find tracks from a specific period.
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>DJ Library/</p>
             <p className="pl-4">2024/</p>
             <p className="pl-8">01-Jan/</p>
@@ -257,7 +263,7 @@ export default function BestDjLibraryFolderStructure() {
             multiple platforms and want to track licensing or re-download
             rights.
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>DJ Library/</p>
             <p className="pl-4">Beatport/</p>
             <p className="pl-4">Bandcamp/</p>
@@ -273,7 +279,7 @@ export default function BestDjLibraryFolderStructure() {
             rely entirely on their DJ software&rsquo;s internal organization
             (playlists, crates, tags) and never browse files in Finder.
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>DJ Library/</p>
             <p className="pl-4">track-001.mp3</p>
             <p className="pl-4">track-002.aiff</p>
@@ -304,7 +310,7 @@ export default function BestDjLibraryFolderStructure() {
             The solution is a staging folder workflow. Create a dedicated
             folder for incoming music:
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 font-mono text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 font-mono text-sm text-text-2">
             <p>DJ Library/</p>
             <p className="pl-4">_Inbox/</p>
             <p className="pl-4">House/</p>
@@ -313,7 +319,7 @@ export default function BestDjLibraryFolderStructure() {
           </div>
           <p className="text-text-2 leading-relaxed">
             Every new download goes into{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               _Inbox/
             </code>{" "}
             first (the underscore prefix keeps it sorted to the top in Finder).
@@ -456,19 +462,19 @@ export default function BestDjLibraryFolderStructure() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/dj-file-consolidation"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ File Consolidation
             </Link>
             <Link
               href="/guides/fix-missing-files-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Fix Missing Files in rekordbox
             </Link>
             <Link
               href="/guides/dj-metadata-cleanup"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               DJ Metadata Cleanup
             </Link>

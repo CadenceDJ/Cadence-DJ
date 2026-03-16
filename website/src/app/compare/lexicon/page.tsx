@@ -133,7 +133,7 @@ export default function CompareLexiconPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-border-glass">
+                <tr className="border-b border-border-default">
                   <th className="px-6 py-4 text-xs font-semibold uppercase tracking-widest text-text-3">
                     Feature
                   </th>
@@ -149,7 +149,7 @@ export default function CompareLexiconPage() {
                 {comparisonRows.map((row) => (
                   <tr
                     key={row.feature}
-                    className="border-b border-border-glass last:border-b-0"
+                    className="border-b border-border-default last:border-b-0"
                   >
                     <td className="px-6 py-4 font-medium text-text-1">
                       {row.feature}

@@ -1,11 +1,5 @@
 import Image from "next/image";
 
-/* ═══════════════════════════════════════════════════════
-   AppScreenshot — rounded frame around an app screenshot.
-   The app already has its own macOS title bar, so we just
-   wrap with rounded corners, border, and shadow.
-   ═══════════════════════════════════════════════════════ */
-
 type AppScreenshotProps = {
   src: string;
   alt: string;
@@ -25,15 +19,15 @@ export default function AppScreenshot({
 }: AppScreenshotProps) {
   return (
     <div
-      className={`overflow-hidden rounded-xl border border-border-glass shadow-2xl shadow-black/40 ${className}`}
+      className={`overflow-hidden rounded-xl border border-border-default shadow-[0_16px_48px_rgba(0,0,0,0.35)] ${className}`}
     >
       <Image
         src={src}
         alt={alt}
         width={width}
         height={height}
-        priority={priority}
         quality={90}
+        priority={priority}
         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 80vw, 1200px"
         className="block w-full"
       />

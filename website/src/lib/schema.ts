@@ -1,5 +1,7 @@
 import { siteConfig } from "./site-config";
 
+export const CONTACT_EMAIL = "hello@cadencedj.com";
+
 /* ═══════════════════════════════════════════════════════
    JSON-LD Schema Generators
    Structured data for search engines (Google, Bing, etc.)

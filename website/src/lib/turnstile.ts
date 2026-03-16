@@ -42,6 +42,11 @@ export async function verifyTurnstileToken(
       body,
     });
 
+    if (!res.ok) {
+      console.error("Turnstile API returned", res.status);
+      return { success: false, error: "CAPTCHA verification unavailable" };
+    }
+
     const data = await res.json();
 
     if (data.success) {

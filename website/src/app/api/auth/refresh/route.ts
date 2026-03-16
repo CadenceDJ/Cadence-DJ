@@ -10,8 +10,10 @@ import { users, refreshTokens } from "@/lib/db/schema";
 import { eq, and, gt } from "drizzle-orm";
 import {
   signAccessToken,
+  generateRefreshToken,
   hashRefreshToken,
 } from "@/lib/auth/jwt";
+import { randomUUID } from "crypto";
 import { rateLimit, getClientIp, AUTH_RATE_LIMITS } from "@/lib/rate-limit";
 import { withCors, handlePreflight } from "@/lib/cors";
 
@@ -65,11 +67,30 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "User not found" }, { status: 401 });
     }
 
+    // Rotate refresh token atomically: delete old, issue new
+    const newRefreshToken = generateRefreshToken();
+    const newTokenHash = hashRefreshToken(newRefreshToken);
+    const now = new Date();
+    const REFRESH_TOKEN_TTL_DAYS = 14;
+    const newExpiresAt = new Date(now.getTime() + REFRESH_TOKEN_TTL_DAYS * 24 * 60 * 60 * 1000);
+
+    await db.transaction(async (tx) => {
+      await tx.delete(refreshTokens).where(eq(refreshTokens.id, storedToken.id));
+      await tx.insert(refreshTokens).values({
+        id: randomUUID(),
+        userId: user.id,
+        tokenHash: newTokenHash,
+        expiresAt: newExpiresAt,
+        createdAt: now,
+      });
+    });
+
     // Issue new access token
     const accessToken = await signAccessToken({ sub: user.id, email: user.email });
 
     return withCors(NextResponse.json({
       accessToken,
+      refreshToken: newRefreshToken,
       expiresIn: 3600,
       user: { id: user.id, name: user.name, email: user.email },
     }), req);

@@ -1,5 +1,10 @@
 import Button from "@/components/Button";
 
+export const metadata = {
+  title: "Page Not Found",
+  robots: { index: false, follow: false },
+};
+
 export default function NotFound() {
   return (
     <section className="flex min-h-[80vh] flex-col items-center justify-center px-6 py-32 text-center">

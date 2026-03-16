@@ -19,23 +19,23 @@ function SuccessContent() {
       .then((data) => {
         if (data?.plan) setPlan(data.plan);
       })
-      .catch(() => {});
+      .catch(() => { /* Plan lookup is non-critical — page still works */ });
   }, [searchParams]);
 
   const planLabel = plan === "max" ? "Max" : plan === "pro" ? "Pro" : null;
 
   return (
-    <div className="mx-auto max-w-lg px-6 pt-16 pb-24">
+    <div className="mx-auto max-w-lg px-6 pt-8 pb-24">
       <GlassCard className="text-center space-y-6">
         <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-accent-green/10">
           <span className="text-3xl text-accent-green">&#10003;</span>
         </div>
 
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold text-[var(--text-1)]">
+          <h1 className="text-2xl font-bold text-text-1">
             You&apos;re all set!
           </h1>
-          <p className="text-[var(--text-2)]">
+          <p className="text-text-2">
             Your Cadence{planLabel ? ` ${planLabel}` : ""} subscription is now
             active. Open the Cadence app on your Mac to get started.
           </p>

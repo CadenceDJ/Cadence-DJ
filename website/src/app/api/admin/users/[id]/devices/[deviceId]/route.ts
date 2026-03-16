@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth/admin";
 import { db } from "@/lib/db";
-import { devices, subscriptions } from "@/lib/db/schema";
+import { devices, subscriptions, adminCredits } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
+import { randomUUID } from "crypto";
 
 export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string; deviceId: string }> }
 ) {
   try {
-    const { error } = await requireAdmin(req);
+    const { session, error } = await requireAdmin(req);
     if (error) return error;
 
     const { id: userId, deviceId } = await params;
@@ -43,6 +44,16 @@ export async function DELETE(
 
     // Delete the device
     await db.delete(devices).where(eq(devices.id, deviceId));
+
+    // Audit log
+    await db.insert(adminCredits).values({
+      id: randomUUID(),
+      userId,
+      adminEmail: session.email,
+      action: "delete_device",
+      note: `Deleted device ${deviceId}`,
+      createdAt: new Date(),
+    });
 
     return NextResponse.json({ ok: true });
   } catch (err) {

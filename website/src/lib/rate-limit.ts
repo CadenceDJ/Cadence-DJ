@@ -81,4 +81,21 @@ export const AUTH_RATE_LIMITS = {
   support: { max: 3, windowSec: 60 * 60 } as RateLimitConfig,
   /** Password reset: 3 per 15 minutes per IP */
   resetPassword: { max: 3, windowSec: 15 * 60 } as RateLimitConfig,
+  /** Backup read (list/quota/download): 30 per minute per user */
+  backupRead: { max: 30, windowSec: 60 } as RateLimitConfig,
+  /** Backup presign (upload): 10 per minute per user */
+  backupPresign: { max: 10, windowSec: 60 } as RateLimitConfig,
+  /** Admin mutations: 30 per minute per IP */
+  admin: { max: 30, windowSec: 60 } as RateLimitConfig,
 } as const;
+
+/** Set standard rate-limit headers on a NextResponse. */
+export function setRateLimitHeaders(
+  res: { headers: { set(name: string, value: string): void } },
+  result: RateLimitResult,
+  config: RateLimitConfig,
+): void {
+  res.headers.set("X-RateLimit-Limit", String(config.max));
+  res.headers.set("X-RateLimit-Remaining", String(result.remaining));
+  res.headers.set("Retry-After", String(Math.ceil((result.resetAt - Date.now()) / 1000)));
+}

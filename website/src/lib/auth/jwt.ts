@@ -5,7 +5,7 @@
 import { SignJWT, jwtVerify } from "jose";
 import { randomBytes, createHash } from "crypto";
 
-function getAuthSecret(): Uint8Array {
+export function getAuthSecret(): Uint8Array {
   if (!process.env.AUTH_SECRET && process.env.NODE_ENV === "production") {
     throw new Error("AUTH_SECRET must be set in production");
   }

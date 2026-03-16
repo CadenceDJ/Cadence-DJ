@@ -22,7 +22,7 @@ import {
 import { rateLimit, getClientIp, AUTH_RATE_LIMITS } from "@/lib/rate-limit";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
-const REFRESH_TOKEN_TTL_DAYS = 30;
+const REFRESH_TOKEN_TTL_DAYS = 14;
 
 export async function POST(req: NextRequest) {
   try {
@@ -55,12 +55,11 @@ export async function POST(req: NextRequest) {
       .where(eq(users.email, emailNorm))
       .limit(1);
 
-    if (!user?.passwordHash) {
-      return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
-    }
-
-    const valid = await bcrypt.compare(password, user.passwordHash);
-    if (!valid) {
+    // Timing-safe: always run bcrypt to prevent user enumeration via response time
+    const DUMMY_HASH = "$2a$12$000000000000000000000uGGl.LM5UmSYolIC7jzwDKb2bHNa3Wsa";
+    const hashToCheck = user?.passwordHash || DUMMY_HASH;
+    const valid = await bcrypt.compare(password, hashToCheck);
+    if (!valid || !user?.passwordHash) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
 
@@ -99,12 +98,13 @@ export async function POST(req: NextRequest) {
     callbackUrl.searchParams.set("expires_in", "3600");
     callbackUrl.searchParams.set("user_id", user.id);
     callbackUrl.searchParams.set("user_name", user.name || "Cadence User");
+    if (user.avatarUrl) callbackUrl.searchParams.set("user_avatar", user.avatarUrl);
 
     return NextResponse.json({
       ok: true,
       redirectUrl: callbackUrl.toString(),
       expiresIn: 3600,
-      user: { id: user.id, name: user.name, email: user.email },
+      user: { id: user.id, name: user.name, email: user.email, avatarUrl: user.avatarUrl },
     });
   } catch (err) {
     console.error("Desktop callback error:", err);

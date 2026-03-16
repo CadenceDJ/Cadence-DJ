@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import GlassCard from "@/components/GlassCard";
+import { timeAgo } from "@/lib/utils";
 
 interface Activity {
   id: string;
@@ -59,38 +60,40 @@ export default function AdminActivityPage() {
 
   return (
     <div className="space-y-6">
+      {/* Page header */}
       <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-[var(--text-3)] mb-2">
-          Admin
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+          Audit Trail
         </p>
-        <h1 className="text-3xl font-bold tracking-tight">Activity Log</h1>
-        {data && (
-          <p className="mt-1 text-sm text-text-3">{data.total} total actions</p>
-        )}
+        <h1 className="text-2xl font-bold tracking-tight">Activity Log</h1>
+        <p className="mt-1 text-[13px] text-text-3">
+          {data ? `${data.total} admin actions recorded` : "Admin actions and credit operations"}
+        </p>
       </div>
 
+      {/* Table */}
       <GlassCard className="overflow-hidden !p-0">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="w-full">
             <thead>
-              <tr className="border-b border-border-glass text-left">
-                <th className="px-4 py-3 font-medium text-text-3">When</th>
-                <th className="px-4 py-3 font-medium text-text-3">Admin</th>
-                <th className="px-4 py-3 font-medium text-text-3">Action</th>
-                <th className="px-4 py-3 font-medium text-text-3">User</th>
-                <th className="px-4 py-3 font-medium text-text-3">Details</th>
+              <tr className="border-b border-border-default text-left">
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">When</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Admin</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">Action</th>
+                <th className="px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3">User</th>
+                <th className="hidden px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-text-3 md:table-cell">Details</th>
               </tr>
             </thead>
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-text-3">
-                    Loading...
+                  <td colSpan={5} className="px-4 py-12 text-center">
+                    <div className="inline-block h-5 w-5 animate-spin rounded-full border-2 border-border-default border-t-accent-pink" />
                   </td>
                 </tr>
               ) : data?.activities.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-8 text-center text-text-3">
+                  <td colSpan={5} className="px-4 py-12 text-center text-[13px] text-text-3">
                     No admin actions recorded yet.
                   </td>
                 </tr>
@@ -103,35 +106,44 @@ export default function AdminActivityPage() {
                   return (
                     <tr
                       key={a.id}
-                      className="border-b border-border-glass transition-colors hover:bg-bg-glass-hover"
+                      className="border-b border-border-default transition-colors hover:bg-bg-hover"
                     >
-                      <td className="px-4 py-3 text-text-3 whitespace-nowrap">
-                        {new Date(a.createdAt).toLocaleString()}
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <span className="text-[11px] text-text-3" title={new Date(a.createdAt).toLocaleString()}>
+                          {timeAgo(a.createdAt)}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 text-text-2">{a.adminEmail}</td>
                       <td className="px-4 py-3">
-                        <span className={`font-medium ${info.color}`}>
+                        <span className="text-[13px] text-text-2">{a.adminEmail}</span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className={`text-[13px] font-medium ${info.color}`}>
                           {info.label}
                         </span>
                       </td>
                       <td className="px-4 py-3">
                         <Link
                           href={`/admin/users/${a.userId}`}
-                          className="text-accent-pink hover:text-accent-orange transition-colors"
+                          className="group block min-w-0"
                         >
-                          {a.userEmail ?? a.userId}
+                          <span className="text-[13px] text-text-1 transition-colors group-hover:text-accent-pink">
+                            {a.userEmail ?? a.userId}
+                          </span>
                         </Link>
                       </td>
-                      <td className="px-4 py-3 text-text-3">
-                        {a.plan && (
-                          <span className="capitalize">{a.plan}</span>
-                        )}
-                        {a.daysGranted != null && (
-                          <span> +{a.daysGranted}d</span>
-                        )}
-                        {a.note && (
-                          <span className="ml-2 text-text-3">— {a.note}</span>
-                        )}
+                      <td className="hidden px-4 py-3 md:table-cell">
+                        <span className="text-[11px] text-text-3">
+                          {a.plan && (
+                            <span className="capitalize">{a.plan}</span>
+                          )}
+                          {a.daysGranted != null && (
+                            <span> +{a.daysGranted}d</span>
+                          )}
+                          {a.note && (
+                            <span className="ml-1.5 text-text-4">— {a.note}</span>
+                          )}
+                          {!a.plan && a.daysGranted == null && !a.note && "—"}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -148,17 +160,17 @@ export default function AdminActivityPage() {
           <button
             onClick={() => setPage((p) => Math.max(0, p - 1))}
             disabled={page === 0}
-            className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-glass-hover disabled:opacity-30"
+            className="rounded-md border border-border-default px-3 py-1 text-[11px] text-text-2 transition-colors hover:bg-bg-hover disabled:opacity-40"
           >
             Previous
           </button>
-          <span className="text-sm text-text-3">
+          <span className="text-[11px] text-text-3">
             Page {page + 1} of {totalPages}
           </span>
           <button
             onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
             disabled={page >= totalPages - 1}
-            className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 transition-colors hover:bg-bg-glass-hover disabled:opacity-30"
+            className="rounded-md border border-border-default px-3 py-1 text-[11px] text-text-2 transition-colors hover:bg-bg-hover disabled:opacity-40"
           >
             Next
           </button>

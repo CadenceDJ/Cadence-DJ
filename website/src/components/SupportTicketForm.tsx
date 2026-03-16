@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import Turnstile from "@/components/Turnstile";
 
 const INPUT_CLASS =
-  "w-full rounded-lg border border-border-glass-strong bg-bg-glass px-4 py-2.5 text-sm text-text-1 placeholder:text-text-3 transition-colors focus:border-accent-pink focus:outline-none";
+  "w-full rounded-lg border border-border-default bg-[var(--bg-surface)] px-4 py-2.5 text-sm text-text-1 placeholder:text-text-3 transition-colors focus:border-accent-pink focus:outline-none";
 
 const CATEGORIES = [
   { value: "", label: "Select a category..." },
@@ -70,7 +70,7 @@ export default function SupportTicketForm() {
   if (submitted) {
     const shortId = ticketId.slice(0, 8).toUpperCase();
     return (
-      <div className="glass-panel gradient-border mx-auto max-w-xl p-8 text-center">
+      <div className="rounded-2xl border border-border-default mx-auto max-w-xl p-8 text-center">
         {/* Checkmark */}
         <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-accent-green/10">
           <svg className="h-8 w-8 text-accent-green" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
@@ -102,7 +102,7 @@ export default function SupportTicketForm() {
   }
 
   return (
-    <div className="glass-panel gradient-border mx-auto max-w-xl p-8">
+    <div className="rounded-2xl border border-border-default mx-auto max-w-xl p-8">
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
         {/* Name + Email row */}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -211,9 +211,9 @@ export default function SupportTicketForm() {
           type="submit"
           disabled={loading || !turnstileToken}
           className="
-            w-full rounded-full bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple
-            px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-accent-pink/20
-            transition-all hover:shadow-xl hover:shadow-accent-pink/30
+            w-full rounded-full bg-accent-pink
+            px-6 py-3 text-sm font-semibold text-white shadow-lg
+            transition-all hover:shadow-xl
             disabled:cursor-not-allowed disabled:opacity-50
           "
         >

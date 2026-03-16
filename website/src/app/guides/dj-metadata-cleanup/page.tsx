@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -9,7 +10,12 @@ export const metadata: Metadata = {
   description:
     "Which ID3 tags actually matter for DJs, how to fix them in bulk, and why clean metadata saves time in the booth. A practical guide for rekordbox and Serato users.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/dj-metadata-cleanup",
+    canonical: `${siteConfig.url}/guides/dj-metadata-cleanup`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("DJ Metadata Cleanup: Tags Every DJ Should Get Right")}&subtitle=${encodeURIComponent("Which ID3 tags actually matter for DJs, how to fix them in bulk, and why clean metadata saves time in the booth.")}&type=guide`,
+    ],
   },
 };
 
@@ -47,19 +53,19 @@ export default function DjMetadataCleanup() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "DJ Metadata Cleanup",
-                  item: "https://cadencedj.com/guides/dj-metadata-cleanup",
+                  item: `${siteConfig.url}/guides/dj-metadata-cleanup`,
                 },
               ],
             },
@@ -86,7 +92,7 @@ export default function DjMetadataCleanup() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -174,7 +180,7 @@ export default function DjMetadataCleanup() {
             Audio files can contain dozens of ID3 tag fields, but only a handful
             are relevant to DJs. Focus your cleanup effort on these seven tags:
           </p>
-          <div className="rounded-lg border border-border-glass bg-bg-glass p-4 text-sm text-text-2">
+          <div className="rounded-lg border border-border-default bg-bg-elevated p-4 text-sm text-text-2">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <div>
                 <strong className="text-text-1">Title</strong> — The track name
@@ -466,19 +472,19 @@ export default function DjMetadataCleanup() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/camelot-wheel-explained"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Camelot Wheel Explained
             </Link>
             <Link
               href="/guides/clean-duplicate-tracks-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Clean Duplicate Tracks in rekordbox
             </Link>
             <Link
               href="/guides/rekordbox-vs-serato-library-management"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               rekordbox vs Serato: Library Management
             </Link>

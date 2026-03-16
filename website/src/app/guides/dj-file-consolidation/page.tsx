@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Metadata } from "next";
+import { siteConfig } from "@/lib/site-config";
 import Button from "@/components/Button";
 import GlassCard from "@/components/GlassCard";
 import { faqSchema } from "@/lib/schema";
@@ -10,7 +11,12 @@ export const metadata: Metadata = {
   description:
     "Learn how to consolidate scattered music files into one folder without breaking rekordbox or Serato links. A safe, step-by-step approach.",
   alternates: {
-    canonical: "https://cadencedj.com/guides/dj-file-consolidation",
+    canonical: `${siteConfig.url}/guides/dj-file-consolidation`,
+  },
+  openGraph: {
+    images: [
+      `/api/og?title=${encodeURIComponent("DJ File Consolidation: How to Move Your Music Without Losing Paths")}&subtitle=${encodeURIComponent("Learn how to consolidate scattered music files into one folder without breaking rekordbox or Serato links.")}&type=guide`,
+    ],
   },
 };
 
@@ -48,19 +54,19 @@ export default function DjFileConsolidation() {
                   "@type": "ListItem",
                   position: 1,
                   name: "Home",
-                  item: "https://cadencedj.com",
+                  item: siteConfig.url,
                 },
                 {
                   "@type": "ListItem",
                   position: 2,
                   name: "Guides",
-                  item: "https://cadencedj.com/guides",
+                  item: `${siteConfig.url}/guides`,
                 },
                 {
                   "@type": "ListItem",
                   position: 3,
                   name: "DJ File Consolidation",
-                  item: "https://cadencedj.com/guides/dj-file-consolidation",
+                  item: `${siteConfig.url}/guides/dj-file-consolidation`,
                 },
               ],
             },
@@ -81,7 +87,7 @@ export default function DjFileConsolidation() {
         }}
       />
 
-      <article className="mx-auto max-w-3xl px-6 pt-16 pb-20">
+      <article className="mx-auto max-w-3xl px-6 pt-8 pb-20">
         <nav className="mb-8 text-sm text-text-3">
           <Link href="/" className="hover:text-text-2">
             Home
@@ -135,7 +141,7 @@ export default function DjFileConsolidation() {
           <p className="text-text-2 leading-relaxed">
             Every track in your rekordbox or Serato library is stored as an
             absolute file path. When you import a track from{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Downloads/new-track.mp3
             </code>
             , that exact path gets saved in your library database. Move the file
@@ -184,7 +190,7 @@ export default function DjFileConsolidation() {
           <p className="text-text-2 leading-relaxed">
             Pick a single root directory for all your music. A common choice on
             macOS is{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Music/DJ Library/
             </code>{" "}
             or a dedicated external SSD. Inside this root, create subfolders by
@@ -200,7 +206,7 @@ export default function DjFileConsolidation() {
           <p className="text-text-2 leading-relaxed">
             The folder structure you choose matters less than the consistency of
             having one. Even a flat{" "}
-            <code className="rounded bg-bg-glass px-2 py-0.5 text-sm text-text-1">
+            <code className="rounded bg-bg-elevated px-2 py-0.5 text-sm text-text-1">
               ~/Music/DJ Library/
             </code>{" "}
             with all tracks in one directory is better than files scattered
@@ -334,19 +340,19 @@ export default function DjFileConsolidation() {
           <div className="flex flex-wrap gap-3">
             <Link
               href="/guides/fix-missing-files-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Fix Missing Files in rekordbox
             </Link>
             <Link
               href="/guides/best-dj-library-folder-structure"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Best DJ Library Folder Structure
             </Link>
             <Link
               href="/guides/clean-duplicate-tracks-rekordbox"
-              className="rounded-lg border border-border-glass px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
+              className="rounded-lg border border-border-default px-4 py-2 text-sm text-text-2 hover:border-accent-pink hover:text-text-1 transition-colors"
             >
               Clean Duplicate Tracks in rekordbox
             </Link>
@@ -360,7 +366,7 @@ export default function DjFileConsolidation() {
           </p>
           <p className="mt-2 text-sm text-text-2">
             Cadence moves your files and updates paths in rekordbox and Serato
-            automatically — with full preview and undo.
+            automatically — with full preview and automatic backups.
           </p>
           <div className="mt-4">
             <Button href="/waitlist" variant="primary" size="lg">

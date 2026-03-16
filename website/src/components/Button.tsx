@@ -1,11 +1,6 @@
 import Link from "next/link";
 import type { ComponentPropsWithoutRef, ReactNode } from "react";
 
-/* ═══════════════════════════════════════════════════════
-   Button — versatile button / link component
-   Renders <Link> when `href` is provided, <button> otherwise.
-   ═══════════════════════════════════════════════════════ */
-
 type Variant = "primary" | "secondary" | "ghost";
 type Size = "sm" | "md" | "lg";
 
@@ -36,26 +31,26 @@ const sizeClasses: Record<Size, string> = {
 
 const variantClasses: Record<Variant, string> = {
   primary: [
-    "bg-gradient-to-r from-accent-orange via-accent-pink to-accent-purple",
-    "text-white font-semibold",
-    "shadow-lg shadow-accent-pink/20",
-    "hover:opacity-90",
+    "btn-gradient font-semibold",
+    "shadow-[0_4px_16px_rgba(216,92,116,0.25),0_2px_4px_rgba(232,169,62,0.15)]",
+    "transition-all",
   ].join(" "),
   secondary: [
-    "border border-border-glass-strong",
-    "bg-bg-glass text-text-1 font-medium",
-    "hover:bg-bg-glass-hover hover:border-[var(--border-glass-strong)]",
-    "backdrop-blur-sm",
+    "border border-border-hover",
+    "bg-transparent text-text-1 font-medium",
+    "hover:bg-bg-hover hover:border-[#3a3a4a]",
+    "transition-all",
   ].join(" "),
   ghost: [
     "text-text-2 font-medium",
-    "hover:text-text-1 hover:bg-bg-glass",
+    "hover:text-text-1 hover:bg-bg-hover",
+    "transition-colors",
   ].join(" "),
 };
 
 const base = [
   "inline-flex items-center justify-center",
-  "rounded-full",
+  "rounded-[10px]",
   "btn-press",
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-pink",
   "cursor-pointer select-none disabled:opacity-40 disabled:cursor-not-allowed",

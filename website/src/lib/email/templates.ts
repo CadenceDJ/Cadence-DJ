@@ -304,3 +304,20 @@ export function passwordResetEmail(resetUrl: string): { subject: string; html: s
     `),
   };
 }
+
+export function emailChangeVerificationEmail(verifyUrl: string): { subject: string; html: string } {
+  return {
+    subject: "Verify your new email address — Cadence",
+    html: layout(`
+      <h1 style="color:${BRAND.text1};font-size:22px;margin:0 0 12px;">Verify your new email</h1>
+      <p style="color:${BRAND.text2};font-size:14px;line-height:1.6;margin:0 0 16px;">
+        You requested to change your Cadence email address. Click the button below to confirm.
+        This link expires in 24 hours.
+      </p>
+      ${button(verifyUrl, "Verify Email")}
+      <p style="color:${BRAND.text2};font-size:13px;line-height:1.6;margin:0;">
+        If you didn't request this change, you can safely ignore this email.
+      </p>
+    `),
+  };
+}

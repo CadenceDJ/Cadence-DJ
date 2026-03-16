@@ -2,11 +2,6 @@
 
 import { useState, useCallback } from "react";
 
-/* ═══════════════════════════════════════════════════════
-   FAQ — accessible accordion component
-   Each item is a glass-styled panel with expand/collapse.
-   ═══════════════════════════════════════════════════════ */
-
 type FAQItem = { q: string; a: string };
 
 type FAQProps = {
@@ -22,67 +17,56 @@ export default function FAQ({ items, className = "" }: FAQProps) {
   }, []);
 
   return (
-    <div className={`flex flex-col gap-3 ${className}`}>
+    <div className={`flex flex-col ${className}`}>
       {items.map((item, i) => {
         const isOpen = openIndex === i;
+        const isLast = i === items.length - 1;
 
         return (
           <div
             key={i}
-            className="
-              glass-panel rounded-xl
-              transition-colors duration-200
-              hover:border-border-glass-strong
-            "
+            className={isLast && !isOpen ? "" : "border-b border-border-default"}
           >
-            {/* ── Question button ───────────────────── */}
             <button
               type="button"
               onClick={() => toggle(i)}
               aria-expanded={isOpen}
+              aria-controls={`faq-answer-${i}`}
               className="
                 flex w-full cursor-pointer items-center justify-between
-                gap-4 px-6 py-5 text-left
+                gap-4 py-5 text-left
                 text-text-1 font-medium
-                transition-colors
+                transition-colors hover:text-accent-pink
               "
             >
-              <span className="text-sm sm:text-base">{item.q}</span>
-
-              {/* Plus / minus icon */}
-              <span
-                className="
-                  flex h-6 w-6 shrink-0 items-center justify-center
-                  rounded-full border border-border-glass-strong
-                  text-text-3 transition-transform duration-300
-                "
-                style={{ transform: isOpen ? "rotate(45deg)" : "rotate(0deg)" }}
+              <span className="text-[13px] sm:text-sm">{item.q}</span>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="shrink-0 text-text-3 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                style={{ transform: isOpen ? "rotate(180deg)" : "rotate(0deg)" }}
                 aria-hidden="true"
               >
-                <svg
-                  width="14"
-                  height="14"
-                  viewBox="0 0 14 14"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                >
-                  <line x1="7" y1="2" x2="7" y2="12" />
-                  <line x1="2" y1="7" x2="12" y2="7" />
-                </svg>
-              </span>
+                <path d="M4 6l4 4 4-4" />
+              </svg>
             </button>
 
-            {/* ── Answer panel ─────────────────────── */}
             <div
-              className="grid transition-[grid-template-rows] duration-300 ease-in-out"
+              id={`faq-answer-${i}`}
+              role="region"
+              className="grid transition-[grid-template-rows] duration-300 ease-[cubic-bezier(0.23,1,0.32,1)]"
               style={{
                 gridTemplateRows: isOpen ? "1fr" : "0fr",
               }}
             >
               <div className="overflow-hidden">
-                <p className="px-6 pb-5 text-sm leading-relaxed text-text-2">
+                <p className="pb-5 text-[13px] leading-relaxed text-text-2">
                   {item.a}
                 </p>
               </div>

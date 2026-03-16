@@ -10,6 +10,7 @@ import {
   courtesyExtensionEmail,
   conversionOfferEmail,
   winBackEmail,
+  emailChangeVerificationEmail,
 } from "./templates";
 
 export async function sendWelcomeEmail(to: string, name?: string): Promise<void> {
@@ -124,5 +125,14 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
     await resend.emails.send({ from: EMAIL_FROM, to, subject, html });
   } catch (err) {
     console.error("Failed to send password reset email:", err);
+  }
+}
+
+export async function sendEmailChangeVerification(to: string, verifyUrl: string): Promise<void> {
+  try {
+    const { subject, html } = emailChangeVerificationEmail(verifyUrl);
+    await resend.emails.send({ from: EMAIL_FROM, to, subject, html });
+  } catch (err) {
+    console.error("Failed to send email change verification:", err);
   }
 }

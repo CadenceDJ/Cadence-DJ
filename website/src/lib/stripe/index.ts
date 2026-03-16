@@ -1,7 +1,7 @@
 import Stripe from "stripe";
 
-if (!process.env.STRIPE_SECRET_KEY) {
-  console.warn("⚠ STRIPE_SECRET_KEY not set — Stripe calls will fail in production");
+if (process.env.NODE_ENV === "production" && !process.env.STRIPE_SECRET_KEY) {
+  throw new Error("STRIPE_SECRET_KEY is required in production");
 }
 
 export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? "sk_test_placeholder", {

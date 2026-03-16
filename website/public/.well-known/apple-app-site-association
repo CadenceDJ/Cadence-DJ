@@ -1,0 +1,20 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "9LAATNN9NA.com.cadencedj.app",
+        "paths": [
+          "/auth/callback/*",
+          "/download",
+          "/download/*"
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "9LAATNN9NA.com.cadencedj.app"
+    ]
+  }
+}

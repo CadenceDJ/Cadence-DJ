@@ -1,21 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { users, subscriptions, devices, deviceTransfers } from "@/lib/db/schema";
+import { users, subscriptions, refreshTokens } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { stripe } from "@/lib/stripe";
-import { del } from "@vercel/blob";
 
 export async function DELETE(req: NextRequest) {
   try {
     const session = await getSession(req);
     if (!session) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const userId = session.userId;
 
-    // Cancel any active Stripe subscriptions
+    // ── Require email confirmation in body ──────────────
+    let confirmEmail: string | undefined;
+    try {
+      const body = await req.json();
+      confirmEmail = body?.confirmEmail;
+    } catch {
+      // No body or invalid JSON
+    }
+
+    if (
+      !confirmEmail ||
+      typeof confirmEmail !== "string" ||
+      confirmEmail.trim().toLowerCase() !== session.email.toLowerCase()
+    ) {
+      return NextResponse.json(
+        { error: "Please type your email address to confirm deletion." },
+        { status: 400 },
+      );
+    }
+
+    // ── Cancel any active Stripe subscriptions ─────────
     const [sub] = await db
       .select()
       .from(subscriptions)
@@ -23,53 +42,42 @@ export async function DELETE(req: NextRequest) {
       .limit(1);
 
     if (sub && sub.status === "active") {
-      const isReal = !sub.stripeSubscriptionId.startsWith("comp_") && !sub.stripeSubscriptionId.startsWith("fnf_");
+      const isReal =
+        !sub.stripeSubscriptionId.startsWith("comp_") &&
+        !sub.stripeSubscriptionId.startsWith("fnf_");
       if (isReal) {
         try {
           await stripe.subscriptions.cancel(sub.stripeSubscriptionId);
-        } catch {
-          // Stripe sub may already be canceled
+        } catch (stripeErr) {
+          // Log but don't block deletion — subscription may already be canceled
+          console.error("Stripe cancellation failed during account deletion:", stripeErr);
         }
       }
     }
 
-    // Delete avatar from Vercel Blob if it exists
-    const [userRecord] = await db
-      .select({ avatarUrl: users.avatarUrl })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
+    // ── Revoke all refresh tokens (sign out all desktop sessions) ──
+    await db.delete(refreshTokens).where(eq(refreshTokens.userId, userId));
 
-    if (userRecord?.avatarUrl) {
-      try {
-        await del(userRecord.avatarUrl);
-      } catch {
-        // Blob cleanup failure should not block account deletion
-      }
-    }
+    // ── Soft-delete: mark account, anonymize email ─────
+    const deletedEmail = `deleted_${crypto.randomUUID()}@deleted.local`;
+    await db
+      .update(users)
+      .set({
+        deletedAt: new Date(),
+        email: deletedEmail,
+      })
+      .where(eq(users.id, userId));
 
-    // Delete in order: transfers → devices → subscriptions → user (cascade handles sessions, tokens, oauth)
-    const userDevices = await db.select({ id: devices.id }).from(devices).where(eq(devices.userId, userId));
-    const deviceIds = userDevices.map((d) => d.id);
-
-    if (deviceIds.length > 0) {
-      for (const did of deviceIds) {
-        await db.delete(deviceTransfers).where(eq(deviceTransfers.fromDeviceId, did));
-        await db.delete(deviceTransfers).where(eq(deviceTransfers.toDeviceId, did));
-      }
-      await db.delete(devices).where(eq(devices.userId, userId));
-    }
-
-    if (sub) {
-      await db.delete(subscriptions).where(eq(subscriptions.userId, userId));
-    }
-
-    // Delete user — cascades auth_sessions, refresh_tokens, password_reset_tokens, oauth_accounts
-    await db.delete(users).where(eq(users.id, userId));
-
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({
+      ok: true,
+      message:
+        "Your account has been scheduled for deletion. It will be permanently removed in 30 days. Contact hello@cadencedj.com to cancel.",
+    });
   } catch (err) {
     console.error("Account deletion error:", err);
-    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 },
+    );
   }
 }

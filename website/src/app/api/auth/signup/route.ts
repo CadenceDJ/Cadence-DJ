@@ -45,45 +45,38 @@ export async function POST(req: NextRequest) {
       .limit(1);
 
     if (existing) {
-      return NextResponse.json({ error: "An account with this email already exists" }, { status: 409 });
+      // Don't reveal that account exists — return same shape as success
+      // Always hash to prevent timing-based enumeration
+      await bcrypt.hash(password, 12);
+      return NextResponse.json({ ok: true }, { status: 201 });
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
     const id = randomUUID();
 
-    await db.insert(users).values({
-      id,
-      email: emailNorm,
-      name: name || null,
-      phone: phone ? String(phone).trim() : null,
-      passwordHash,
-      marketingOptIn: marketingOptIn === true,
-      createdAt: new Date(),
-    });
+    // Wrap user creation + waitlist in a transaction
+    await db.transaction(async (tx) => {
+      await tx.insert(users).values({
+        id,
+        email: emailNorm,
+        name: name || null,
+        phone: phone ? String(phone).trim() : null,
+        passwordHash,
+        marketingOptIn: marketingOptIn === true,
+        createdAt: new Date(),
+      });
 
-    // Auto-add to waitlist (ignore if already there)
-    await db
-      .insert(waitlistEntries)
-      .values({ id: randomUUID(), email: emailNorm, createdAt: new Date() })
-      .onConflictDoNothing();
+      // Auto-add to waitlist (ignore if already there)
+      await tx
+        .insert(waitlistEntries)
+        .values({ id: randomUUID(), email: emailNorm, createdAt: new Date() })
+        .onConflictDoNothing();
+    });
 
     // Send welcome email (non-blocking)
     sendWelcomeEmail(emailNorm, name || undefined).catch(() => {});
 
-    // NOTE: email verification disabled to conserve Resend quota.
-    // Re-enable when email volume justifies the cost:
-    // const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-    // const rawToken = randomUUID();
-    // const tokenHash = createHash("sha256").update(rawToken).digest("hex");
-    // const now2 = new Date();
-    // await db.insert(emailVerificationTokens).values({
-    //   id: randomUUID(), userId: id, tokenHash,
-    //   expiresAt: new Date(now2.getTime() + 24 * 60 * 60 * 1000), createdAt: now2,
-    // });
-    // const verifyUrl = `${APP_URL}/api/auth/verify-email?token=${rawToken}`;
-    // await sendEmailVerificationEmail(emailNorm, verifyUrl);
-
-    return NextResponse.json({ ok: true, userId: id }, { status: 201 });
+    return NextResponse.json({ ok: true }, { status: 201 });
   } catch (err) {
     console.error("Signup error:", err);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

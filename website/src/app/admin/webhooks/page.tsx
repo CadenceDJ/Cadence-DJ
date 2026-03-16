@@ -66,7 +66,7 @@ export default function AdminWebhooksPage() {
     <div className="space-y-6">
       {/* Page header */}
       <div>
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em]" style={{ color: "#D85C74" }}>
           Integrations
         </p>
         <h1 className="text-2xl font-bold tracking-tight">Stripe Webhooks</h1>
@@ -101,7 +101,7 @@ export default function AdminWebhooksPage() {
             onClick={() => { setStatusFilter(opt.value); setPage(0); }}
             className={`rounded-lg px-4 py-1.5 text-[11px] font-medium transition-colors ${
               statusFilter === opt.value
-                ? "bg-accent-pink/10 text-accent-pink"
+                ? "bg-[#D85C74]/10 text-[#D85C74]"
                 : "text-text-3 hover:text-text-1"
             }`}
           >

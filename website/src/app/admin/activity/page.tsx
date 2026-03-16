@@ -62,7 +62,7 @@ export default function AdminActivityPage() {
     <div className="space-y-6">
       {/* Page header */}
       <div>
-        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+        <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em]" style={{ color: "#E8A93E" }}>
           Audit Trail
         </p>
         <h1 className="text-2xl font-bold tracking-tight">Activity Log</h1>

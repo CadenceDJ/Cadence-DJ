@@ -60,7 +60,7 @@ export default function AdminDashboard() {
     return (
       <div className="space-y-8">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-text-3 mb-2">Admin</p>
+          <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: "#D85C74" }}>Admin</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Dashboard</h1>
         </div>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -78,7 +78,7 @@ export default function AdminDashboard() {
     return (
       <div className="space-y-8">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-text-3 mb-2">Admin</p>
+          <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: "#D85C74" }}>Admin</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Dashboard</h1>
         </div>
         <GlassCard>
@@ -109,7 +109,7 @@ export default function AdminDashboard() {
       {/* Header + Quick Actions */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-text-3 mb-2">Admin</p>
+          <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: "#D85C74" }}>Admin</p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Dashboard</h1>
         </div>
         <div className="flex items-center gap-2">

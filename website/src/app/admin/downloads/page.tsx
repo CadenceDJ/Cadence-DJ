@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import GlassCard from "@/components/GlassCard";
+import { siteConfig } from "@/lib/site-config";
 import { toast } from "@/lib/use-toast";
 import { timeAgo } from "@/lib/utils";
 
@@ -92,7 +93,7 @@ export default function AdminDownloads() {
     return (
       <div className="space-y-8">
         <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em]" style={{ color: "#6656B2" }}>
             Release Operations
           </p>
           <h1 className="text-2xl font-bold tracking-tight">Downloads</h1>
@@ -112,7 +113,7 @@ export default function AdminDownloads() {
     return (
       <div className="space-y-8">
         <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em]" style={{ color: "#6656B2" }}>
             Release Operations
           </p>
           <h1 className="text-2xl font-bold tracking-tight">Downloads</h1>
@@ -124,8 +125,9 @@ export default function AdminDownloads() {
     );
   }
 
-  const latestVersion = data.byVersion[0]?.version ?? null;
-  const latestVersionCount = data.byVersion[0]?.count ?? 0;
+  const latestVersion = siteConfig.appVersion;
+  const dbLatestVersion = data.byVersion[0]?.version ?? null;
+  const latestVersionCount = data.byVersion.find((v) => v.version === latestVersion)?.count ?? 0;
 
   return (
     <div className="space-y-8">
@@ -143,19 +145,17 @@ export default function AdminDownloads() {
       {/* Current build + KPIs */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         {/* Current build — spans full width on mobile, first card on lg */}
-        {latestVersion && (
-          <div className="rounded-xl border border-accent-pink/15 bg-bg-elevated p-4 sm:col-span-2 lg:col-span-1">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
-              Latest Build
-            </p>
-            <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-text-1">
-              v{latestVersion}
-            </p>
-            <p className="mt-1 text-[11px] text-text-3">
-              {latestVersionCount} download{latestVersionCount !== 1 ? "s" : ""}
-            </p>
-          </div>
-        )}
+        <div className="rounded-xl border bg-bg-elevated p-4 sm:col-span-2 lg:col-span-1" style={{ borderColor: "#6656B230" }}>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.15em]" style={{ color: "#6656B2" }}>
+            Latest Build
+          </p>
+          <p className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-text-1">
+            v{latestVersion}
+          </p>
+          <p className="mt-1 text-[11px] text-text-3">
+            {latestVersionCount} download{latestVersionCount !== 1 ? "s" : ""}
+          </p>
+        </div>
         <StatCard label="Total Downloads" value={data.total} />
         <StatCard label="Unique Users" value={data.uniqueUsers} color="text-accent-purple" />
         <StatCard label="Last 24h" value={data.last24h} color="text-accent-green" />
@@ -178,7 +178,7 @@ export default function AdminDownloads() {
                   value={v.count}
                   total={data.total}
                   color="#C47AAC"
-                  isLatest={v.version === latestVersion}
+                  isLatest={v.version === siteConfig.appVersion}
                 />
               ))}
             </div>
@@ -323,7 +323,7 @@ function BreakdownRow({
         <span className="flex items-center gap-2 text-[13px] text-text-2">
           {label}
           {isLatest && (
-            <span className="rounded-md bg-accent-pink/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-accent-pink">
+            <span className="rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase" style={{ backgroundColor: "#6656B220", color: "#6656B2" }}>
               latest
             </span>
           )}

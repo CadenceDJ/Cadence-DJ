@@ -95,8 +95,8 @@ export default function AdminMarketingPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-[var(--text-3)] mb-2">
-            Admin
+          <p className="text-xs font-semibold uppercase tracking-widest mb-2" style={{ color: "#6656B2" }}>
+            Marketing
           </p>
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Marketing List</h1>
           {data && (
@@ -119,7 +119,7 @@ export default function AdminMarketingPage() {
             onClick={() => { setFilter(f); setPage(0); }}
             className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
               filter === f
-                ? "bg-accent-pink/10 text-accent-pink"
+                ? "bg-[#6656B2]/10 text-[#6656B2]"
                 : "text-text-3 hover:text-text-1 hover:bg-bg-hover"
             }`}
           >

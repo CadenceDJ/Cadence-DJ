@@ -102,7 +102,7 @@ export default function AdminWaitlistPage() {
       {/* Page header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em] text-accent-pink">
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.15em]" style={{ color: "#C47AAC" }}>
             Growth
           </p>
           <h1 className="text-2xl font-bold tracking-tight">Waitlist</h1>

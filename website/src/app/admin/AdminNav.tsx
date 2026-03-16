@@ -4,16 +4,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const sidebarLinks = [
-  { label: "Dashboard", href: "/admin" },
-  { label: "Users", href: "/admin/users" },
-  { label: "Waitlist", href: "/admin/waitlist" },
-  { label: "Marketing", href: "/admin/marketing" },
-  { label: "Beta", href: "/admin/beta" },
-  { label: "Backups", href: "/admin/backups" },
-  { label: "Referrals", href: "/admin/referrals" },
-  { label: "Downloads", href: "/admin/downloads" },
-  { label: "Activity", href: "/admin/activity" },
-  { label: "Webhooks", href: "/admin/webhooks" },
+  { label: "Dashboard", href: "/admin", color: "#D85C74" },
+  { label: "Users", href: "/admin/users", color: "#E8A93E" },
+  { label: "Waitlist", href: "/admin/waitlist", color: "#C47AAC" },
+  { label: "Marketing", href: "/admin/marketing", color: "#6656B2" },
+  { label: "Beta", href: "/admin/beta", color: "#D85C74" },
+  { label: "Backups", href: "/admin/backups", color: "#E8A93E" },
+  { label: "Referrals", href: "/admin/referrals", color: "#C47AAC" },
+  { label: "Downloads", href: "/admin/downloads", color: "#6656B2" },
+  { label: "Activity", href: "/admin/activity", color: "#E8A93E" },
+  { label: "Webhooks", href: "/admin/webhooks", color: "#D85C74" },
 ] as const;
 
 export default function AdminNav({ children }: { children: React.ReactNode }) {
@@ -35,9 +35,10 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
               href={link.href}
               className={`shrink-0 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
                 isActive(link.href)
-                  ? "bg-accent-pink/10 text-accent-pink"
+                  ? ""
                   : "text-text-2 hover:bg-bg-hover hover:text-text-1"
               }`}
+              style={isActive(link.href) ? { backgroundColor: `${link.color}15`, color: link.color } : undefined}
             >
               {link.label}
             </Link>
@@ -59,14 +60,16 @@ export default function AdminNav({ children }: { children: React.ReactNode }) {
                   href={link.href}
                   className={`relative rounded-lg px-3 py-2 text-[13px] font-medium transition-all duration-150 ${
                     isActive(link.href)
-                      ? "bg-accent-pink/10 text-accent-pink"
+                      ? ""
                       : "text-text-2 hover:bg-bg-hover hover:text-text-1"
                   }`}
+                  style={isActive(link.href) ? { backgroundColor: `${link.color}15`, color: link.color } : undefined}
                 >
                   <span
-                    className={`nav-indicator absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full bg-accent-pink ${
+                    className={`nav-indicator absolute left-0 top-1/2 h-4 w-[3px] -translate-y-1/2 rounded-full ${
                       isActive(link.href) ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
                     }`}
+                    style={{ backgroundColor: link.color }}
                   />
                   {link.label}
                 </Link>

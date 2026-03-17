@@ -142,7 +142,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M11: SVG gradient IDs in WaveformBar are global** — Will collide if rendered twice. Add unique prefix.
   - Files: `src/panels/LibraryPanel.tsx:309-336`
 
-- [ ] **M12: OAuth state not validated locally in StoresPanel** — Unlike authClient, no local state comparison before exchange.
+- [x] **M12: OAuth state not validated locally in StoresPanel** — Unlike authClient, no local state comparison before exchange.
   - Files: `src/panels/StoresPanel.tsx:520-578`
 
 - [ ] **M13: HealthPanel drilldown cache never cleared after scan** — Call `clearDrilldownCache()` when scan completes.

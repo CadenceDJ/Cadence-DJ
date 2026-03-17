@@ -510,6 +510,7 @@ export default function StoresPanel() {
   const [polling,    setPolling]   = useState<Record<string,boolean>>({});
   const pollTimers                  = useRef<Record<string,ReturnType<typeof setInterval>>>({});
   const loadStatusTimer             = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingOAuthStates          = useRef<Record<string, string>>({});
 
   // Load OAuth status on mount + listen for OAuth deep-link callbacks
   useEffect(() => {
@@ -540,6 +541,15 @@ export default function StoresPanel() {
           return;
         }
         if (!code || !state || !provider) return;
+
+        // Validate state matches what we sent (CSRF protection)
+        const expectedState = pendingOAuthStates.current[provider];
+        if (expectedState && state !== expectedState) {
+          if (import.meta.env.DEV) console.warn("[stores] OAuth state mismatch — possible CSRF, ignoring");
+          setPolling(p => ({ ...p, [provider]: false }));
+          return;
+        }
+        delete pendingOAuthStates.current[provider];
 
         // POST to backend to exchange the code for tokens
         const hdrs = await authHeaders({ "Content-Type": "application/json" });
@@ -638,6 +648,12 @@ export default function StoresPanel() {
         throw new Error(msg);
       }
       if (data.url) {
+        // Store the state from the URL for local validation on callback
+        try {
+          const oauthUrl = new URL(data.url);
+          const stateParam = oauthUrl.searchParams.get("state");
+          if (stateParam) pendingOAuthStates.current[provider] = stateParam;
+        } catch { /* URL parse failure is non-fatal */ }
         setPolling(p => ({ ...p, [provider]: true }));
         await openUrl(data.url);
         startPolling(provider);

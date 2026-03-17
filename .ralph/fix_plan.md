@@ -78,7 +78,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H9: `mapPriceToPlan` defaults unknown prices to "pro"** — Should reject/log instead of granting paid features silently.
   - Files: `website/src/app/api/webhooks/stripe/route.ts:155-163`
 
-- [ ] **H10: `handleRemoveRefs` silently swallows errors** — No toast on failure. User thinks track was removed but DB unchanged. Add `toast.error()`.
+- [x] **H10: `handleRemoveRefs` silently swallows errors** — No toast on failure. User thinks track was removed but DB unchanged. Add `toast.error()`.
   - Files: `src/panels/LibraryPanel.tsx:1480-1483`
 
 - [ ] **H11: `loadStatus` retry timeout not cancelled on unmount** — Causes state update on unmounted component. Store timeout ID, cancel in cleanup.

@@ -1478,11 +1478,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectedIdxs(new Set());
     } catch (e: unknown) {
-      if (import.meta.env.DEV) console.error("Remove refs failed:", e);
+      console.error("Remove refs failed:", e);
+      toast.error("Failed to remove track references", e instanceof Error ? e.message : "An unexpected error occurred");
     } finally {
       setRemoving(false); setRemoveDialog(null);
     }
-  }, [activeLibrary]);
+  }, [activeLibrary, toast]);
 
   const handleTrashFiles = useCallback(async (tracks: Track[]) => {
     const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);

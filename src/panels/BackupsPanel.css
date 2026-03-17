@@ -332,7 +332,6 @@
   border-color: rgba(239,68,68,0.25);
   color: #f87171;
 }
-@keyframes vinylSpin { to { transform: rotate(360deg); } }
 
 /* Expanded log */
 .bp-row--snapshot { flex-direction: row; }

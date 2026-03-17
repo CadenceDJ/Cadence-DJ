@@ -90,7 +90,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H13: SoundCloud token never refreshed on expiry** — Unlike Spotify, no refresh flow. Silently fails with 401.
   - Files: `website/src/app/api/metadata/search/route.ts:188-219`
 
-- [ ] **H14: Duplicate `@keyframes vinylSpin`** — Defined in both AppShell.css and BackupsPanel.css. Remove from BackupsPanel.css:335.
+- [x] **H14: Duplicate `@keyframes vinylSpin`** — Defined in both AppShell.css and BackupsPanel.css. Remove from BackupsPanel.css:335.
   - Files: `src/panels/BackupsPanel.css:335`
 
 - [ ] **H15: Duplicate `@keyframes fadeSlideUp`, `fadeIn`, `htSpin`** — Remove from HealthPanel.css:1462-1470 and LibraryPanel.css:370.

@@ -151,7 +151,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M14: `!important` in `.acct-oauth-google` border** — Remove, fix with selector ordering.
   - Files: `src/AppShell.css:880, 891`
 
-- [ ] **M15: Hidden DOM elements (`.fb-cat-desc`, `.fb-reward-desc`)** — CSS `display:none` but still rendered. Remove from JSX or conditionally render.
+- [x] **M15: Hidden DOM elements (`.fb-cat-desc`, `.fb-reward-desc`)** — CSS `display:none` but still rendered. Remove from JSX or conditionally render.
   - Files: `src/panels/FeedbackPanel.css:113-115, 229-231`, `src/panels/FeedbackPanel.tsx`
 
 - [ ] **M16: Hardcoded `rgba` brand colors instead of tokens** — ~130 instances across panel CSS. Convert to `rgba(var(--token-rgb), opacity)` pattern.

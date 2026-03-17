@@ -209,7 +209,6 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
                 <span className="fb-cat-icon">{cat.icon}</span>
                 <div className="fb-cat-text">
                   <span className="fb-cat-label">{cat.label}</span>
-                  <span className="fb-cat-desc">{cat.desc}</span>
                 </div>
               </button>
             ))}
@@ -284,7 +283,6 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         <div className="fb-reward-icon">✦</div>
         <div>
           <div className="fb-reward-title">Earn free usage time</div>
-          <div className="fb-reward-desc">Every piece of feedback you send earns extra time on your plan.</div>
         </div>
       </div>
     </div>

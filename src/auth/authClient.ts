@@ -193,61 +193,106 @@ async function handleDeepLink(url: string) {
       return;
     }
 
-    const accessToken  = parsed.searchParams.get("access_token");
-    const refreshToken = parsed.searchParams.get("refresh_token");
-    const expiresIn    = parsed.searchParams.get("expires_in");
+    // Exchange one-time code for tokens via HTTPS POST
+    const code = parsed.searchParams.get("code");
+    // Legacy: support direct tokens for backwards compat during rollout
+    const legacyAccessToken = parsed.searchParams.get("access_token");
 
-    if (import.meta.env.DEV) console.warn("[auth] tokens present:", { hasAccess: !!accessToken, hasRefresh: !!refreshToken, expiresIn });
-
-    if (accessToken && refreshToken) {
-      const expNum = Number(expiresIn);
-      if (expiresIn && (isNaN(expNum) || expNum <= 0)) {
-        if (import.meta.env.DEV) console.warn("[auth] invalid expires_in:", expiresIn);
+    if (code) {
+      if (import.meta.env.DEV) console.warn("[auth] exchanging one-time code for tokens");
+      try {
+        const exchangeRes = await fetch(`${API_BASE}/auth/desktop-oauth-callback`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code }),
+        });
+        if (!exchangeRes.ok) {
+          const errBody = await exchangeRes.json().catch(() => ({}));
+          throw new Error(errBody.error || "Code exchange failed");
+        }
+        const data = await exchangeRes.json();
+        const expiresAt = new Date(Date.now() + (data.expires_in || 3600) * 1000).toISOString();
+        const token: TokenPayload = { accessToken: data.access_token, refreshToken: data.refresh_token, expiresAt };
+        const profile: UserProfile | undefined = data.user_id
+          ? {
+              id: data.user_id,
+              displayName: data.user_name || "Cadence User",
+              email: data.user_email || undefined,
+              avatarUrl: data.user_avatar || null,
+            }
+          : undefined;
+        persistProfile(profile);
         browserSignInActive = false;
-        setState({ status: "signedOut", lastError: "Invalid auth response" });
+        if (import.meta.env.DEV) console.warn("[auth] Setting state to signedIn, profile:", profile);
+        setState({ status: "signedIn", token, profile });
+
+        // Persist refresh token and fetch entitlements
+        persistRefreshToken(data.refresh_token).catch(e => console.error("[auth] persist refresh token failed:", e));
+        fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after sign-in:", e));
+
+        // Close the browser auth tab and bring app to front
+        invoke("close_browser_auth_tab").catch(() => {});
+        getCurrentWindow().setFocus().catch(() => {});
+        getCurrentWindow().unminimize().catch(() => {});
+
+        return;
+      } catch (e: any) {
+        if (import.meta.env.DEV) console.error("[auth] code exchange error:", e);
+        browserSignInActive = false;
+        setState({ status: "signedOut", lastError: e?.message || "Code exchange failed" });
         return;
       }
-      const expiresAt = expiresIn && expNum > 0
-        ? new Date(Date.now() + expNum * 1000).toISOString()
-        : new Date(Date.now() + 3600 * 1000).toISOString();
+    } else if (legacyAccessToken) {
+      // Legacy direct token flow (backwards compat)
+      const accessToken = legacyAccessToken;
+      const refreshToken = parsed.searchParams.get("refresh_token");
+      const expiresIn    = parsed.searchParams.get("expires_in");
 
-      const token: TokenPayload = { accessToken, refreshToken, expiresAt };
+      if (import.meta.env.DEV) console.warn("[auth] legacy tokens present:", { hasAccess: !!accessToken, hasRefresh: !!refreshToken, expiresIn });
 
-      const profile: UserProfile | undefined = parsed.searchParams.get("user_id")
-        ? {
-            id:          parsed.searchParams.get("user_id")!,
-            displayName: parsed.searchParams.get("user_name") || "Cadence User",
-            email:       parsed.searchParams.get("user_email") || undefined,
-            avatarUrl:   parsed.searchParams.get("user_avatar") || null,
-          }
-        : undefined;
-      persistProfile(profile);
+      if (accessToken && refreshToken) {
+        const expNum = Number(expiresIn);
+        if (expiresIn && (isNaN(expNum) || expNum <= 0)) {
+          if (import.meta.env.DEV) console.warn("[auth] invalid expires_in:", expiresIn);
+          browserSignInActive = false;
+          setState({ status: "signedOut", lastError: "Invalid auth response" });
+          return;
+        }
+        const expiresAt = expiresIn && expNum > 0
+          ? new Date(Date.now() + expNum * 1000).toISOString()
+          : new Date(Date.now() + 3600 * 1000).toISOString();
+
+        const token: TokenPayload = { accessToken, refreshToken, expiresAt };
+
+        const profile: UserProfile | undefined = parsed.searchParams.get("user_id")
+          ? {
+              id:          parsed.searchParams.get("user_id")!,
+              displayName: parsed.searchParams.get("user_name") || "Cadence User",
+              email:       parsed.searchParams.get("user_email") || undefined,
+              avatarUrl:   parsed.searchParams.get("user_avatar") || null,
+            }
+          : undefined;
+        persistProfile(profile);
+        browserSignInActive = false;
+
+        if (import.meta.env.DEV) console.warn("[auth] Setting state to signedIn, profile:", profile);
+        setState({ status: "signedIn", token, profile });
+
+        // Persist refresh token in background — don't block sign-in on keychain
+        persistRefreshToken(refreshToken).catch(e => console.error("[auth] persist refresh token failed:", e));
+        fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after sign-in:", e));
+
+        // Close the browser auth tab and bring app to front
+        invoke("close_browser_auth_tab").catch(() => {}); // best-effort
+        getCurrentWindow().setFocus().catch(() => {}); // best-effort
+        getCurrentWindow().unminimize().catch(() => {}); // best-effort
+
+        return;
+      }
+    } else {
       browserSignInActive = false;
-
-      if (import.meta.env.DEV) console.warn("[auth] Setting state to signedIn, profile:", profile);
-      setState({ status: "signedIn", token, profile });
-
-      // Persist refresh token in background — don't block sign-in on keychain
-      persistRefreshToken(refreshToken).catch(e => console.error("[auth] persist refresh token failed:", e));
-      fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after sign-in:", e));
-
-      // Close the browser auth tab and bring app to front
-      invoke("close_browser_auth_tab").catch(() => {}); // best-effort
-      getCurrentWindow().setFocus().catch(() => {}); // best-effort
-      getCurrentWindow().unminimize().catch(() => {}); // best-effort
-
-      return;
+      setState({ status: "signedOut", lastError: "No code or tokens in callback" });
     }
-
-    const code = parsed.searchParams.get("code");
-    if (code) {
-      browserSignInActive = false;
-      setState({ status: "signedOut", pendingCode: code });
-      return;
-    }
-
-    browserSignInActive = false;
-    setState({ status: "signedOut", lastError: "No code or tokens in callback" });
   } catch {
     browserSignInActive = false;
     setState({ status: "signedOut", lastError: "Failed to parse auth callback" });

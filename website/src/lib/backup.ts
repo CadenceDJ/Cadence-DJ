@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { backups, subscriptions } from "@/lib/db/schema";
 import { eq, and, isNull, asc, desc, sql } from "drizzle-orm";
 import { createHmac, randomBytes, randomUUID } from "crypto";
+import { getR2ObjectSize } from "@/lib/r2";
 
 // ── Constants ──────────────────────────────────────────────────
 
@@ -204,9 +205,29 @@ export async function markBackupComplete(
   id: string,
   userId: string
 ): Promise<boolean> {
+  // Look up the pending backup to get r2Key and claimed size
+  const [row] = await db
+    .select({ r2Key: backups.r2Key, sizeBytes: backups.sizeBytes })
+    .from(backups)
+    .where(
+      and(
+        eq(backups.id, id),
+        eq(backups.userId, userId),
+        eq(backups.status, "pending"),
+        isNull(backups.deletedAt)
+      )
+    )
+    .limit(1);
+
+  if (!row) return false;
+
+  // Verify actual R2 object size and update record with real size
+  const actualSize = await getR2ObjectSize(row.r2Key);
+  const verifiedSize = actualSize ?? row.sizeBytes;
+
   const result = await db
     .update(backups)
-    .set({ status: "complete" })
+    .set({ status: "complete", sizeBytes: verifiedSize })
     .where(
       and(
         eq(backups.id, id),

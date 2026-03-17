@@ -49,17 +49,14 @@ fn validate_file_path(file_path: &str) -> Result<(), String> {
     let path = std::path::Path::new(file_path);
     let canonical = path.canonicalize()
         .map_err(|e| format!("Cannot resolve path '{}': {}", file_path, e))?;
-    let canonical_str = canonical.to_string_lossy();
     for prefix in &allowed_prefixes {
         if let Ok(canonical_prefix) = std::path::Path::new(prefix).canonicalize() {
             if canonical.starts_with(&canonical_prefix) {
                 return Ok(());
             }
         } else {
-            // Prefix dir doesn't exist yet; compare raw strings as fallback
-            if canonical_str.starts_with(prefix) {
-                return Ok(());
-            }
+            // Prefix dir doesn't exist — skip rather than raw string fallback
+            continue;
         }
     }
     Err(format!("Path '{}' is outside allowed directories", file_path))
@@ -2851,14 +2848,52 @@ static MEMBERSHIP_CACHE: std::sync::Mutex<Option<HashMap<String, Vec<String>>>> 
 fn sanitize_sql_string(s: &str) -> String {
     const MAX_SQL_STRING_LEN: usize = 4096;
     let truncated = if s.len() > MAX_SQL_STRING_LEN { &s[..MAX_SQL_STRING_LEN] } else { s };
-    truncated
+
+    // Strip control characters first
+    let cleaned: String = truncated
         .chars()
         .filter(|c| {
-            // Allow printable chars, tab, newline, carriage return; strip other control chars
             !c.is_control() || *c == '\t' || *c == '\n' || *c == '\r'
         })
-        .collect::<String>()
-        .replace('\'', "''")
+        .collect();
+
+    // In the sqlcipher CLI context, the full SQL string (including multiple statements)
+    // is passed as a single argument. An attacker who can inject a semicolon, comment
+    // marker, or dangerous keyword can break out of the quoted value and execute
+    // arbitrary SQL. Block these patterns before quoting.
+
+    // Remove statement terminators and comment markers
+    let cleaned = cleaned
+        .replace(';', "")
+        .replace("--", "")
+        .replace("/*", "")
+        .replace("*/", "");
+
+    // Block dangerous SQL keywords (case-insensitive) that could be used to
+    // escalate from a value context to a command context in sqlcipher CLI.
+    // We check the uppercase form and replace with empty string.
+    let upper = cleaned.to_uppercase();
+    let dangerous_keywords = ["ATTACH", "DETACH", "PRAGMA", "LOAD_EXTENSION", ".IMPORT", ".SHELL", ".SYSTEM"];
+    for kw in &dangerous_keywords {
+        if upper.contains(kw) {
+            // Strip the keyword (case-insensitive) by rebuilding without it
+            let mut result = cleaned.clone();
+            // Remove all case variations
+            while {
+                let upper_check = result.to_uppercase();
+                upper_check.contains(kw)
+            } {
+                if let Some(pos) = result.to_uppercase().find(kw) {
+                    result = format!("{}{}", &result[..pos], &result[pos + kw.len()..]);
+                } else {
+                    break;
+                }
+            }
+            return result.replace('\'', "''");
+        }
+    }
+
+    cleaned.replace('\'', "''")
 }
 
 fn normalize_path(p: &str) -> String {
@@ -4736,7 +4771,7 @@ fn find_sqlcipher() -> Option<String> {
             return Some(p.to_string());
         }
     }
-    // fallback: which sqlcipher
+    // fallback: which sqlcipher — validate resolved path is safe
     std::process::Command::new("which")
         .arg("sqlcipher")
         .output()
@@ -4746,6 +4781,10 @@ fn find_sqlcipher() -> Option<String> {
                 String::from_utf8(o.stdout)
                     .ok()
                     .map(|s| s.trim().to_string())
+                    .filter(|s| {
+                        let p = std::path::Path::new(s);
+                        p.is_absolute() && p.exists() && p.is_file()
+                    })
             } else {
                 None
             }

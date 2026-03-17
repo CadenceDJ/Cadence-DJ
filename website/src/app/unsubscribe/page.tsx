@@ -10,12 +10,13 @@ import { CONTACT_EMAIL } from "@/lib/schema";
 function UnsubscribeContent() {
   const params = useSearchParams();
   const id = params.get("id");
+  const token = params.get("token");
 
   const [status, setStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
 
   useEffect(() => {
-    if (!id) setStatus("error");
-  }, [id]);
+    if (!id || !token) setStatus("error");
+  }, [id, token]);
 
   async function handleUnsubscribe() {
     setStatus("loading");
@@ -23,7 +24,7 @@ function UnsubscribeContent() {
       const res = await fetch("/api/unsubscribe", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id, token }),
       });
       if (!res.ok) throw new Error("Failed");
       setStatus("done");

@@ -5,7 +5,7 @@
  * R2 provides automatic encryption at rest. Presigned URLs
  * allow direct client upload/download without SSE-C headers.
  */
-import { S3Client, DeleteObjectCommand, PutObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, DeleteObjectCommand, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 // ── Config ──────────────────────────────────────────────────
@@ -89,4 +89,24 @@ export async function deleteFromR2(r2Key: string): Promise<void> {
       Key: r2Key,
     })
   );
+}
+
+// ── Head (size verification) ───────────────────────────────
+
+/**
+ * Get the actual size of an object in R2. Returns undefined if not found.
+ */
+export async function getR2ObjectSize(r2Key: string): Promise<number | undefined> {
+  const client = getS3Client();
+  try {
+    const head = await client.send(
+      new HeadObjectCommand({
+        Bucket: R2_BUCKET_NAME,
+        Key: r2Key,
+      })
+    );
+    return head.ContentLength;
+  } catch {
+    return undefined;
+  }
 }

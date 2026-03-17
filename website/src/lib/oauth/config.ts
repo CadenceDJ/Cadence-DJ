@@ -370,3 +370,35 @@ export async function refreshSpotifyToken(
     return null;
   }
 }
+
+export async function refreshSoundCloudToken(
+  refreshToken: string
+): Promise<{ accessToken: string; refreshToken?: string; expiresIn: number } | null> {
+  try {
+    const res = await fetch("https://api.soundcloud.com/oauth2/token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Accept: "application/json",
+      },
+      body: new URLSearchParams({
+        client_id: SOUNDCLOUD_CLIENT_ID,
+        client_secret: SOUNDCLOUD_CLIENT_SECRET,
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      }),
+    });
+
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.error) return null;
+
+    return {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token,
+      expiresIn: data.expires_in || 3600,
+    };
+  } catch {
+    return null;
+  }
+}

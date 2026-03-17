@@ -87,7 +87,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H12: Space key plays audio globally** — Fires even when focus is outside LibraryPanel. Add view/panel check before handling.
   - Files: `src/panels/LibraryPanel.tsx:1355-1374`
 
-- [ ] **H13: SoundCloud token never refreshed on expiry** — Unlike Spotify, no refresh flow. Silently fails with 401.
+- [x] **H13: SoundCloud token never refreshed on expiry** — Unlike Spotify, no refresh flow. Silently fails with 401.
   - Files: `website/src/app/api/metadata/search/route.ts:188-219`
 
 - [ ] **H14: Duplicate `@keyframes vinylSpin`** — Defined in both AppShell.css and BackupsPanel.css. Remove from BackupsPanel.css:335.

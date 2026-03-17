@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { musicServiceTokens } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
-import { refreshSpotifyToken } from "@/lib/oauth/config";
+import { refreshSpotifyToken, refreshSoundCloudToken } from "@/lib/oauth/config";
 import { decryptToken, encrypt, isEncryptionAvailable } from "@/lib/crypto";
 import { siteConfig } from "@/lib/site-config";
 import { rateLimit, getClientIp, setRateLimitHeaders } from "@/lib/rate-limit";
@@ -195,7 +195,24 @@ async function searchSoundCloud(q: string, limit: number, req: NextRequest) {
 
   if (!token) return { results: [], total: 0, error: "not_connected" };
 
-  const scAccessToken = decryptToken(token.accessToken);
+  let scAccessToken = decryptToken(token.accessToken);
+  const scRefreshToken = token.refreshToken ? decryptToken(token.refreshToken) : null;
+
+  // Refresh if expired
+  if (token.expiresAt && token.expiresAt < new Date()) {
+    if (!scRefreshToken) return { results: [], total: 0, error: "not_connected" };
+    const refreshed = await refreshSoundCloudToken(scRefreshToken);
+    if (!refreshed) return { results: [], total: 0, error: "not_connected" };
+    scAccessToken = refreshed.accessToken;
+    const canEncrypt = isEncryptionAvailable();
+    await db.update(musicServiceTokens).set({
+      accessToken: canEncrypt ? encrypt(refreshed.accessToken) : refreshed.accessToken,
+      refreshToken: canEncrypt ? encrypt(refreshed.refreshToken ?? scRefreshToken) : (refreshed.refreshToken ?? scRefreshToken),
+      expiresAt: new Date(Date.now() + refreshed.expiresIn * 1000),
+      updatedAt: new Date(),
+    }).where(and(eq(musicServiceTokens.userId, session.userId), eq(musicServiceTokens.provider, "soundcloud")));
+  }
+
   const res = await fetchWithTimeout(
     `https://api.soundcloud.com/tracks?q=${encodeURIComponent(q)}&limit=${limit}`,
     { headers: { Authorization: `OAuth ${scAccessToken}`, Accept: "application/json" } }

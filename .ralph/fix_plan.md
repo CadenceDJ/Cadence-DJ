@@ -173,7 +173,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **L2: `--border-glass-strong` and `--border-strong` identical** — Consolidate to one token.
   - Files: `src/AppShell.css:49-50`
 
-- [ ] **L3: `nav-section-body` max-height 2000px collapse animation** — Switch to CSS Grid rows for smooth easing.
+- [x] **L3: `nav-section-body` max-height 2000px collapse animation** — Switch to CSS Grid rows for smooth easing.
   - Files: `src/AppShell.css:276-285`
 
 - [ ] **L4: LibraryPanel `source` cast allows `"rb+sr"` at runtime** — Add type guard.

@@ -272,16 +272,18 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 
 /* Animated section body — slide open/closed */
 .nav-section-body {
-  overflow: hidden;
-  max-height: 2000px;
-  transition: max-height 0.25s ease-out, opacity 0.2s ease-out;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.25s ease-out, opacity 0.2s ease-out;
   opacity: 1;
 }
+.nav-section-body > * { overflow: hidden; }
 .nav-section-body.collapsed {
-  max-height: 0;
+  grid-template-rows: 0fr;
   opacity: 0;
-  transition: max-height 0.2s ease-in, opacity 0.15s ease-in;
+  transition: grid-template-rows 0.2s ease-in, opacity 0.15s ease-in;
 }
+.nav-section-body.collapsed > * { overflow: hidden; }
 .nav-label {
   font-size: 10px; font-weight: 800; text-transform: uppercase;
   letter-spacing: 0.12em; color: var(--text-4);

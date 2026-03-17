@@ -75,7 +75,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H8: Referral redemption TOCTOU race** — No transaction around check+insert. Wrap in `db.transaction()` and add unique constraint on `referred_id`.
   - Files: `website/src/app/api/referral/redeem/route.ts:44-67`
 
-- [ ] **H9: `mapPriceToPlan` defaults unknown prices to "pro"** — Should reject/log instead of granting paid features silently.
+- [x] **H9: `mapPriceToPlan` defaults unknown prices to "pro"** — Should reject/log instead of granting paid features silently.
   - Files: `website/src/app/api/webhooks/stripe/route.ts:155-163`
 
 - [ ] **H10: `handleRemoveRefs` silently swallows errors** — No toast on failure. User thinks track was removed but DB unchanged. Add `toast.error()`.

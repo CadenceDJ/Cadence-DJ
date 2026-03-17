@@ -158,8 +158,9 @@ function mapPriceToPlan(priceId: string): "free" | "pro" | "max" {
 
   if (priceId === STRIPE_PRICE_MAX) return "max";
   if (priceId === STRIPE_PRICE_PRO) return "pro";
-  // Default to pro for unknown price IDs (safer than free)
-  return "pro";
+  // Unknown price ID — log and default to free to avoid granting paid features
+  console.error(`[stripe] Unknown price ID: ${priceId} — defaulting to free`);
+  return "free";
 }
 
 function mapStripeStatus(

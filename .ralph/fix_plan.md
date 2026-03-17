@@ -109,7 +109,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 
 ## MEDIUM (18 items)
 
-- [ ] **M1: `set_window_size` blocks async runtime with thread::sleep** — Use `tokio::time::sleep` or `spawn_blocking`.
+- [x] **M1: `set_window_size` blocks async runtime with thread::sleep** — Use `tokio::time::sleep` or `spawn_blocking`.
   - Files: `src-tauri/src/lib.rs:3745, 3752`
 
 - [ ] **M2: `ensure_rb_lookup` SQL injection** — Same `sanitize_sql_string` + format! pattern as C1. Will be fixed when C1 is fixed.

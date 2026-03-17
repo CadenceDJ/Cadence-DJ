@@ -3786,59 +3786,61 @@ fn show_window_gentle(window: tauri::Window) {
 /// Handles un-zooming (un-maximizing) first, which Tauri's JS API can miss
 /// on overlay title bar windows.
 #[tauri::command]
-fn set_window_size(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        #[allow(unused_imports)]
-        use cocoa::appkit::NSWindow;
-        use cocoa::base::id;
-        use cocoa::foundation::{NSRect, NSPoint, NSSize};
-        unsafe {
-            let ns_window = window.ns_window().map_err(|e| format!("{e}"))? as id;
+async fn set_window_size(window: tauri::Window, width: f64, height: f64) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        {
+            #[allow(unused_imports)]
+            use cocoa::appkit::NSWindow;
+            use cocoa::base::id;
+            use cocoa::foundation::{NSRect, NSPoint, NSSize};
+            unsafe {
+                let ns_window = window.ns_window().map_err(|e| format!("{e}"))? as id;
 
-            // 1. Exit fullscreen if active
-            const NS_FULLSCREEN_WINDOW_MASK: u64 = 1 << 14;
-            let is_fullscreen: bool = {
-                let mask: u64 = msg_send![ns_window, styleMask];
-                mask & NS_FULLSCREEN_WINDOW_MASK != 0
-            };
-            if is_fullscreen {
-                let _: () = msg_send![ns_window, toggleFullScreen: cocoa::base::nil];
-                // Wait for animation
-                std::thread::sleep(std::time::Duration::from_millis(500));
+                // 1. Exit fullscreen if active
+                const NS_FULLSCREEN_WINDOW_MASK: u64 = 1 << 14;
+                let is_fullscreen: bool = {
+                    let mask: u64 = msg_send![ns_window, styleMask];
+                    mask & NS_FULLSCREEN_WINDOW_MASK != 0
+                };
+                if is_fullscreen {
+                    let _: () = msg_send![ns_window, toggleFullScreen: cocoa::base::nil];
+                    // Wait for animation
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+
+                // 2. Un-zoom if zoomed (macOS "maximize" = zoom)
+                let is_zoomed: bool = msg_send![ns_window, isZoomed];
+                if is_zoomed {
+                    let _: () = msg_send![ns_window, zoom: cocoa::base::nil];
+                    std::thread::sleep(std::time::Duration::from_millis(200));
+                }
+
+                // 3. Get current screen for centering
+                let screen: id = msg_send![ns_window, screen];
+                let screen_frame: NSRect = msg_send![screen, visibleFrame];
+
+                // 4. Set the frame (logical coordinates, origin is bottom-left on macOS)
+                let new_w = width;
+                let new_h = height;
+                let x = screen_frame.origin.x + (screen_frame.size.width - new_w) / 2.0;
+                let y = screen_frame.origin.y + (screen_frame.size.height - new_h) / 2.0;
+                let new_frame = NSRect::new(
+                    NSPoint::new(x, y),
+                    NSSize::new(new_w, new_h),
+                );
+                let _: () = msg_send![ns_window, setFrame: new_frame display: true animate: true];
             }
-
-            // 2. Un-zoom if zoomed (macOS "maximize" = zoom)
-            let is_zoomed: bool = msg_send![ns_window, isZoomed];
-            if is_zoomed {
-                let _: () = msg_send![ns_window, zoom: cocoa::base::nil];
-                std::thread::sleep(std::time::Duration::from_millis(200));
-            }
-
-            // 3. Get current screen for centering
-            let screen: id = msg_send![ns_window, screen];
-            let screen_frame: NSRect = msg_send![screen, visibleFrame];
-
-            // 4. Set the frame (logical coordinates, origin is bottom-left on macOS)
-            let new_w = width;
-            let new_h = height;
-            let x = screen_frame.origin.x + (screen_frame.size.width - new_w) / 2.0;
-            let y = screen_frame.origin.y + (screen_frame.size.height - new_h) / 2.0;
-            let new_frame = NSRect::new(
-                NSPoint::new(x, y),
-                NSSize::new(new_w, new_h),
-            );
-            let _: () = msg_send![ns_window, setFrame: new_frame display: true animate: true];
+            Ok(())
         }
-        Ok(())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        use tauri::LogicalSize;
-        window.set_size(LogicalSize::new(width, height)).map_err(|e| format!("{e}"))?;
-        window.center().map_err(|e| format!("{e}"))?;
-        Ok(())
-    }
+        #[cfg(not(target_os = "macos"))]
+        {
+            use tauri::LogicalSize;
+            window.set_size(LogicalSize::new(width, height)).map_err(|e| format!("{e}"))?;
+            window.center().map_err(|e| format!("{e}"))?;
+            Ok(())
+        }
+    }).await.map_err(|e| format!("spawn_blocking failed: {e}"))?
 }
 
 #[tauri::command]

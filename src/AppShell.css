@@ -410,8 +410,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: rgba(255,255,255,0.04);
   color: var(--text-1); font-size: 13px; font-family: var(--font);
   outline: none; transition: all 0.2s;
+  -webkit-user-select: text; user-select: text; cursor: text;
 }
-.search-bar { -webkit-user-select: text; user-select: text; cursor: text; }
 .search-bar::placeholder { color: rgba(255,255,255,0.25); }
 .search-bar:focus {
   border-color: rgba(216,92,116,0.25);

@@ -167,7 +167,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 
 ## LOW (6 items)
 
-- [ ] **L1: `.search-bar` duplicate rule blocks in AppShell.css** — Merge consecutive blocks at lines 406-413.
+- [x] **L1: `.search-bar` duplicate rule blocks in AppShell.css** — Merge consecutive blocks at lines 406-413.
   - Files: `src/AppShell.css:406-413`
 
 - [ ] **L2: `--border-glass-strong` and `--border-strong` identical** — Consolidate to one token.

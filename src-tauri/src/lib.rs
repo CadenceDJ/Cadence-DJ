@@ -3528,9 +3528,13 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("Decoder error: {}", e))?;
 
-    // Decode all samples into mono f32
+    // Decode all samples into mono f32 (capped at ~30 minutes to prevent OOM)
+    let max_samples = (sample_rate as usize) * 30 * 60; // ~30 min
     let mut mono_samples: Vec<f32> = Vec::new();
     loop {
+        if mono_samples.len() >= max_samples {
+            break;
+        }
         let packet = match format.next_packet() {
             Ok(p) => p,
             Err(_) => break,
@@ -3553,6 +3557,7 @@ fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
             mono_samples.push(sum / channels.max(1) as f32);
         }
     }
+    mono_samples.truncate(max_samples);
 
     if mono_samples.is_empty() {
         return Err("No audio data decoded".into());

@@ -57,7 +57,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H2: `open_url_fallback` insufficient URL validation** — `starts_with("http")` allows SSRF and phishing via `@` in URL. Parse with `url::Url` and validate host against allowlist.
   - Files: `src-tauri/src/lib.rs:3655-3663`
 
-- [ ] **H3: Unbounded memory in `analyze_waveform_sync`** — No cap on decoded samples. Add max ~30 min limit.
+- [x] **H3: Unbounded memory in `analyze_waveform_sync`** — No cap on decoded samples. Add max ~30 min limit.
   - Files: `src-tauri/src/lib.rs:3487-3510`
 
 - [ ] **H4: Race condition in `consolidation_execute` stale preview** — Add timestamp to cache, reject if stale. Also fix `dest_root` missing trailing slash in path check at line 6212.

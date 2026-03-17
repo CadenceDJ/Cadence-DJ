@@ -102,7 +102,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H17: `transition: width` on progress bars** — Layout thrash. Switch to `transform: scaleX()` with `transform-origin: left` in BackupsPanel, SyncPanel, OrganizePanel, LibraryPanel, TrayApp.
   - Files: Multiple CSS files (see audit)
 
-- [ ] **H18: Missing `prefers-reduced-motion` in animated panel CSS files** — BackupsPanel, FeedbackPanel, SettingsPanel, AccountPanel, Commander have animations with no motion guard.
+- [x] **H18: Missing `prefers-reduced-motion` in animated panel CSS files** — BackupsPanel, FeedbackPanel, SettingsPanel, AccountPanel, Commander have animations with no motion guard.
   - Files: Multiple CSS files (see audit)
 
 ---

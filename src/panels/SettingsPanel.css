@@ -257,3 +257,7 @@
   outline: 2px solid var(--accent-pink, #D85C74);
   outline-offset: 2px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-root { animation: none; }
+}

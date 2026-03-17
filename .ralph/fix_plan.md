@@ -118,7 +118,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M3: `waveform_cache_key` uses unstable `DefaultHasher`** — Not stable across Rust versions. Use FNV-1a or SHA-256.
   - Files: `src-tauri/src/lib.rs:3392-3407`
 
-- [ ] **M4: Rate limiter x-forwarded-for takes leftmost IP (client-controlled)** — Use rightmost or `x-real-ip` header on Vercel.
+- [x] **M4: Rate limiter x-forwarded-for takes leftmost IP (client-controlled)** — Use rightmost or `x-real-ip` header on Vercel.
   - Files: `website/src/lib/rate-limit.ts:64-70`
 
 - [ ] **M5: `softDeleteBackup` ownership check and delete not atomic** — Combine into single query with userId filter.

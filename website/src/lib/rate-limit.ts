@@ -60,12 +60,18 @@ export function rateLimit(
   };
 }
 
-/** Extracts client IP from request headers */
+/** Extracts client IP from request headers.
+ *  Prefers x-real-ip (set by Vercel to the actual client IP).
+ *  Falls back to rightmost x-forwarded-for (last untrusted hop).
+ */
 export function getClientIp(req: Request): string {
-  const forwarded = req.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0].trim();
   const real = req.headers.get("x-real-ip");
-  if (real) return real;
+  if (real) return real.trim();
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded.split(",").map(s => s.trim()).filter(Boolean);
+    return parts[parts.length - 1];
+  }
   return "unknown";
 }
 

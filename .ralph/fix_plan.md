@@ -63,7 +63,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H4: Race condition in `consolidation_execute` stale preview** — Add timestamp to cache, reject if stale. Also fix `dest_root` missing trailing slash in path check at line 6212.
   - Files: `src-tauri/src/lib.rs:6104-6107, 6204-6212`
 
-- [ ] **H5: No HTTP security headers in Next.js** — Add `headers()` to `next.config.ts`: X-Frame-Options, HSTS, nosniff, Referrer-Policy, Permissions-Policy.
+- [x] **H5: No HTTP security headers in Next.js** — Add `headers()` to `next.config.ts`: X-Frame-Options, HSTS, nosniff, Referrer-Policy, Permissions-Policy.
   - Files: `website/next.config.ts`
 
 - [ ] **H6: `next-auth` pinned to beta** — `^5.0.0-beta.30` in production. Pin to latest stable or audit changelog for security fixes.

@@ -72,7 +72,7 @@ export const devices = sqliteTable("devices", {
   id: text("id").primaryKey(),
   userId: text("user_id")
     .notNull()
-    .references(() => users.id),
+    .references(() => users.id, { onDelete: "cascade" }),
   deviceFingerprint: text("device_fingerprint").notNull(),
   deviceName: text("device_name"),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),

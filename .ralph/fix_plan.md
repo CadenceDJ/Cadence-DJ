@@ -69,7 +69,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [ ] **H6: `next-auth` pinned to beta** — `^5.0.0-beta.30` in production. Pin to latest stable or audit changelog for security fixes.
   - Files: `website/package.json:29`
 
-- [ ] **H7: Missing ON DELETE CASCADE on `devices.user_id`** — Orphaned device records on user deletion. New migration needed.
+- [x] **H7: Missing ON DELETE CASCADE on `devices.user_id`** — Orphaned device records on user deletion. New migration needed.
   - Files: `website/drizzle/`, `website/src/lib/db/schema.ts`
 
 - [x] **H8: Referral redemption TOCTOU race** — No transaction around check+insert. Wrap in `db.transaction()` and add unique constraint on `referred_id`.
@@ -112,7 +112,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M1: `set_window_size` blocks async runtime with thread::sleep** — Use `tokio::time::sleep` or `spawn_blocking`.
   - Files: `src-tauri/src/lib.rs:3745, 3752`
 
-- [ ] **M2: `ensure_rb_lookup` SQL injection** — Same `sanitize_sql_string` + format! pattern as C1. Will be fixed when C1 is fixed.
+- [x] **M2: `ensure_rb_lookup` SQL injection** — Same `sanitize_sql_string` + format! pattern as C1. Fixed by C1's sanitizer hardening.
   - Files: `src-tauri/src/lib.rs:6539-6562`
 
 - [x] **M3: `waveform_cache_key` uses unstable `DefaultHasher`** — Not stable across Rust versions. Use FNV-1a or SHA-256.

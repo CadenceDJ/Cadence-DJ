@@ -72,7 +72,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [ ] **H7: Missing ON DELETE CASCADE on `devices.user_id`** — Orphaned device records on user deletion. New migration needed.
   - Files: `website/drizzle/`, `website/src/lib/db/schema.ts`
 
-- [ ] **H8: Referral redemption TOCTOU race** — No transaction around check+insert. Wrap in `db.transaction()` and add unique constraint on `referred_id`.
+- [x] **H8: Referral redemption TOCTOU race** — No transaction around check+insert. Wrap in `db.transaction()` and add unique constraint on `referred_id`.
   - Files: `website/src/app/api/referral/redeem/route.ts:44-67`
 
 - [ ] **H9: `mapPriceToPlan` defaults unknown prices to "pro"** — Should reject/log instead of granting paid features silently.

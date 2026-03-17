@@ -40,31 +40,43 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "This referral code has reached its limit" }, { status: 400 });
     }
 
-    // Check if user already redeemed any code
-    const [alreadyRedeemed] = await db.all<{ count: number }>(sql`
-      SELECT count(*) as count FROM referral_redemptions
-      WHERE referred_id = ${session.userId}
-    `);
-
-    if (alreadyRedeemed.count > 0) {
-      return NextResponse.json({ error: "You have already used a referral code" }, { status: 400 });
-    }
-
-    // Record the redemption
+    // Atomic check+insert in a transaction to prevent TOCTOU race
     const now = new Date();
-    await db.insert(referralRedemptions).values({
-      id: randomUUID(),
-      codeId: refCode.id,
-      referrerId: refCode.userId,
-      referredId: session.userId,
-      createdAt: now,
-    });
+    const redemptionId = randomUUID();
 
-    // Increment redemption count
-    await db
-      .update(referralCodes)
-      .set({ redemptions: refCode.redemptions + 1 })
-      .where(eq(referralCodes.id, refCode.id));
+    try {
+      await db.transaction(async (tx) => {
+        // Check if user already redeemed any code (inside transaction)
+        const [alreadyRedeemed] = await tx.all<{ count: number }>(sql`
+          SELECT count(*) as count FROM referral_redemptions
+          WHERE referred_id = ${session.userId}
+        `);
+
+        if (alreadyRedeemed.count > 0) {
+          throw new Error("ALREADY_REDEEMED");
+        }
+
+        // Record the redemption
+        await tx.insert(referralRedemptions).values({
+          id: redemptionId,
+          codeId: refCode.id,
+          referrerId: refCode.userId,
+          referredId: session.userId,
+          createdAt: now,
+        });
+
+        // Increment redemption count
+        await tx
+          .update(referralCodes)
+          .set({ redemptions: refCode.redemptions + 1 })
+          .where(eq(referralCodes.id, refCode.id));
+      });
+    } catch (txErr: any) {
+      if (txErr?.message === "ALREADY_REDEEMED") {
+        return NextResponse.json({ error: "You have already used a referral code" }, { status: 400 });
+      }
+      throw txErr;
+    }
 
     // Grant reward: store referral discount for checkout
     // Both referrer and referred get 10% off next subscription payment

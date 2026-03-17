@@ -96,7 +96,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H15: Duplicate `@keyframes fadeSlideUp`, `fadeIn`, `htSpin`** — Remove from HealthPanel.css:1462-1470 and LibraryPanel.css:370.
   - Files: `src/panels/HealthPanel.css:1462-1470`, `src/panels/LibraryPanel.css:370`
 
-- [ ] **H16: `fb-nudge` references `ub-slide-in` keyframe from UpdateBanner.css** — Will break if load order changes. Define in AppShell.css or use existing keyframe.
+- [x] **H16: `fb-nudge` references `ub-slide-in` keyframe from UpdateBanner.css** — Will break if load order changes. Define in AppShell.css or use existing keyframe.
   - Files: `src/AppShell.css:1174`
 
 - [ ] **H17: `transition: width` on progress bars** — Layout thrash. Switch to `transform: scaleX()` with `transform-origin: left` in BackupsPanel, SyncPanel, OrganizePanel, LibraryPanel, TrayApp.

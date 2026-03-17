@@ -1163,6 +1163,10 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   to   { opacity: 1; transform: translateY(0); }
 }
 
+@keyframes fb-slide-in {
+  from { opacity: 0; transform: translateY(-100%); }
+  to   { opacity: 1; transform: translateY(0); }
+}
 .fb-nudge {
   display: flex;
   align-items: center;
@@ -1172,7 +1176,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border-bottom: 1px solid rgba(216,92,116,0.12);
   font-size: 12px;
   flex-shrink: 0;
-  animation: ub-slide-in 0.3s ease;
+  animation: fb-slide-in 0.3s ease;
 }
 
 .fb-nudge-icon { font-size: 15px; flex-shrink: 0; }

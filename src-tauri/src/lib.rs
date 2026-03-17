@@ -62,6 +62,16 @@ fn validate_file_path(file_path: &str) -> Result<(), String> {
     Err(format!("Path '{}' is outside allowed directories", file_path))
 }
 
+/// Validate a Serato crate name to prevent path traversal.
+/// Rejects names containing `/`, `\`, `..`, or null bytes.
+fn validate_crate_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && !name.contains('\0')
+}
+
 fn config_path() -> std::path::PathBuf {
     let home = home_dir();
     let dir = std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence", home));
@@ -3023,7 +3033,7 @@ fn get_playlist_membership(source: String, playlist_id: String) -> Vec<String> {
             let crate_name = playlist_id
                 .strip_prefix("sr:crate:")
                 .unwrap_or("");
-            if crate_name.is_empty() {
+            if !validate_crate_name(crate_name) {
                 return vec![];
             }
 
@@ -7032,6 +7042,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                         if track_paths.is_empty() { continue; }
 
                         let crate_name = diff.target_match.as_ref().unwrap_or(&diff.source_name);
+                        if !validate_crate_name(crate_name) { continue; }
                         let crate_path = format!("{}/{}.crate", subcrates_dir, crate_name);
 
                         if std::path::Path::new(&crate_path).exists() {
@@ -7190,6 +7201,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                         let playlist_name = sanitize_sql_string(diff.target_match.as_ref().unwrap_or(&diff.source_name));
 
                         // Get Serato crate members
+                        if !validate_crate_name(&diff.source_name) { continue; }
                         let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
                         let crate_path = format!("{}/{}.crate", subcrates_dir, diff.source_name);
                         let track_paths = parse_serato_crate(&crate_path);

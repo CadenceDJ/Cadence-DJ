@@ -5899,6 +5899,8 @@ struct ConsolidationPreview {
     missing: usize,
     dest_root: String,
     source: String,
+    #[serde(skip)]
+    cached_at: std::time::Instant,
 }
 
 /// Summary-only version (no moves array) to avoid serializing 20K+ items over IPC
@@ -6139,6 +6141,7 @@ fn consolidation_preview_sync(source: String) -> Result<ConsolidationPreview, St
         missing,
         dest_root,
         source,
+        cached_at: std::time::Instant::now(),
     })
 }
 
@@ -6170,6 +6173,11 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         cache.clone().ok_or("No preview cached — run consolidation_preview first")?
     };
+
+    // Reject stale previews (>10 minutes old) to avoid acting on outdated data
+    if preview.cached_at.elapsed() > std::time::Duration::from_secs(600) {
+        return Err("Preview is stale (>10 min old). Please re-run consolidation_preview.".to_string());
+    }
 
     if preview.moves.is_empty() {
         return Ok(result);
@@ -6274,7 +6282,8 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
             });
             continue;
         }
-        if !final_dest.starts_with(&dest_root) {
+        let dest_root_slash = if dest_root.ends_with('/') { dest_root.clone() } else { format!("{}/", dest_root) };
+        if !final_dest.starts_with(&dest_root_slash) {
             result.errors.push(ConsolidationError {
                 path: Some(m.current_path.clone()),
                 source: None,

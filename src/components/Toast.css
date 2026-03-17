@@ -46,7 +46,7 @@
 }
 .toast-dismiss {
   font-size: 14px; color: rgba(255,255,255,0.20);
-  transition: all 0.15s; flex-shrink: 0; line-height: 1;
+  transition: color 0.15s; flex-shrink: 0; line-height: 1;
   margin-top: 1px;
 }
 .toast-dismiss:hover { color: rgba(255,255,255,0.50); }
@@ -89,7 +89,7 @@
   border: 1px solid var(--border-glass);
   color: var(--text-2); cursor: pointer;
   font-family: var(--font);
-  transition: all 0.15s;
+  transition: color 0.15s, background 0.15s;
   position: relative;
 }
 .notif-bell:hover {
@@ -144,7 +144,7 @@
   background: none; border: none; cursor: pointer;
   font-family: var(--font);
   padding: 3px 8px; border-radius: 5px;
-  transition: all 0.15s;
+  transition: color 0.15s, background 0.15s;
 }
 .notif-clear:hover {
   color: rgba(255,255,255,0.55);
@@ -214,7 +214,7 @@
   font-size: 13px; line-height: 1;
   color: rgba(255,255,255,0.12);
   background: none; border: none; cursor: pointer;
-  opacity: 0; transition: all 0.12s;
+  opacity: 0; transition: opacity 0.12s, color 0.12s;
   padding: 2px 4px; flex-shrink: 0;
   font-family: var(--font);
   border-radius: 4px;

@@ -157,7 +157,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [ ] **M16: Hardcoded `rgba` brand colors instead of tokens** — ~130 instances across panel CSS. Convert to `rgba(var(--token-rgb), opacity)` pattern.
   - Files: Multiple panel CSS files
 
-- [ ] **M17: `transition: all` in Toast.css and panel buttons** — Specify only needed properties.
+- [x] **M17: `transition: all` in Toast.css and panel buttons** — Specify only needed properties.
   - Files: `src/components/Toast.css:49`, multiple panel CSS files
 
 - [ ] **M18: `desktop-oauth-callback` accepts `dev` flag from query string** — Should only accept from signed cookie.

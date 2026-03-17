@@ -1354,6 +1354,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   togglePlayRef.current = togglePlay;
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      // Only handle keyboard shortcuts when a library view is active
+      if (!activeView.startsWith("library")) return;
       const meta = e.metaKey || e.ctrlKey;
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
@@ -1371,7 +1373,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, []);
+  }, [activeView]);
 
   // Deck resize — drag the bar between deck and column headers
   const handleDeckResizeStart = useCallback((e: React.MouseEvent) => {

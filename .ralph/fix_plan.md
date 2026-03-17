@@ -84,7 +84,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H11: `loadStatus` retry timeout not cancelled on unmount** — Causes state update on unmounted component. Store timeout ID, cancel in cleanup.
   - Files: `src/panels/StoresPanel.tsx:514-596`
 
-- [ ] **H12: Space key plays audio globally** — Fires even when focus is outside LibraryPanel. Add view/panel check before handling.
+- [x] **H12: Space key plays audio globally** — Fires even when focus is outside LibraryPanel. Add view/panel check before handling.
   - Files: `src/panels/LibraryPanel.tsx:1355-1374`
 
 - [ ] **H13: SoundCloud token never refreshed on expiry** — Unlike Spotify, no refresh flow. Silently fails with 401.

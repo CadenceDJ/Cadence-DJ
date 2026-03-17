@@ -160,7 +160,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M17: `transition: all` in Toast.css and panel buttons** — Specify only needed properties.
   - Files: `src/components/Toast.css:49`, multiple panel CSS files
 
-- [ ] **M18: `desktop-oauth-callback` accepts `dev` flag from query string** — Should only accept from signed cookie.
+- [x] **M18: `desktop-oauth-callback` accepts `dev` flag from query string** — Should only accept from signed cookie.
   - Files: `website/src/app/api/auth/desktop-oauth-callback/route.ts:74-84`
 
 ---

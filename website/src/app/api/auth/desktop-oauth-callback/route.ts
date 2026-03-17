@@ -86,9 +86,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.redirect(loginUrl);
     }
 
-    // Read desktop OAuth context from cookie
-    let isDevMode = req.nextUrl.searchParams.get("dev") === "1";
-    let stateParam = req.nextUrl.searchParams.get("state");
+    // Read desktop OAuth context from cookie only (not query string)
+    let isDevMode = false;
+    let stateParam: string | null = null;
 
     const desktopCookie = req.cookies.get("cadence_desktop_oauth")?.value;
     if (desktopCookie) {

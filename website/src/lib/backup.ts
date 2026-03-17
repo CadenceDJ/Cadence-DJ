@@ -325,7 +325,13 @@ export async function softDeleteBackup(
   await db
     .update(backups)
     .set({ deletedAt: new Date() })
-    .where(eq(backups.id, id));
+    .where(
+      and(
+        eq(backups.id, id),
+        eq(backups.userId, userId),
+        isNull(backups.deletedAt)
+      )
+    );
 
   return backup.r2Key;
 }

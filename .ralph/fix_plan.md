@@ -121,7 +121,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M4: Rate limiter x-forwarded-for takes leftmost IP (client-controlled)** — Use rightmost or `x-real-ip` header on Vercel.
   - Files: `website/src/lib/rate-limit.ts:64-70`
 
-- [ ] **M5: `softDeleteBackup` ownership check and delete not atomic** — Combine into single query with userId filter.
+- [x] **M5: `softDeleteBackup` ownership check and delete not atomic** — Combine into single query with userId filter.
   - Files: `website/src/lib/backup.ts:297-310`
 
 - [ ] **M6: Admin set-password doesn't force password change** — Add `mustChangePassword` flag.

@@ -839,12 +839,15 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 [data-theme="light"] .plan-badge-free { background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.3); border-color: rgba(0,0,0,0.06); }
 
 .acct-cta-btn {
-  display: inline-block; padding: 10px 32px; border-radius: 10px;
-  border: none; background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
-  color: #fff; font-family: var(--font); font-size: 13px; font-weight: 700;
-  cursor: pointer; transition: all 0.15s; box-shadow: 0 4px 16px rgba(216,92,116,0.3);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; max-width: 280px; padding: 10px 0; border-radius: 12px;
+  border: 1px solid rgba(255,255,255,0.12);
+  background: rgba(255,255,255,0.06); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  color: #fff; font-family: var(--font); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
 }
-.acct-cta-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(216,92,116,0.4); }
+.acct-cta-btn:hover { background: rgba(255,255,255,0.1); transform: translateY(-1px); }
+.acct-cta-btn svg { opacity: 0.9; }
 
 /* Sign-in page (full panel) */
 .acct-signin-page {
@@ -871,31 +874,33 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* OAuth sign-in buttons */
 .acct-oauth-btn {
   display: flex; align-items: center; justify-content: center; gap: 10px;
-  width: 100%; padding: 10px 0; border-radius: 10px;
+  width: 100%; padding: 10px 0; border-radius: 12px;
   font-family: var(--font); font-size: 13px; font-weight: 600;
   cursor: pointer; transition: all 0.15s; border: none;
 }
 .acct-oauth-btn:hover { transform: translateY(-1px); }
-.acct-oauth-google {
+.acct-oauth-google, .acct-oauth-apple {
   background: rgba(255,255,255,0.06); color: var(--text-1);
-  border: 1px solid rgba(255,255,255,0.1) !important;
+  border: 1px solid rgba(255,255,255,0.12);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  border-radius: 12px;
 }
-.acct-oauth-google:hover { background: rgba(255,255,255,0.1); }
-.acct-oauth-apple {
-  background: #fff; color: #000;
-}
-.acct-oauth-apple:hover { background: rgba(255,255,255,0.9); }
+.acct-oauth-google:hover, .acct-oauth-apple:hover { background: rgba(255,255,255,0.1); }
+.acct-oauth-apple svg path { fill: var(--text-1); }
 
 /* Light theme overrides for OAuth buttons */
-[data-theme="light"] .acct-oauth-google {
+[data-theme="light"] .acct-oauth-google, [data-theme="light"] .acct-oauth-apple {
   background: rgba(0,0,0,0.03); color: rgba(0,0,0,0.8);
-  border: 1px solid rgba(0,0,0,0.1) !important;
+  border: 1px solid rgba(0,0,0,0.1);
 }
-[data-theme="light"] .acct-oauth-google:hover { background: rgba(0,0,0,0.06); }
-[data-theme="light"] .acct-oauth-apple {
-  background: #000; color: #fff;
+[data-theme="light"] .acct-oauth-google:hover, [data-theme="light"] .acct-oauth-apple:hover { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .acct-oauth-apple svg path { fill: #000; }
+[data-theme="light"] .acct-cta-btn {
+  background: rgba(0,0,0,0.04); color: rgba(0,0,0,0.8);
+  border-color: rgba(0,0,0,0.1);
 }
-[data-theme="light"] .acct-oauth-apple:hover { background: rgba(0,0,0,0.85); }
+[data-theme="light"] .acct-cta-btn:hover { background: rgba(0,0,0,0.07); }
+[data-theme="light"] .acct-cta-btn svg { stroke: rgba(0,0,0,0.7); }
 
 
 /* ── Score ring ────────────────────────────────────────── */

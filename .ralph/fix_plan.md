@@ -148,7 +148,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M13: HealthPanel drilldown cache never cleared after scan** — Call `clearDrilldownCache()` when scan completes.
   - Files: `src/panels/HealthPanel.tsx:222-226`
 
-- [ ] **M14: `!important` in `.acct-oauth-google` border** — Remove, fix with selector ordering.
+- [x] **M14: `!important` in `.acct-oauth-google` border** — Remove, fix with selector ordering.
   - Files: `src/AppShell.css:880, 891`
 
 - [ ] **M15: Hidden DOM elements (`.fb-cat-desc`, `.fb-reward-desc`)** — CSS `display:none` but still rendered. Remove from JSX or conditionally render.

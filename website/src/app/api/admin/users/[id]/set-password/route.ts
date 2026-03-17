@@ -36,7 +36,7 @@ export async function POST(
     }
 
     const passwordHash = await bcrypt.hash(tempPassword, 12);
-    await db.update(users).set({ passwordHash }).where(eq(users.id, id));
+    await db.update(users).set({ passwordHash, mustChangePassword: true }).where(eq(users.id, id));
 
     if (sendEmail) {
       sendTempPasswordEmail(user.email, {

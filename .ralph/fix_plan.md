@@ -124,7 +124,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M5: `softDeleteBackup` ownership check and delete not atomic** — Combine into single query with userId filter.
   - Files: `website/src/lib/backup.ts:297-310`
 
-- [ ] **M6: Admin set-password doesn't force password change** — Add `mustChangePassword` flag.
+- [x] **M6: Admin set-password doesn't force password change** — Add `mustChangePassword` flag.
   - Files: `website/src/app/api/admin/users/[id]/set-password/route.ts:41-45`
 
 - [x] **M7: Onboarding.css `:root` token conflicts** (moot — file deleted in C10) — Scope to `.ob` before importing (prerequisite for C10).

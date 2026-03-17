@@ -20,6 +20,7 @@ export const users = sqliteTable("users", {
   betaInviteStatus: text("beta_invite_status"), // "active" | "invited" | "revoked" | null
   betaInvitedBy: text("beta_invited_by"),
   betaInvitedAt: integer("beta_invited_at", { mode: "timestamp" }),
+  mustChangePassword: integer("must_change_password", { mode: "boolean" }).default(false),
   deletedAt: integer("deleted_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" }).notNull(),
 });

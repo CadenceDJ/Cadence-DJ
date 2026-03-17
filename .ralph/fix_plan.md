@@ -115,7 +115,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [ ] **M2: `ensure_rb_lookup` SQL injection** — Same `sanitize_sql_string` + format! pattern as C1. Will be fixed when C1 is fixed.
   - Files: `src-tauri/src/lib.rs:6539-6562`
 
-- [ ] **M3: `waveform_cache_key` uses unstable `DefaultHasher`** — Not stable across Rust versions. Use FNV-1a or SHA-256.
+- [x] **M3: `waveform_cache_key` uses unstable `DefaultHasher`** — Not stable across Rust versions. Use FNV-1a or SHA-256.
   - Files: `src-tauri/src/lib.rs:3392-3407`
 
 - [ ] **M4: Rate limiter x-forwarded-for takes leftmost IP (client-controlled)** — Use rightmost or `x-real-ip` header on Vercel.

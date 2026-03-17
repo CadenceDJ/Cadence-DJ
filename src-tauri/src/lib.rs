@@ -3432,10 +3432,9 @@ fn waveform_cache_dir() -> Option<std::path::PathBuf> {
     Some(std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence/waveforms", home)))
 }
 
-/// Build a cache key from file path + modification time
+/// Build a cache key from file path + modification time (stable across Rust versions)
 fn waveform_cache_key(file_path: &str) -> Option<(std::path::PathBuf, String)> {
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
+    use sha2::{Sha256, Digest};
 
     let cache_dir = waveform_cache_dir()?;
     let meta = std::fs::metadata(file_path).ok()?;
@@ -3443,12 +3442,15 @@ fn waveform_cache_key(file_path: &str) -> Option<(std::path::PathBuf, String)> {
         .duration_since(std::time::UNIX_EPOCH).ok()?
         .as_secs();
 
-    let mut hasher = DefaultHasher::new();
-    file_path.hash(&mut hasher);
-    mtime.hash(&mut hasher);
-    let hash = hasher.finish();
+    let mut hasher = Sha256::new();
+    hasher.update(file_path.as_bytes());
+    hasher.update(b":");
+    hasher.update(mtime.to_le_bytes());
+    let hash = hasher.finalize();
+    // Use first 8 bytes (16 hex chars) for the filename
+    let key = format!("{:016x}.json", u64::from_le_bytes(hash[..8].try_into().unwrap()));
 
-    Some((cache_dir, format!("{:016x}.json", hash)))
+    Some((cache_dir, key))
 }
 
 fn load_cached_waveform(file_path: &str) -> Option<WaveformData> {

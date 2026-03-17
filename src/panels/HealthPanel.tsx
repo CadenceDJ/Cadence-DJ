@@ -598,9 +598,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
 
-  // Clear drilldown cache when a new scan starts
+  // Clear drilldown cache when scan starts and when it completes
   useEffect(() => {
-    if (scan.status === "running") clearDrilldownCache();
+    if (scan.status === "running" || scan.status === "done") clearDrilldownCache();
   }, [scan.status]);
 
   // ── Duplicates review state ───────────────────────────────

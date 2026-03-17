@@ -145,7 +145,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **M12: OAuth state not validated locally in StoresPanel** — Unlike authClient, no local state comparison before exchange.
   - Files: `src/panels/StoresPanel.tsx:520-578`
 
-- [ ] **M13: HealthPanel drilldown cache never cleared after scan** — Call `clearDrilldownCache()` when scan completes.
+- [x] **M13: HealthPanel drilldown cache never cleared after scan** — Call `clearDrilldownCache()` when scan completes.
   - Files: `src/panels/HealthPanel.tsx:222-226`
 
 - [ ] **M14: `!important` in `.acct-oauth-google` border** — Remove, fix with selector ordering.

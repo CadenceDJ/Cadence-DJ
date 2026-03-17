@@ -1519,7 +1519,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                       <span className="hp-done-item-note">Applied</span>
                     </div>
                   )}
-                  {dupApply.rekordboxExportPath && (
+                  {dupApply.rekordboxExportPath && dupApply.rekordboxRemoved > 0 && (
                     <div className="hp-done-item hp-done-item--action">
                       <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
                       <div className="hp-done-item-text">

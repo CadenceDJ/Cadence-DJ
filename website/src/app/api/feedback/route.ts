@@ -37,6 +37,12 @@ export async function POST(req: NextRequest) {
       return withCors(res, req);
     }
 
+    // Enforce max body size (5MB — 3 screenshots × 1.5MB + metadata)
+    const contentLength = parseInt(req.headers.get("content-length") || "0", 10);
+    if (contentLength > 5 * 1024 * 1024) {
+      return withCors(NextResponse.json({ error: "Request body too large" }, { status: 413 }), req);
+    }
+
     const body = await req.json();
     const {
       category, message, appVersion, platform,

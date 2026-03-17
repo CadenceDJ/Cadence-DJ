@@ -179,7 +179,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **L4: LibraryPanel `source` cast allows `"rb+sr"` at runtime** — Add type guard.
   - Files: `src/panels/LibraryPanel.tsx:950`
 
-- [ ] **L5: FeedbackPanel screenshot body size not enforced server-side** — Add Content-Length check.
+- [x] **L5: FeedbackPanel screenshot body size not enforced server-side** — Add Content-Length check.
   - Files: `website/src/app/api/feedback/route.ts`
 
 - [ ] **L6: Consolidate 3 identical spin keyframes** — `vinylSpin`, `htSpin`, `acct-spin` are identical. Keep one.

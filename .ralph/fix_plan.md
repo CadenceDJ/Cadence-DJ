@@ -139,7 +139,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [ ] **M10: `style-src 'self'` may block inline styles in production** — Test release build for CSP violations.
   - Files: `src-tauri/tauri.conf.json:32`
 
-- [ ] **M11: SVG gradient IDs in WaveformBar are global** — Will collide if rendered twice. Add unique prefix.
+- [x] **M11: SVG gradient IDs in WaveformBar are global** — Will collide if rendered twice. Add unique prefix.
   - Files: `src/panels/LibraryPanel.tsx:309-336`
 
 - [ ] **M12: OAuth state not validated locally in StoresPanel** — Unlike authClient, no local state comparison before exchange.

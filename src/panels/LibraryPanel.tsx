@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, useId } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -262,6 +262,7 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
   seed: number; data?: WaveformData | null;
   zoom?: number; zoomCenter?: number;
 }) {
+  const gradId = useId().replace(/:/g, "");
   // Build a smooth SVG area path from amplitude array (top half, mirrored to bottom)
   const buildAreaPath = (amps: number[], visibleN: number, mirror: boolean, scale: number) => {
     if (visibleN === 0) return "";
@@ -307,42 +308,42 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       <svg viewBox="0 0 100 2" preserveAspectRatio="none"
         style={{ width: "100%", height: "100%", display: "block" }} aria-hidden>
         <defs>
-          <linearGradient id="wf-bass" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gradId}-bass`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.9"/>
             <stop offset="50%" stopColor="#2563eb" stopOpacity="0.7"/>
             <stop offset="100%" stopColor="#1e40af" stopOpacity="0.4"/>
           </linearGradient>
-          <linearGradient id="wf-mid" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gradId}-mid`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.85"/>
             <stop offset="50%" stopColor="#06b6d4" stopOpacity="0.6"/>
             <stop offset="100%" stopColor="#0891b2" stopOpacity="0.3"/>
           </linearGradient>
-          <linearGradient id="wf-high" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gradId}-high`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#e0e7ff" stopOpacity="0.9"/>
             <stop offset="50%" stopColor="#a5b4fc" stopOpacity="0.65"/>
             <stop offset="100%" stopColor="#818cf8" stopOpacity="0.35"/>
           </linearGradient>
-          <linearGradient id="wf-bass-m" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gradId}-bass-m`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#2563eb" stopOpacity="0.3"/>
             <stop offset="100%" stopColor="#1e40af" stopOpacity="0.08"/>
           </linearGradient>
-          <linearGradient id="wf-mid-m" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gradId}-mid-m`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.25"/>
             <stop offset="100%" stopColor="#0891b2" stopOpacity="0.06"/>
           </linearGradient>
-          <linearGradient id="wf-high-m" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={`${gradId}-high-m`} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="#a5b4fc" stopOpacity="0.3"/>
             <stop offset="100%" stopColor="#818cf8" stopOpacity="0.06"/>
           </linearGradient>
         </defs>
         {/* Top half — layered: bass (back) → mids → highs (front) */}
-        <path d={buildAreaPath(combined, visibleN, false, 1)} fill="url(#wf-bass)" />
-        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, false, 0.85)} fill="url(#wf-mid)" />
-        <path d={buildAreaPath(highSl, visibleN, false, 0.6)} fill="url(#wf-high)" />
+        <path d={buildAreaPath(combined, visibleN, false, 1)} fill={`url(#${gradId}-bass)`} />
+        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, false, 0.85)} fill={`url(#${gradId}-mid)`} />
+        <path d={buildAreaPath(highSl, visibleN, false, 0.6)} fill={`url(#${gradId}-high)`} />
         {/* Bottom mirror — dimmer, shorter */}
-        <path d={buildAreaPath(combined, visibleN, true, 0.8)} fill="url(#wf-bass-m)" />
-        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, true, 0.65)} fill="url(#wf-mid-m)" />
-        <path d={buildAreaPath(highSl, visibleN, true, 0.45)} fill="url(#wf-high-m)" />
+        <path d={buildAreaPath(combined, visibleN, true, 0.8)} fill={`url(#${gradId}-bass-m)`} />
+        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, true, 0.65)} fill={`url(#${gradId}-mid-m)`} />
+        <path d={buildAreaPath(highSl, visibleN, true, 0.45)} fill={`url(#${gradId}-high-m)`} />
         {/* Center line — subtle horizontal axis */}
         <line x1="0" y1="1" x2="100" y2="1" stroke="rgba(255,255,255,0.06)" strokeWidth="0.008" />
       </svg>

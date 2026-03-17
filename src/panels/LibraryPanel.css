@@ -367,8 +367,6 @@
 }
 .lp-status-legend-row .lp-health-dot { margin: 0; }
 
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-
 /* Star rating */
 .lp-stars { font-size: 10px; letter-spacing: -1px; line-height: 1; }
 .lp-star-on { color: var(--accent-orange); }

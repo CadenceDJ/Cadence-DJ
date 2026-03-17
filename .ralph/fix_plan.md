@@ -93,7 +93,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H14: Duplicate `@keyframes vinylSpin`** — Defined in both AppShell.css and BackupsPanel.css. Remove from BackupsPanel.css:335.
   - Files: `src/panels/BackupsPanel.css:335`
 
-- [ ] **H15: Duplicate `@keyframes fadeSlideUp`, `fadeIn`, `htSpin`** — Remove from HealthPanel.css:1462-1470 and LibraryPanel.css:370.
+- [x] **H15: Duplicate `@keyframes fadeSlideUp`, `fadeIn`, `htSpin`** — Remove from HealthPanel.css:1462-1470 and LibraryPanel.css:370.
   - Files: `src/panels/HealthPanel.css:1462-1470`, `src/panels/LibraryPanel.css:370`
 
 - [ ] **H16: `fb-nudge` references `ub-slide-in` keyframe from UpdateBanner.css** — Will break if load order changes. Define in AppShell.css or use existing keyframe.

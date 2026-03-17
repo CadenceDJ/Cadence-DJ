@@ -1457,17 +1457,8 @@
   font-size: 12px; color: var(--text-4); margin-bottom: 20px;
 }
 
-/* ── Keyframes ────────────────────────────────────────── */
+/* ── Keyframes (fadeSlideUp, fadeIn, htSpin defined in AppShell.css) ── */
 @keyframes spin { to { transform: rotate(360deg); } }
-@keyframes fadeSlideUp {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-@keyframes fadeIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-@keyframes htSpin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {
   .hp *, .hp *::before, .hp *::after {

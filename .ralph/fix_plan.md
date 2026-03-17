@@ -81,7 +81,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H10: `handleRemoveRefs` silently swallows errors** — No toast on failure. User thinks track was removed but DB unchanged. Add `toast.error()`.
   - Files: `src/panels/LibraryPanel.tsx:1480-1483`
 
-- [ ] **H11: `loadStatus` retry timeout not cancelled on unmount** — Causes state update on unmounted component. Store timeout ID, cancel in cleanup.
+- [x] **H11: `loadStatus` retry timeout not cancelled on unmount** — Causes state update on unmounted component. Store timeout ID, cancel in cleanup.
   - Files: `src/panels/StoresPanel.tsx:514-596`
 
 - [ ] **H12: Space key plays audio globally** — Fires even when focus is outside LibraryPanel. Add view/panel check before handling.

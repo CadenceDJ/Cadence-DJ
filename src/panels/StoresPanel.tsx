@@ -509,6 +509,7 @@ export default function StoresPanel() {
   // Track which services we're currently polling for (waiting for user to approve in browser)
   const [polling,    setPolling]   = useState<Record<string,boolean>>({});
   const pollTimers                  = useRef<Record<string,ReturnType<typeof setInterval>>>({});
+  const loadStatusTimer             = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Load OAuth status on mount + listen for OAuth deep-link callbacks
   useEffect(() => {
@@ -580,6 +581,7 @@ export default function StoresPanel() {
     return () => {
       aborted = true;
       Object.values(pollTimers.current).forEach(clearInterval);
+      if (loadStatusTimer.current) clearTimeout(loadStatusTimer.current);
       if (unlisten) unlisten();
     };
   }, []);
@@ -593,7 +595,7 @@ export default function StoresPanel() {
       // If no auth token was available, retry once after a short delay
       // to allow background token refresh to complete
       if (!hdrs["Authorization"] && retryCount < 1) {
-        setTimeout(() => loadStatus(retryCount + 1), 2000);
+        loadStatusTimer.current = setTimeout(() => loadStatus(retryCount + 1), 2000);
       }
     } catch (e) { console.error("[stores] loadStatus failed:", e); }
   }

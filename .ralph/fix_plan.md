@@ -176,7 +176,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **L3: `nav-section-body` max-height 2000px collapse animation** — Switch to CSS Grid rows for smooth easing.
   - Files: `src/AppShell.css:276-285`
 
-- [ ] **L4: LibraryPanel `source` cast allows `"rb+sr"` at runtime** — Add type guard.
+- [x] **L4: LibraryPanel `source` cast allows `"rb+sr"` at runtime** — Add type guard.
   - Files: `src/panels/LibraryPanel.tsx:950`
 
 - [ ] **L5: FeedbackPanel screenshot body size not enforced server-side** — Add Content-Length check.

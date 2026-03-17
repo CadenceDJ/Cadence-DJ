@@ -948,7 +948,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       key: t.key ? (toCamelot(t.key) || t.key) : "—",
       musicalKey: t.key ? toMusical(t.key) : undefined,
       duration: t.duration || "—",
-      source: t.source as "rb" | "sr",
+      source: (t.source === "rb" || t.source === "sr" || t.source === "rb+sr" ? t.source : "rb") as Track["source"],
       quality: t.bitrate ? (t.bitrate >= 900 ? "FLAC" : `${t.bitrate}`) : "—",
       bitrate: t.bitrate,
       sampleRate: t.sample_rate,

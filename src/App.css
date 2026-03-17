@@ -141,7 +141,7 @@ html {
 
 .track-list { flex: 1; overflow-y: auto; }
 .track-list::-webkit-scrollbar { width: 4px; }
-.track-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 2px; }
+.track-list::-webkit-scrollbar-thumb { background: var(--border-glass-strong); border-radius: 2px; }
 
 .track-row {
   display: grid;

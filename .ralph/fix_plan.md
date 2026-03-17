@@ -170,7 +170,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **L1: `.search-bar` duplicate rule blocks in AppShell.css** — Merge consecutive blocks at lines 406-413.
   - Files: `src/AppShell.css:406-413`
 
-- [ ] **L2: `--border-glass-strong` and `--border-strong` identical** — Consolidate to one token.
+- [x] **L2: `--border-glass-strong` and `--border-strong` identical** — Consolidate to one token.
   - Files: `src/AppShell.css:49-50`
 
 - [ ] **L3: `nav-section-body` max-height 2000px collapse animation** — Switch to CSS Grid rows for smooth easing.

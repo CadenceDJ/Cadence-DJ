@@ -3698,8 +3698,19 @@ fn poll_auth_callback(state: State<'_, AuthCallbackState>) -> Option<String> {
 
 #[tauri::command]
 fn open_url_fallback(url: String) -> Result<(), String> {
-    if !url.starts_with("http://") && !url.starts_with("https://") {
+    let parsed = url::Url::parse(&url)
+        .map_err(|e| format!("Invalid URL: {}", e))?;
+    // Only allow http/https schemes
+    if parsed.scheme() != "http" && parsed.scheme() != "https" {
         return Err("Only http:// and https:// URLs are allowed".to_string());
+    }
+    // Reject URLs with userinfo (e.g. https://evil@legit.com)
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err("URLs with credentials are not allowed".to_string());
+    }
+    // Must have a valid host
+    if parsed.host_str().is_none() {
+        return Err("URL must have a valid host".to_string());
     }
     Command::new("open")
         .arg(&url)

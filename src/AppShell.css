@@ -619,9 +619,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
   border: 1.5px solid rgba(232,169,62,0.2);
   border-top-color: #E8A93E;
-  animation: htSpin 0.8s linear infinite;
+  animation: vinylSpin 0.8s linear infinite;
 }
-@keyframes htSpin { to { transform: rotate(360deg); } }
 
 /* Tray panel */
 .health-tray {
@@ -861,9 +860,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .acct-signin-spinner {
   width: 40px; height: 40px; margin-bottom: 20px;
   border: 3px solid rgba(255,255,255,0.08); border-top-color: var(--accent-pink);
-  border-radius: 50%; animation: acct-spin 0.8s linear infinite;
+  border-radius: 50%; animation: vinylSpin 0.8s linear infinite;
 }
-@keyframes acct-spin { to { transform: rotate(360deg); } }
 .acct-cancel-btn {
   background: none; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;
   color: var(--text-3); font-family: var(--font); font-size: 12px; font-weight: 600;

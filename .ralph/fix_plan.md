@@ -182,7 +182,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **L5: FeedbackPanel screenshot body size not enforced server-side** — Add Content-Length check.
   - Files: `website/src/app/api/feedback/route.ts`
 
-- [ ] **L6: Consolidate 3 identical spin keyframes** — `vinylSpin`, `htSpin`, `acct-spin` are identical. Keep one.
+- [x] **L6: Consolidate 3 identical spin keyframes** — `vinylSpin`, `htSpin`, `acct-spin` are identical. Keep one.
   - Files: `src/AppShell.css:135, 623, 862`
 
 ---

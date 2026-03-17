@@ -99,7 +99,7 @@ Full codebase audit across Rust backend, API routes, frontend, CSS, and config/d
 - [x] **H16: `fb-nudge` references `ub-slide-in` keyframe from UpdateBanner.css** — Will break if load order changes. Define in AppShell.css or use existing keyframe.
   - Files: `src/AppShell.css:1174`
 
-- [ ] **H17: `transition: width` on progress bars** — Layout thrash. Switch to `transform: scaleX()` with `transform-origin: left` in BackupsPanel, SyncPanel, OrganizePanel, LibraryPanel, TrayApp.
+- [x] **H17: `transition: width` on progress bars** — Layout thrash. Switch to `transform: scaleX()` with `transform-origin: left` in BackupsPanel, SyncPanel, OrganizePanel, LibraryPanel, TrayApp.
   - Files: Multiple CSS files (see audit)
 
 - [ ] **H18: Missing `prefers-reduced-motion` in animated panel CSS files** — BackupsPanel, FeedbackPanel, SettingsPanel, AccountPanel, Commander have animations with no motion guard.

@@ -2290,7 +2290,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       <span className="lp-stats-bar-label">{genre}</span>
                       <div className="lp-stats-bar-track">
                         <div className="lp-stats-bar-fill lp-stats-bar-genre"
-                          style={{ width: `${(count / stats.topGenres[0][1]) * 100}%` }} />
+                          style={{ transform: `scaleX(${count / stats.topGenres[0][1]})` }} />
                       </div>
                       <span className="lp-stats-bar-count">{count}</span>
                     </div>
@@ -2307,7 +2307,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       <span className="lp-stats-bar-label">{bucket}</span>
                       <div className="lp-stats-bar-track">
                         <div className="lp-stats-bar-fill lp-stats-bar-bpm"
-                          style={{ width: `${(count / stats.topBpmBuckets[0][1]) * 100}%` }} />
+                          style={{ transform: `scaleX(${count / stats.topBpmBuckets[0][1]})` }} />
                       </div>
                       <span className="lp-stats-bar-count">{count}</span>
                     </div>
@@ -2324,7 +2324,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       <span className="lp-stats-bar-label" style={{ color: camelotColor(key) }}>{key}</span>
                       <div className="lp-stats-bar-track">
                         <div className="lp-stats-bar-fill"
-                          style={{ width: `${(count / stats.topKeys[0][1]) * 100}%`, background: camelotColor(key) }} />
+                          style={{ transform: `scaleX(${count / stats.topKeys[0][1]})`, background: camelotColor(key) }} />
                       </div>
                       <span className="lp-stats-bar-count">{count}</span>
                     </div>
@@ -2341,7 +2341,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       <span className="lp-stats-bar-label">{fmt}</span>
                       <div className="lp-stats-bar-track">
                         <div className="lp-stats-bar-fill lp-stats-bar-format"
-                          style={{ width: `${(count / stats.topFormats[0][1]) * 100}%` }} />
+                          style={{ transform: `scaleX(${count / stats.topFormats[0][1]})` }} />
                       </div>
                       <span className="lp-stats-bar-count">{count}</span>
                     </div>

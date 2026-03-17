@@ -458,7 +458,8 @@
   border-radius: 1px;
   background: var(--accent-green, #28c840);
   box-shadow: 0 0 8px rgba(40,200,64,0.35), 0 0 2px rgba(40,200,64,0.5);
-  transition: width 0.3s ease-out;
+  width: 100%; transform-origin: left;
+  transition: transform 0.3s ease-out;
 }
 .th-scan-overall-pct {
   font-size: 11px; font-weight: 700;

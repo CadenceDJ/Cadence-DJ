@@ -1,9 +1,12 @@
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./OrganizePanel.css";
 import UpgradeGate from "../components/UpgradeGate";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
+
+const ROW_HEIGHT = 52; // px per row
+const OVERSCAN = 10;   // extra rows above/below viewport
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -23,8 +26,7 @@ interface MoveItem {
   has_conflict:      boolean;
   source:            string;
 }
-interface Preview {
-  moves:             MoveItem[];
+interface PreviewSummary {
   total:             number;
   flagged_count:     number;
   conflict_count:    number;
@@ -33,6 +35,12 @@ interface Preview {
   dest_root:         string;
   source:            string;
 }
+interface PreviewPage {
+  rows:   MoveItem[];
+  total:  number;
+  offset: number;
+}
+const PAGE_SIZE = 100;
 interface OrgResult {
   moved:             number;
   skipped:           number;
@@ -57,20 +65,114 @@ const WarnIcon     = () => <svg width="11" height="11" viewBox="0 0 11 11" fill=
 const CheckCircle  = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green)" strokeWidth="1.1"/><path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 const ConflictIcon = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.3" stroke="var(--red,#f44)" strokeWidth="1.1"/><path d="M5.5 3 L5.5 6 M5.5 7.5 L5.5 8" stroke="var(--red,#f44)" strokeWidth="1.3" strokeLinecap="round"/></svg>;
 
-// ── Library source cards ───────────────────────────────────────────────────
+// ── Virtualized table ─────────────────────────────────────────────────────
 
+function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMore }: {
+  rows: MoveItem[];
+  resolutions: Record<string, ConflictResolution>;
+  setResolution: (id: number, r: ConflictResolution) => void;
+  onLoadMore?: () => void;
+  loadingMore?: boolean;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [containerHeight, setContainerHeight] = useState(400);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setContainerHeight(entry.contentRect.height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    setScrollTop(el.scrollTop);
+    // Load more when near bottom
+    if (onLoadMore && !loadingMore && el.scrollHeight - el.scrollTop - el.clientHeight < 200) {
+      onLoadMore();
+    }
+  }, [onLoadMore, loadingMore]);
+
+  const totalHeight = rows.length * ROW_HEIGHT;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
+  const endIdx = Math.min(rows.length, Math.ceil((scrollTop + containerHeight) / ROW_HEIGHT) + OVERSCAN);
+  const visibleRows = rows.slice(startIdx, endIdx);
+
+  return (
+    <div className="org-table">
+      <div className="org-thead">
+        <div className="org-th" style={{flex:2}}>Track</div>
+        <div className="org-th" style={{flex:1}}>From</div>
+        <div className="org-th" style={{width:20}}/>
+        <div className="org-th" style={{flex:2}}>New Location</div>
+      </div>
+      <div className="org-tbody" ref={containerRef} onScroll={onScroll} style={{ overflowY: "auto" }}>
+        {rows.length === 0 && <div className="org-empty-filter">No tracks match this filter.</div>}
+        {rows.length > 0 && (
+          <div style={{ height: totalHeight, position: "relative" }}>
+            <div style={{ position: "absolute", top: startIdx * ROW_HEIGHT, left: 0, right: 0 }}>
+              {visibleRows.map(m => (
+                <div key={m.track_id} className={`org-row ${m.flagged_no_artist ? "org-row-warn" : ""} ${m.has_conflict ? "org-row-conflict" : ""}`} style={{ height: ROW_HEIGHT }}>
+                  <div className="org-td" style={{flex:2}}>
+                    <div className="org-track-name">{m.title || m.filename}</div>
+                    {m.flagged_no_artist
+                      ? <div className="org-track-sub org-track-sub-warn"><WarnIcon /> No artist metadata</div>
+                      : <div className="org-track-sub">{m.artist}</div>}
+                  </div>
+                  <div className="org-td" style={{flex:1}}>
+                    <span className="org-loc-badge">{m.current_location}</span>
+                  </div>
+                  <div className="org-td org-td-arrow" style={{width:20}}>
+                    <ArrowIcon />
+                  </div>
+                  <div className="org-td" style={{flex:2}}>
+                    {m.has_conflict ? (
+                      <div className="org-conflict-resolve">
+                        <span className="org-conflict-badge"><ConflictIcon /> File exists</span>
+                        <div className="org-conflict-btns">
+                          {(["rename","overwrite","skip"] as ConflictResolution[]).map(r => (
+                            <button
+                              key={r}
+                              className={`org-conflict-btn ${resolutions[String(m.track_id)] === r ? "active" : ""}`}
+                              onClick={() => setResolution(m.track_id, r)}
+                            >
+                              {r === "rename" ? "Rename" : r === "overwrite" ? "Overwrite" : "Skip"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="org-dest-folder">{m.artist_folder}/</span>
+                        <span className="org-dest-file">{m.filename}</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 // ── Component ──────────────────────────────────────────────────────────────
 
 export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const [stage,       setStage]       = useState<Stage>("pick");
   const [source,      setSource]      = useState<LibrarySource>("rekordbox");
-  const [preview,     setPreview]     = useState<Preview | null>(null);
+  const [summary,     setSummary]     = useState<PreviewSummary | null>(null);
+  const [rows,        setRows]        = useState<MoveItem[]>([]);
   const [result,      setResult]      = useState<OrgResult | null>(null);
   const [filter,      setFilter]      = useState<Filter>("all");
   const [progress,    setProgress]    = useState(0);
   const [phase,       setPhase]       = useState("");
   const [errMsg,      setErrMsg]      = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   // Per-track conflict resolutions: { trackId: resolution }
   const [resolutions, setResolutions] = useState<Record<string, ConflictResolution>>({});
@@ -91,7 +193,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   function applyToAll(res: ConflictResolution) {
     const next: Record<string, ConflictResolution> = {};
-    (preview?.moves ?? []).filter(m => m.has_conflict).forEach(m => {
+    rows.filter(m => m.has_conflict).forEach(m => {
       next[String(m.track_id)] = res;
     });
     setResolutions(prev => ({ ...prev, ...next }));
@@ -99,24 +201,38 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   }
 
   const conflictMoves = useMemo(
-    () => (preview?.moves ?? []).filter(m => m.has_conflict),
-    [preview?.moves]
+    () => rows.filter(m => m.has_conflict),
+    [rows]
   );
   const unresolvedCount = useMemo(
     () => conflictMoves.filter(m => !resolutions[String(m.track_id)]).length,
     [conflictMoves, resolutions]
   );
-  const allConflictsResolved = conflictMoves.length === 0 || unresolvedCount === 0;
+  const allConflictsResolved = (summary?.conflict_count ?? 0) === 0 || unresolvedCount === 0;
+
+  async function loadMoreRows() {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await invoke<PreviewPage>("consolidation_preview_page", { offset: rows.length, limit: PAGE_SIZE });
+      setRows(prev => [...prev, ...page.rows]);
+    } catch { /* ignore */ }
+    setLoadingMore(false);
+  }
 
   // ── Scan ─────────────────────────────────────────────────────────────────
 
   async function handleScan() {
     setStage("loading"); setErrMsg(null); setProgress(0);
     try {
-      const data = await invoke<Preview>("consolidation_preview", { source });
-      setPreview(data);
+      const data = await invoke<PreviewSummary>("consolidation_preview", { source });
+      setSummary(data);
+      setRows([]);
       setResolutions({});
       setApplyAll(null);
+      // Load first page of rows
+      const page = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+      setRows(page.rows);
       setStage("ready");
     } catch (e) {
       setErrMsg(String(e));
@@ -127,7 +243,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // ── Organize ─────────────────────────────────────────────────────────────
 
   async function handleOrganize() {
-    if (!preview) return;
+    if (!summary) return;
     setStage("moving"); setProgress(0); setPhase("");
 
     // Listen for real progress from backend
@@ -161,14 +277,14 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   // ── Table rows based on filter ────────────────────────────────────────────
 
-  const rows = useMemo(() => (preview?.moves ?? []).filter(m => {
+  const filteredRows = useMemo(() => rows.filter(m => {
     if (filter === "unknown")   return m.flagged_no_artist;
     if (filter === "conflicts") return m.has_conflict;
     if (filter === "desktop")   return m.current_location === "Desktop";
     if (filter === "downloads") return m.current_location === "Downloads";
     if (filter === "other")     return !["Desktop","Downloads"].includes(m.current_location);
     return true;
-  }), [preview?.moves, filter]);
+  }), [rows, filter]);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -270,26 +386,26 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       )}
 
       {/* ── READY (Preview table) ── */}
-      {(stage === "ready" || stage === "conflicts") && preview && (
+      {(stage === "ready" || stage === "conflicts") && summary && (
         <div className="org-ready">
           {/* Stats row */}
           <div className="org-stats-row">
-            <div className="org-stat"><span className="org-stat-n">{preview.total.toLocaleString()}</span><span className="org-stat-l">to organize</span></div>
-            {preview.flagged_count > 0 && <div className="org-stat org-stat-amber"><span className="org-stat-n">{preview.flagged_count}</span><span className="org-stat-l">no artist</span></div>}
-            {preview.conflict_count > 0 && <div className="org-stat org-stat-red"><span className="org-stat-n">{preview.conflict_count}</span><span className="org-stat-l">conflicts</span></div>}
-            {preview.already_organized > 0 && <div className="org-stat org-stat-dim"><span className="org-stat-n">{preview.already_organized}</span><span className="org-stat-l">already organized</span></div>}
-            {preview.missing > 0 && <div className="org-stat org-stat-dim"><span className="org-stat-n">{preview.missing}</span><span className="org-stat-l">missing</span></div>}
+            <div className="org-stat"><span className="org-stat-n">{summary.total.toLocaleString()}</span><span className="org-stat-l">to organize</span></div>
+            {summary.flagged_count > 0 && <div className="org-stat org-stat-amber"><span className="org-stat-n">{summary.flagged_count}</span><span className="org-stat-l">no artist</span></div>}
+            {summary.conflict_count > 0 && <div className="org-stat org-stat-red"><span className="org-stat-n">{summary.conflict_count}</span><span className="org-stat-l">conflicts</span></div>}
+            {summary.already_organized > 0 && <div className="org-stat org-stat-dim"><span className="org-stat-n">{summary.already_organized}</span><span className="org-stat-l">already organized</span></div>}
+            {summary.missing > 0 && <div className="org-stat org-stat-dim"><span className="org-stat-n">{summary.missing}</span><span className="org-stat-l">missing</span></div>}
             <div style={{flex:1}}/>
-            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>← Back</button>
+            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setSummary(null); setRows([]); }}>← Back</button>
             <button className="org-ghost-btn" onClick={handleScan}>Re-scan</button>
           </div>
 
           {/* Filter chips */}
           <div className="org-chips">
             {([
-              { id:"all",       label:`All (${preview.total})` },
-              ...(preview.conflict_count > 0 ? [{ id:"conflicts", label:`⚠ Conflicts (${preview.conflict_count})` }] : []),
-              { id:"unknown",   label:`Unknown Artist (${preview.flagged_count})` },
+              { id:"all",       label:`All (${summary.total})` },
+              ...(summary.conflict_count > 0 ? [{ id:"conflicts", label:`⚠ Conflicts (${summary.conflict_count})` }] : []),
+              { id:"unknown",   label:`Unknown Artist (${summary.flagged_count})` },
               { id:"desktop",   label:"Desktop" },
               { id:"downloads", label:"Downloads" },
               { id:"other",     label:"Other" },
@@ -300,60 +416,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             ))}
           </div>
 
-          {/* Table */}
-          <div className="org-table">
-            <div className="org-thead">
-              <div className="org-th" style={{flex:2}}>Track</div>
-              <div className="org-th" style={{flex:1}}>From</div>
-              <div className="org-th" style={{width:20}}/>
-              <div className="org-th" style={{flex:2}}>New Location</div>
-            </div>
-            <div className="org-tbody">
-              {rows.length === 0 && <div className="org-empty-filter">No tracks match this filter.</div>}
-              {rows.map(m => (
-                <div key={m.track_id} className={`org-row ${m.flagged_no_artist ? "org-row-warn" : ""} ${m.has_conflict ? "org-row-conflict" : ""}`}>
-                  <div className="org-td" style={{flex:2}}>
-                    <div className="org-track-name">{m.title || m.filename}</div>
-                    {m.flagged_no_artist
-                      ? <div className="org-track-sub org-track-sub-warn"><WarnIcon /> No artist metadata</div>
-                      : <div className="org-track-sub">{m.artist}</div>}
-                  </div>
-                  <div className="org-td" style={{flex:1}}>
-                    <span className="org-loc-badge">{m.current_location}</span>
-                  </div>
-                  <div className="org-td org-td-arrow" style={{width:20}}>
-                    <ArrowIcon />
-                  </div>
-                  <div className="org-td" style={{flex:2}}>
-                    {m.has_conflict ? (
-                      <div className="org-conflict-resolve">
-                        <span className="org-conflict-badge"><ConflictIcon /> File exists</span>
-                        <div className="org-conflict-btns">
-                          {(["rename","overwrite","skip"] as ConflictResolution[]).map(r => (
-                            <button
-                              key={r}
-                              className={`org-conflict-btn ${resolutions[String(m.track_id)] === r ? "active" : ""}`}
-                              onClick={() => setResolution(m.track_id, r)}
-                            >
-                              {r === "rename" ? "Rename" : r === "overwrite" ? "Overwrite" : "Skip"}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <>
-                        <span className="org-dest-folder">{m.artist_folder}/</span>
-                        <span className="org-dest-file">{m.filename}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          {/* Virtualized Table */}
+          <VirtualTable rows={filteredRows} resolutions={resolutions} setResolution={setResolution} onLoadMore={rows.length < summary.total ? loadMoreRows : undefined} loadingMore={loadingMore} />
 
           {/* Conflict banner — shown when there are unresolved conflicts */}
-          {preview.conflict_count > 0 && !allConflictsResolved && (
+          {summary.conflict_count > 0 && !allConflictsResolved && (
             <div className="org-conflict-banner">
               <ConflictIcon />
               <span>{unresolvedCount} conflict{unresolvedCount !== 1 ? "s" : ""} need a decision</span>
@@ -378,10 +445,10 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               >
                 {!allConflictsResolved
                   ? `Resolve ${unresolvedCount} Conflict${unresolvedCount !== 1 ? "s" : ""} First`
-                  : `Organize ${preview.total.toLocaleString()} Files`}
+                  : `Organize ${summary.total.toLocaleString()} Files`}
               </button>
             </UpgradeGate>
-            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
+            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setSummary(null); setRows([]); }}>
               Cancel
             </button>
           </div>
@@ -394,7 +461,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           <div className="org-progress-wrap">
             <div className="org-state-label" style={{marginBottom:16}}>Organizing your {source === "rekordbox" ? "rekordbox" : "Serato"} library…</div>
             <div className="org-progress-track">
-              <div className="org-progress-fill" style={{width:`${progress}%`}}/>
+              <div className="org-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>
             </div>
             <div className="org-state-sub">{phase || `Moving files and updating ${source === "rekordbox" ? "rekordbox" : "Serato"} database`}</div>
           </div>
@@ -428,7 +495,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             </div>
           )}
           <button className="org-primary-btn" style={{marginTop:28}}
-            onClick={() => { setStage("pick"); setPreview(null); setResult(null); setResolutions({}); setApplyAll(null); }}>
+            onClick={() => { setStage("pick"); setSummary(null); setRows([]); setResult(null); setResolutions({}); setApplyAll(null); }}>
             Done
           </button>
         </div>

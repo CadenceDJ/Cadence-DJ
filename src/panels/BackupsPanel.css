@@ -83,7 +83,8 @@
 .bp-storage-fill {
   height: 100%; border-radius: 2px;
   background: linear-gradient(90deg, #E8A93E, #D85C74);
-  transition: width 0.4s ease;
+  width: 100%; transform-origin: left;
+  transition: transform 0.4s ease;
 }
 .bp-btn--cleanup {
   color: #E8A93E;
@@ -318,7 +319,8 @@
 .bp-upload-bar-fill {
   height: 100%; border-radius: 2px;
   background: linear-gradient(90deg, #6656B2, #C47AAC);
-  transition: width 0.4s ease;
+  width: 100%; transform-origin: left;
+  transition: transform 0.4s ease;
 }
 .bp-btn--cancel {
   padding: 3px 12px; font-size: 11px; font-weight: 600;

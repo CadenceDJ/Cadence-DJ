@@ -199,7 +199,7 @@ export default function TrayApp() {
                 <span className="tray-scan-text">{state.scan.phase || "Analyzing…"}</span>
               </div>
               <div className="tray-scan-bar">
-                <div className="tray-scan-fill" style={{ width: `${state.scan.progress}%` }}/>
+                <div className="tray-scan-fill" style={{ transform: `scaleX(${state.scan.progress / 100})` }}/>
               </div>
               <div className="tray-scan-pct">{Math.round(state.scan.progress)}%</div>
             </div>
@@ -214,7 +214,7 @@ export default function TrayApp() {
               <div key={job.id} className="tray-job-row">
                 <span className="tray-job-name">{job.name}</span>
                 <div className="tray-job-bar">
-                  <div className="tray-job-fill" style={{ width: `${job.progress}%` }}/>
+                  <div className="tray-job-fill" style={{ transform: `scaleX(${job.progress / 100})` }}/>
                 </div>
                 <span className="tray-job-pct">{Math.round(job.progress)}%</span>
               </div>

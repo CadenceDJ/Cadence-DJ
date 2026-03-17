@@ -299,7 +299,7 @@ export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }:
               <div className="th-scan-overall">
                 <span className="th-scan-overall-label">Overall Progress</span>
                 <div className="th-scan-overall-bar">
-                  <div className="th-scan-overall-fill" style={{ width: `${overallPct}%` }} />
+                  <div className="th-scan-overall-fill" style={{ transform: `scaleX(${overallPct / 100})` }} />
                 </div>
                 <span className="th-scan-overall-pct">{overallPct}%</span>
               </div>

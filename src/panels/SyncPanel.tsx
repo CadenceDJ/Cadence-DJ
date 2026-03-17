@@ -397,7 +397,7 @@ export default function SyncPanel() {
           <div className="sync-progress-wrap">
             <div className="sync-state-label" style={{marginBottom:16}}>Syncing libraries...</div>
             <div className="sync-progress-track">
-              <div className="sync-progress-fill" style={{width:`${progress}%`}}/>
+              <div className="sync-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>
             </div>
             <div className="sync-state-sub">{phase || "Backing up, then writing to both databases"}</div>
           </div>

@@ -187,7 +187,7 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
               <CloudIcon /> {formatSize(quota.usedBytes)} of {formatSize(quota.maxBytes)} used
             </div>
             <div className="bp-storage-bar">
-              <div className="bp-storage-fill bp-storage-fill--cloud" style={{ width: `${quotaPct}%` }} />
+              <div className="bp-storage-fill bp-storage-fill--cloud" style={{ transform: `scaleX(${quotaPct / 100})` }} />
             </div>
             <div className="bp-storage-bottom">
               <div className="bp-storage-meta">
@@ -506,7 +506,7 @@ export default function BackupsPanel() {
             <button className="bp-btn bp-btn--cancel" onClick={cancelUpload}>Cancel</button>
           </div>
           <div className="bp-upload-bar">
-            <div className="bp-upload-bar-fill" style={{ width: `${uploadPct}%` }} />
+            <div className="bp-upload-bar-fill" style={{ transform: `scaleX(${(uploadPct ?? 0) / 100})` }} />
           </div>
         </div>
       )}
@@ -526,7 +526,7 @@ export default function BackupsPanel() {
             <div className="bp-storage">
               <div className="bp-storage-info">
                 <div className="bp-storage-label">{formatSize(totalBytes)} used</div>
-                <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ width: `${storagePct}%` }} /></div>
+                <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ transform: `scaleX(${storagePct / 100})` }} /></div>
                 <div className="bp-storage-meta">
                   {cleanupTargets.length > 0
                     ? `${cleanupTargets.length} old backup${cleanupTargets.length !== 1 ? "s" : ""} can be removed (${formatSize(cleanupBytes)})`

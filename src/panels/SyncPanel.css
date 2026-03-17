@@ -167,7 +167,8 @@
 .sync-progress-fill {
   height: 100%; border-radius: 3px;
   background: linear-gradient(90deg, var(--accent-orange), var(--accent-pink));
-  transition: width 0.3s ease;
+  width: 100%; transform-origin: left;
+  transition: transform 0.3s ease;
 }
 
 /* ── Preview ───────────────────────────────────────────── */

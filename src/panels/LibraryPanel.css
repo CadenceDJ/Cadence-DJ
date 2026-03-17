@@ -880,7 +880,8 @@
 }
 .lp-stats-bar-fill {
   height: 100%; border-radius: 3px;
-  transition: width 0.3s ease-out;
+  width: 100%; transform-origin: left;
+  transition: transform 0.3s ease-out;
   min-width: 2px;
 }
 .lp-stats-bar-genre  { background: linear-gradient(90deg, #D85C74, #E8A93E); opacity: 0.7; }

@@ -301,7 +301,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif
   height: 100%;
   border-radius: 2px;
   background: #0A84FF;
-  transition: width 0.4s;
+  width: 100%; transform-origin: left;
+  transition: transform 0.4s;
 }
 .tray-scan-pct {
   font-size: 11px;
@@ -327,7 +328,8 @@ body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif
 }
 .tray-job-fill {
   height: 100%; border-radius: 2px;
-  background: #0A84FF; transition: width 0.4s;
+  background: #0A84FF; width: 100%; transform-origin: left;
+  transition: transform 0.4s;
 }
 .tray-job-pct {
   font-size: 11px; color: rgba(255,255,255,0.28);

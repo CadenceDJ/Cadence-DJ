@@ -484,3 +484,133 @@ After that: Step 3 (`core/db.rs`) → Step 4 (chromaprint) → Step 5 (AcoustID)
 5. lib.rs continues shrinking as modules are extracted
 6. Metadata recovery pipeline built on the clean module foundation
 7. Python removed only after Rust replacement is verified
+
+---
+
+## PART 9 — Full Technical Sync from Current Cadence Build (2026-03-24)
+
+Alpha must inherit or exceed every proven win from the main build. This is not documentation — these are implementation requirements.
+
+### 1. Rekordbox DB Access / SQLCipher
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| Bundled sqlcipher reads | DONE | DONE ✓ | None |
+| Bundled sqlcipher writes | DONE (7 callsites) | DONE ✓ | None |
+| External CLI dependency | Eliminated | Eliminated ✓ | None |
+| `find_sqlcipher` removed | DONE | DONE ✓ | None |
+| `check_sqlcipher_status` updated | DONE (bundled: true) | DONE ✓ | None |
+| Backup-before-write mandatory | Yes | Yes ✓ | None |
+
+**Alpha rule:** Bundled sqlcipher for all rb access. No CLI. No exceptions.
+
+### 2. Rekordbox Analysis Reuse (ANLZ)
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| ANLZ waveform reuse | DONE (load_anlz_waveform) | DONE (core/anlz.rs) ✓ | None |
+| ANLZ cue point reading | DONE (load_anlz_data_for_track) | DONE (core/anlz.rs) ✓ | None |
+| ANLZ beat grid reading | DONE (parse_pqtz_beats) | DONE (core/anlz.rs) ✓ | None |
+| Serato GEOB beat fallback | DONE (load_serato_beats) | DONE (core/anlz.rs) ✓ | None |
+| AnalysisDataPath support | DONE | DONE ✓ | None |
+
+**Alpha rule:** Reuse existing DJ ecosystem analysis first. Never recompute when trusted data exists.
+
+### 3. Health Actionability
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| Missing Files: relocate/relink | DONE | EXISTS in lib.rs | Needs module extraction |
+| Stale Tracks: relocate/relink | DONE | EXISTS in lib.rs | Needs module extraction |
+| Low Quality: remove/relocate | DONE | EXISTS in lib.rs | Needs module extraction |
+| Duplicates: review/remove flow | DONE | EXISTS in lib.rs | Needs module extraction |
+| Missing Tags → enrichment bridge | DONE (→ Stores/Analyze) | Step 6 (enrichment) | **Gap: not yet built** |
+| Source-aware publish (file+rb+sr) | DONE | EXISTS in lib.rs | Needs bundled sqlcipher ✓ |
+| Post-apply feedback (per-target) | DONE | EXISTS in lib.rs | Aligned |
+| Auto-clear on resolution | Partial | Partial | Same state |
+
+**Alpha rule:** Health is a repair system, not counters. Every issue leads to the smartest safe next action. No split truth between file tags and source DBs.
+
+### 4. Durable Analysis Persistence
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| HealthCounts persist across relaunch | DONE | EXISTS in lib.rs | Needs extraction to core/db.rs (Step 3) |
+| health_tracks durable | DONE | EXISTS in lib.rs | Same |
+| metadata issues durable | DONE | EXISTS in lib.rs | Same |
+| duplicate result durable | DONE | EXISTS in lib.rs | Same |
+| Freshness/invalidation guards | DONE (source fingerprint) | EXISTS in lib.rs | Same |
+| Clear Cache clears analysis.db | DONE | EXISTS in lib.rs | Same |
+
+**Alpha rule:** Durable persistence is native, not optional. Stale data invalidates safely. Reset clears both in-memory and durable caches.
+
+### 5. Metadata Recovery / Missing Tags
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| is_effectively_empty_title | DONE | EXISTS in lib.rs ✓ | None |
+| clean_track_title | Beta spec only | DONE (core/utils.rs) ✓ | **Alpha is ahead** |
+| Audio fingerprinting | Beta spec | IN PROGRESS (core/fingerprint.rs) | Being built |
+| AcoustID lookup | Beta spec | Not yet | Step 5 |
+| Derivative detection | Beta spec | Not yet | Step 6 |
+| Enrichment pipeline | Beta spec | Not yet | Step 6 |
+| Protected version markers | Beta spec defined | DONE in clean_track_title ✓ | **Alpha is ahead** |
+
+**Alpha rule:** DJ derivative identity is sacred. Edits are not originals. Suggestions are references, not rename truth. Unresolved stays unresolved.
+
+### 6. Serato Safety
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| lofty writes preserve Serato GEOB | Verified | Same lofty version ✓ | None |
+| Serato binary format handling | DONE | DONE (core/serato.rs) ✓ | None |
+
+**Alpha rule:** Any tag write must preserve Serato-specific embedded/private data. No regression.
+
+### 7. Account Parity / Desktop-First
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| Device list + deactivate | DONE | EXISTS (AccountPanel.tsx) | Reuses frontend as-is |
+| Stripe billing link | DONE | EXISTS | Same |
+| Account deletion | DONE | EXISTS | Same |
+| Avatar upload/remove | DONE | EXISTS | Same |
+
+**Alpha rule:** Desktop is primary account surface. Web portal is fallback.
+
+### 8. Startup / Shell / UX
+
+| Aspect | Current Build | Alpha Status | Gap |
+|---|---|---|---|
+| Blank-window fix | DONE | EXISTS | Same |
+| Smooth startup | Improved | EXISTS | Alpha should improve further |
+| Smooth loading states | Improved | EXISTS | Alpha should improve further (see Top 10 list in PART 3) |
+| Duplicate spinner fix | DONE | EXISTS | Same |
+
+**Alpha rule:** Same identity, better execution. See PART 3 UI/UX Migration Standard for the full improvement target list.
+
+### 9. Foundational Product Rules (LOCKED)
+
+These are non-negotiable for Alpha:
+
+1. Bundled sqlcipher for all Rekordbox access — no CLI, no hidden dependency
+2. Backup before every source DB write — mandatory
+3. Explicit, source-aware writes — user sees what changes where
+4. Calm, clear diagnostics — errors explain, never blame
+5. Self-contained on any Mac — no Homebrew, no external tools for core functionality
+6. No split truth — one technology for reads and writes
+7. DB-only Rekordbox — master.db is the single source, no XML
+8. DJ derivative identity is sacred — edits are not originals
+9. Durable analysis persistence — survives relaunch, invalidates safely
+10. Desktop-first account management — web portal is fallback
+
+### Summary: Where Alpha Stands
+
+| Status | Count |
+|---|---|
+| Fully aligned with current build | 7 of 9 areas |
+| Ahead of current build | 1 area (clean_track_title, fingerprint module) |
+| Gap: needs extraction but code exists | 1 area (health/persistence → core/db.rs, Step 3) |
+| Gap: needs new code | 1 area (enrichment pipeline, Steps 5-6) |
+
+**Alpha's first migration slice does NOT need to change.** Step 2 (clean_track_title) is done. Step 3 (core/db.rs) is the correct next slice — it unlocks enrichment persistence.

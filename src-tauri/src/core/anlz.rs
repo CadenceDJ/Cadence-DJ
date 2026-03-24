@@ -9,7 +9,7 @@ use super::waveform::WaveformData;
 // ── Types ───────────────────────────────────────────────────────
 
 /// A cue point or loop from rekordbox ANLZ data.
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, Clone, Debug)]
 pub struct AnlzCuePoint {
     pub hot_cue: i32,
     pub time_ms: u32,
@@ -119,6 +119,142 @@ pub fn parse_pcob_cues(raw: &[u8], hdr_len: usize) -> Vec<AnlzCuePoint> {
         off += e_total;
     }
     cues
+}
+
+/// Parse extended cue points from PCO2 sections (EXT format — includes colors and labels).
+/// PCO2 entries have: hot_cue index, type, time_ms, loop_end_ms, color (RGB), label (UTF-16).
+/// If PCO2 data is available, it should override PCOB cues.
+pub fn parse_pco2_cues(raw: &[u8], hdr_len: usize) -> Vec<AnlzCuePoint> {
+    let mut cues = Vec::new();
+    if raw.len() < hdr_len + 4 {
+        return cues;
+    }
+
+    let mut off = hdr_len;
+    while off + 4 <= raw.len() {
+        if &raw[off..off + 4] != b"PCP2" {
+            break;
+        }
+        if off + 12 > raw.len() {
+            break;
+        }
+        let e_total =
+            u32::from_be_bytes(raw[off + 8..off + 12].try_into().unwrap_or([0; 4])) as usize;
+        if e_total == 0 || off + e_total > raw.len() {
+            break;
+        }
+
+        // PCP2 entry layout (offsets from entry start):
+        //   0-3:   "PCP2"
+        //   4-7:   header_len
+        //   8-11:  total_len
+        //  12-15:  hot_cue (0 = not a hot cue, 1-8 = hot cue number)
+        //  16-19:  status (0 = inactive)
+        //  20-23:  order_first (sort order)
+        //  24-27:  cue_type (1 = cue, 2 = loop, 3 = active loop)
+        //  28-31:  (unknown)
+        //  32-35:  time_ms
+        //  36-39:  loop_end_ms
+        //  40-41:  (unknown)
+        //  42:     color_id
+        //  43-45:  color_red, color_green, color_blue
+        //  46-47:  (unknown)
+        //  48+:    label (UTF-16BE null-terminated)
+
+        if off + 46 > raw.len() {
+            off += e_total;
+            continue;
+        }
+
+        let hot_cue = u32::from_be_bytes(raw[off + 12..off + 16].try_into().unwrap_or([0; 4]));
+        let status = u32::from_be_bytes(raw[off + 16..off + 20].try_into().unwrap_or([0; 4]));
+        let cue_type = u32::from_be_bytes(raw[off + 24..off + 28].try_into().unwrap_or([0; 4]));
+        let time_ms = u32::from_be_bytes(raw[off + 32..off + 36].try_into().unwrap_or([0; 4]));
+        let loop_end = u32::from_be_bytes(raw[off + 36..off + 40].try_into().unwrap_or([0; 4]));
+
+        let color_r = raw.get(off + 43).copied().unwrap_or(0);
+        let color_g = raw.get(off + 44).copied().unwrap_or(0);
+        let color_b = raw.get(off + 45).copied().unwrap_or(0);
+
+        // Parse label from UTF-16BE at offset 48
+        let label = if off + 48 < off + e_total {
+            let label_data = &raw[off + 48..off + e_total];
+            // UTF-16BE: take pairs of bytes until null terminator
+            let chars: Vec<u16> = label_data
+                .chunks_exact(2)
+                .map(|c| u16::from_be_bytes([c[0], c[1]]))
+                .take_while(|&c| c != 0)
+                .collect();
+            String::from_utf16_lossy(&chars)
+        } else {
+            String::new()
+        };
+
+        if status != 0 {
+            let color = if color_r > 0 || color_g > 0 || color_b > 0 {
+                format!("#{:02x}{:02x}{:02x}", color_r, color_g, color_b)
+            } else {
+                String::new()
+            };
+
+            cues.push(AnlzCuePoint {
+                hot_cue: if hot_cue == 0 {
+                    -1
+                } else {
+                    hot_cue as i32 - 1
+                },
+                time_ms,
+                loop_end_ms: if cue_type == 2 || cue_type == 3 {
+                    loop_end
+                } else {
+                    0
+                },
+                kind: if cue_type == 2 || cue_type == 3 {
+                    "loop".into()
+                } else {
+                    "cue".into()
+                },
+                color,
+                label,
+            });
+        }
+        off += e_total;
+    }
+    cues
+}
+
+/// Parse extended beat grid from PQT2 section (higher precision than PQTZ).
+/// PQT2 has a different header structure but same entry format as PQTZ.
+pub fn parse_pqt2_beats(raw: &[u8], hdr_len: usize) -> Vec<AnlzBeatEntry> {
+    // PQT2 header is larger (56 bytes typical) but entry count is at the same relative position
+    // after the header fields. The entry format is identical to PQTZ: 8 bytes per entry.
+    let mut beats = Vec::new();
+    if raw.len() < hdr_len {
+        return beats;
+    }
+
+    // Entry count is at offset 20 (same as PQTZ)
+    let entry_count = if raw.len() >= 24 {
+        u32::from_be_bytes(raw[20..24].try_into().unwrap_or([0; 4])) as usize
+    } else {
+        0
+    };
+
+    for i in 0..entry_count {
+        let e_off = hdr_len + i * 8;
+        if e_off + 8 > raw.len() {
+            break;
+        }
+        let beat = u16::from_be_bytes(raw[e_off..e_off + 2].try_into().unwrap_or([0; 2]));
+        let tempo = u16::from_be_bytes(raw[e_off + 2..e_off + 4].try_into().unwrap_or([0; 2]));
+        let time_ms = u32::from_be_bytes(raw[e_off + 4..e_off + 8].try_into().unwrap_or([0; 4]));
+        beats.push(AnlzBeatEntry {
+            beat,
+            bpm: tempo as f64 / 100.0,
+            time_ms,
+        });
+    }
+    beats
 }
 
 /// Parse beat grid from PQTZ section.
@@ -328,4 +464,241 @@ pub fn load_serato_autotags(file_path: &str) -> Option<(f64, String)> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Find real ANLZ DAT+EXT pairs in the user's rekordbox library.
+    fn find_anlz_pairs() -> Vec<(String, String)> {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let base = format!(
+            "{}/Library/Pioneer/rekordbox/share/PIONEER/USBANLZ",
+            home
+        );
+        let mut pairs = Vec::new();
+        for entry in walkdir::WalkDir::new(&base)
+            .into_iter()
+            .filter_map(|e| e.ok())
+        {
+            let path = entry.path();
+            if path.file_name().and_then(|n| n.to_str()) == Some("ANLZ0000.DAT") {
+                let ext = path.with_extension("EXT");
+                if ext.exists() {
+                    pairs.push((
+                        path.to_string_lossy().to_string(),
+                        ext.to_string_lossy().to_string(),
+                    ));
+                }
+                if pairs.len() >= 5 {
+                    break;
+                }
+            }
+        }
+        pairs
+    }
+
+    #[test]
+    fn test_real_anlz_dat_parsing() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            eprintln!("[skip] No ANLZ files found — rekordbox may not be installed");
+            return;
+        }
+
+        let (dat_path, _) = &pairs[0];
+        let sections = read_anlz_sections(dat_path);
+        assert!(
+            !sections.is_empty(),
+            "DAT file should contain ANLZ sections"
+        );
+
+        // Check we find expected section types
+        let tags: Vec<String> = sections
+            .iter()
+            .map(|(tag, _, _)| String::from_utf8_lossy(tag).to_string())
+            .collect();
+        eprintln!("[anlz] DAT sections: {:?}", tags);
+
+        // DAT should have PCOB (cues) and/or PQTZ (beat grid)
+        let has_pcob = tags.iter().any(|t| t == "PCOB");
+        let has_pqtz = tags.iter().any(|t| t == "PQTZ");
+        assert!(
+            has_pcob || has_pqtz,
+            "DAT should have PCOB or PQTZ, got: {:?}",
+            tags
+        );
+    }
+
+    #[test]
+    fn test_real_anlz_ext_parsing() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            eprintln!("[skip] No ANLZ files found");
+            return;
+        }
+
+        let (_, ext_path) = &pairs[0];
+        let sections = read_anlz_sections(ext_path);
+        assert!(
+            !sections.is_empty(),
+            "EXT file should contain ANLZ sections"
+        );
+
+        let tags: Vec<String> = sections
+            .iter()
+            .map(|(tag, _, _)| String::from_utf8_lossy(tag).to_string())
+            .collect();
+        eprintln!("[anlz] EXT sections: {:?}", tags);
+
+        // EXT should have PWV5 (waveform) and likely PCO2 (extended cues)
+        let has_waveform = tags.iter().any(|t| t.starts_with("PWV"));
+        assert!(has_waveform, "EXT should have PWV* waveform, got: {:?}", tags);
+    }
+
+    #[test]
+    fn test_pcob_cue_parsing() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            return;
+        }
+
+        let (dat_path, _) = &pairs[0];
+        for (tag, hdr_len, raw) in read_anlz_sections(dat_path) {
+            if &tag == b"PCOB" {
+                let cues = parse_pcob_cues(&raw, hdr_len);
+                eprintln!(
+                    "[anlz] PCOB: {} cues parsed (first: {:?})",
+                    cues.len(),
+                    cues.first()
+                );
+                // Cues may be empty if no cue points set — that's valid
+                for cue in &cues {
+                    assert!(cue.time_ms > 0 || cue.hot_cue == -1, "Cue should have position or be memory cue");
+                }
+                return;
+            }
+        }
+        eprintln!("[anlz] No PCOB section found in first DAT — trying next...");
+    }
+
+    #[test]
+    fn test_pco2_overrides_pcob() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            return;
+        }
+
+        for (dat_path, ext_path) in &pairs {
+            // Parse base cues from DAT
+            let mut base_cues = Vec::new();
+            for (tag, hdr_len, raw) in read_anlz_sections(dat_path) {
+                if &tag == b"PCOB" {
+                    base_cues = parse_pcob_cues(&raw, hdr_len);
+                }
+            }
+
+            // Parse extended cues from EXT
+            let mut ext_cues = Vec::new();
+            for (tag, hdr_len, raw) in read_anlz_sections(ext_path) {
+                if &tag == b"PCO2" {
+                    ext_cues = parse_pco2_cues(&raw, hdr_len);
+                }
+            }
+
+            if !ext_cues.is_empty() {
+                eprintln!(
+                    "[anlz] PCO2 override: {} ext cues replace {} base cues",
+                    ext_cues.len(),
+                    base_cues.len()
+                );
+                // PCO2 cues should have color or label data that PCOB doesn't
+                let has_color = ext_cues.iter().any(|c| !c.color.is_empty());
+                let has_label = ext_cues.iter().any(|c| !c.label.is_empty());
+                eprintln!(
+                    "[anlz] PCO2 quality: has_color={}, has_label={}",
+                    has_color, has_label
+                );
+                // Verify PCO2 should be preferred — it carries richer data
+                assert!(
+                    ext_cues.len() >= base_cues.len() || has_color || has_label,
+                    "PCO2 should carry at least as much data as PCOB"
+                );
+                return;
+            }
+        }
+        eprintln!("[anlz] No PCO2 sections found in test tracks — PCOB-only library");
+    }
+
+    #[test]
+    fn test_pqt2_overrides_pqtz() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            return;
+        }
+
+        for (dat_path, ext_path) in &pairs {
+            let mut base_beats = Vec::new();
+            for (tag, hdr_len, raw) in read_anlz_sections(dat_path) {
+                if &tag == b"PQTZ" {
+                    base_beats = parse_pqtz_beats(&raw, hdr_len);
+                }
+            }
+
+            let mut ext_beats = Vec::new();
+            for (tag, hdr_len, raw) in read_anlz_sections(ext_path) {
+                if &tag == b"PQT2" {
+                    ext_beats = parse_pqt2_beats(&raw, hdr_len);
+                }
+            }
+
+            if !ext_beats.is_empty() {
+                eprintln!(
+                    "[anlz] PQT2 override: {} ext beats replace {} base beats",
+                    ext_beats.len(),
+                    base_beats.len()
+                );
+                // Verify beat grid has valid data
+                assert!(
+                    ext_beats[0].bpm > 0.0,
+                    "First beat should have positive BPM"
+                );
+                assert!(
+                    ext_beats.len() >= base_beats.len(),
+                    "PQT2 should have at least as many beats as PQTZ"
+                );
+                return;
+            }
+        }
+        eprintln!("[anlz] No PQT2 sections found — PQTZ-only library");
+    }
+
+    #[test]
+    fn test_pwv5_waveform_parsing() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            return;
+        }
+
+        let (_, ext_path) = &pairs[0];
+        for (tag, hdr_len, raw) in read_anlz_sections(ext_path) {
+            if &tag == b"PWV5" && hdr_len <= raw.len() {
+                let wv_data = &raw[hdr_len..];
+                if let Some(wf) = parse_pwv5_to_waveform(wv_data) {
+                    eprintln!(
+                        "[anlz] PWV5 waveform: {} bass points, {:.1}s duration",
+                        wf.bass.len(),
+                        wf.duration_secs
+                    );
+                    assert!(!wf.bass.is_empty(), "Waveform should have bass data");
+                    assert!(!wf.mid.is_empty(), "Waveform should have mid data");
+                    assert!(!wf.high.is_empty(), "Waveform should have high data");
+                    assert!(wf.duration_secs > 0.0, "Duration should be positive");
+                    return;
+                }
+            }
+        }
+        eprintln!("[anlz] No PWV5 waveform found in first EXT file");
+    }
 }

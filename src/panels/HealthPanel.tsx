@@ -6,6 +6,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
+import { useToast } from "../components/Toast";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -395,6 +396,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   onEditTrackTags?: (filePaths: string[]) => void;
   onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
 }) {
+  const toast = useToast();
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [showSpinner, setShowSpinner] = useState(false);
@@ -458,15 +460,17 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         "relocate_track", { oldPath: track.filePath, newPath }
       );
       if (result.errors.length > 0) {
-        alert(`Relocate warnings: ${result.errors.join(", ")}`);
+        toast.info( "Relocated with warnings", result.errors.join(", "));
+      } else {
+        toast.success( "Track relocated");
       }
       // Remove from local list + durable cache (path is now valid — issue resolved)
       setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
       invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
     } catch (e) {
-      alert(`Failed to relocate: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error( "Failed to relocate", e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [toast]);
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
     if (activeView === "health-missing-tags") {
       // Use cleaned title if available (derived from filename), otherwise raw title
@@ -492,7 +496,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         "resolve_sync_conflict", { filePath, field, useValue, target }
       );
       if (result.errors.length > 0) {
-        alert(`Resolve note: ${result.errors.join(", ")}`);
+        toast.info( "Resolved with notes", result.errors.join(", "));
+      } else {
+        toast.success( "Conflict resolved");
       }
       // Remove the resolved conflict from the detail map
       setSyncDetails(prev => {
@@ -512,9 +518,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         return next;
       });
     } catch (e) {
-      alert(`Failed to resolve: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error( "Failed to resolve", e instanceof Error ? e.message : String(e));
     }
-  }, []);
+  }, [toast]);
   // Remove menu state — shows per-library choice
   const [removeMenu, setRemoveMenu] = useState<{ track: HealthTrack; x: number; y: number } | null>(null);
 
@@ -543,10 +549,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       // Clear from durable analysis cache
       invoke("clear_health_track_by_path", { filePath: path }).catch(() => {});
     } catch (e) {
-      alert(`Failed to remove track: ${e instanceof Error ? e.message : String(e)}`);
+      toast.error( "Failed to remove track", e instanceof Error ? e.message : String(e));
     }
     setRemoveMenu(null);
-  }, []);
+  }, [toast]);
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyMsg: "All tracks meet quality standards", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },

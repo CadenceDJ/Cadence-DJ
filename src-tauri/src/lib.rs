@@ -13,6 +13,24 @@ use base64::Engine;
 #[macro_use]
 extern crate objc;
 
+mod core;
+
+// Re-export waveform types and functions from the new module
+use core::waveform::WaveformData;
+use core::waveform::{
+    analyze_waveform_sync,
+    load_cached_waveform,
+    save_cached_waveform,
+};
+
+// Re-export utility functions from the new module
+use core::utils::{
+    normalize_str, round_bpm, parse_duration_secs, duration_bucket,
+    normalize_key, cluster_id, csv_escape, normalize_path,
+    normalize_membership_path, sanitize_sql_string, sanitize_filename,
+    location_label, percent_encode_path, timestamp_slug,
+};
+
 // ─────────────────────────────────────────────────────────────
 //  PATH CONFIG — configurable library paths with defaults
 // ─────────────────────────────────────────────────────────────
@@ -2203,105 +2221,8 @@ struct DuplicateResult {
     total_scanned: usize,
 }
 
-/// Normalize a string for content matching: lowercase, trim, collapse whitespace
-fn normalize_str(s: &str) -> String {
-    s.to_lowercase()
-        .trim()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Round BPM to nearest integer for matching
-fn round_bpm(bpm_str: &str) -> String {
-    bpm_str
-        .parse::<f64>()
-        .map(|v| format!("{}", v.round() as i64))
-        .unwrap_or_default()
-}
-
-/// Parse duration string to seconds for ±2s matching
-fn parse_duration_secs(dur: &str) -> Option<i64> {
-    // Handles "M:SS", "MM:SS", "H:MM:SS", or raw seconds
-    let parts: Vec<&str> = dur.split(':').collect();
-    match parts.len() {
-        1 => parts[0].parse::<f64>().ok().map(|v| v as i64),
-        2 => {
-            let m = parts[0].parse::<i64>().ok()?;
-            let s = parts[1].parse::<i64>().ok()?;
-            Some(m * 60 + s)
-        }
-        3 => {
-            let h = parts[0].parse::<i64>().ok()?;
-            let m = parts[1].parse::<i64>().ok()?;
-            let s = parts[2].parse::<i64>().ok()?;
-            Some(h * 3600 + m * 60 + s)
-        }
-        _ => None,
-    }
-}
-
-/// Bucket duration to nearest 6-second window for pre-filter grouping (allows ±3s overlap).
-/// Actual duplicate comparison should verify precise duration tolerance.
-fn duration_bucket(dur: &str) -> String {
-    match parse_duration_secs(dur) {
-        Some(s) => format!("{}", (s / 6) * 6), // 6-second buckets
-        None => String::new(),
-    }
-}
-
-/// Normalize musical key string for matching.
-/// Maps both Camelot notation (e.g., "8A") and standard notation (e.g., "Am")
-/// to a canonical lowercase form so duplicates tagged in different systems match.
-fn normalize_key(s: &str) -> String {
-    let trimmed = s.trim();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    match trimmed.to_uppercase().as_str() {
-        "1A" | "ABM" => "abm",
-        "1B" | "B" => "b",
-        "2A" | "EBM" => "ebm",
-        "2B" | "F#" | "GB" => "f#",
-        "3A" | "BBM" => "bbm",
-        "3B" | "DB" | "C#" => "db",
-        "4A" | "FM" => "fm",
-        "4B" | "AB" | "G#" => "ab",
-        "5A" | "CM" => "cm",
-        "5B" | "EB" | "D#" => "eb",
-        "6A" | "GM" => "gm",
-        "6B" | "BB" | "A#" => "bb",
-        "7A" | "DM" => "dm",
-        "7B" | "F" => "f",
-        "8A" | "AM" => "am",
-        "8B" | "C" => "c",
-        "9A" | "EM" => "em",
-        "9B" | "G" => "g",
-        "10A" | "BM" => "bm",
-        "10B" | "D" => "d",
-        "11A" | "F#M" | "GBM" => "f#m",
-        "11B" | "A" => "a",
-        "12A" | "DBM" | "C#M" => "c#m",
-        "12B" | "E" => "e",
-        _ => return trimmed.to_lowercase(),
-    }.to_string()
-}
-
-/// Deterministic cluster ID from sorted file paths
-fn cluster_id(paths: &[&str]) -> String {
-    use std::collections::BTreeSet;
-    let sorted: BTreeSet<&str> = paths.iter().copied().collect();
-    let combined = sorted.into_iter().collect::<Vec<_>>().join("|");
-    // Simple deterministic hash using the string itself (stable across runs)
-    format!("dup-{:016x}", {
-        let mut h: u64 = 0xcbf29ce484222325; // FNV-1a offset basis
-        for b in combined.as_bytes() {
-            h ^= *b as u64;
-            h = h.wrapping_mul(0x100000001b3); // FNV prime
-        }
-        h
-    })
-}
+// normalize_str, round_bpm, parse_duration_secs, duration_bucket,
+// normalize_key, cluster_id have been extracted to core::utils module.
 
 /// Score a track for "recommended keep" ranking (higher = better keep candidate)
 fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
@@ -3217,134 +3138,8 @@ fn list_playlists() -> PlaylistTree {
 static MEMBERSHIP_CACHE: std::sync::Mutex<Option<HashMap<String, Vec<String>>>> =
     std::sync::Mutex::new(None);
 
-/// Canonical path normalization used everywhere in Cadence.
-/// Handles file:// URLs, percent-encoding, backslashes, case, whitespace,
-/// surrounding quotes, and repeated slashes.
-/// Sanitize a string for safe interpolation into a SQLite single-quoted literal.
-///
-/// Threat model: all input values originate from local library files (track metadata,
-/// file paths), not from network sources. This sanitizer is defense-in-depth.
-///
-/// SQLite string literals only require single-quote doubling (' → '').
-/// We also strip null bytes and ASCII control characters (except tab/newline)
-/// to prevent truncation and injection via non-printable characters.
-/// Max length is capped to prevent excessively large SQL statements.
-///
-/// Future: migrate to rusqlite with bundled-sqlcipher for parameterized queries.
-fn sanitize_sql_string(s: &str) -> String {
-    const MAX_SQL_STRING_LEN: usize = 4096;
-    let truncated = if s.len() > MAX_SQL_STRING_LEN { &s[..MAX_SQL_STRING_LEN] } else { s };
-
-    // Strip control characters first
-    let cleaned: String = truncated
-        .chars()
-        .filter(|c| {
-            !c.is_control() || *c == '\t' || *c == '\n' || *c == '\r'
-        })
-        .collect();
-
-    // In the sqlcipher CLI context, the full SQL string (including multiple statements)
-    // is passed as a single argument. An attacker who can inject a semicolon, comment
-    // marker, or dangerous keyword can break out of the quoted value and execute
-    // arbitrary SQL. Block these patterns before quoting.
-
-    // Remove statement terminators and comment markers
-    let cleaned = cleaned
-        .replace(';', "")
-        .replace("--", "")
-        .replace("/*", "")
-        .replace("*/", "");
-
-    // Block dangerous SQL keywords (case-insensitive) that could be used to
-    // escalate from a value context to a command context in sqlcipher CLI.
-    // We check the uppercase form and replace with empty string.
-    let upper = cleaned.to_uppercase();
-    let dangerous_keywords = ["ATTACH", "DETACH", "PRAGMA", "LOAD_EXTENSION", ".IMPORT", ".SHELL", ".SYSTEM"];
-    for kw in &dangerous_keywords {
-        if upper.contains(kw) {
-            // Strip the keyword (case-insensitive) by rebuilding without it
-            let mut result = cleaned.clone();
-            // Remove all case variations
-            while {
-                let upper_check = result.to_uppercase();
-                upper_check.contains(kw)
-            } {
-                if let Some(pos) = result.to_uppercase().find(kw) {
-                    result = format!("{}{}", &result[..pos], &result[pos + kw.len()..]);
-                } else {
-                    break;
-                }
-            }
-            return result.replace('\'', "''");
-        }
-    }
-
-    cleaned.replace('\'', "''")
-}
-
-fn normalize_path(p: &str) -> String {
-    if p.is_empty() {
-        return String::new();
-    }
-    // 1. Trim whitespace and surrounding quotes
-    let s = p.trim().trim_matches('"').trim_matches('\'');
-    if s.is_empty() {
-        return String::new();
-    }
-    // 2. Strip file:// URL scheme
-    //    file://localhost/Users/… → /Users/…   (strip 16 chars)
-    //    file:///Users/…          → /Users/…   (strip 7 chars, keep 3rd slash)
-    let s = if let Some(rest) = s.strip_prefix("file://localhost") {
-        rest
-    } else if s.starts_with("file:///") {
-        &s[7..] // keep the third slash as the leading /
-    } else {
-        s
-    };
-    // 3. Percent-decode into raw bytes, then convert to UTF-8
-    let bytes = s.as_bytes();
-    let mut buf: Vec<u8> = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(val) = u8::from_str_radix(
-                std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""),
-                16,
-            ) {
-                buf.push(val);
-                i += 3;
-                continue;
-            }
-        }
-        buf.push(bytes[i]);
-        i += 1;
-    }
-    let decoded = String::from_utf8(buf).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned());
-    // 4. Backslashes → forward slashes
-    let s = decoded.replace('\\', "/");
-    // 5. Collapse repeated slashes (but keep leading slash)
-    let mut result = String::with_capacity(s.len());
-    let mut prev_slash = false;
-    for (idx, ch) in s.chars().enumerate() {
-        if ch == '/' {
-            if !prev_slash || idx == 0 {
-                result.push('/');
-            }
-            prev_slash = true;
-        } else {
-            prev_slash = false;
-            result.push(ch);
-        }
-    }
-    // 6. Lowercase (macOS is case-insensitive)
-    result.to_lowercase()
-}
-
-/// Alias kept for readability in membership context — delegates to canonical normalize_path.
-#[inline]
-fn normalize_membership_path(p: &str) -> String {
-    normalize_path(p)
-}
+// sanitize_sql_string, normalize_path, normalize_membership_path
+// have been extracted to core::utils module.
 
 /// Return normalized file paths for tracks in a single playlist.
 /// Rekordbox: parse XML, find node by rbxml:N id, resolve track keys via COLLECTION.
@@ -3544,13 +3339,7 @@ fn export_playlist(
     Ok(save_path.to_string_lossy().to_string())
 }
 
-fn csv_escape(s: &str) -> String {
-    if s.contains(',') || s.contains('"') || s.contains('\n') {
-        format!("\"{}\"", s.replace('"', "\"\""))
-    } else {
-        s.to_string()
-    }
-}
+// csv_escape has been extracted to core::utils module.
 
 // ─────────────────────────────────────────────────────────────
 //  CADENCE PLAYLISTS — user-created playlists stored locally
@@ -4188,56 +3977,8 @@ fn get_anlz_data(file_path: String) -> Option<AnlzData> {
 //  WAVEFORM ANALYSIS — ANLZ first, FFT fallback
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-pub struct WaveformData {
-    pub bass: Vec<f32>,
-    pub mid: Vec<f32>,
-    pub high: Vec<f32>,
-    pub duration_secs: f32,
-}
-
-/// Cache dir for waveform analysis: ~/Library/Application Support/Cadence/waveforms/
-fn waveform_cache_dir() -> Option<std::path::PathBuf> {
-    let home = std::env::var("HOME").ok()?;
-    Some(std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence/waveforms", home)))
-}
-
-/// Build a cache key from file path + modification time (stable across Rust versions)
-fn waveform_cache_key(file_path: &str) -> Option<(std::path::PathBuf, String)> {
-    use sha2::{Sha256, Digest};
-
-    let cache_dir = waveform_cache_dir()?;
-    let meta = std::fs::metadata(file_path).ok()?;
-    let mtime = meta.modified().ok()?
-        .duration_since(std::time::UNIX_EPOCH).ok()?
-        .as_secs();
-
-    let mut hasher = Sha256::new();
-    hasher.update(file_path.as_bytes());
-    hasher.update(b":");
-    hasher.update(mtime.to_le_bytes());
-    let hash = hasher.finalize();
-    // Use first 8 bytes (16 hex chars) for the filename
-    let key = format!("{:016x}.json", u64::from_le_bytes(hash[..8].try_into().unwrap()));
-
-    Some((cache_dir, key))
-}
-
-fn load_cached_waveform(file_path: &str) -> Option<WaveformData> {
-    let (dir, key) = waveform_cache_key(file_path)?;
-    let cache_path = dir.join(&key);
-    let data = std::fs::read(&cache_path).ok()?;
-    serde_json::from_slice(&data).ok()
-}
-
-fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
-    if let Some((dir, key)) = waveform_cache_key(file_path) {
-        let _ = std::fs::create_dir_all(&dir);
-        if let Ok(json) = serde_json::to_vec(wf) {
-            let _ = std::fs::write(dir.join(&key), json);
-        }
-    }
-}
+// WaveformData, analyze_waveform_sync, and waveform cache functions
+// have been extracted to core::waveform module.
 
 // get_audio_data removed — frontend now uses Tauri asset protocol (convertFileSrc)
 // for streaming audio directly without base64 encoding the entire file.
@@ -4264,167 +4005,7 @@ async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
-fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
-    use rustfft::num_complex::Complex;
-    use rustfft::FftPlanner;
-    use symphonia::core::audio::SampleBuffer;
-    use symphonia::core::codecs::DecoderOptions;
-    use symphonia::core::formats::FormatOptions;
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
-
-    let file = std::fs::File::open(&file_path).map_err(|e| format!("Cannot open file: {}", e))?;
-    let mss = MediaSourceStream::new(Box::new(file), Default::default());
-
-    let mut hint = Hint::new();
-    if let Some(ext) = std::path::Path::new(&file_path)
-        .extension()
-        .and_then(|e| e.to_str())
-    {
-        hint.with_extension(ext);
-    }
-
-    let probed = symphonia::default::get_probe()
-        .format(
-            &hint,
-            mss,
-            &FormatOptions::default(),
-            &MetadataOptions::default(),
-        )
-        .map_err(|e| format!("Probe failed: {}", e))?;
-
-    let mut format = probed.format;
-    let track = format.default_track().ok_or("No audio track found")?;
-    let sample_rate = track.codec_params.sample_rate.unwrap_or(44100) as f32;
-    let channels = track.codec_params.channels.map(|c| c.count()).unwrap_or(2) as usize;
-    let track_id = track.id;
-
-    let mut decoder = symphonia::default::get_codecs()
-        .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|e| format!("Decoder error: {}", e))?;
-
-    // Decode all samples into mono f32 (capped at ~30 minutes to prevent OOM)
-    let max_samples = (sample_rate as usize) * 30 * 60; // ~30 min
-    let mut mono_samples: Vec<f32> = Vec::new();
-    loop {
-        if mono_samples.len() >= max_samples {
-            break;
-        }
-        let packet = match format.next_packet() {
-            Ok(p) => p,
-            Err(_) => break,
-        };
-        if packet.track_id() != track_id {
-            continue;
-        }
-        let decoded = match decoder.decode(&packet) {
-            Ok(d) => d,
-            Err(_) => continue,
-        };
-        let spec = *decoded.spec();
-        let num_frames = decoded.frames();
-        let mut sample_buf = SampleBuffer::<f32>::new(num_frames as u64, spec);
-        sample_buf.copy_interleaved_ref(decoded);
-        let samples = sample_buf.samples();
-        // Mix down to mono
-        for frame in samples.chunks(channels.max(1)) {
-            let sum: f32 = frame.iter().sum();
-            mono_samples.push(sum / channels.max(1) as f32);
-        }
-    }
-    mono_samples.truncate(max_samples);
-
-    if mono_samples.is_empty() {
-        return Err("No audio data decoded".into());
-    }
-
-    let duration_secs = mono_samples.len() as f32 / sample_rate;
-
-    // High-resolution FFT analysis: ~1200 slices for detailed waveform
-    let target_slices = 1200usize;
-    let fft_size = 4096usize; // 4096 for superior frequency resolution
-    let hop = (mono_samples.len() / target_slices).max(fft_size / 4);
-    let actual_slices = (mono_samples.len() / hop).min(3000);
-
-    let mut planner = FftPlanner::<f32>::new();
-    let fft = planner.plan_fft_forward(fft_size);
-
-    // Hann window — pre-computed for performance
-    let window: Vec<f32> = (0..fft_size)
-        .map(|i| 0.5 * (1.0 - (2.0 * std::f32::consts::PI * i as f32 / fft_size as f32).cos()))
-        .collect();
-
-    // Frequency bin boundaries (more precise with 4096 FFT)
-    let bin_hz = sample_rate / fft_size as f32;
-    let sub_end = (60.0 / bin_hz).ceil() as usize;   // 0–60 Hz (sub-bass)
-    let bass_end = (250.0 / bin_hz).ceil() as usize;  // 60–250 Hz (bass)
-    let mid_end = (4000.0 / bin_hz).ceil() as usize;  // 250–4000 Hz (mids)
-    let nyquist = fft_size / 2;
-
-    let mut bass_out = Vec::with_capacity(actual_slices);
-    let mut mid_out = Vec::with_capacity(actual_slices);
-    let mut high_out = Vec::with_capacity(actual_slices);
-
-    for s in 0..actual_slices {
-        let start = s * hop;
-        let mut buf: Vec<Complex<f32>> = (0..fft_size)
-            .map(|i| {
-                let sample = if start + i < mono_samples.len() {
-                    mono_samples[start + i]
-                } else {
-                    0.0
-                };
-                Complex {
-                    re: sample * window[i],
-                    im: 0.0,
-                }
-            })
-            .collect();
-
-        fft.process(&mut buf);
-
-        // RMS energy per band — perceptually more accurate than mean magnitude
-        let rms = |slice: &[Complex<f32>]| -> f32 {
-            if slice.is_empty() { return 0.0; }
-            (slice.iter().map(|c| c.norm_sqr()).sum::<f32>() / slice.len() as f32).sqrt()
-        };
-
-        // Combine sub-bass + bass into one bass band (weighted to emphasize kick drums)
-        let sub_energy = rms(&buf[0..sub_end.min(nyquist)]);
-        let bass_energy = rms(&buf[sub_end.min(nyquist)..bass_end.min(nyquist)]);
-        let combined_bass = sub_energy * 0.6 + bass_energy * 0.4; // weight sub-bass slightly more
-
-        let mid_energy = rms(&buf[bass_end.min(nyquist)..mid_end.min(nyquist)]);
-        let high_energy = rms(&buf[mid_end.min(nyquist)..nyquist]);
-
-        bass_out.push(combined_bass);
-        mid_out.push(mid_energy);
-        high_out.push(high_energy);
-    }
-
-    // Percentile normalization: use 99th percentile instead of max to avoid
-    // one loud transient flattening the entire waveform
-    fn normalize_percentile(v: &mut Vec<f32>) {
-        let mut sorted: Vec<f32> = v.clone();
-        sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let p99_idx = ((sorted.len() as f32) * 0.99) as usize;
-        let ceiling = sorted.get(p99_idx).copied().unwrap_or(1.0).max(1e-6);
-        for x in v.iter_mut() {
-            *x = (*x / ceiling).min(1.0);
-        }
-    }
-    normalize_percentile(&mut bass_out);
-    normalize_percentile(&mut mid_out);
-    normalize_percentile(&mut high_out);
-
-    Ok(WaveformData {
-        bass: bass_out,
-        mid: mid_out,
-        high: high_out,
-        duration_secs,
-    })
-}
+// analyze_waveform_sync has been extracted to core::waveform module.
 
 // ─────────────────────────────────────────────────────────────
 //  KEYCHAIN — secure credential storage via OS keychain
@@ -4751,9 +4332,7 @@ fn focus_main_window(app: tauri::AppHandle) {
 //  BACKUP SYSTEM — per-operation backups before any DB writes
 // ─────────────────────────────────────────────────────────────
 
-fn timestamp_slug() -> String {
-    chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string()
-}
+// timestamp_slug has been extracted to core::utils module.
 
 fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
     std::fs::create_dir_all(dst).map_err(|e| format!("mkdir {}: {}", dst.display(), e))?;
@@ -6971,39 +6550,7 @@ struct ConsolidationError {
 }
 
 /// Sanitize a string for use in file/folder names
-fn sanitize_filename(s: &str) -> String {
-    let cleaned: String = s
-        .chars()
-        .map(|c| match c {
-            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
-            _ => c,
-        })
-        .collect();
-    let trimmed = cleaned.trim().trim_matches('.');
-    if trimmed.is_empty() {
-        "Unknown".to_string()
-    } else {
-        trimmed.to_string()
-    }
-}
-
-/// Determine a human-readable location label from a path
-fn location_label(path: &str) -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    if path.contains("/Desktop/") || path.starts_with(&format!("{}/Desktop", home)) {
-        "Desktop".to_string()
-    } else if path.contains("/Downloads/") || path.starts_with(&format!("{}/Downloads", home)) {
-        "Downloads".to_string()
-    } else if path.contains("/Documents/") || path.starts_with(&format!("{}/Documents", home)) {
-        "Documents".to_string()
-    } else if path.contains("/Music/Cadence/Organized") {
-        "Already Organized".to_string()
-    } else if path.contains("/Music/") {
-        "Music".to_string()
-    } else {
-        "Other".to_string()
-    }
-}
+// sanitize_filename and location_label have been extracted to core::utils module.
 
 #[tauri::command]
 async fn consolidation_preview(source: String, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationPreviewSummary, String> {
@@ -8389,21 +7936,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
 }
 
 /// Percent-encode a file path for a file:// URL (spaces → %20, etc.)
-fn percent_encode_path(path: &str) -> String {
-    let mut out = String::with_capacity(path.len() * 2);
-    for b in path.bytes() {
-        match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'/' => {
-                out.push(b as char);
-            }
-            _ => {
-                out.push('%');
-                out.push_str(&format!("{:02X}", b));
-            }
-        }
-    }
-    out
-}
+// percent_encode_path has been extracted to core::utils module.
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

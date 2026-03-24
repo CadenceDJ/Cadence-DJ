@@ -15,6 +15,14 @@ extern crate objc;
 
 mod core;
 
+// Re-export analysis DB functions from the new module
+use core::db::{
+    analysis_db_path, source_fingerprint, init_analysis_db,
+    is_analysis_fresh, clear_analysis_db,
+    load_metadata_issues_from_db,
+    load_duplicate_result_from_db, ANALYSIS_VERSION,
+};
+
 // Re-export waveform types and functions from the new module
 use core::waveform::WaveformData;
 use core::waveform::{
@@ -518,60 +526,17 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
 }
 
 // ─────────────────────────────────────────────────────────────
-//  REKORDBOX MASTER.DB OPENERS — bundled sqlcipher, no CLI
+//  REKORDBOX MASTER.DB OPENERS — delegates to core::rb_conn
 // ─────────────────────────────────────────────────────────────
-
-/// Internal: open master.db with the given flags, auto-detect SC3/SC4.
-fn _open_rb_master_db_with_flags(
-    path: &str,
-    flags: rusqlite::OpenFlags,
-) -> Result<rusqlite::Connection, String> {
-    // Try SC4 first (RB 6.7+ / 7.x — current default)
-    let conn = rusqlite::Connection::open_with_flags(path, flags)
-        .map_err(|e| format!("open master.db: {}", e))?;
-    conn.pragma_update(None, "key", RB_KEY)
-        .map_err(|e| format!("set key: {}", e))?;
-
-    if let Ok(count) = conn.query_row(
-        "SELECT COUNT(*) FROM sqlite_master",
-        [],
-        |row| row.get::<_, i64>(0),
-    ) {
-        if count > 0 {
-            return Ok(conn);
-        }
-    }
-    drop(conn);
-
-    // Fall back to SC3 (RB 6.0–6.6)
-    let conn = rusqlite::Connection::open_with_flags(path, flags)
-        .map_err(|e| format!("reopen for SC3: {}", e))?;
-    conn.pragma_update(None, "cipher_compatibility", "3")
-        .map_err(|e| format!("set SC3 compat: {}", e))?;
-    conn.pragma_update(None, "key", RB_KEY)
-        .map_err(|e| format!("set SC3 key: {}", e))?;
-
-    let count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM sqlite_master",
-        [],
-        |row| row.get(0),
-    )
-    .map_err(|e| format!("SC3 decrypt also failed: {}", e))?;
-
-    if count == 0 {
-        return Err("master.db decrypted but contains no tables".into());
-    }
-    Ok(conn)
-}
 
 /// Open rekordbox master.db for **read-only** access.
 fn open_rb_master_db_readonly(path: &str) -> Result<rusqlite::Connection, String> {
-    _open_rb_master_db_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+    core::rb_conn::open_readonly(path)
 }
 
 /// Open rekordbox master.db for **read-write** access (writes to encrypted DB in-place).
 fn open_rb_master_db_readwrite(path: &str) -> Result<rusqlite::Connection, String> {
-    _open_rb_master_db_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+    core::rb_conn::open_readwrite(path)
 }
 
 fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
@@ -769,223 +734,49 @@ fn detect_libraries() -> Vec<DetectedLibrary> {
 //  ANALYSIS PERSISTENCE — survives app relaunch
 // ─────────────────────────────────────────────────────────────
 
-/// Current analysis logic version. Bump when analysis output changes semantically.
-const ANALYSIS_VERSION: i64 = 1;
+// ANALYSIS_VERSION has been extracted to core::db module.
 
-fn analysis_db_path() -> std::path::PathBuf {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dir = format!("{}/Library/Application Support/Cadence", home);
-    let _ = std::fs::create_dir_all(&dir);
-    std::path::PathBuf::from(dir).join("analysis.db")
-}
+// analysis_db_path has been extracted to core::db module.
 
-/// Compute a fingerprint from source library file mtimes.
-/// Changes when rekordbox master.db or Serato database V2 is modified.
-fn source_fingerprint() -> String {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let rb_mtime = {
-        let master = format!("{}/master.db", rb_dir(&home));
-        std::fs::metadata(&master).ok()
-            .and_then(|m| m.modified().ok())
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
-            .unwrap_or(0)
-    };
-    let sr_mtime = {
-        let db = format!("{}/database V2", serato_dir(&home));
-        std::fs::metadata(&db).ok()
-            .and_then(|m| m.modified().ok())
-            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
-            .unwrap_or(0)
-    };
-    format!("rb:{},sr:{}", rb_mtime, sr_mtime)
-}
+// source_fingerprint has been extracted to core::db module.
 
-fn init_analysis_db(conn: &rusqlite::Connection) {
-    conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS analysis_meta (
-            id          INTEGER PRIMARY KEY DEFAULT 1,
-            scan_date   TEXT NOT NULL,
-            track_count INTEGER NOT NULL,
-            version     INTEGER NOT NULL,
-            lib_filter  TEXT NOT NULL,
-            counts_json TEXT NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS health_tracks (
-            file_path   TEXT PRIMARY KEY,
-            title       TEXT NOT NULL DEFAULT '',
-            artist      TEXT NOT NULL DEFAULT '',
-            genre       TEXT NOT NULL DEFAULT '',
-            bpm         TEXT NOT NULL DEFAULT '',
-            key         TEXT NOT NULL DEFAULT '',
-            bitrate     INTEGER,
-            source      TEXT NOT NULL DEFAULT '',
-            play_count  INTEGER,
-            date_added  TEXT
-        );"
-    ).ok(); // best-effort — tables may already exist
-    // Migrations: add columns if missing (idempotent — ALTER silently fails if column exists)
-    conn.execute("ALTER TABLE analysis_meta ADD COLUMN metadata_issues_json TEXT", []).ok();
-    conn.execute("ALTER TABLE analysis_meta ADD COLUMN source_fingerprint TEXT", []).ok();
-    conn.execute("ALTER TABLE analysis_meta ADD COLUMN duplicate_result_json TEXT", []).ok();
-    conn.execute("ALTER TABLE health_tracks ADD COLUMN flagged INTEGER DEFAULT 0", []).ok();
-}
+// init_analysis_db has been extracted to core::db module.
 
+/// Save analysis summary — reads in-memory caches, delegates to core::db.
 fn save_analysis_summary(counts: &HealthCounts, track_count: usize) {
-    let path = analysis_db_path();
-    let conn = match rusqlite::Connection::open(&path) {
-        Ok(c) => c,
-        Err(e) => { eprintln!("[analysis] failed to open db: {e}"); return; }
-    };
-    init_analysis_db(&conn);
-
     let lib_filter = ACTIVE_LIBRARY_FILTER.lock()
         .unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() })
         .clone();
-    let scan_date = chrono::Utc::now().to_rfc3339();
-    let counts_json = serde_json::to_string(counts).unwrap_or_default();
-
-    // Serialize metadata issues from in-memory cache if available
     let meta_issues_json: Option<String> = {
         let cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
         cache.as_ref().and_then(|issues| serde_json::to_string(issues).ok())
     };
-
-    // Serialize duplicate result from in-memory cache if available
     let dup_result_json: Option<String> = {
         let cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
         cache.as_ref().and_then(|result| serde_json::to_string(result).ok())
     };
-
-    let fingerprint = source_fingerprint();
-
-    conn.execute(
-        "INSERT OR REPLACE INTO analysis_meta (id, scan_date, track_count, version, lib_filter, counts_json, metadata_issues_json, duplicate_result_json, source_fingerprint)
-         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-        rusqlite::params![scan_date, track_count as i64, ANALYSIS_VERSION, lib_filter, counts_json, meta_issues_json, dup_result_json, fingerprint],
-    ).ok(); // best-effort
+    let counts_val = serde_json::to_value(counts).unwrap_or_default();
+    core::db::save_analysis_summary(&counts_val, track_count, &lib_filter, meta_issues_json, dup_result_json);
 }
 
+/// Save health tracks — delegates to core::db.
 fn save_health_tracks(tracks: &[HealthTrack]) {
-    let path = analysis_db_path();
-    let conn = match rusqlite::Connection::open(&path) {
-        Ok(c) => c,
-        Err(e) => { eprintln!("[analysis] failed to open db for tracks: {e}"); return; }
-    };
-    init_analysis_db(&conn);
-
-    // Batch write in a single transaction — DELETE + INSERTs are atomic.
-    // If anything fails mid-write, the old data is preserved (rollback).
-    if conn.execute("BEGIN IMMEDIATE", []).is_err() {
-        eprintln!("[analysis] failed to begin transaction");
-        return;
-    }
-    if conn.execute("DELETE FROM health_tracks", []).is_err() {
-        conn.execute("ROLLBACK", []).ok();
-        return;
-    }
-    let mut stmt = match conn.prepare(
-        "INSERT INTO health_tracks (file_path, title, artist, genre, bpm, key, bitrate, source, play_count, date_added)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
-    ) {
-        Ok(s) => s,
-        Err(e) => { eprintln!("[analysis] prepare failed: {e}"); conn.execute("ROLLBACK", []).ok(); return; }
-    };
-    for t in tracks {
-        stmt.execute(rusqlite::params![
-            t.file_path, t.title, t.artist, t.genre, t.bpm, t.key,
-            t.bitrate, t.source, t.play_count, t.date_added,
-        ]).ok(); // best-effort per row
-    }
-    conn.execute("COMMIT", []).ok();
+    core::db::save_health_tracks(tracks);
 }
 
-/// Check that persisted analysis is fresh: version matches AND source DB mtimes haven't changed.
-fn is_analysis_fresh(conn: &rusqlite::Connection) -> bool {
-    let row: Option<(i64, Option<String>)> = conn.query_row(
-        "SELECT version, source_fingerprint FROM analysis_meta WHERE id = 1", [],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    ).ok();
-    match row {
-        Some((v, Some(fp))) => v == ANALYSIS_VERSION && fp == source_fingerprint(),
-        Some((v, None)) => v == ANALYSIS_VERSION, // legacy row without fingerprint — accept it
-        None => false,
-    }
-}
+// is_analysis_fresh has been extracted to core::db module.
 
+/// Load health tracks from DB — reads ACTIVE_LIBRARY_FILTER, delegates to core::db.
 fn load_health_tracks_from_db() -> Option<Vec<HealthTrack>> {
-    let path = analysis_db_path();
-    if !path.exists() { return None; }
-    let conn = rusqlite::Connection::open_with_flags(
-        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ).ok()?;
-    if !is_analysis_fresh(&conn) { return None; }
-
-    let mut stmt = conn.prepare(
-        "SELECT file_path, title, artist, genre, bpm, key, bitrate, source, play_count, date_added FROM health_tracks"
-    ).ok()?;
-    let rows = stmt.query_map([], |row| {
-        Ok(HealthTrack {
-            file_path: row.get(0)?,
-            title: row.get(1)?,
-            artist: row.get(2)?,
-            genre: row.get(3)?,
-            bpm: row.get(4)?,
-            key: row.get(5)?,
-            bitrate: row.get(6)?,
-            source: row.get(7)?,
-            missing_fields: Vec::new(),
-            play_count: row.get(8)?,
-            date_added: row.get(9)?,
-        })
-    }).ok()?;
-
-    let tracks: Vec<HealthTrack> = rows.flatten().collect();
-    if tracks.is_empty() { return None; }
-
-    // Apply active library filter (same as in-memory path)
     let lib_filter = ACTIVE_LIBRARY_FILTER.lock()
         .unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() })
         .clone();
-    let filtered = if lib_filter == "rekordbox" {
-        tracks.into_iter().filter(|t| t.source == "rekordbox").collect()
-    } else if lib_filter == "serato" {
-        tracks.into_iter().filter(|t| t.source == "serato").collect()
-    } else {
-        tracks
-    };
-
-    Some(filtered)
+    core::db::load_health_tracks_from_db(&lib_filter)
 }
 
-fn load_metadata_issues_from_db() -> Option<Vec<HealthTrack>> {
-    let path = analysis_db_path();
-    if !path.exists() { return None; }
-    let conn = rusqlite::Connection::open_with_flags(
-        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ).ok()?;
-    if !is_analysis_fresh(&conn) { return None; }
+// load_metadata_issues_from_db has been extracted to core::db module.
 
-    let json: Option<String> = conn.query_row(
-        "SELECT metadata_issues_json FROM analysis_meta WHERE id = 1", [],
-        |r| r.get(0),
-    ).ok()?;
-    serde_json::from_str::<Vec<HealthTrack>>(&json?).ok()
-}
-
-fn load_duplicate_result_from_db() -> Option<DuplicateResult> {
-    let path = analysis_db_path();
-    if !path.exists() { return None; }
-    let conn = rusqlite::Connection::open_with_flags(
-        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ).ok()?;
-    if !is_analysis_fresh(&conn) { return None; }
-
-    let json: Option<String> = conn.query_row(
-        "SELECT duplicate_result_json FROM analysis_meta WHERE id = 1", [],
-        |r| r.get(0),
-    ).ok()?;
-    serde_json::from_str::<DuplicateResult>(&json?).ok()
-}
+// load_duplicate_result_from_db has been extracted to core::db module.
 
 #[derive(serde::Serialize)]
 struct AnalysisSummary {
@@ -1478,14 +1269,7 @@ static DUPLICATE_RESULT_CACHE: std::sync::Mutex<Option<DuplicateResult>> =
 static METADATA_ISSUES_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
     std::sync::Mutex::new(None);
 
-/// Clear the durable analysis cache (analysis.db).
-/// Called from Settings → Clear Cache so persisted data doesn't survive a user-initiated reset.
-fn clear_analysis_db() {
-    let path = analysis_db_path();
-    if path.exists() {
-        std::fs::remove_file(&path).ok(); // best-effort — recreated on next Analyze
-    }
-}
+// clear_analysis_db has been extracted to core::db module.
 
 /// Clear all health caches (call when starting a new analysis).
 fn clear_health_track_cache() {
@@ -4442,16 +4226,287 @@ fn check_sqlcipher_status() -> serde_json::Value {
 
 // find_sqlcipher removed — all sqlcipher access is now bundled in-process.
 
+// ─────────────────────────────────────────────────────────────
+//  AUDIO FINGERPRINTING — chromaprint + AcoustID for metadata recovery
+// ─────────────────────────────────────────────────────────────
+
+/// Fingerprint result returned to the frontend.
+#[derive(serde::Serialize)]
+struct AudioFingerprintResult {
+    fingerprint: String,
+    duration_secs: f64,
+    cached: bool,
+}
+
+/// Generate an audio fingerprint for a track file.
+/// Returns the compressed chromaprint + duration. Uses a durable cache
+/// in analysis.db keyed by file_path + mtime + size (skip re-fingerprint
+/// for unchanged files).
+#[tauri::command]
+fn generate_audio_fingerprint(file_path: String) -> Result<AudioFingerprintResult, String> {
+    // Validate path
+    if let Err(e) = validate_file_path(&file_path) {
+        return Err(format!("Invalid path: {}", e));
+    }
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let real_str = real_path.to_string_lossy().to_string();
+
+    // Get current file mtime + size for cache freshness
+    let meta = std::fs::metadata(&real_path)
+        .map_err(|e| format!("Cannot stat file: {}", e))?;
+    let mtime = meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let size = meta.len() as i64;
+
+    // Check cache first
+    let db_path = analysis_db_path();
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        init_analysis_db(&conn);
+        if let Ok((cached_fp, cached_dur)) = conn.query_row(
+            "SELECT chromaprint, duration_secs FROM audio_fingerprints
+             WHERE file_path = ?1 AND file_mtime = ?2 AND file_size = ?3",
+            rusqlite::params![real_str, mtime, size],
+            |row| Ok((row.get::<_, String>(0)?, row.get::<_, f64>(1)?)),
+        ) {
+            return Ok(AudioFingerprintResult {
+                fingerprint: cached_fp,
+                duration_secs: cached_dur,
+                cached: true,
+            });
+        }
+    }
+
+    // Generate fingerprint
+    let fp_result = core::fingerprint::generate_fingerprint(&real_str)?;
+
+    // Cache it
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        init_analysis_db(&conn);
+        conn.execute(
+            "INSERT OR REPLACE INTO audio_fingerprints (file_path, file_mtime, file_size, chromaprint, duration_secs)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![real_str, mtime, size, fp_result.fingerprint, fp_result.duration_secs],
+        ).ok();
+    }
+
+    Ok(AudioFingerprintResult {
+        fingerprint: fp_result.fingerprint,
+        duration_secs: fp_result.duration_secs,
+        cached: false,
+    })
+}
+
+/// AcoustID lookup result returned to the frontend.
+#[derive(serde::Serialize)]
+struct AcoustIdLookupResult {
+    /// MusicBrainz recording ID (null if no match).
+    mbid: Option<String>,
+    /// Matched track title from MusicBrainz.
+    matched_title: Option<String>,
+    /// Matched track artist from MusicBrainz.
+    matched_artist: Option<String>,
+    /// Duration of the matched recording in seconds.
+    matched_duration_secs: Option<f64>,
+    /// AcoustID match confidence (0.0 – 1.0).
+    confidence: f64,
+    /// True if result came from cache.
+    cached: bool,
+    /// True if derivative signals detected (duration mismatch, etc.).
+    is_derivative: bool,
+    /// Explanation of why derivative was flagged (empty if not derivative).
+    derivative_reason: String,
+}
+
+/// Look up a fingerprint against AcoustID to identify a track.
+/// Requires an AcoustID API key in the ACOUSTID_API_KEY env var or config.
+/// Returns cached results when available.
+#[tauri::command]
+async fn lookup_acoustid(file_path: String) -> Result<AcoustIdLookupResult, String> {
+    // First, get the fingerprint (uses cache if available)
+    let fp = generate_audio_fingerprint(file_path.clone())?;
+
+    // Check AcoustID result cache
+    let db_path = analysis_db_path();
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        init_analysis_db(&conn);
+        if let Ok(cached) = conn.query_row(
+            "SELECT mbid, matched_title, matched_artist, matched_duration_secs, confidence, raw_json
+             FROM acoustid_results WHERE chromaprint = ?1",
+            rusqlite::params![fp.fingerprint],
+            |row| Ok((
+                row.get::<_, Option<String>>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+                row.get::<_, Option<f64>>(3)?,
+                row.get::<_, f64>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            )),
+        ) {
+            let (mbid, title, artist, matched_dur, confidence, _) = cached;
+            let (is_derivative, derivative_reason) = check_derivative_signals(
+                fp.duration_secs, matched_dur, &file_path,
+            );
+            return Ok(AcoustIdLookupResult {
+                mbid,
+                matched_title: title,
+                matched_artist: artist,
+                matched_duration_secs: matched_dur,
+                confidence: if is_derivative { confidence.min(0.4) } else { confidence },
+                cached: true,
+                is_derivative,
+                derivative_reason,
+            });
+        }
+    }
+
+    // Get AcoustID API key — check env var, then config file
+    let api_key = std::env::var("ACOUSTID_API_KEY")
+        .ok()
+        .or_else(|| {
+            let home = std::env::var("HOME").ok()?;
+            let config_path = format!("{}/Library/Application Support/Cadence/acoustid_key.txt", home);
+            std::fs::read_to_string(config_path).ok().map(|s| s.trim().to_string())
+        })
+        .filter(|k| !k.is_empty())
+        .ok_or_else(|| "AcoustID API key not configured. Set ACOUSTID_API_KEY or create ~/Library/Application Support/Cadence/acoustid_key.txt".to_string())?;
+
+    // Call AcoustID API
+    let url = format!(
+        "https://api.acoustid.org/v2/lookup?client={}&fingerprint={}&duration={}&meta=recordings+releasegroups",
+        api_key,
+        url::form_urlencoded::byte_serialize(fp.fingerprint.as_bytes()).collect::<String>(),
+        fp.duration_secs as i64
+    );
+
+    let client = reqwest::Client::new();
+    let resp = client.get(&url)
+        .timeout(std::time::Duration::from_secs(10))
+        .send().await
+        .map_err(|e| format!("AcoustID request failed: {}", e))?;
+
+    let body = resp.text().await
+        .map_err(|e| format!("AcoustID response read failed: {}", e))?;
+
+    let json: serde_json::Value = serde_json::from_str(&body)
+        .map_err(|e| format!("AcoustID response parse failed: {}", e))?;
+
+    // Parse best result
+    let mut best_mbid: Option<String> = None;
+    let mut best_title: Option<String> = None;
+    let mut best_artist: Option<String> = None;
+    let mut best_duration: Option<f64> = None;
+    let mut best_confidence: f64 = 0.0;
+
+    if let Some(results) = json.get("results").and_then(|r| r.as_array()) {
+        for result in results {
+            let score = result.get("score").and_then(|s| s.as_f64()).unwrap_or(0.0);
+            if score <= best_confidence { continue; }
+
+            if let Some(recordings) = result.get("recordings").and_then(|r| r.as_array()) {
+                if let Some(rec) = recordings.first() {
+                    best_mbid = rec.get("id").and_then(|v| v.as_str()).map(String::from);
+                    best_title = rec.get("title").and_then(|v| v.as_str()).map(String::from);
+                    best_duration = rec.get("duration").and_then(|v| v.as_f64());
+                    // Get first artist
+                    if let Some(artists) = rec.get("artists").and_then(|a| a.as_array()) {
+                        if let Some(artist) = artists.first() {
+                            best_artist = artist.get("name").and_then(|v| v.as_str()).map(String::from);
+                        }
+                    }
+                    best_confidence = score;
+                }
+            }
+        }
+    }
+
+    // Cache result (even if no match — prevents repeated API calls)
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        conn.execute(
+            "INSERT OR REPLACE INTO acoustid_results (chromaprint, mbid, matched_title, matched_artist, matched_duration_secs, confidence, raw_json)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            rusqlite::params![
+                fp.fingerprint, best_mbid, best_title, best_artist,
+                best_duration, best_confidence, body
+            ],
+        ).ok();
+    }
+
+    let (is_derivative, derivative_reason) = check_derivative_signals(
+        fp.duration_secs, best_duration, &file_path,
+    );
+
+    Ok(AcoustIdLookupResult {
+        mbid: best_mbid,
+        matched_title: best_title,
+        matched_artist: best_artist,
+        matched_duration_secs: best_duration,
+        confidence: if is_derivative { best_confidence.min(0.4) } else { best_confidence },
+        cached: false,
+        is_derivative,
+        derivative_reason,
+    })
+}
+
+/// Check if a track appears to be a DJ derivative version.
+/// Returns (is_derivative, reason_string).
+fn check_derivative_signals(
+    local_duration: f64,
+    matched_duration: Option<f64>,
+    file_path: &str,
+) -> (bool, String) {
+    let mut reasons: Vec<&str> = Vec::new();
+
+    // Duration mismatch: >15% or >30s difference
+    if let Some(match_dur) = matched_duration {
+        if match_dur > 0.0 && local_duration > 0.0 {
+            let diff = (local_duration - match_dur).abs();
+            let pct = diff / match_dur;
+            if diff > 30.0 || pct > 0.15 {
+                reasons.push("duration mismatch");
+            }
+        }
+    }
+
+    // Check filename for version markers
+    let filename = std::path::Path::new(file_path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+
+    let markers = [
+        "edit", "remix", "rework", "mashup", "bootleg", "vip",
+        "intro", "outro", "extended", "club mix", "radio edit",
+        "instrumental", "acapella", "a cappella", "re-drum", "redrum",
+        "flip", "dub", "dub mix",
+    ];
+
+    for marker in &markers {
+        if filename.contains(marker) {
+            reasons.push("version marker in filename");
+            break;
+        }
+    }
+
+    let is_derivative = !reasons.is_empty();
+    let reason = reasons.join("; ");
+    (is_derivative, reason)
+}
+
 
 /// Rekordbox master.db decryption key — must be provided via env var.
 /// Debug builds use the well-known public key; release builds require explicit env var.
 #[cfg(debug_assertions)]
-const RB_KEY: &str = match option_env!("RB_KEY") {
+pub(crate) const RB_KEY: &str = match option_env!("RB_KEY") {
     Some(s) => s,
     None => "402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497",
 };
 #[cfg(not(debug_assertions))]
-const RB_KEY: &str = {
+pub(crate) const RB_KEY: &str = {
     match option_env!("RB_KEY") {
         Some(s) => s,
         None => panic!("RB_KEY env var must be set for release builds"),
@@ -6720,6 +6775,8 @@ pub fn run() {
             analyze_libraries,
             get_last_analysis,
             check_sqlcipher_status,
+            generate_audio_fingerprint,
+            lookup_acoustid,
             get_anlz_data,
             relocate_track,
             clear_health_track_by_path,

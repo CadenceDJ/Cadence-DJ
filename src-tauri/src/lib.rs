@@ -1032,6 +1032,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
                         file_path: rb.file_path.clone(), source: "rekordbox".into(),
                         missing_fields: diffs,
                         play_count: None, date_added: None,
+                        cleaned_title: None,
                     });
                 }
             }
@@ -1214,6 +1215,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
             missing_fields: Vec::new(),
             play_count: Some(t.play_count),
             date_added: t.date_added,
+            cleaned_title: None,
         }).collect();
         let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         *cache = Some(health_tracks);
@@ -1253,6 +1255,10 @@ struct HealthTrack {
     play_count: Option<u32>,
     #[serde(rename = "dateAdded")]
     date_added: Option<String>,
+    /// Cleaned title derived from filename when the original title is empty/generic.
+    /// Only populated for tracks flagged with missing title.
+    #[serde(rename = "cleanedTitle")]
+    cleaned_title: Option<String>,
 }
 
 // Cached health tracks — avoids re-parsing XML/DB on every drilldown click
@@ -1315,6 +1321,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                 missing_fields: Vec::new(),
                 play_count: Some(t.play_count),
                 date_added: if t.date_added.is_empty() { None } else { Some(t.date_added) },
+                cleaned_title: None,
             });
         }
     }
@@ -1343,6 +1350,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                         let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
                         dt.format("%Y-%m-%d").to_string()
                     }),
+                cleaned_title: None,
             });
         }
     }
@@ -1428,7 +1436,18 @@ fn get_missing_tags_tracks() -> Vec<HealthTrack> {
             let has_critical = !missing.is_empty();
             if t.genre.trim().is_empty() { missing.push("genre".into()); }
             if !has_critical { None } else {
-                t.missing_fields = missing;
+                t.missing_fields = missing.clone();
+                // Generate cleaned title from filename when title is effectively empty
+                if missing.contains(&"title".to_string()) {
+                    let filename = std::path::Path::new(&t.file_path)
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("");
+                    let cleaned = core::utils::clean_track_title(filename);
+                    if !cleaned.is_empty() && !is_effectively_empty_title(&cleaned) {
+                        t.cleaned_title = Some(cleaned);
+                    }
+                }
                 Some(t)
             }
         })
@@ -1503,6 +1522,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
                     file_path: t.file_path, source: "rekordbox".into(),
                     missing_fields: Vec::new(),
                     play_count: None, date_added: None,
+                    cleaned_title: None,
                 });
             }
         }
@@ -4170,13 +4190,10 @@ fn relocate_track(old_path: String, new_path: String) -> Result<serde_json::Valu
         }
         match open_rb_master_db_readwrite(&master_db) {
             Ok(conn) => {
-                let old_esc = sanitize_sql_string(&old_path);
-                let new_esc = sanitize_sql_string(&new_path);
-                let sql = format!(
-                    "UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
-                    new_esc, old_esc
-                );
-                match conn.execute_batch(&sql) {
+                match conn.execute(
+                    "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                    rusqlite::params![new_path, old_path],
+                ) {
                     Ok(_) => { rb_updated = true; }
                     Err(e) => { errors.push(format!("rb: {}", e)); }
                 }

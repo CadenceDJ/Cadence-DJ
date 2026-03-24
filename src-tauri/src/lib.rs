@@ -5597,6 +5597,21 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
     }))
 }
 
+/// Clear a single track from the durable health cache (analysis.db).
+/// Called after a track is removed/relocated so relaunch doesn't show resolved issues.
+#[tauri::command]
+fn clear_health_track_by_path(file_path: String) -> Result<(), String> {
+    let path = analysis_db_path();
+    if !path.exists() { return Ok(()); }
+    let conn = rusqlite::Connection::open(&path)
+        .map_err(|e| format!("open analysis db: {}", e))?;
+    conn.execute(
+        "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
+        [&file_path],
+    ).ok(); // best-effort
+    Ok(())
+}
+
 /// Relocate a track: update its file path in rekordbox DB + Serato DB.
 /// Used by the Missing Files Health drilldown to fix broken paths.
 #[tauri::command]
@@ -8313,6 +8328,7 @@ pub fn run() {
             check_sqlcipher_status,
             get_anlz_data,
             relocate_track,
+            clear_health_track_by_path,
             get_sync_conflicts_detailed,
             resolve_sync_conflict,
             set_quality_threshold,

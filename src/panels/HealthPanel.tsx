@@ -234,7 +234,7 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
-  onRemoveTrack?: (track: HealthTrack) => void;
+  onRemoveTrack?: (track: HealthTrack, e?: React.MouseEvent) => void;
   onEnrichTrack?: (track: HealthTrack) => void;
   onRelocateTrack?: (track: HealthTrack) => void;
   syncDetails?: Map<string, { file_path: string; conflicts: { field: string; rb_value: string; sr_value: string }[] }>;
@@ -361,7 +361,7 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
                 </button>
               )}
               {onRemoveTrack && (
-                <button className="hp-drill-col hp-drill-remove-btn" title="Remove from library" onClick={(e) => { e.stopPropagation(); onRemoveTrack(t); }}>
+                <button className="hp-drill-col hp-drill-remove-btn" title="Remove from library" onClick={(e) => { e.stopPropagation(); onRemoveTrack(t, e); }}>
                   ×
                 </button>
               )}
@@ -430,8 +430,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
       if (result.errors.length > 0) {
         alert(`Relocate warnings: ${result.errors.join(", ")}`);
       }
-      // Remove from local list (path is now valid — no longer "missing")
+      // Remove from local list + durable cache (path is now valid — issue resolved)
       setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
+      invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
     } catch (e) {
       alert(`Failed to relocate: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -470,21 +471,37 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
       alert(`Failed to resolve: ${e instanceof Error ? e.message : String(e)}`);
     }
   }, []);
-  const handleRemoveTrack = useCallback(async (track: HealthTrack) => {
-    if (!confirm(`Remove "${track.title || track.filePath}" from your library?\n\nThis removes the database reference only — the audio file stays on disk.`)) return;
+  // Remove menu state — shows per-library choice
+  const [removeMenu, setRemoveMenu] = useState<{ track: HealthTrack; x: number; y: number } | null>(null);
+
+  const handleRemoveTrack = useCallback((track: HealthTrack, e?: React.MouseEvent) => {
+    // Show source-aware remove menu at click position
+    const x = e ? e.clientX : 200;
+    const y = e ? e.clientY : 200;
+    setRemoveMenu({ track, x, y });
+  }, []);
+
+  const executeRemove = useCallback(async (track: HealthTrack, target: "rekordbox" | "serato" | "both") => {
+    const label = target === "both" ? "both libraries" : target;
+    if (!confirm(`Remove "${track.title || track.filePath}" from ${label}?\n\nThis removes the database reference only — the audio file stays on disk.`)) {
+      setRemoveMenu(null);
+      return;
+    }
     const path = track.filePath;
     try {
-      if (track.source === "rekordbox" || track.source === "both") {
+      if (target === "rekordbox" || target === "both") {
         await invoke("remove_rekordbox_track_refs", { paths: [path] });
       }
-      if (track.source === "serato" || track.source === "both") {
+      if (target === "serato" || target === "both") {
         await invoke("remove_serato_track_refs", { paths: [path] });
       }
-      // Remove from local list
       setTracks(prev => prev.filter(t => t.filePath !== path));
+      // Clear from durable analysis cache
+      invoke("clear_health_track_by_path", { filePath: path }).catch(() => {});
     } catch (e) {
       alert(`Failed to remove track: ${e instanceof Error ? e.message : String(e)}`);
     }
+    setRemoveMenu(null);
   }, []);
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
@@ -778,7 +795,34 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={activeView === "health-missing-files" ? handleRelocateTrack : undefined} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} />
+        </div>
+      )}
+
+      {/* Per-library remove menu */}
+      {removeMenu && (
+        <div className="hp-remove-menu-backdrop" onClick={() => setRemoveMenu(null)}>
+          <div className="hp-remove-menu" style={{ top: removeMenu.y, left: removeMenu.x }} onClick={e => e.stopPropagation()}>
+            <div className="hp-remove-menu-title">Remove "{removeMenu.track.title || "track"}"</div>
+            {(removeMenu.track.source === "rekordbox" || removeMenu.track.source === "both") && (
+              <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "rekordbox")}>
+                <span className="hp-drill-source hp-drill-source-rb">RB</span> Remove from rekordbox
+              </button>
+            )}
+            {(removeMenu.track.source === "serato" || removeMenu.track.source === "both") && (
+              <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "serato")}>
+                <span className="hp-drill-source hp-drill-source-sr">SR</span> Remove from Serato
+              </button>
+            )}
+            {removeMenu.track.source === "both" && (
+              <button className="hp-remove-menu-item hp-remove-menu-item--danger" onClick={() => executeRemove(removeMenu.track, "both")}>
+                Remove from both libraries
+              </button>
+            )}
+            <button className="hp-remove-menu-item hp-remove-menu-cancel" onClick={() => setRemoveMenu(null)}>
+              Cancel
+            </button>
+          </div>
         </div>
       )}
     </div>

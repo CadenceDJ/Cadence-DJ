@@ -517,6 +517,34 @@
 .hp-drill-row:hover .hp-drill-remove-btn { opacity: 1; }
 .hp-drill-remove-btn:hover { color: var(--accent-red, #ef4444); }
 
+/* ── Per-library remove menu ─────────────────────────── */
+.hp-remove-menu-backdrop {
+  position: fixed; inset: 0; z-index: 200;
+}
+.hp-remove-menu {
+  position: fixed; z-index: 201;
+  background: var(--bg-surface, rgba(10,10,20,0.95));
+  border: 1px solid var(--border-glass-strong);
+  border-radius: 10px; padding: 6px 0;
+  min-width: 200px; max-width: 280px;
+  backdrop-filter: blur(20px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+}
+.hp-remove-menu-title {
+  padding: 6px 12px 4px; font-size: 11px; font-weight: 600;
+  color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hp-remove-menu-item {
+  display: flex; align-items: center; gap: 8px;
+  width: 100%; padding: 7px 12px; border: none; background: none;
+  font-family: var(--font); font-size: 12px; color: var(--text-1);
+  cursor: pointer; text-align: left;
+}
+.hp-remove-menu-item:hover { background: var(--bg-glass-hover); }
+.hp-remove-menu-item--danger { color: var(--accent-red, #ef4444); }
+.hp-remove-menu-item--danger:hover { background: rgba(239,68,68,0.08); }
+.hp-remove-menu-cancel { color: var(--text-3); font-size: 11px; }
+
 /* Badges & pills */
 .hp-drill-badge-warn { color: rgba(232,169,62,0.9); font-weight: 600; }
 .hp-drill-pill {

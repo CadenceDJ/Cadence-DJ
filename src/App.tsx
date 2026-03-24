@@ -154,8 +154,12 @@ class ErrorBoundary extends React.Component<
 }
 
 function AppInner() {
-  // If we already booted this process, skip splash + onboarding entirely on remount
-  const alreadyOnboarded = _hasBooted || !!localStorage.getItem("cadence_onboarded");
+  // If we already booted this process, skip splash + onboarding entirely on remount.
+  // DEV convenience: skip onboarding unless "cadence_force_onboarding" is set in localStorage.
+  // To test onboarding in dev: localStorage.setItem("cadence_force_onboarding", "1") then reload.
+  // To return to normal:       localStorage.removeItem("cadence_force_onboarding") then reload.
+  const devSkip = import.meta.env.DEV && !localStorage.getItem("cadence_force_onboarding");
+  const alreadyOnboarded = _hasBooted || !!localStorage.getItem("cadence_onboarded") || devSkip;
   const [ready,          setReady]          = useState(_hasBooted);
   const [onboarded,      setOnboarded]      = useState(alreadyOnboarded);
   const [firstRun,       setFirstRun]       = useState(false);
@@ -179,13 +183,13 @@ function AppInner() {
     trackLaunch();
     checkBetaGate().then(gate => { if (gate) setBetaGate(gate); });
     // Show window after webview has had time to paint the splash.
-    // 500ms lets React mount + WKWebView composite before the window appears.
+    // 150ms lets React mount + WKWebView composite before the window appears.
     // show_window_gentle is the single activation point (no premature focus steal).
     setTimeout(() => {
       invoke("show_window_gentle").catch(() => {
         getCurrentWindow().show().catch(() => {}); // best-effort fallback
       });
-    }, 500);
+    }, 150);
     const done = localStorage.getItem("cadence_onboarded");
     if (done) {
       setOnboarded(true);
@@ -290,7 +294,7 @@ function AppInner() {
     }
     // Keep splash mounted briefly as backdrop while next screen fades in,
     // preventing the desktop from flashing through the transparent window.
-    setTimeout(() => setShowSplash(false), 600);
+    setTimeout(() => setShowSplash(false), 300);
   }, [onboarded]);
 
   // ── Permissions: Allow ────────────────────────────────

@@ -34,6 +34,8 @@
   background: rgba(239,68,68,0.08);
   border: 1px solid rgba(239,68,68,0.15);
   font-size: 13px; color: #f87171;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
 }
 
 /* ── Pick / Idle ───────────────────────────────────────── */
@@ -54,6 +56,9 @@
   background: var(--bg-glass);
   border: 1px solid var(--border-glass);
   font-size: 14px; font-weight: 700; color: var(--text-1);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  box-shadow: var(--glass-shadow-sm);
 }
 .sync-visual-arrows {
   color: var(--accent-pink); font-size: 20px;
@@ -77,6 +82,9 @@
   cursor: pointer; transition: all 0.15s;
   text-align: left; min-width: 160px;
   font-family: var(--font);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  box-shadow: var(--glass-shadow-sm);
 }
 .sync-dir-btn:hover {
   background: var(--bg-glass-hover);
@@ -85,7 +93,7 @@
 .sync-dir-btn.active {
   border-color: var(--accent-pink);
   background: rgba(216,92,116,0.06);
-  box-shadow: 0 0 20px rgba(216,92,116,0.08);
+  box-shadow: var(--glass-shadow-sm), 0 0 20px rgba(216,92,116,0.08);
 }
 .sync-dir-label { font-size: 13px; font-weight: 700; color: var(--text-1); }
 .sync-dir-desc { font-size: 11px; color: var(--text-3); margin-top: 2px; }
@@ -146,7 +154,7 @@
 }
 .sync-spinner {
   width: 32px; height: 32px;
-  border: 3px solid rgba(255,255,255,0.08);
+  border: 3px solid var(--border-glass);
   border-top-color: var(--accent-pink);
   border-radius: 50%;
   animation: vinylSpin 0.8s linear infinite;
@@ -162,7 +170,7 @@
 .sync-progress-wrap { width: 100%; max-width: 360px; text-align: center; }
 .sync-progress-track {
   width: 100%; height: 6px; border-radius: 3px;
-  background: rgba(255,255,255,0.06); overflow: hidden;
+  background: var(--border); overflow: hidden;
 }
 .sync-progress-fill {
   height: 100%; border-radius: 3px;
@@ -216,11 +224,14 @@
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-md);
   overflow: hidden;
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  box-shadow: var(--glass-shadow-sm);
 }
 .sync-thead {
   display: flex; align-items: center; padding: 8px 14px;
   border-bottom: 1px solid var(--border-glass);
-  background: rgba(255,255,255,0.015);
+  background: var(--glass-bg);
   flex-shrink: 0;
 }
 .sync-th {
@@ -232,10 +243,10 @@
 }
 .sync-row {
   display: flex; align-items: center; padding: 8px 14px;
-  border-bottom: 1px solid rgba(255,255,255,0.03);
+  border-bottom: 1px solid var(--border);
   transition: background 0.1s;
 }
-.sync-row:hover { background: rgba(255,255,255,0.02); }
+.sync-row:hover { background: var(--glass-bg); }
 .sync-td { font-size: 13px; color: var(--text-2); overflow: hidden; }
 .sync-td-mono { font-family: "SF Mono", "Menlo", monospace; font-size: 12px; }
 .sync-td-playlists {
@@ -258,7 +269,7 @@
 /* Source badges */
 .sync-source-badge {
   display: inline-block; padding: 2px 8px;
-  border-radius: 4px; font-size: 11px; font-weight: 700;
+  border-radius: var(--radius-sm); font-size: 11px; font-weight: 700;
   white-space: nowrap;
 }
 .sync-source-badge.rekordbox {

@@ -7,9 +7,9 @@ interface SplashProps {
   onPreload?: () => Promise<void>;
 }
 
-const MIN_SPLASH_MS   = 2500;   // minimum time before "ready" state appears
-const MAX_SPLASH_MS   = 10000;  // hard cap
-const EXIT_DURATION   = 600;
+const MIN_SPLASH_MS   = 600;    // minimum time before "ready" state appears
+const MAX_SPLASH_MS   = 6000;   // hard cap
+const EXIT_DURATION   = 300;
 
 /* Module-level guard — survives React strict-mode double-mount */
 let _splashSoundPlayed = false;

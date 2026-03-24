@@ -25,6 +25,9 @@
   border: 1px solid var(--border-glass);
   border-radius: var(--radius-lg);
   padding: 20px;
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  box-shadow: var(--glass-shadow-sm);
 }
 
 .sp-section-title {
@@ -38,7 +41,7 @@
   padding: 8px 0;
 }
 .sp-row + .sp-row {
-  border-top: 1px solid rgba(255,255,255,0.04);
+  border-top: 1px solid var(--border);
   margin-top: 8px; padding-top: 16px;
 }
 .sp-row-text { flex: 1; min-width: 0; }
@@ -54,16 +57,16 @@
 .sp-theme-group {
   display: flex; gap: 0;
   position: relative;
-  background: rgba(255,255,255,0.03);
-  border: 1px solid rgba(255,255,255,0.06);
-  border-radius: 8px; padding: 3px; flex-shrink: 0;
+  background: var(--glass-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 3px; flex-shrink: 0;
 }
 
 /* Sliding highlight pill */
 .sp-seg-slider {
   position: absolute;
   top: 3px; height: calc(100% - 6px);
-  border-radius: 6px;
+  border-radius: var(--radius-sm);
   background: rgba(216,92,116,0.12);
   border: 1px solid rgba(216,92,116,0.2);
   box-shadow: 0 1px 4px rgba(216,92,116,0.15);
@@ -95,7 +98,7 @@
 
 /* Danger button */
 .sp-danger-btn {
-  padding: 7px 16px; border-radius: 8px;
+  padding: 7px 16px; border-radius: var(--radius-sm);
   border: 1px solid rgba(239,68,68,0.2);
   background: rgba(239,68,68,0.08);
   color: rgba(239,68,68,0.85);
@@ -112,8 +115,8 @@
 }
 
 .sp-secondary-btn {
-  padding: 5px 14px; border-radius: 6px;
-  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+  padding: 5px 14px; border-radius: var(--radius-sm);
+  background: var(--border); border: 1px solid var(--border-glass-strong);
   color: var(--text-1); font-family: var(--font); font-size: 11px; font-weight: 600;
   cursor: pointer; transition: all 0.15s; white-space: nowrap;
 }
@@ -147,7 +150,7 @@
 
 /* Changelog */
 .sp-changelog { display: flex; flex-direction: column; gap: 16px; }
-.sp-changelog-entry { padding: 12px; border-radius: 8px; background: var(--bg-glass); border: 1px solid var(--border-glass); }
+.sp-changelog-entry { padding: 12px; border-radius: var(--radius-md); background: var(--bg-glass); border: 1px solid var(--border-glass); }
 .sp-changelog-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .sp-changelog-version { font-size: 12px; font-weight: 700; color: var(--accent-pink); }
 .sp-changelog-date { font-size: 11px; color: var(--text-4); }
@@ -209,8 +212,8 @@
   position: relative;
   width: 40px; height: 22px;
   border-radius: 11px;
-  border: 1px solid rgba(255,255,255,0.1);
-  background: rgba(255,255,255,0.06);
+  border: 1px solid var(--border-glass);
+  background: var(--border);
   cursor: pointer;
   padding: 0;
   flex-shrink: 0;

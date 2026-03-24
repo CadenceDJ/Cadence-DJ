@@ -69,7 +69,7 @@ const PREV_TRACKS = [
 ];
 
 // ── Main Component ────────────────────────────────────────
-export default function Onboarding({ onComplete, detected = [], sampleTracks }: OnboardingProps) {
+export default function Onboarding({ onComplete, detected = [], sampleTracks, onRequestPermissions }: OnboardingProps) {
   const [step, setStep] = useState(0);
   const [animating, setAnimating] = useState(false);
   const [direction, setDirection] = useState(1);
@@ -81,6 +81,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
   const [density, setDensity] = useState<"compact" | "comfortable" | "spacious">("comfortable");
   const [mousePos, setMousePos] = useState({ x: 50, y: 50 });
   const [systemDark, setSystemDark] = useState(true);
+  const [rescanning, setRescanning] = useState(false);
+  const [localDetected, setLocalDetected] = useState<DetectedLibrary[]>(detected);
   const [autoUpdate, setAutoUpdate] = useState(true);
   const containerRef = useRef<HTMLDivElement>(null);
   const titleBarRef = useRef<HTMLDivElement>(null);
@@ -89,13 +91,17 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
 
   // Pricing fetch removed — pricing hidden during beta
 
-  // Derive library info from detected prop
-  const rbLib = detected.find(d => d.type === "rekordbox");
-  const srLib = detected.find(d => d.type === "serato");
+  // Sync localDetected when prop changes
+  useEffect(() => { if (detected.length > 0) setLocalDetected(detected); }, [detected]);
+
+  // Derive library info from local detected state (updated by re-scan)
+  const rbLib = localDetected.find(d => d.type === "rekordbox");
+  const srLib = localDetected.find(d => d.type === "serato");
   const rbCount = rbLib ? rbLib.trackCount.toLocaleString() : "0";
   const srCount = srLib ? srLib.trackCount.toLocaleString() : "0";
   const hasRb = !!rbLib;
   const hasSr = !!srLib;
+  const noLibrariesFound = !hasRb && !hasSr;
 
   // No auto-select — user must choose explicitly
 
@@ -425,6 +431,23 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
                   </div>
                 </div>);
               })}
+              {noLibrariesFound && onRequestPermissions && (
+                <button
+                  style={{ ...glass, padding: "14px 20px", display: "flex", gap: 12, alignItems: "center", cursor: rescanning ? "wait" : "pointer", width: "100%", border: `1px solid rgba(74,222,128,0.25)`, background: "rgba(74,222,128,0.05)", fontFamily: "inherit", color: c.text, fontSize: 14, fontWeight: 600 }}
+                  disabled={rescanning}
+                  onClick={async () => {
+                    setRescanning(true);
+                    try {
+                      const libs = await onRequestPermissions();
+                      if (libs.length > 0) setLocalDetected(libs);
+                    } catch {} // best-effort
+                    setRescanning(false);
+                  }}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  {rescanning ? "Scanning..." : "Grant Access & Scan"}
+                </button>
+              )}
               <div style={{ textAlign: "center", padding: "8px 0" }}><span style={{ fontSize: 11, color: c.sub, textTransform: "uppercase", letterSpacing: 1.5 }}>or</span></div>
               {/* Import */}
               <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "import" ? { border: "1px solid rgba(232,169,62,0.3)", background: "rgba(232,169,62,0.04)" } : {}) }} onClick={async () => {
@@ -708,7 +731,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks }: 
         {/* ═══ STEP 2: SIGN IN / PLANS ═══ */}
         {step === 2 && (() => {
           if (auth.status === "signedIn") {
-            const displayName = auth.profile?.displayName || "DJ";
+            const displayName = (auth.profile?.displayName || "DJ").split(" ")[0];
             const avatarUrl = auth.profile?.avatarUrl;
             const planLabel = plan === "friends_family" ? "Max"
               : plan === "max" ? "Max"

@@ -175,7 +175,7 @@ function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
         <div className="hp-modal-body">
           <div className="hp-modal-summary">
             <div className="hp-modal-line">
-              Auto Clean will stage <span className="hp-modal-num">{clusterCount}</span> duplicate cluster{clusterCount !== 1 ? "s" : ""} for cleanup.
+              Auto Clean will stage <span className="hp-modal-num">{clusterCount}</span> duplicate group{clusterCount !== 1 ? "s" : ""} for cleanup.
             </div>
             <div className="hp-modal-mode">
               <strong style={{ textTransform: "capitalize" }}>{mode}</strong>: {descriptions[mode]}
@@ -320,6 +320,8 @@ function HealthDrilldown({ activeView, onBack }: {
 }) {
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showSpinner, setShowSpinner] = useState(false);
+  const spinnerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<"title" | "artist" | "source" | "info">(
@@ -345,11 +347,17 @@ function HealthDrilldown({ activeView, onBack }: {
     if (drilldownCache[activeView]) {
       setTracks(drilldownCache[activeView]);
       setLoading(false);
+      setShowSpinner(false);
       return;
     }
     let cancelled = false;
     setLoading(true);
+    setShowSpinner(false);
     setError(null);
+
+    // Defer spinner — only show after 150ms so cached/fast responses skip it
+    if (spinnerTimer.current) clearTimeout(spinnerTimer.current);
+    spinnerTimer.current = setTimeout(() => { if (!cancelled) setShowSpinner(true); }, 150);
 
     const timeout = new Promise<never>((_, reject) =>
       setTimeout(() => reject(new Error("Request timed out — try again")), 30000)
@@ -361,11 +369,23 @@ function HealthDrilldown({ activeView, onBack }: {
           drilldownCache[activeView] = result;
           setTracks(result);
           setLoading(false);
+          setShowSpinner(false);
+          if (spinnerTimer.current) clearTimeout(spinnerTimer.current);
         }
       })
-      .catch((err) => { if (!cancelled) { setError(String(err)); setLoading(false); } });
+      .catch((err) => {
+        if (!cancelled) {
+          setError(String(err));
+          setLoading(false);
+          setShowSpinner(false);
+          if (spinnerTimer.current) clearTimeout(spinnerTimer.current);
+        }
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      if (spinnerTimer.current) clearTimeout(spinnerTimer.current);
+    };
   }, [activeView, cfg?.command]);
 
   // Per-field counts for missing tags filter
@@ -413,19 +433,36 @@ function HealthDrilldown({ activeView, onBack }: {
         t.filePath.toLowerCase().includes(q)
       );
     }
-    return [...list].sort((a, b) => {
-      let av = "", bv = "";
-      if (sortCol === "title") { av = a.title; bv = b.title; }
-      else if (sortCol === "artist") { av = a.artist; bv = b.artist; }
-      else if (sortCol === "source") { av = a.source; bv = b.source; }
+    // Schwartzian transform: extract sort key once per track to avoid
+    // repeated localeCompare/parseFloat inside O(n log n) comparisons.
+    const isNumeric = sortCol === "info" && activeView === "health-quality";
+    const keyed = list.map((t, i) => {
+      let key: string | number;
+      if (sortCol === "title") key = t.title;
+      else if (sortCol === "artist") key = t.artist;
+      else if (sortCol === "source") key = t.source;
       else if (sortCol === "info") {
-        if (activeView === "health-quality") { return sortAsc ? (a.bitrate || 0) - (b.bitrate || 0) : (b.bitrate || 0) - (a.bitrate || 0); }
-        if (activeView === "health-orphans") { av = a.dateAdded || "9999"; bv = b.dateAdded || "9999"; }
-        else { av = (a.missingFields || []).join(","); bv = (b.missingFields || []).join(","); }
-      }
-      const cmp = av.localeCompare(bv, undefined, { sensitivity: "base" });
-      return sortAsc ? cmp : -cmp;
+        if (activeView === "health-quality") key = t.bitrate || 0;
+        else if (activeView === "health-orphans") key = t.dateAdded || "9999";
+        else key = (t.missingFields || []).join(",");
+      } else key = "";
+      return { key, i };
     });
+    if (isNumeric) {
+      keyed.sort((a, b) => {
+        const cmp = (a.key as number) - (b.key as number);
+        return sortAsc ? cmp : -cmp;
+      });
+    } else {
+      // Pre-lowercase for fast comparison instead of localeCompare
+      const lower = keyed.map(k => ({ ...k, lk: (k.key as string).toLowerCase() }));
+      lower.sort((a, b) => {
+        const cmp = a.lk < b.lk ? -1 : a.lk > b.lk ? 1 : 0;
+        return sortAsc ? cmp : -cmp;
+      });
+      return lower.map(k => list[k.i]);
+    }
+    return keyed.map(k => list[k.i]);
   }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters]);
 
   const handleSort = (col: typeof sortCol) => {
@@ -535,7 +572,7 @@ function HealthDrilldown({ activeView, onBack }: {
         </div>
       )}
 
-      {loading && (
+      {loading && showSpinner && (
         <div className="hp-drill-loading">
           <div className="hp-drill-spinner" />
           <span className="hp-drill-loading-text">Analyzing tracks…</span>
@@ -1133,6 +1170,8 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
     return (
       <div className="hp-dup-root hp-view-transition" key={viewKey}>
+        {/* Hidden SVG defs for spinner gradient */}
+        <svg width="0" height="0" style={{ position: "absolute" }}><defs><linearGradient id="dup-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#E8A93E" /><stop offset="100%" stopColor="#D85C74" /></linearGradient></defs></svg>
         {/* Header bar */}
         <div className="hp-dup-header">
           <button className="hp-dup-back" onClick={() => onNavigate("health-overview")} title="Back">
@@ -1165,16 +1204,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           )}
         </div>
 
-        {/* Idle — prompt to scan (or auto-starting after health scan) */}
+        {/* Idle — prompt to scan, or blank while auto-start fires from warm cache */}
         {dupPhase === "idle" && (
           scan.status === "done" && counts.duplicates > 0 ? (
-            <div className="hp-dup-empty">
-              <div className="hp-dup-spinner" />
-              <div className="hp-dup-empty-title">Scanning Libraries…</div>
-              <div className="hp-dup-empty-desc">
-                Comparing tracks across rekordbox and Serato by title, artist, BPM, key, and duration.
-              </div>
-            </div>
+            null /* Auto-start effect fires immediately; cached result returns in <50ms */
           ) : (
             <div className="hp-dup-empty">
               <div className="hp-dup-empty-icon">⧉</div>
@@ -1193,7 +1226,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         {/* Scanning */}
         {dupPhase === "scanning" && (
           <div className="hp-dup-empty">
-            <div className="hp-dup-spinner" />
+            <svg className="hp-dup-spinner" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="rgba(255,255,255,0.08)" /><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="url(#dup-grad)" strokeLinecap="round" strokeDasharray="53 54"><animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="0.8s" repeatCount="indefinite" /></circle></svg>
             <div className="hp-dup-empty-title">Scanning Libraries…</div>
             <div className="hp-dup-empty-desc">
               Comparing tracks across rekordbox and Serato by title, artist, BPM, key, and duration.
@@ -1204,7 +1237,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         {/* Applying */}
         {dupPhase === "applying" && (
           <div className="hp-dup-empty">
-            <div className="hp-dup-spinner" />
+            <svg className="hp-dup-spinner" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="rgba(255,255,255,0.08)" /><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="url(#dup-grad)" strokeLinecap="round" strokeDasharray="53 54"><animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="0.8s" repeatCount="indefinite" /></circle></svg>
             <div className="hp-dup-empty-title">Applying Changes…</div>
             <div className="hp-dup-empty-desc">
               Backing up databases, removing references, and cleaning up files.
@@ -1385,7 +1418,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 {dupError && <div className="hp-dup-error">{dupError}</div>}
                 <div className="hp-dup-actionbar-summary">
                   {dupRemovalCount} track{dupRemovalCount !== 1 ? "s" : ""} will be affected
-                  {selectedClusters.size > 0 && ` (${selectedClusters.size} cluster${selectedClusters.size !== 1 ? "s" : ""} selected)`}
+                  {selectedClusters.size > 0 && ` (${selectedClusters.size} group${selectedClusters.size !== 1 ? "s" : ""} selected)`}
                 </div>
                 <div className="hp-dup-actionbar-btns">
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
@@ -1411,7 +1444,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           <div className="hp-bucket-review">
             <div className="hp-bucket-review-head">
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setBucketView(false)}>
-                ← Clusters
+                ← Duplicates
               </button>
               <span className="hp-bucket-review-title">Review Bucket</span>
               <span className="hp-bucket-review-count">{bucket.length} item{bucket.length !== 1 ? "s" : ""}</span>
@@ -1421,7 +1454,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 <div className="hp-dup-empty" style={{ padding: 40 }}>
                   <div className="hp-dup-empty-title">Bucket is Empty</div>
                   <div className="hp-dup-empty-desc">
-                    Add items from the cluster view or use Auto Clean to fill the bucket.
+                    Add items from the duplicates view or use Auto Clean to fill the bucket.
                   </div>
                 </div>
               ) : (

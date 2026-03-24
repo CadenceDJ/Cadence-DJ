@@ -731,7 +731,7 @@ fn clear_rb_cache() {
     *cache = None;
 }
 
-/// Clear all in-memory caches. Called from Settings → Clear Cache.
+/// Clear all caches (in-memory + durable). Called from Settings → Clear Cache.
 #[tauri::command]
 fn clear_cache() {
     clear_rb_cache();
@@ -739,10 +739,10 @@ fn clear_cache() {
     if let Ok(mut guard) = MEMBERSHIP_CACHE.lock() {
         *guard = None;
     }
-    // Clear health track cache (analysis drill-down data)
-    if let Ok(mut guard) = HEALTH_TRACK_CACHE.lock() {
-        *guard = None;
-    }
+    // Clear all health caches (in-memory)
+    clear_health_track_cache();
+    // Clear durable analysis cache (analysis.db)
+    clear_analysis_db();
     // Reset quality threshold to default
     if let Ok(mut t) = QUALITY_THRESHOLD.lock() {
         *t = 320;
@@ -1200,7 +1200,262 @@ fn detect_libraries() -> Vec<DetectedLibrary> {
     results
 }
 
+// ─────────────────────────────────────────────────────────────
+//  ANALYSIS PERSISTENCE — survives app relaunch
+// ─────────────────────────────────────────────────────────────
+
+/// Current analysis logic version. Bump when analysis output changes semantically.
+const ANALYSIS_VERSION: i64 = 1;
+
+fn analysis_db_path() -> std::path::PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = format!("{}/Library/Application Support/Cadence", home);
+    let _ = std::fs::create_dir_all(&dir);
+    std::path::PathBuf::from(dir).join("analysis.db")
+}
+
+/// Compute a fingerprint from source library file mtimes.
+/// Changes when rekordbox master.db or Serato database V2 is modified.
+fn source_fingerprint() -> String {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_mtime = {
+        let master = format!("{}/master.db", rb_dir(&home));
+        std::fs::metadata(&master).ok()
+            .and_then(|m| m.modified().ok())
+            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
+            .unwrap_or(0)
+    };
+    let sr_mtime = {
+        let db = format!("{}/database V2", serato_dir(&home));
+        std::fs::metadata(&db).ok()
+            .and_then(|m| m.modified().ok())
+            .map(|t| t.duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs())
+            .unwrap_or(0)
+    };
+    format!("rb:{},sr:{}", rb_mtime, sr_mtime)
+}
+
+fn init_analysis_db(conn: &rusqlite::Connection) {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS analysis_meta (
+            id          INTEGER PRIMARY KEY DEFAULT 1,
+            scan_date   TEXT NOT NULL,
+            track_count INTEGER NOT NULL,
+            version     INTEGER NOT NULL,
+            lib_filter  TEXT NOT NULL,
+            counts_json TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS health_tracks (
+            file_path   TEXT PRIMARY KEY,
+            title       TEXT NOT NULL DEFAULT '',
+            artist      TEXT NOT NULL DEFAULT '',
+            genre       TEXT NOT NULL DEFAULT '',
+            bpm         TEXT NOT NULL DEFAULT '',
+            key         TEXT NOT NULL DEFAULT '',
+            bitrate     INTEGER,
+            source      TEXT NOT NULL DEFAULT '',
+            play_count  INTEGER,
+            date_added  TEXT
+        );"
+    ).ok(); // best-effort — tables may already exist
+    // Migrations: add columns if missing (idempotent — ALTER silently fails if column exists)
+    conn.execute("ALTER TABLE analysis_meta ADD COLUMN metadata_issues_json TEXT", []).ok();
+    conn.execute("ALTER TABLE analysis_meta ADD COLUMN source_fingerprint TEXT", []).ok();
+    conn.execute("ALTER TABLE analysis_meta ADD COLUMN duplicate_result_json TEXT", []).ok();
+}
+
+fn save_analysis_summary(counts: &HealthCounts, track_count: usize) {
+    let path = analysis_db_path();
+    let conn = match rusqlite::Connection::open(&path) {
+        Ok(c) => c,
+        Err(e) => { eprintln!("[analysis] failed to open db: {e}"); return; }
+    };
+    init_analysis_db(&conn);
+
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock()
+        .unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() })
+        .clone();
+    let scan_date = chrono::Utc::now().to_rfc3339();
+    let counts_json = serde_json::to_string(counts).unwrap_or_default();
+
+    // Serialize metadata issues from in-memory cache if available
+    let meta_issues_json: Option<String> = {
+        let cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
+        cache.as_ref().and_then(|issues| serde_json::to_string(issues).ok())
+    };
+
+    // Serialize duplicate result from in-memory cache if available
+    let dup_result_json: Option<String> = {
+        let cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
+        cache.as_ref().and_then(|result| serde_json::to_string(result).ok())
+    };
+
+    let fingerprint = source_fingerprint();
+
+    conn.execute(
+        "INSERT OR REPLACE INTO analysis_meta (id, scan_date, track_count, version, lib_filter, counts_json, metadata_issues_json, duplicate_result_json, source_fingerprint)
+         VALUES (1, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+        rusqlite::params![scan_date, track_count as i64, ANALYSIS_VERSION, lib_filter, counts_json, meta_issues_json, dup_result_json, fingerprint],
+    ).ok(); // best-effort
+}
+
+fn save_health_tracks(tracks: &[HealthTrack]) {
+    let path = analysis_db_path();
+    let conn = match rusqlite::Connection::open(&path) {
+        Ok(c) => c,
+        Err(e) => { eprintln!("[analysis] failed to open db for tracks: {e}"); return; }
+    };
+    init_analysis_db(&conn);
+
+    // Batch write in a single transaction — DELETE + INSERTs are atomic.
+    // If anything fails mid-write, the old data is preserved (rollback).
+    if conn.execute("BEGIN IMMEDIATE", []).is_err() {
+        eprintln!("[analysis] failed to begin transaction");
+        return;
+    }
+    if conn.execute("DELETE FROM health_tracks", []).is_err() {
+        conn.execute("ROLLBACK", []).ok();
+        return;
+    }
+    let mut stmt = match conn.prepare(
+        "INSERT INTO health_tracks (file_path, title, artist, genre, bpm, key, bitrate, source, play_count, date_added)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"
+    ) {
+        Ok(s) => s,
+        Err(e) => { eprintln!("[analysis] prepare failed: {e}"); conn.execute("ROLLBACK", []).ok(); return; }
+    };
+    for t in tracks {
+        stmt.execute(rusqlite::params![
+            t.file_path, t.title, t.artist, t.genre, t.bpm, t.key,
+            t.bitrate, t.source, t.play_count, t.date_added,
+        ]).ok(); // best-effort per row
+    }
+    conn.execute("COMMIT", []).ok();
+}
+
+/// Check that persisted analysis is fresh: version matches AND source DB mtimes haven't changed.
+fn is_analysis_fresh(conn: &rusqlite::Connection) -> bool {
+    let row: Option<(i64, Option<String>)> = conn.query_row(
+        "SELECT version, source_fingerprint FROM analysis_meta WHERE id = 1", [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    ).ok();
+    match row {
+        Some((v, Some(fp))) => v == ANALYSIS_VERSION && fp == source_fingerprint(),
+        Some((v, None)) => v == ANALYSIS_VERSION, // legacy row without fingerprint — accept it
+        None => false,
+    }
+}
+
+fn load_health_tracks_from_db() -> Option<Vec<HealthTrack>> {
+    let path = analysis_db_path();
+    if !path.exists() { return None; }
+    let conn = rusqlite::Connection::open_with_flags(
+        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).ok()?;
+    if !is_analysis_fresh(&conn) { return None; }
+
+    let mut stmt = conn.prepare(
+        "SELECT file_path, title, artist, genre, bpm, key, bitrate, source, play_count, date_added FROM health_tracks"
+    ).ok()?;
+    let rows = stmt.query_map([], |row| {
+        Ok(HealthTrack {
+            file_path: row.get(0)?,
+            title: row.get(1)?,
+            artist: row.get(2)?,
+            genre: row.get(3)?,
+            bpm: row.get(4)?,
+            key: row.get(5)?,
+            bitrate: row.get(6)?,
+            source: row.get(7)?,
+            missing_fields: Vec::new(),
+            play_count: row.get(8)?,
+            date_added: row.get(9)?,
+        })
+    }).ok()?;
+
+    let tracks: Vec<HealthTrack> = rows.flatten().collect();
+    if tracks.is_empty() { return None; }
+
+    // Apply active library filter (same as in-memory path)
+    let lib_filter = ACTIVE_LIBRARY_FILTER.lock()
+        .unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() })
+        .clone();
+    let filtered = if lib_filter == "rekordbox" {
+        tracks.into_iter().filter(|t| t.source == "rekordbox").collect()
+    } else if lib_filter == "serato" {
+        tracks.into_iter().filter(|t| t.source == "serato").collect()
+    } else {
+        tracks
+    };
+
+    Some(filtered)
+}
+
+fn load_metadata_issues_from_db() -> Option<Vec<HealthTrack>> {
+    let path = analysis_db_path();
+    if !path.exists() { return None; }
+    let conn = rusqlite::Connection::open_with_flags(
+        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).ok()?;
+    if !is_analysis_fresh(&conn) { return None; }
+
+    let json: Option<String> = conn.query_row(
+        "SELECT metadata_issues_json FROM analysis_meta WHERE id = 1", [],
+        |r| r.get(0),
+    ).ok()?;
+    serde_json::from_str::<Vec<HealthTrack>>(&json?).ok()
+}
+
+fn load_duplicate_result_from_db() -> Option<DuplicateResult> {
+    let path = analysis_db_path();
+    if !path.exists() { return None; }
+    let conn = rusqlite::Connection::open_with_flags(
+        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).ok()?;
+    if !is_analysis_fresh(&conn) { return None; }
+
+    let json: Option<String> = conn.query_row(
+        "SELECT duplicate_result_json FROM analysis_meta WHERE id = 1", [],
+        |r| r.get(0),
+    ).ok()?;
+    serde_json::from_str::<DuplicateResult>(&json?).ok()
+}
+
 #[derive(serde::Serialize)]
+struct AnalysisSummary {
+    counts: HealthCounts,
+    #[serde(rename = "scanDate")]
+    scan_date: String,
+    #[serde(rename = "trackCount")]
+    track_count: usize,
+    #[serde(rename = "libFilter")]
+    lib_filter: String,
+}
+
+#[tauri::command]
+fn get_last_analysis() -> Option<AnalysisSummary> {
+    let path = analysis_db_path();
+    if !path.exists() { return None; }
+    let conn = rusqlite::Connection::open_with_flags(
+        &path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).ok()?;
+    if !is_analysis_fresh(&conn) { return None; }
+
+    let row: (String, i64, String, String) = conn.query_row(
+        "SELECT scan_date, track_count, lib_filter, counts_json FROM analysis_meta WHERE id = 1", [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+    ).ok()?;
+
+    let counts: HealthCounts = serde_json::from_str(&row.3).ok()?;
+    Some(AnalysisSummary {
+        counts,
+        scan_date: row.0,
+        track_count: row.1 as usize,
+        lib_filter: row.2,
+    })
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
 struct HealthCounts {
     duplicates: usize,
     quality: usize,
@@ -1286,6 +1541,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
         bitrate: Option<i64>,
         play_count: u32,
         source: String, // "rekordbox" or "serato"
+        date_added: Option<String>,
     }
     let mut all_tracks: Vec<TrackInfo> = Vec::new();
 
@@ -1295,6 +1551,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
         let rb_total = result.tracks.len();
         for (i, t) in result.tracks.into_iter().enumerate() {
             all_tracks.push(TrackInfo {
+                date_added: if t.date_added.is_empty() { None } else { Some(t.date_added) },
                 file_path: t.file_path,
                 title: t.name,
                 artist: t.artist,
@@ -1337,6 +1594,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
                             bitrate: None,
                             play_count: 0,
                             source: "rekordbox".into(),
+                            date_added: None,
                         })
                     });
                     if let Ok(rows) = rows {
@@ -1357,6 +1615,12 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
         let track_map = parse_serato_main_db(&serato_db);
         let sr_total = track_map.len();
         for (i, (fp, t)) in track_map.iter().enumerate() {
+            let da = std::fs::metadata(fp).ok()
+                .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                .map(|ts| {
+                    let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(ts).naive_utc();
+                    dt.format("%Y-%m-%d").to_string()
+                });
             all_tracks.push(TrackInfo {
                 file_path: fp.clone(),
                 title: t.title.clone(),
@@ -1367,12 +1631,56 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
                 bitrate: None,
                 play_count: 0, // enriched from sessions below
                 source: "serato".into(),
+                date_added: da,
             });
             if sr_total > 0 && i % 200 == 0 {
                 let pct = 20.0 + (i as f32 / sr_total as f32) * 10.0; // 20–30%
                 emit("Parsing Serato…", pct);
             }
         }
+    }
+
+    // ── Warm-cache: compute sync conflicts (rb vs sr comparison) before dedup/filter ──
+    // This runs while both libraries are still in all_tracks, so Sync Conflicts drilldown is instant.
+    {
+        let mut rb_map: HashMap<String, &TrackInfo> = HashMap::new();
+        for t in all_tracks.iter() {
+            if t.source == "rekordbox" {
+                rb_map.insert(t.file_path.replace('\\', "/").to_lowercase(), t);
+            }
+        }
+        let mut issues: Vec<HealthTrack> = Vec::new();
+        for t in all_tracks.iter() {
+            if t.source != "serato" { continue; }
+            let key = t.file_path.replace('\\', "/").to_lowercase();
+            if let Some(rb) = rb_map.get(&key) {
+                let mut diffs = Vec::new();
+                if !rb.title.is_empty() && !t.title.is_empty() && rb.title.trim() != t.title.trim() {
+                    diffs.push("title".into());
+                }
+                if !rb.artist.is_empty() && !t.artist.is_empty() && rb.artist.trim() != t.artist.trim() {
+                    diffs.push("artist".into());
+                }
+                if !rb.bpm.is_empty() && !t.bpm.is_empty() && rb.bpm.trim() != t.bpm.trim() {
+                    diffs.push("bpm".into());
+                }
+                if !rb.key.is_empty() && !t.key.is_empty() && rb.key.trim() != t.key.trim() {
+                    diffs.push("key".into());
+                }
+                if !diffs.is_empty() {
+                    issues.push(HealthTrack {
+                        title: rb.title.clone(), artist: rb.artist.clone(), genre: rb.genre.clone(),
+                        bpm: rb.bpm.clone(), key: rb.key.clone(),
+                        bitrate: rb.bitrate,
+                        file_path: rb.file_path.clone(), source: "rekordbox".into(),
+                        missing_fields: diffs,
+                        play_count: None, date_added: None,
+                    });
+                }
+            }
+        }
+        let mut meta_cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        *meta_cache = Some(issues);
     }
 
     // Filter by active library selection
@@ -1435,41 +1743,17 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
     }
 
     // ── Phase 2: Duplicates (16.7 – 33.3%) ──
+    // Run full duplicate detection here so progress fills naturally during this phase.
     emit("Comparing track groups…", slice);
+    let dup_result = build_duplicate_clusters();
+    counts.duplicates = dup_result.clusters.iter()
+        .map(|c| c.tracks.len().saturating_sub(1))
+        .sum();
     {
-        use std::collections::HashMap;
-        let mut by_title_artist: HashMap<String, Vec<&TrackInfo>> = HashMap::new();
-        for (i, t) in all_tracks.iter().enumerate() {
-            if t.title.is_empty() && t.artist.is_empty() {
-                continue;
-            }
-            let key = format!(
-                "{}|||{}",
-                t.title.to_lowercase().trim(),
-                t.artist.to_lowercase().trim()
-            );
-            by_title_artist.entry(key).or_default().push(t);
-            if i % throttle == 0 {
-                let pct = slice + (i as f32 / track_count as f32) * (slice * 0.6);
-                emit("Comparing track groups…", pct);
-            }
-        }
-        // Also verify duplicates exist on disk (deeper check)
-        for (_key, tracks) in &by_title_artist {
-            if tracks.len() <= 1 {
-                continue;
-            }
-            let mut unique_paths: std::collections::HashSet<&str> =
-                std::collections::HashSet::new();
-            for t in tracks {
-                unique_paths.insert(t.file_path.as_str());
-            }
-            if unique_paths.len() > 1 {
-                counts.duplicates += unique_paths.len() - 1;
-            }
-        }
-        emit("Comparing track groups…", slice * 2.0 - 0.5);
+        let mut dup_cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        *dup_cache = Some(dup_result);
     }
+    emit("Comparing track groups…", slice * 2.0 - 0.5);
 
     // ── Phase 3: Quality (33.3 – 50%) ──
     emit("Evaluating audio quality…", slice * 2.0);
@@ -1547,28 +1831,45 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
     }
     counts.orphans = stale_count;
 
-    // ── Phase 6: Beat Grid / Metadata (83.3 – 100%) ──
-    // Verify BPM values are reasonable and keys are valid Camelot/Open Key
-    emit("Analyzing beat grids…", slice * 5.0);
-    let mut metadata_issues = 0u64;
-    for (i, t) in all_tracks.iter().enumerate() {
-        // Flag tracks with suspicious BPM (outside 60–200 range)
-        let bpm_val: f64 = t.bpm.trim().parse().unwrap_or(0.0);
-        if bpm_val > 0.0 && (bpm_val < 60.0 || bpm_val > 200.0) {
-            metadata_issues += 1;
-        }
-        // Flag tracks with no key when they have other metadata
-        if t.key.trim().is_empty() && !t.title.trim().is_empty() && bpm_val > 0.0 {
-            metadata_issues += 1;
-        }
-        if i % throttle == 0 {
-            let pct = slice * 5.0 + (i as f32 / track_count as f32) * slice;
-            emit("Analyzing beat grids…", pct);
-        }
-    }
-    counts.metadata = metadata_issues as usize;
+    // ── Phase 6: Sync Conflicts (83.3 – 100%) ──
+    // Use the rb-vs-sr conflict count from METADATA_ISSUES_CACHE (computed earlier).
+    // This ensures the sidebar count matches what the Sync Conflicts drilldown shows.
+    emit("Checking sync conflicts…", slice * 5.0);
+    counts.metadata = {
+        let cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        cache.as_ref().map_or(0, |v| v.len())
+    };
 
     emit("Finalizing…", 99.0);
+
+    // Populate HEALTH_TRACK_CACHE so drilldown clicks are instant
+    // (avoids re-parsing both libraries on first card click)
+    {
+        let health_tracks: Vec<HealthTrack> = all_tracks.into_iter().map(|t| HealthTrack {
+            title: t.title,
+            artist: t.artist,
+            genre: t.genre,
+            bpm: t.bpm,
+            key: t.key,
+            bitrate: t.bitrate,
+            file_path: t.file_path,
+            source: t.source,
+            missing_fields: Vec::new(),
+            play_count: Some(t.play_count),
+            date_added: t.date_added,
+        }).collect();
+        let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        *cache = Some(health_tracks);
+    }
+
+    // Persist analysis to disk so it survives app relaunch
+    save_analysis_summary(&counts, track_count);
+    {
+        let cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        if let Some(ref tracks) = *cache {
+            save_health_tracks(tracks);
+        }
+    }
 
     counts
     }).await.map_err(|e| e.to_string())
@@ -1578,7 +1879,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
 //  HEALTH DRILL-DOWN — shared track struct + collection helper
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct HealthTrack {
     title: String,
     artist: String,
@@ -1602,15 +1903,38 @@ struct HealthTrack {
 static HEALTH_TRACK_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
     std::sync::Mutex::new(None);
 
-/// Clear the cached health tracks (call when starting a new analysis).
+// Cached duplicate result — populated during analyze_libraries so Duplicates card is instant
+static DUPLICATE_RESULT_CACHE: std::sync::Mutex<Option<DuplicateResult>> =
+    std::sync::Mutex::new(None);
+
+// Cached sync-conflict (metadata issues) result — populated during analyze_libraries
+// so Sync Conflicts drilldown avoids reparsing both databases
+static METADATA_ISSUES_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
+    std::sync::Mutex::new(None);
+
+/// Clear the durable analysis cache (analysis.db).
+/// Called from Settings → Clear Cache so persisted data doesn't survive a user-initiated reset.
+fn clear_analysis_db() {
+    let path = analysis_db_path();
+    if path.exists() {
+        std::fs::remove_file(&path).ok(); // best-effort — recreated on next Analyze
+    }
+}
+
+/// Clear all health caches (call when starting a new analysis).
 fn clear_health_track_cache() {
     let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *cache = None;
+    let mut dup_cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+    *dup_cache = None;
+    let mut meta_cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+    *meta_cache = None;
 }
 
 /// Collect all tracks from both libraries for drill-down queries.
 /// Results are cached so repeated drilldown clicks are instant.
 fn collect_all_health_tracks() -> Vec<HealthTrack> {
+    // 1. In-memory cache (fastest — same session, post-Analyze)
     {
         let cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         if let Some(ref cached) = *cache {
@@ -1618,6 +1942,15 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
         }
     }
 
+    // 2. SQLite durable cache (fast — post-relaunch, previous Analyze persisted)
+    if let Some(tracks) = load_health_tracks_from_db() {
+        // Warm the in-memory cache so subsequent calls are instant
+        let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        *cache = Some(tracks.clone());
+        return tracks;
+    }
+
+    // 3. Cold reparse (slow — no cache at all, first-ever use)
     let home = std::env::var("HOME").unwrap_or_default();
     let mut all: Vec<HealthTrack> = Vec::new();
 
@@ -1754,6 +2087,23 @@ fn get_stale_tracks() -> Vec<HealthTrack> {
 
 #[tauri::command]
 fn get_metadata_issues() -> Vec<HealthTrack> {
+    // 1. In-memory cache (fastest — same session, post-Analyze)
+    {
+        let cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        if let Some(ref cached) = *cache {
+            return cached.clone();
+        }
+    }
+
+    // 2. SQLite durable cache (fast — post-relaunch)
+    if let Some(issues) = load_metadata_issues_from_db() {
+        // Warm in-memory cache
+        let mut cache = METADATA_ISSUES_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        *cache = Some(issues.clone());
+        return issues;
+    }
+
+    // 3. Cold path fallback: reparse both databases (only if Analyze hasn't run yet)
     let home = std::env::var("HOME").unwrap_or_default();
     let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
     let mut rb_map: std::collections::HashMap<String, HealthTrack> = std::collections::HashMap::new();
@@ -1810,7 +2160,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
 //  DUPLICATE DETECTION — cluster duplicates across libraries
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct DuplicateTrack {
     title: String,
     artist: String,
@@ -1831,7 +2181,7 @@ struct DuplicateTrack {
     path_depth: usize,
 }
 
-#[derive(serde::Serialize, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct DuplicateCluster {
     id: String,                       // deterministic: sha256(sorted file_paths)
     match_type: String,               // "path" | "content"
@@ -1840,7 +2190,7 @@ struct DuplicateCluster {
     recommended_keep_idx: usize,
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct DuplicateResult {
     clusters: Vec<DuplicateCluster>,
     #[serde(rename = "totalScanned")]
@@ -1969,10 +2319,8 @@ fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
     (quality, both_libs, date_score, depth_score)
 }
 
-#[tauri::command]
-async fn detect_duplicates(entitlements: State<'_, EntitlementState>) -> Result<DuplicateResult, String> {
-    require_plan(&entitlements, "pro")?;
-    tauri::async_runtime::spawn_blocking(move || {
+/// Core duplicate detection logic — used by both analyze_libraries (cache) and detect_duplicates (command).
+fn build_duplicate_clusters() -> DuplicateResult {
     let t0 = std::time::Instant::now();
     let home = std::env::var("HOME").unwrap_or_default();
     let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
@@ -2176,6 +2524,28 @@ async fn detect_duplicates(entitlements: State<'_, EntitlementState>) -> Result<
         clusters,
         total_scanned,
     }
+}
+
+#[tauri::command]
+async fn detect_duplicates(entitlements: State<'_, EntitlementState>) -> Result<DuplicateResult, String> {
+    require_plan(&entitlements, "pro")?;
+    tauri::async_runtime::spawn_blocking(move || {
+        // 1. In-memory cache (fastest — same session, post-Analyze)
+        {
+            let cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+            if let Some(ref cached) = *cache {
+                return cached.clone();
+            }
+        }
+        // 2. SQLite durable cache (fast — post-relaunch)
+        if let Some(result) = load_duplicate_result_from_db() {
+            // Warm in-memory cache
+            let mut cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+            *cache = Some(result.clone());
+            return result;
+        }
+        // 3. Cold path — no prior analyze, compute from scratch
+        build_duplicate_clusters()
     }).await.map_err(|e| e.to_string())
 }
 
@@ -7386,6 +7756,7 @@ pub fn run() {
             show_tray_panel,
             focus_main_window,
             analyze_libraries,
+            get_last_analysis,
             set_quality_threshold,
             set_active_library_filter,
             get_low_quality_tracks,
@@ -7751,8 +8122,9 @@ pub fn run() {
                                 )
                             };
 
-                            let greeting = if !user_name.is_empty() {
-                                format!("Welcome back, {}!", user_name.replace('<', "&lt;").replace('>', "&gt;"))
+                            let first_name = user_name.split_whitespace().next().unwrap_or("").to_string();
+                            let greeting = if !first_name.is_empty() {
+                                format!("Welcome back, {}!", first_name.replace('<', "&lt;").replace('>', "&gt;"))
                             } else {
                                 "You're signed in!".to_string()
                             };

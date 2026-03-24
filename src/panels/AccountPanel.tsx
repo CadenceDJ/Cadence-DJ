@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { API_BASE, CADENCE_DOMAIN } from "../config.ts";
+import { API_BASE } from "../config.ts";
 import { getAccessToken } from "../auth/authClient.ts";
 import { useAuth } from "../auth/useAuth.ts";
 import { useEntitlements } from "../auth/useEntitlements.ts";
@@ -27,10 +27,18 @@ function planLabel(plan: string): string {
   return plan.charAt(0).toUpperCase() + plan.slice(1);
 }
 
+interface DeviceInfo {
+  id: string;
+  name: string;
+  isActive: boolean;
+  lastSeenAt: string;
+  createdAt: string;
+}
+
 // ── Component ────────────────────────────────────────────
 
 export default function AccountPanel() {
-  const { auth } = useAuth();
+  const { auth, signOut: authSignOut, signInWithProvider: authLinkProvider } = useAuth();
   const { plan, entitlements } = useEntitlements();
   const toast = useToast();
 
@@ -70,6 +78,25 @@ export default function AccountPanel() {
   const [referralRedemptions, setReferralRedemptions] = useState(0);
   const [referralLoading, setReferralLoading] = useState(false);
 
+  // Devices
+  const [deviceList, setDeviceList] = useState<DeviceInfo[]>([]);
+  const [deviceThisName, setDeviceThisName] = useState<string>("");
+  const [deviceDeactivateConfirm, setDeviceDeactivateConfirm] = useState<string | null>(null);
+  const [deviceDeactivating, setDeviceDeactivating] = useState<string | null>(null);
+
+  // Account deletion
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteInput, setDeleteInput] = useState("");
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // OAuth linking
+  const [linkingProvider, setLinkingProvider] = useState<string | null>(null);
+
+  // Avatar
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarRemoving, setAvatarRemoving] = useState(false);
+  const [localAvatarUrl, setLocalAvatarUrl] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   // ── Fetch profile on mount ──
   const [profileLoadError, setProfileLoadError] = useState(false);
@@ -124,11 +151,48 @@ export default function AccountPanel() {
     } catch { /* non-critical */ }
   }, []);
 
+  const fetchDevices = useCallback(async () => {
+    try {
+      const [res, name] = await Promise.all([
+        apiFetch("/account/devices"),
+        invoke<string>("get_device_name").catch(() => ""),
+      ]);
+      if (name) setDeviceThisName(name);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.devices)) setDeviceList(data.devices);
+      }
+    } catch { /* non-critical */ }
+  }, []);
+
+  async function handleDeactivateDevice(deviceId: string) {
+    setDeviceDeactivating(deviceId);
+    try {
+      const res = await apiFetch("/devices/deactivate", {
+        method: "POST",
+        body: JSON.stringify({ device_id: deviceId }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Failed to deactivate device.");
+        return;
+      }
+      toast.success("Device deactivated", "You can activate a new device from the app.");
+      setDeviceDeactivateConfirm(null);
+      fetchDevices(); // refresh list
+    } catch {
+      toast.error("Failed to deactivate device.");
+    } finally {
+      setDeviceDeactivating(null);
+    }
+  }
+
   useEffect(() => {
     if (auth.status === "signedIn") {
       fetchProfile();
       fetchNotifPrefs();
       fetchReferral();
+      fetchDevices();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps — fetch fns are stable (empty deps)
   }, [auth.status]);
@@ -149,17 +213,72 @@ export default function AccountPanel() {
           country: profileCountry.trim(),
         }),
       });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
         toast.error(data.error || "Failed to save profile.");
         return;
       }
-      toast.success("Profile updated", "Your account details have been saved");
+      if (data.emailPending) {
+        toast.success("Verification email sent", "Check your new email address to confirm the change.");
+      } else {
+        toast.success("Profile updated", "Your account details have been saved");
+      }
       setProfileEditing(false);
     } catch {
       toast.error("Failed to save profile.");
     } finally {
       setProfileSaving(false);
+    }
+  }
+
+  async function handleAvatarUpload(file: File) {
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type)) {
+      toast.error("Invalid file type. Use JPEG, PNG, WebP, or GIF.");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error("File too large. Maximum 2 MB.");
+      return;
+    }
+    setAvatarUploading(true);
+    try {
+      const token = await getAccessToken();
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`${API_BASE}/account/avatar`, {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      });
+      const data = await res.json();
+      if (res.ok && data.url) {
+        setLocalAvatarUrl(data.url);
+        toast.success("Avatar updated");
+      } else {
+        toast.error(data.error || "Failed to upload avatar.");
+      }
+    } catch {
+      toast.error("Failed to upload avatar.");
+    } finally {
+      setAvatarUploading(false);
+    }
+  }
+
+  async function handleAvatarRemove() {
+    setAvatarRemoving(true);
+    try {
+      const res = await apiFetch("/account/avatar", { method: "DELETE" });
+      if (res.ok) {
+        setLocalAvatarUrl(null);
+        toast.success("Avatar removed");
+      } else {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "Failed to remove avatar.");
+      }
+    } catch {
+      toast.error("Failed to remove avatar.");
+    } finally {
+      setAvatarRemoving(false);
     }
   }
 
@@ -258,6 +377,8 @@ export default function AccountPanel() {
 
   const sub = entitlements.subscription;
   const displayName = auth.profile?.displayName || "Cadence User";
+  // Prefer freshly uploaded avatar, fall back to auth profile avatar
+  const showAvatarUrl = localAvatarUrl ?? auth.profile?.avatarUrl;
 
   return (
     <div className="ap-root">
@@ -270,12 +391,44 @@ export default function AccountPanel() {
         <div className="ap-section">
           <div className="ap-section-header">
             <div className="ap-profile-inline">
-              <div className="ap-avatar">
-                {auth.profile?.avatarUrl
-                  ? <img src={auth.profile.avatarUrl} alt="" className="ap-avatar-img" />
-                  : <span className="ap-avatar-letter">{displayName[0].toUpperCase()}</span>
-                }
+              <div
+                className={`ap-avatar${profileEditing ? " ap-avatar--editable" : ""}`}
+                onClick={profileEditing ? () => avatarInputRef.current?.click() : undefined}
+                title={profileEditing ? "Click to change avatar" : undefined}
+              >
+                {avatarUploading ? (
+                  <span className="ap-avatar-letter" style={{ fontSize: 10, opacity: 0.5 }}>...</span>
+                ) : showAvatarUrl ? (
+                  <img src={showAvatarUrl} alt="" className="ap-avatar-img" />
+                ) : (
+                  <span className="ap-avatar-letter">{displayName[0].toUpperCase()}</span>
+                )}
+                {profileEditing && !avatarUploading && (
+                  <div className="ap-avatar-edit-badge">
+                    <svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round"><path d="M4 12l8-8M4 12h3l5-5-3-3-5 5v3z"/></svg>
+                  </div>
+                )}
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  style={{ display: "none" }}
+                  onChange={e => {
+                    const file = e.target.files?.[0];
+                    if (file) handleAvatarUpload(file);
+                    e.target.value = ""; // reset so re-selecting same file works
+                  }}
+                />
               </div>
+              {profileEditing && showAvatarUrl && !avatarUploading && (
+                <button
+                  className="ap-link ap-link--muted ap-avatar-remove"
+                  disabled={avatarRemoving}
+                  onClick={handleAvatarRemove}
+                >
+                  {avatarRemoving ? "..." : "Remove"}
+                </button>
+              )}
               <div className="ap-profile-name">{displayName}</div>
               <div className="ap-profile-badges">
                 <span className={`ap-plan-badge ap-plan-${plan}`}>
@@ -471,7 +624,7 @@ export default function AccountPanel() {
                 </span>
                 <div>
                   <div className="ap-method-name">Password</div>
-                  <div className="ap-method-desc">{profileHasPassword ? "Set" : "Not set"}</div>
+                  <div className="ap-method-desc">{profileHasPassword ? "Active" : "Not set — sign in with email only"}</div>
                 </div>
               </div>
               <span className={`ap-method-dot ${profileHasPassword ? "ap-method-dot--on" : ""}`} />
@@ -528,7 +681,7 @@ export default function AccountPanel() {
               </div>
             ))}
 
-            {/* Unlinked / available providers */}
+            {/* Unlinked / available providers — with Link action */}
             {unlinkedProviders.map(provider => (
               <div key={provider} className="ap-method-row ap-method-row--dim">
                 <div className="ap-method-info">
@@ -551,18 +704,37 @@ export default function AccountPanel() {
                     <div className="ap-method-desc">Not linked</div>
                   </div>
                 </div>
-                <span className="ap-method-dot" />
+                <div className="ap-method-actions">
+                  <button
+                    className="ap-link"
+                    disabled={linkingProvider === provider}
+                    onClick={async () => {
+                      setLinkingProvider(provider);
+                      toast.info(`Opening ${provider.charAt(0).toUpperCase() + provider.slice(1)} sign-in...`, "Use the same email as your Cadence account to link.");
+                      try {
+                        await authLinkProvider(provider as "google" | "apple");
+                      } catch {
+                        toast.error("Failed to open sign-in.");
+                      }
+                      // Provider linking completes via deep-link callback.
+                      // After the round-trip, the auth session refreshes and profile reloads.
+                      // Clear linking state after a timeout (the callback handles the actual update).
+                      setTimeout(() => {
+                        setLinkingProvider(null);
+                        fetchProfile(); // re-fetch to pick up newly linked provider
+                      }, 5000);
+                    }}
+                  >
+                    {linkingProvider === provider ? "Linking..." : "Link"}
+                  </button>
+                  <span className="ap-method-dot" />
+                </div>
               </div>
             ))}
 
             {/* Safety / linking hints */}
             {!profileHasPassword && providers.length > 0 && (
               <div className="ap-method-hint">Set a password to enable unlinking providers.</div>
-            )}
-            {unlinkedProviders.length > 0 && (
-              <div className="ap-method-hint">
-                Sign in at cadencedj.com with {unlinkedProviders.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(" or ")} using the same email to link.
-              </div>
             )}
           </div>
         </div>
@@ -591,7 +763,19 @@ export default function AccountPanel() {
                     </span>
                   </div>
                   {!sub.isComp && (
-                    <button className="ap-link" style={{ fontSize: 11 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account` }).catch(() => {})}> {/* best-effort */}
+                    <button className="ap-link" style={{ fontSize: 11 }} onClick={async () => {
+                      try {
+                        const res = await apiFetch("/billing/portal", { method: "POST" });
+                        const data = await res.json();
+                        if (data.url) {
+                          invoke("open_url_fallback", { url: data.url }).catch(() => { window.open(data.url, "_blank"); });
+                        } else {
+                          toast.error(data.error || "Could not open billing portal.");
+                        }
+                      } catch {
+                        toast.error("Could not open billing portal.");
+                      }
+                    }}>
                       Manage billing →
                     </button>
                   )}
@@ -617,34 +801,77 @@ export default function AccountPanel() {
                   </span>
                 </div>
                 {entitlements.seat && (
-                  <>
-                    <div className="ap-detail-row">
-                      <span className="ap-detail-key">This device</span>
-                      <span className={`ap-status ${entitlements.seat.isThisDeviceActive ? "ap-status--active" : "ap-status--inactive"}`}>
-                        {entitlements.seat.isThisDeviceActive ? "Active" : "Inactive"}
-                      </span>
-                    </div>
-                    <div className="ap-detail-row">
-                      <span className="ap-detail-key">Transfers</span>
-                      <span className="ap-detail-val">
-                        {entitlements.seat.transfersRemaining} left
-                        {sub?.currentPeriodEnd && (() => {
-                          const months = Math.max(0, Math.ceil((new Date(sub.currentPeriodEnd).getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 30)));
-                          return months > 0 ? ` · ${months}mo` : "";
-                        })()}
-                      </span>
-                    </div>
-                  </>
+                  <div className="ap-detail-row">
+                    <span className="ap-detail-key">Transfers</span>
+                    <span className="ap-detail-val">
+                      {entitlements.seat.transfersRemaining} left
+                      {sub?.currentPeriodEnd && (() => {
+                        const months = Math.max(0, Math.ceil((new Date(sub.currentPeriodEnd).getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 30)));
+                        return months > 0 ? ` · ${months}mo` : "";
+                      })()}
+                    </span>
+                  </div>
                 )}
-                <button className="ap-link" style={{ fontSize: 11 }} onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/account/devices` }).catch(() => {})}> {/* best-effort */}
-                  Manage devices →
-                </button>
+
+                {/* ── Device list ── */}
+                {deviceList.length > 0 && (
+                  <div className="ap-device-list">
+                    {deviceList.map(d => {
+                      const isThis = deviceThisName && d.name === deviceThisName;
+                      const lastSeen = new Date(d.lastSeenAt);
+                      const isRecent = Date.now() - lastSeen.getTime() < 1000 * 60 * 60; // within 1hr
+                      return (
+                        <div key={d.id} className={`ap-device-row${isThis ? " ap-device-row--this" : ""}`}>
+                          <div className="ap-device-info">
+                            <span className={`ap-device-dot${d.isActive ? " ap-device-dot--active" : ""}`} />
+                            <div>
+                              <div className="ap-device-name">
+                                {d.name || "Unknown device"}
+                                {isThis && <span className="ap-device-this-badge">This device</span>}
+                              </div>
+                              <div className="ap-device-meta">
+                                {d.isActive ? "Active" : "Inactive"}
+                                {" · "}
+                                {isRecent ? "Just now" : lastSeen.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                              </div>
+                            </div>
+                          </div>
+                          {d.isActive && !isThis && (
+                            <div className="ap-device-actions">
+                              {deviceDeactivateConfirm === d.id ? (
+                                <div className="ap-unlink-confirm">
+                                  <button
+                                    className="ap-unlink-btn"
+                                    disabled={deviceDeactivating === d.id}
+                                    onClick={() => handleDeactivateDevice(d.id)}
+                                  >
+                                    {deviceDeactivating === d.id ? "..." : "Confirm"}
+                                  </button>
+                                  <button className="ap-link ap-link--muted" onClick={() => setDeviceDeactivateConfirm(null)}>Cancel</button>
+                                </div>
+                              ) : (
+                                <button className="ap-link ap-link--muted" onClick={() => setDeviceDeactivateConfirm(d.id)}>
+                                  Deactivate
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+                {deviceList.length === 0 && (
+                  <div className="ap-detail-row">
+                    <span className="ap-detail-key" style={{ opacity: 0.5 }}>No devices registered</span>
+                  </div>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* ── Notifications + Referral ── */}
+        {/* ── Notifications + Referral + Danger Zone ── */}
         <div className="ap-two-col">
           <div className="ap-section">
             <h3 className="ap-section-title">Notifications</h3>
@@ -691,6 +918,74 @@ export default function AccountPanel() {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+
+        {/* ── Danger Zone ── */}
+        <div className="ap-section ap-danger-zone">
+          <h3 className="ap-section-title ap-danger-title">Danger Zone</h3>
+          <div className="ap-card ap-danger-card">
+            <div className="ap-danger-desc">
+              Permanently delete your Cadence account. This has a 30-day grace period — contact hello@cadencedj.com within 30 days to cancel.
+            </div>
+            {deleteOpen ? (
+              <div className="ap-danger-confirm">
+                <div className="ap-danger-scope">
+                  <div className="ap-danger-scope-title">This will delete:</div>
+                  <ul className="ap-danger-scope-list">
+                    <li>Your account profile and email</li>
+                    <li>All linked sign-in methods</li>
+                    <li>Your subscription and billing</li>
+                    <li>Cloud backups, devices, and sessions</li>
+                  </ul>
+                </div>
+                <label className="ap-field-label">
+                  Type <strong>{profileEmail}</strong> to confirm
+                </label>
+                <input
+                  className="ap-input"
+                  type="email"
+                  value={deleteInput}
+                  onChange={e => setDeleteInput(e.target.value)}
+                  placeholder="your@email.com"
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                  <button
+                    className="ap-btn ap-btn--danger"
+                    disabled={deleteLoading || deleteInput.trim().toLowerCase() !== profileEmail.toLowerCase()}
+                    onClick={async () => {
+                      setDeleteLoading(true);
+                      try {
+                        const res = await apiFetch("/account/delete", {
+                          method: "DELETE",
+                          body: JSON.stringify({ confirmEmail: deleteInput.trim() }),
+                        });
+                        const data = await res.json();
+                        if (res.ok) {
+                          toast.success("Account scheduled for deletion", data.message || "Your account will be removed in 30 days.");
+                          setTimeout(() => authSignOut(), 1500);
+                        } else {
+                          toast.error(data.error || "Failed to delete account.");
+                        }
+                      } catch {
+                        toast.error("Failed to delete account.");
+                      } finally {
+                        setDeleteLoading(false);
+                      }
+                    }}
+                  >
+                    {deleteLoading ? "Deleting..." : "Delete My Account"}
+                  </button>
+                  <button className="ap-btn" onClick={() => { setDeleteOpen(false); setDeleteInput(""); }}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button className="ap-link ap-link--danger" onClick={() => setDeleteOpen(true)}>
+                Delete account...
+              </button>
+            )}
           </div>
         </div>
 

@@ -24,7 +24,7 @@
 .splash.splash-out .splash-mark,
 .splash.splash-out .splash-tagline,
 .splash.splash-out .splash-enter {
-  animation: splashPartExit 600ms cubic-bezier(0.4, 0, 1, 1) forwards;
+  animation: splashPartExit 300ms cubic-bezier(0.4, 0, 1, 1) forwards;
 }
 @keyframes splashPartExit {
   to { opacity: 0; transform: scale(0.96); }

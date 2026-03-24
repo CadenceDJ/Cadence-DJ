@@ -311,6 +311,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   });
   const isScanningRef = useRef(false);
   const scanUnlistenRef = useRef<(() => void) | null>(null);
+  // Load persisted analysis summary from disk on mount
+  useEffect(() => {
+    invoke<{ counts: HealthCounts; scanDate: string; trackCount: number; libFilter: string } | null>("get_last_analysis")
+      .then(result => {
+        if (result && result.counts) {
+          setHealthCounts(result.counts);
+          setScanState({ status: "done", progress: 100, phase: "Complete" });
+        }
+      })
+      .catch(() => {}); // best-effort — no persisted data is fine
+  }, []);
 
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -355,6 +366,20 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     "health-orphans": scanDone && healthCounts.orphans > 0 ? String(healthCounts.orphans) : "",
     "health-metadata": scanDone && healthCounts.metadata > 0 ? String(healthCounts.metadata) : "",
   };
+
+  // Health score + sidebar dot color (matches topbar ring color logic)
+  const healthDotColor = useMemo(() => {
+    if (scanState.status !== "done") return "#4ade80"; // default green before scan
+    const catKeys = HEALTH_TRAY_ITEMS.map(i => i.key);
+    const effectiveTotal = totalTracks > 0 ? totalTracks : Math.max(...catKeys.map(k => healthCounts[k] ?? 0), 1);
+    const totalIssues = catKeys.reduce((s, k) => s + (healthCounts[k] ?? 0), 0);
+    const catWeight = 100 / catKeys.length;
+    const score = totalIssues === 0 ? 100 : Math.round(catKeys.reduce((s, k) => {
+      const ratio = Math.min((healthCounts[k] ?? 0) / effectiveTotal, 1);
+      return s + catWeight * (1 - ratio);
+    }, 0));
+    return score >= 80 ? "#28c840" : score >= 60 ? "#E8A93E" : "#D85C74";
+  }, [scanState.status, healthCounts, totalTracks]);
 
   // Badge count — sourced from lightweight backend command
   const rbPlaylistCount = playlistCounts.rekordbox;
@@ -441,7 +466,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     } else {
       invoke<PlaylistResultRaw>("list_library_playlists")
         .then(mapResult)
-        .catch(e => console.warn("[playlists] load failed:", e));
+        .catch(e => { if (import.meta.env.DEV) console.warn("[playlists] load failed:", e); });
     }
   }, [preloadedPlaylists]);
 
@@ -449,21 +474,21 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   useEffect(() => {
     invoke<{ rekordbox: number; serato: number }>("get_playlist_counts")
       .then(c => setPlaylistCounts(c))
-      .catch(e => console.warn("[playlists] count failed:", e));
+      .catch(e => { if (import.meta.env.DEV) console.warn("[playlists] count failed:", e); });
   }, [detected]);
 
   // Fetch lightweight playlist tree (names + hierarchy, no membership)
   useEffect(() => {
     invoke<PlaylistTree>("list_playlists")
       .then(t => setPlaylistTree(t))
-      .catch(e => console.warn("[playlists] tree failed:", e));
+      .catch(e => { if (import.meta.env.DEV) console.warn("[playlists] tree failed:", e); });
   }, [detected]);
 
   // Load Cadence-native playlists
   const refreshCadencePlaylists = useCallback(() => {
     invoke<CadencePlaylist[]>("list_cadence_playlists")
       .then(setCadencePlaylists)
-      .catch(e => console.warn("[playlists] cadence list failed:", e));
+      .catch(e => { if (import.meta.env.DEV) console.warn("[playlists] cadence list failed:", e); });
   }, []);
   useEffect(() => { refreshCadencePlaylists(); }, [refreshCadencePlaylists]);
 
@@ -572,8 +597,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const prevAuthStatus = useRef(auth.status);
   useEffect(() => {
     if (prevAuthStatus.current !== "signedIn" && auth.status === "signedIn") {
-      const name = auth.profile?.displayName || "DJ";
-      toast.success(`Welcome Back, ${name}!`, "Your account is connected and ready");
+      const name = (auth.profile?.displayName || "DJ").split(" ")[0];
+      toast.success(`Welcome back, ${name}!`, "Your account is connected and ready");
       setView("account");
     }
     prevAuthStatus.current = auth.status;
@@ -759,6 +784,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           <div className="logo-row">
             <BarsLogo size={26} />
             <span className="logo-text">Cadence</span>
+            <button className="logo-avatar-btn" onClick={() => setView("account")} title={auth.status === "signedIn" ? (auth.profile?.displayName || "Account") : "Sign in"}>
+              {auth.status === "signedIn" ? (
+                auth.profile?.avatarUrl
+                  ? <img className="logo-avatar-img" src={auth.profile.avatarUrl} alt="" />
+                  : <span className="logo-avatar-initials">{(auth.profile?.displayName || "?")[0].toUpperCase()}</span>
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="8" cy="5" r="3"/><path d="M2 14c0-3 2.7-5 6-5s6 2 6 5"/>
+                </svg>
+              )}
+            </button>
           </div>
         </div>
 
@@ -805,7 +841,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   data-nav-id={`nav-${it.id}`}
                   className={`nav-item${view === it.id ? " active" : ""}${disabled ? " nav-item-disabled" : ""}`}
                   onClick={() => { if (!disabled) selectNavItem(it.id, "Health"); }}>
-                  <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
+                  <span className="nav-icon" style={{ color: it.id === "library-health" ? healthDotColor : it.iconColor }}>{it.icon}</span>
                   {it.label}
                   {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
                 </button>
@@ -814,13 +850,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               {/* Sub-items — grouped with accent border */}
               <div className="nav-health-subs">
               {NAV_HEALTH_SUB.map(it => {
-                const hasScanData = scanState.status !== "idle" || Object.values(healthCounts).some(v => v > 0);
-                const disabled = !hasScanData;
                 return (
                 <button key={it.id}
                   data-nav-id={`nav-${it.id}`}
-                  className={`nav-item nav-item-sub${view === it.id ? " active" : ""}${disabled ? " nav-item-disabled" : ""}`}
-                  onClick={() => { if (!disabled) selectNavItem(it.id, "Health"); }}>
+                  className={`nav-item nav-item-sub${view === it.id ? " active" : ""}`}
+                  onClick={() => { selectNavItem(it.id, "Health"); }}>
                   <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                   {it.label}
                   {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
@@ -1016,7 +1050,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     {(auth.profile?.displayName || "?")[0].toUpperCase()}
                   </span>
               }
-              <span className="nav-account-name">{auth.profile?.displayName || "Account"}</span>
+              <span className="nav-account-name">{(auth.profile?.displayName || "Account").split(" ")[0]}</span>
               <span className={`plan-badge plan-badge-${plan}`}>
                 {plan === "friends_family" ? "MAX" : plan === "free" ? "BETA" : plan.toUpperCase()}
               </span>
@@ -1149,11 +1183,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
           {/* Health tray — CleanMyMac-style slide-out */}
           <div className="health-quick-wrap" ref={healthMenuRef}>
-            <button className={`quick-btn${scanState.status === "done" ? " health-btn-done" : ""}`} onClick={() => setHealthOpen(!healthOpen)}>
+            <button className={`quick-btn${scanState.status === "done" ? " health-btn-done" : ""}`} style={scanState.status === "done" ? { borderColor: `${healthDotColor}26` } : undefined} onClick={() => setHealthOpen(!healthOpen)}>
               {scanState.status === "running" ? (
                 <span className="health-btn-spinner" />
               ) : scanState.status === "done" ? (
-                <span className="health-btn-dot" />
+                <span className="health-btn-dot" style={{ background: healthDotColor, boxShadow: `0 0 6px ${healthDotColor}66` }} />
               ) : null}
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M1 8h3l2-5 3 10 2-5h4"/></svg>
               Health
@@ -1220,10 +1254,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
                 {/* ── Done: live health stats ── */}
                 {scanState.status === "done" && (() => {
-                  const total = Object.values(healthCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
-                  const score = totalTracks > 0
-                    ? Math.max(0, Math.min(99, Math.round(100 - (total / totalTracks) * 300)))
-                    : 76;
+                  const catKeys = HEALTH_TRAY_ITEMS.map(i => i.key);
+                  const effectiveTotal = totalTracks > 0 ? totalTracks : Math.max(...catKeys.map(k => healthCounts[k] ?? 0), 1);
+                  const totalIssues = catKeys.reduce((s, k) => s + (healthCounts[k] ?? 0), 0);
+                  const catWeight = 100 / catKeys.length;
+                  const score = totalIssues === 0 ? 100 : Math.round(catKeys.reduce((s, k) => {
+                    const ratio = Math.min((healthCounts[k] ?? 0) / effectiveTotal, 1);
+                    return s + catWeight * (1 - ratio);
+                  }, 0));
                   return (
                     <div className="ht-done">
                       {/* Score header */}
@@ -1243,7 +1281,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                         <div className="ht-score-info">
                           <div className="ht-score-label">Library Health</div>
                           <div className="ht-score-status">
-                            {score >= 80 ? "Great shape" : score >= 60 ? "Good — some issues" : "Needs attention"}
+                            {score >= 80 ? "Looking Good" : score >= 50 ? "Needs Work" : score > 25 ? "Needs Attention" : "Critical"}
                           </div>
                         </div>
                       </div>
@@ -1397,6 +1435,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                         <div style={{ fontSize: 22, fontWeight: 800, color: "var(--text-1)", marginBottom: 8 }}>Sign in to Cadence</div>
                         <div style={{ fontSize: 13, color: "var(--text-3)", marginBottom: 32, lineHeight: 1.5, maxWidth: 280, textAlign: "center" }}>Sync your preferences, unlock features, and manage your subscription</div>
                         <button className="acct-cta-btn" onClick={() => authSignIn()}>
+                          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="2" y="4" width="20" height="16" rx="2"/>
+                            <path d="M22 4L12 13 2 4"/>
+                          </svg>
                           Sign in with Email
                         </button>
                         {/* OAuth divider */}

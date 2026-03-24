@@ -90,6 +90,13 @@
   --cc: #D85C74;
   --cc-rgb: 216, 92, 116;
 
+  /* Glass material */
+  --glass-bg: rgba(255,255,255,0.02);
+  --glass-bg-hover: rgba(255,255,255,0.05);
+  --glass-shadow-sm: 0 1px 3px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
+  --glass-shadow-md: 0 8px 32px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.04);
+  --glass-shadow-lg: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 0.5px rgba(255,255,255,0.05);
+
   /* Legacy compat — referenced in App.css track/playlist styles */
   --hover-bg: rgba(255,255,255,0.04);
   --accent-dim: rgba(216,92,116,0.12);
@@ -113,6 +120,11 @@
   --text-muted: rgba(0,0,20,0.25);
   --hover-bg: rgba(0,0,0,0.04);
   --accent-dim: rgba(216,92,116,0.08);
+  --glass-bg: rgba(255,255,255,0.55);
+  --glass-bg-hover: rgba(255,255,255,0.70);
+  --glass-shadow-sm: 0 1px 2px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.5);
+  --glass-shadow-md: 0 4px 16px rgba(0,0,0,0.08), inset 0 1px 0 rgba(255,255,255,0.6);
+  --glass-shadow-lg: 0 12px 40px rgba(0,0,0,0.10), inset 0 1px 0 rgba(255,255,255,0.7);
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -205,6 +217,26 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .logo-text {
   font-size: 17px; font-weight: 800; letter-spacing: -0.03em;
   background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink), var(--accent-purple));
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+}
+
+/* ── Avatar affordance in logo row ─────────────────────── */
+.logo-avatar-btn {
+  margin-left: auto; flex-shrink: 0;
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 1px solid var(--border-glass);
+  background: var(--bg-glass);
+  color: var(--text-3);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; padding: 0;
+  font-family: var(--font);
+  transition: border-color 0.15s, background 0.15s;
+}
+.logo-avatar-btn:hover { border-color: var(--border-glass-strong); background: var(--bg-glass-hover); }
+.logo-avatar-img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+.logo-avatar-initials {
+  font-size: 10px; font-weight: 700; line-height: 1;
+  background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
 }
 

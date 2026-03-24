@@ -56,32 +56,34 @@ function loadCachedProfile(): UserProfile | undefined {
   return undefined;
 }
 
-// Refresh token stored in macOS keychain (signed app = silent access).
+// Refresh token: keychain in production (signed app = silent access), localStorage in dev.
 
 async function persistRefreshToken(token: string) {
+  if (import.meta.env.DEV) {
+    try { localStorage.setItem(REFRESH_KEY, token); } catch {}
+    return;
+  }
   try {
     await invoke("keychain_store", { key: "refresh_token", value: token });
-  } catch (e) {
-    if (import.meta.env.DEV) console.warn("[auth] keychain_store failed:", e);
-  }
-  // Clean up old localStorage/sessionStorage entries from previous versions
+  } catch {}
   try { localStorage.removeItem(REFRESH_KEY); } catch {}
   try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
 }
 
 async function loadRefreshToken(): Promise<string | null> {
-  // Primary: load from keychain
+  if (import.meta.env.DEV) {
+    try { return localStorage.getItem(REFRESH_KEY); } catch { return null; }
+  }
+  // Production: load from keychain
   try {
     const val = await invoke<string | null>("keychain_load", { key: "refresh_token" });
     if (val) return val;
-  } catch (e) {
-    if (import.meta.env.DEV) console.warn("[auth] keychain_load failed:", e);
-  }
+  } catch {}
   // Migrate from localStorage/sessionStorage if present (one-time upgrade)
   try {
     const local = localStorage.getItem(REFRESH_KEY) || sessionStorage.getItem(REFRESH_KEY);
     if (local) {
-      await persistRefreshToken(local); // moves it to keychain
+      await persistRefreshToken(local);
       return local;
     }
   } catch {}
@@ -89,8 +91,11 @@ async function loadRefreshToken(): Promise<string | null> {
 }
 
 async function clearRefreshToken() {
+  if (import.meta.env.DEV) {
+    try { localStorage.removeItem(REFRESH_KEY); } catch {}
+    return;
+  }
   try { await invoke("keychain_delete", { key: "refresh_token" }); } catch {}
-  // Also clear old localStorage/sessionStorage entries
   try { localStorage.removeItem(REFRESH_KEY); } catch {}
   try { sessionStorage.removeItem(REFRESH_KEY); } catch {}
 }
@@ -179,8 +184,12 @@ async function handleDeepLink(url: string) {
     const storedState = sessionStorage.getItem("cadence_auth_state");
     const returnedState = parsed.searchParams.get("state");
     if (!storedState || !returnedState || storedState !== returnedState) {
-      if (import.meta.env.DEV) console.warn("[auth] state mismatch or missing — possible CSRF, ignoring callback");
-      return;
+      if (import.meta.env.DEV) {
+        console.warn("[auth] state mismatch or missing — skipping check in dev mode");
+      } else {
+        if (import.meta.env.DEV) console.warn("[auth] state mismatch or missing — possible CSRF, ignoring callback");
+        return;
+      }
     }
     sessionStorage.removeItem("cadence_auth_state");
 

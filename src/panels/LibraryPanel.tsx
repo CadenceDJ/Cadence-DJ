@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo, useId } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, useId, startTransition } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -127,6 +127,8 @@ interface Track {
   // Internal
   warn?: boolean; seed: number;
   artwork_url?: string;
+  /** Pre-computed normalizePath(file_path) — avoids O(n) regex work on every library switch */
+  _normPath: string;
 }
 
 interface WaveformData {
@@ -782,10 +784,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   }, [visibleCols, colOrder]);
 
   // Reset scroll and selection when library switches
+  // Wrap in startTransition so React can yield to the browser between the
+  // state resets and the expensive sourceList/filtered recomputation,
+  // preventing the perceptible freeze on large libraries.
   useEffect(() => {
-    setSelectedIdx(null);
-    setSelectedIdxs(new Set());
-    setScrollTop(0);
+    startTransition(() => {
+      setSelectedIdx(null);
+      setSelectedIdxs(new Set());
+      setScrollTop(0);
+    });
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [activeLibrary]);
 
@@ -972,6 +979,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       warn: t.bitrate != null && t.bitrate > 0 && t.bitrate < 256,
       seed: i,
       file_path: t.file_path,
+      _normPath: normalizePath(t.file_path),
     }));
   }, []);
 
@@ -1045,6 +1053,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       title: t.title || "Unknown Title", artist: t.artist || "Unknown Artist",
       bpm: t.bpm || "—", key: t.key ? (toCamelot(t.key) || t.key) : "—", musicalKey: t.key || undefined, quality: "—", seed: i + 100,
       file_path: t.file_path,
+      _normPath: normalizePath(t.file_path),
     })), [topTracks]);
 
   const isRecentView = activeView === "library-recent";
@@ -1054,13 +1063,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     : libraryTracks;
 
   // Source filtering + deduplication for "All Libraries" mode
+  // Uses pre-computed _normPath to avoid O(n) regex work per switch.
   const sourceList = useMemo(() => {
     let list: Track[];
     if (activeSourceKey === "all") {
       // Deduplicate by file path: if same file exists in both rb and sr, merge into one "rb+sr" entry
       const byPath = new Map<string, Track>();
       for (const t of allTracks) {
-        const fp = normalizePath(t.file_path || t.filePath) || `__seed_${t.seed}`;
+        const fp = t._normPath || `__seed_${t.seed}`;
         const existing = byPath.get(fp);
         if (existing) {
           // Track exists in both libraries — mark as "rb+sr"
@@ -1077,22 +1087,17 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     }
     // Playlist filtering via membershipPaths (canonical normalized paths from backend)
     if (activeView === "library-playlist" && membershipPaths && membershipPaths.size > 0) {
-      list = list.filter(t => {
-        const fp = normalizePath(t.file_path || t.filePath);
-        return fp && membershipPaths.has(fp);
-      });
+      list = list.filter(t => t._normPath && membershipPaths.has(t._normPath));
     } else if (activeView === "library-playlist" && playlistFilter && playlistFilter.length > 0) {
       const pathSet = new Set(playlistFilter.map(p => normalizePath(p)));
-      list = list.filter(t => {
-        const fp = normalizePath(t.file_path || t.filePath);
-        return fp && pathSet.has(fp);
-      });
+      list = list.filter(t => t._normPath && pathSet.has(t._normPath));
     }
     return list;
   }, [allTracks, activeSourceKey, activeView, playlistFilter, membershipPaths]);
 
-  // ── Library stats ──
+  // ── Library stats (deferred until panel is visible) ──
   const stats = useMemo(() => {
+    if (!showStats) return null;
     const tracks = sourceList;
     const total = tracks.length;
     if (total === 0) return null;
@@ -1164,14 +1169,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       rbCount, srCount, bothCount,
       totalHrs, totalMins,
     };
-  }, [sourceList]);
+  }, [sourceList, showStats]);
 
   // DEV-only: membership matching diagnostics
   useEffect(() => {
     if (!import.meta.env.DEV || !membershipPaths || membershipLoading) return;
     const membershipCount = membershipPaths.size;
     const libSourceTracks = allTracks.filter(t => !t.source || t.source === activeSourceKey);
-    const trackPathSet = new Set(libSourceTracks.map(t => normalizePath(t.file_path || t.filePath)));
+    const trackPathSet = new Set(libSourceTracks.map(t => t._normPath));
     const matchedCount = [...membershipPaths].filter(p => trackPathSet.has(p)).length;
     const unmatched = [...membershipPaths].filter(p => !trackPathSet.has(p));
     if (import.meta.env.DEV) {
@@ -1194,23 +1199,33 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     }
   }, [membershipPaths, membershipLoading, allTracks, activeSourceKey]);
 
-  // ── Filter + sort ──
-  const filtered = useMemo(() => {
+  // ── Filter (search) — only reruns when search text or source list changes ──
+  const searchFiltered = useMemo(() => {
     const q = search.toLowerCase();
-    const base = q ? sourceList.filter(t =>
+    if (!q) return sourceList;
+    return sourceList.filter(t =>
       t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) ||
       (t.album?.toLowerCase().includes(q)) || (t.genre?.toLowerCase().includes(q)) ||
       t.bpm.includes(q) || t.key.toLowerCase().includes(q) ||
       (t.label?.toLowerCase().includes(q)) || (t.comment?.toLowerCase().includes(q))
-    ) : sourceList;
-    return sortTracks(base, sortCol, sortDir);
-  }, [search, sortCol, sortDir, sourceList]);
+    );
+  }, [search, sourceList]);
+
+  // ── Sort — only reruns when filtered base, sort column, or direction changes ──
+  // Splitting filter/sort avoids O(n log n) re-sort when only search text changes
+  // with identical results, and avoids O(n) re-filter when only sort params change.
+  const filtered = useMemo(() =>
+    sortTracks(searchFiltered, sortCol, sortDir),
+    [searchFiltered, sortCol, sortDir],
+  );
 
   // Clear selection when the filtered list changes (sort, search, or source change)
   useEffect(() => {
-    setSelectedIdx(null);
-    setSelectedIdxs(new Set());
-  }, [search, sortCol, sortDir, sourceList]);
+    startTransition(() => {
+      setSelectedIdx(null);
+      setSelectedIdxs(new Set());
+    });
+  }, [searchFiltered, sortCol, sortDir]);
 
   const rowH = prefs.trackDensity === "compact" ? 28 : prefs.trackDensity === "spacious" ? 48 : 36;
 

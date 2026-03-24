@@ -17,6 +17,8 @@ These instructions are general and should apply across tasks unless a more speci
 - Do not make speculative changes without a clear reason.
 - When something is ambiguous, ask before making a risky assumption.
 - When something is broken, diagnose root cause before patching symptoms.
+- NEVER mention Anthropic or Claude in anything we build.
+- NEVER add Co-Authored-By tags to git commits.
 
 ---
 

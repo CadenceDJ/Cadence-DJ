@@ -491,11 +491,9 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
         }
     }
 
-    let result = read_rekordbox_master_db(home)
-        .or_else(|| {
-            // Fallback to XML
-            find_rekordbox_xml(home).map(|xml_path| parse_rekordbox_xml(&xml_path))
-        });
+    let result = read_rekordbox_master_db(home);
+    // NOTE: XML fallback removed — Alpha 0.8.0 is master.db-only via sqlcipher.
+    // rekordbox master.db is the single source of truth.
 
     // Cache the result
     if let Some(ref data) = result {

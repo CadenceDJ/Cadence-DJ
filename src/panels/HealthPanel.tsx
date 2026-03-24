@@ -462,14 +462,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     }
   }, []);
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
-    if (activeView === "health-missing-tags" && onEditTrackTags) {
-      // For missing tags: navigate to library with batch editor pre-opened for this track
-      onEditTrackTags([track.filePath]);
+    if (activeView === "health-missing-tags") {
+      if (onEnrichTrack && (track.title.trim() || track.artist.trim())) {
+        // Route to StoresPanel analyze tab with track info pre-filled
+        onEnrichTrack({ title: track.title.trim(), artist: track.artist.trim(), filePath: track.filePath });
+      } else if (onEditTrackTags) {
+        // Fallback to batch editor if no title/artist to search with
+        onEditTrackTags([track.filePath]);
+      }
     } else {
       // For low quality: navigate to Stores panel for store search
       if (onNavigate) onNavigate("stores" as ActiveView);
     }
-  }, [activeView, onNavigate, onEditTrackTags]);
+  }, [activeView, onNavigate, onEditTrackTags, onEnrichTrack]);
 
   const handleResolveConflict = useCallback(async (filePath: string, field: string, useValue: string, target: string) => {
     try {
@@ -859,7 +864,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 }
 
 // ── Main component ────────────────────────────────────────────
-export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, onEditTrackTags }: Props) {
+export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, onEditTrackTags, onEnrichTrack }: Props) {
   const isDone     = scan.status === "done";
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
@@ -1930,6 +1935,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           onBack={() => onNavigate("health-overview")}
           onNavigate={onNavigate}
           onEditTrackTags={onEditTrackTags}
+          onEnrichTrack={onEnrichTrack}
         />
       </div>
     );

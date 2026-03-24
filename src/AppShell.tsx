@@ -1416,6 +1416,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 setPendingEditPaths(paths);
                 setView("library-all");
               }}
+              onEnrichTrack={(track) => {
+                setPendingEnrichTrack(track);
+                setView("stores");
+              }}
             />
           </div>
         ) : (

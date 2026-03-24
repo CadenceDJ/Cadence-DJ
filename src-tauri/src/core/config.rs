@@ -3,7 +3,6 @@
 //! Handles library paths (rekordbox/Serato directories), file path validation,
 //! and the persistent config stored in ~/Library/Application Support/Cadence/config.json.
 
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 // ── Path validation ─────────────────────────────────────────────

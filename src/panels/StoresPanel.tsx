@@ -313,10 +313,15 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
     try {
       // Look up local track to get current metadata + file path
       let currentMetadata: Record<string, string|number|null> = {};
-      let filePath: string | undefined;
+      let filePath: string | undefined = prefillFilePath || undefined;
       try {
         const allTracks = await invoke<LibraryTrack[]>("list_library_tracks");
-        const match = allTracks.find(t =>
+        // If we have a pre-filled file path from Health bridge, match by path first
+        const normPath = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+        const match = prefillFilePath
+          ? allTracks.find(t => normPath(t.file_path) === normPath(prefillFilePath))
+            || allTracks.find(t => t.title.toLowerCase() === title.toLowerCase() && t.artist.toLowerCase() === artist.toLowerCase())
+          : allTracks.find(t =>
           t.title.toLowerCase() === title.toLowerCase() &&
           t.artist.toLowerCase() === artist.toLowerCase()
         );
@@ -519,6 +524,12 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
 } = {}) {
   // Auto-switch to analyze tab when pre-fill data arrives from Health bridge
   const [tab,        setTab]       = useState(prefillTitle ? "analyze" : "beatport");
+  // Clear pending enrich state in AppShell once we've consumed it
+  useEffect(() => {
+    if (prefillTitle && onPrefillConsumed) {
+      onPrefillConsumed();
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [query,      setQuery]     = useState("");
   const [loading,    setLoading]   = useState(false);
   const [results,    setResults]   = useState<TrackResult[]>([]);

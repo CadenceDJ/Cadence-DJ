@@ -28,41 +28,41 @@ use core::utils::{
     normalize_str, round_bpm, parse_duration_secs, duration_bucket,
     normalize_key, cluster_id, csv_escape, normalize_path,
     normalize_membership_path, sanitize_sql_string, sanitize_filename,
-    location_label, percent_encode_path, timestamp_slug,
+    location_label, timestamp_slug,
 };
 
 // Re-export ANLZ types and parsing functions from the new module
 use core::anlz::{
-    AnlzCuePoint, AnlzBeatEntry, AnlzData,
+    AnlzData,
     read_anlz_sections, parse_pcob_cues, parse_pqtz_beats,
-    parse_pwv5_to_waveform, load_serato_beats, load_serato_autotags,
+    parse_pwv5_to_waveform, load_serato_beats,
 };
 
 // Re-export backup functions from the new module
 use core::backup::{
-    copy_dir_recursive, prune_backups, dir_size,
+    copy_dir_recursive, dir_size,
     backup_serato, backup_rekordbox, backup_cadence_snapshot,
 };
 
 // Re-export config and path functions from the new module
 use core::config::{
-    home_dir, validate_file_path, validate_crate_name,
+    validate_file_path, validate_crate_name,
     PathConfig, load_path_config, save_path_config,
-    get_cached_path_config, invalidate_path_config_cache,
+    invalidate_path_config_cache,
     rb_dir, serato_dir,
 };
 
 // Re-export rekordbox types and parsing functions from the new module
 use core::rekordbox::{
     RbXmlTrack, RbXmlPlaylistNode, RbXmlResult,
-    decode_rb_location, xml_attr, xml_unescape,
-    find_rekordbox_xml, count_rekordbox_tracks, parse_rekordbox_xml,
+    decode_rb_location, xml_attr,
+    find_rekordbox_xml, count_rekordbox_tracks,
 };
 
 // Re-export Serato parsing functions from the new module
 use core::serato::{
     TopTrack, decode_utf16be, encode_utf16be,
-    parse_serato_main_db, parse_serato_session, count_serato_plays,
+    parse_serato_main_db, count_serato_plays,
     count_serato_tracks, parse_serato_crate, remove_otrk_blocks,
     build_serato_otrk_block, build_serato_crate_entry, build_serato_crate_file,
 };
@@ -4527,41 +4527,8 @@ fn detect_rb_cipher_compat(sqlcipher_bin: &str, encrypted_path: &str) -> String 
     String::new()
 }
 
-/// Decrypt master.db → temp plain SQLite using sqlcipher CLI.
-/// Auto-detects SC3 vs SC4 cipher format.
-fn decrypt_master_db(
-    sqlcipher_bin: &str,
-    encrypted_path: &str,
-    plain_path: &str,
-) -> Result<String, String> {
-    if std::path::Path::new(plain_path).exists() {
-        let _ = std::fs::remove_file(plain_path);
-    }
-    let compat = detect_rb_cipher_compat(sqlcipher_bin, encrypted_path);
-    let safe_plain = sanitize_sql_string(plain_path);
-    let sql = format!(
-        "{}PRAGMA key = \"{}\"; ATTACH DATABASE '{}' AS plaintext KEY ''; SELECT sqlcipher_export('plaintext'); DETACH DATABASE plaintext;",
-        compat, RB_KEY, safe_plain
-    );
-    let r = std::process::Command::new(sqlcipher_bin)
-        .arg(encrypted_path)
-        .arg(&sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-        .map_err(|e| format!("sqlcipher decrypt: {}", e))?;
-    if !r.status.success() {
-        return Err(format!(
-            "sqlcipher decrypt exit {}: {}",
-            r.status,
-            String::from_utf8_lossy(&r.stderr)
-        ));
-    }
-    if !std::path::Path::new(plain_path).exists() {
-        return Err("Decrypted DB not created".into());
-    }
-    Ok(compat)
-}
+// decrypt_master_db removed — reads now use bundled sqlcipher directly via
+// open_rb_master_db_readonly(). Write paths use inline CLI sqlcipher commands.
 
 #[tauri::command]
 fn remove_serato_track_refs(
@@ -6219,51 +6186,8 @@ fn rewrite_serato_paths(
     (result, rewritten)
 }
 
-/// Generate an updated Rekordbox XML export with new file paths.
-/// Returns (export_path, updated_count).
-fn generate_updated_rekordbox_xml(
-    home: &str,
-    path_map: &[(String, String)],
-) -> Result<(String, usize), String> {
-    let xml_path = find_rekordbox_xml(home)
-        .ok_or_else(|| "rekordbox XML not found".to_string())?;
-
-    let content =
-        std::fs::read_to_string(&xml_path).map_err(|e| format!("Read XML: {}", e))?;
-
-    let old_to_new: HashMap<String, String> = path_map
-        .iter()
-        .map(|(old, new)| (old.clone(), new.clone()))
-        .collect();
-
-    let mut updated_content = content.clone();
-    let mut count = 0usize;
-
-    // Replace Location attributes in TRACK elements
-    for (old_path, new_path) in &old_to_new {
-        // Build the file:// URL for old and new paths
-        let old_loc = format!("file://localhost{}", percent_encode_path(old_path));
-        let new_loc = format!("file://localhost{}", percent_encode_path(new_path));
-
-        let old_attr = format!("Location=\"{}\"", old_loc);
-        let new_attr = format!("Location=\"{}\"", new_loc);
-
-        if updated_content.contains(&old_attr) {
-            updated_content = updated_content.replace(&old_attr, &new_attr);
-            count += 1;
-        }
-    }
-
-    // Write to exports directory
-    let ts = timestamp_slug();
-    let exports_dir = format!("{}/Music/Cadence/Exports", home);
-    std::fs::create_dir_all(&exports_dir).map_err(|e| format!("mkdir exports: {}", e))?;
-    let export_path = format!("{}/rekordbox-path-update-{}.xml", exports_dir, ts);
-    std::fs::write(&export_path, &updated_content)
-        .map_err(|e| format!("Write XML: {}", e))?;
-
-    Ok((export_path, count))
-}
+// generate_updated_rekordbox_xml removed — Alpha 0.8.0 uses master.db directly,
+// path updates go through sqlcipher CLI commands to the encrypted DB.
 
 /// Ensure a lookup row exists in a Rekordbox FK table (djmdArtist, djmdGenre, etc.).
 /// Uses INSERT...SELECT clone pattern that Rekordbox accepts.

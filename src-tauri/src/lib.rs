@@ -3794,6 +3794,104 @@ fn parse_bpm_or_num(s: &str) -> f64 {
 //  REKORDBOX ANLZ PARSER — read waveforms, cues, beat grids
 // ─────────────────────────────────────────────────────────────
 
+// ─────────────────────────────────────────────────────────────
+//  SERATO GEOB READER — cues, beat grid from audio file tags
+// ─────────────────────────────────────────────────────────────
+
+/// Read Serato beat grid from a track's audio file GEOB tags.
+/// Returns beat entries compatible with the ANLZ format.
+fn load_serato_beats(file_path: &str) -> Option<Vec<AnlzBeatEntry>> {
+    use lofty::prelude::*;
+    let tagged = lofty::read_from_path(file_path).ok()?;
+    let tag = tagged.primary_tag()?;
+
+    // Find Serato BeatGrid GEOB
+    for item in tag.items() {
+        if let lofty::tag::ItemValue::Binary(data) = item.value() {
+            // GEOB binary: encoding(1) + mime(null-term) + filename(null-term) + description(null-term) + payload
+            // lofty may store just the payload or the full frame — check for "Serato BeatGrid" in the data
+            let desc_needle = b"Serato BeatGrid";
+            if let Some(pos) = data.windows(desc_needle.len()).position(|w| w == desc_needle) {
+                // Find the null after the description
+                let payload_start = data[pos..].iter().position(|&b| b == 0).map(|p| pos + p + 1)?;
+                let payload = &data[payload_start..];
+                if payload.len() < 6 { return None; }
+                // Parse: version(2) + num_markers(4BE) + markers...
+                let num_markers = u32::from_be_bytes(payload[2..6].try_into().ok()?) as usize;
+                let mut beats = Vec::new();
+                let mut off = 6;
+                let duration_secs = 300.0f64; // estimate — will be refined by audio duration
+
+                for _ in 0..num_markers {
+                    if off + 9 > payload.len() { break; }
+                    let pos_secs = f32::from_be_bytes(payload[off..off+4].try_into().ok()?) as f64;
+                    let bpm = f32::from_be_bytes(payload[off+4..off+8].try_into().ok()?) as f64;
+                    let _beats_till_next = payload[off+8];
+                    if bpm > 0.0 {
+                        // Generate beats from this marker at the given BPM until the next marker
+                        let beat_sec = 60.0 / bpm;
+                        let mut t = pos_secs;
+                        let mut beat_num = 1u16;
+                        while t < duration_secs && beats.len() < 5000 {
+                            beats.push(AnlzBeatEntry {
+                                beat: beat_num,
+                                bpm,
+                                time_ms: (t * 1000.0) as u32,
+                            });
+                            t += beat_sec;
+                            beat_num = if beat_num >= 4 { 1 } else { beat_num + 1 };
+                        }
+                    }
+                    off += 9;
+                }
+                // Terminal marker
+                if off + 8 <= payload.len() {
+                    let _term_pos = f32::from_be_bytes(payload[off..off+4].try_into().ok()?);
+                    let term_bpm = f32::from_be_bytes(payload[off+4..off+8].try_into().ok()?) as f64;
+                    if term_bpm > 0.0 && beats.is_empty() {
+                        // Single-BPM track with only terminal marker
+                        let beat_sec = 60.0 / term_bpm;
+                        let mut t = 0.0;
+                        let mut beat_num = 1u16;
+                        while t < duration_secs && beats.len() < 5000 {
+                            beats.push(AnlzBeatEntry { beat: beat_num, bpm: term_bpm, time_ms: (t * 1000.0) as u32 });
+                            t += beat_sec;
+                            beat_num = if beat_num >= 4 { 1 } else { beat_num + 1 };
+                        }
+                    }
+                }
+                if !beats.is_empty() { return Some(beats); }
+            }
+        }
+    }
+    None
+}
+
+/// Read Serato autotags (BPM, key, gain) from audio file GEOB tags.
+fn load_serato_autotags(file_path: &str) -> Option<(f64, String)> {
+    use lofty::prelude::*;
+    let tagged = lofty::read_from_path(file_path).ok()?;
+    let tag = tagged.primary_tag()?;
+
+    for item in tag.items() {
+        if let lofty::tag::ItemValue::Binary(data) = item.value() {
+            let desc_needle = b"Serato Autotags";
+            if let Some(pos) = data.windows(desc_needle.len()).position(|w| w == desc_needle) {
+                let payload_start = data[pos..].iter().position(|&b| b == 0).map(|p| pos + p + 1)?;
+                let payload = &data[payload_start..];
+                if payload.len() < 4 { return None; }
+                // version(2) + BPM(null-term) + key(null-term) + gain(null-term)
+                let rest = &payload[2..];
+                let parts: Vec<&[u8]> = rest.splitn(4, |&b| b == 0).collect();
+                let bpm: f64 = std::str::from_utf8(parts.first()?).ok()?.parse().ok()?;
+                let key = std::str::from_utf8(parts.get(1)?).ok()?.to_string();
+                return Some((bpm, key));
+            }
+        }
+    }
+    None
+}
+
 /// Try to load waveform data from rekordbox ANLZ files for a given track.
 /// Returns WaveformData in the same format as the FFT analyzer if found.
 fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
@@ -4068,10 +4166,22 @@ fn load_anlz_data_for_track(file_path: &str) -> Option<AnlzData> {
     Some(AnlzData { cues, beats, has_waveform })
 }
 
-/// Tauri command: get ANLZ data (cues + beat grid) for a track.
+/// Tauri command: get pre-analyzed data (cues + beat grid) for a track.
+/// Tries rekordbox ANLZ first, falls back to Serato GEOB tags.
 #[tauri::command]
 fn get_anlz_data(file_path: String) -> Option<AnlzData> {
-    load_anlz_data_for_track(&file_path)
+    // 1. Try rekordbox ANLZ files
+    if let Some(data) = load_anlz_data_for_track(&file_path) {
+        if !data.beats.is_empty() || !data.cues.is_empty() {
+            return Some(data);
+        }
+    }
+    // 2. Fall back to Serato GEOB tags in the audio file
+    let beats = load_serato_beats(&file_path).unwrap_or_default();
+    if !beats.is_empty() {
+        return Some(AnlzData { cues: vec![], beats, has_waveform: false });
+    }
+    None
 }
 
 // ─────────────────────────────────────────────────────────────

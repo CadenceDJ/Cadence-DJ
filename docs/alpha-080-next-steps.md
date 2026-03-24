@@ -46,18 +46,29 @@
 - **Add:** New table schemas from beta spec
 
 ### Step 4: Chromaprint fingerprint generation → `core/fingerprint.rs`
-- **Status:** Module exists, compiles, rusty-chromaprint crate added
+- **Status:** DONE — module exists, compiles, rusty-chromaprint crate added
 - **Reuses:** symphonia PCM decoding from `core/waveform.rs`
-- **Gate:** Module is architecturally ready. Do NOT build Tauri commands or UI wiring until the main Cadence build proves the correct safety behavior for fingerprint → enrichment flow.
 
-### Steps 5–6: AcoustID lookup + Enrichment pipeline — GATED
-- **Gate:** Do NOT implement until the main Cadence build establishes the proven-safe approach for:
-  - AcoustID lookup flow and error handling
-  - derivative detection rules and confidence gates
-  - candidate-reference vs rename-truth behavior
-  - per-target apply (file tags, rb DB, sr DB) safety
-- **Why the gate:** Alpha should learn from the main build's safety decisions, not fork into a separate product path. Architecture stays ready, product behavior waits for proof.
-- **What Alpha CAN do now:** Define interfaces/contracts, ensure core/db.rs schema supports it, keep module structure clean
+### Steps 5–6: AcoustID lookup + Enrichment pipeline — GATE UPDATED
+
+**Main build has now proven (2026-03-24):**
+- Audio fingerprinting end-to-end ✓
+- AcoustID lookup flow ✓
+- Durable fingerprint/result caching ✓
+- StoresPanel fingerprint-first fallback when tags are empty ✓
+- Derivative detection + confidence-capping rules in real flow ✓
+- Candidate-reference behavior (not forced rename) ✓
+
+**Alpha should now:**
+- Mirror the same safety rules when implementing AcoustID/enrichment
+- Inherit: candidate references, derivative identity protection, confidence caps, unresolved-stays-unresolved
+- Use core/db.rs schema (audio_fingerprints + acoustid_results tables already created)
+- Implement on the preferred Rust stack, not fork product behavior
+
+**Alpha should NOT yet:**
+- Build a bigger or different enrichment system than the main build proved
+- Invent new confidence rules or derivative detection logic beyond what's proven
+- Wire UI until the interfaces match the main build's proven flow
 
 ### Step 7: Remove Python
 - **Why:** Dead code, Rust replacement complete

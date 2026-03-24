@@ -4631,17 +4631,25 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
 
     let paths_set: HashSet<String> = paths.iter().map(|p| normalize_path(p)).collect();
 
-    // 2. Remove from networkAnalyze6.db (unencrypted)
+    // 2. Remove from networkAnalyze6.db (unencrypted) — transactional
     let analyze_db = format!("{}/networkAnalyze6.db", rb_dir(&home));
     if std::path::Path::new(&analyze_db).exists() {
         if let Ok(conn) = rusqlite::Connection::open(&analyze_db) {
+            conn.execute("BEGIN", []).ok();
+            let mut any_error = false;
             for p in &paths_set {
                 match conn.execute("DELETE FROM manage_tbl WHERE SongFilePath = ?1 COLLATE NOCASE", [p]) {
                     Ok(n) => result.rekordbox_removed += n,
-                    Err(e) => result
-                        .errors
-                        .push(format!("networkAnalyze6 delete {}: {}", p, e)),
+                    Err(e) => {
+                        result.errors.push(format!("networkAnalyze6 delete {}: {}", p, e));
+                        any_error = true;
+                    }
                 }
+            }
+            if any_error {
+                conn.execute("ROLLBACK", []).ok();
+            } else {
+                conn.execute("COMMIT", []).ok();
             }
         }
     }

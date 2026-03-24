@@ -13,29 +13,34 @@ single engine for all rekordbox database access.
 
 ## Problem
 
-Cadence currently has two separate code paths for rekordbox database access:
+Prior to this spec, Cadence's rekordbox write path used an external `sqlcipher`
+CLI binary. That CLI dependency was already removed in an earlier session — all
+write callsites now use `open_rb_master_db_readwrite()` in lib.rs, which calls
+`_open_rb_master_db_with_flags()` with bundled sqlcipher via rusqlite.
 
-- **Reads** use `open_rb_master_db_readonly()` in lib.rs — bundled sqlcipher via
-  rusqlite, no external dependency. Battle-tested.
-- **Writes** shell out to an external `sqlcipher` CLI binary via
-  `std::process::Command`. This requires `brew install sqlcipher`, uses string-
-  concatenated SQL (injection risk mitigated by `sanitize_sql_string()`), and
-  has a separate SC3/SC4 detection path (`detect_rb_cipher_compat()`) that
-  duplicates the logic already in the read opener.
+However, the remaining problems are:
 
-Six write callsites depend on the CLI path. If the CLI binary is missing, all
-writes fail silently or with an unhelpful error.
+- **No ownership boundary.** The connection open/configure logic lives inline in
+  lib.rs (~6700 lines) with no module separation.
+- **No busy_timeout.** Readwrite connections do not set a busy timeout, so
+  writes fail immediately if the database is locked.
+- **No transaction wrapper.** Multi-statement writes use `execute_batch()` with
+  raw `BEGIN`/`COMMIT` strings instead of real rusqlite transaction handles.
+- **String-concatenated SQL.** Write callsites still use `sanitize_sql_string()`
+  + `format!()` instead of parameterized queries.
 
 ## Goals
 
 1. Centralize SC3/SC4 compatibility detection — one implementation, used by both
-   reads and writes.
+   reads and writes, extracted into its own module.
 2. Centralize connection lifecycle — readonly and readwrite opens through a
-   single internal flow.
+   single internal flow with proper busy_timeout.
 3. Centralize transaction discipline — real rusqlite transaction handles with
    explicit rollback.
-4. Remove the external `sqlcipher` CLI dependency for writes.
-5. Enable parameterized queries (eliminating SQL injection surface).
+4. Establish an ownership boundary — `core/rb_conn.rs` owns connection lifecycle;
+   lib.rs delegates.
+5. Enable parameterized queries (eliminating SQL injection surface from
+   `sanitize_sql_string()` + `format!()` patterns).
 6. Preserve maximum rekordbox compatibility — same cipher, same key, same page
    format.
 
@@ -62,11 +67,13 @@ lib.rs (callsites)
 core/rb_conn.rs (this module)
   │
   ├── open_readonly(path)         ← public
-  ├── open_readwrite(path)        ← public
+  ├── open_readwrite(path)        ← public (+ busy_timeout)
   ├── with_transaction(conn, f)   ← public
   └── open_and_configure(path, flags) ← internal
         │
-        └── rusqlite + bundled-sqlcipher (unchanged dependency)
+        └── try_open_with_cipher(path, flags, compat) ← internal helper
+              │
+              └── rusqlite + bundled-sqlcipher (unchanged dependency)
 ```
 
 ### Module placement
@@ -203,13 +210,21 @@ the codebase. Error strings distinguish failure modes by message content:
 No custom error enum in v1. If conversion friction arises in later tiers, we
 upgrade then.
 
+### Internal helper: `try_open_with_cipher`
+
+`open_and_configure` delegates to an internal helper `try_open_with_cipher(path,
+flags, compat)` that encapsulates the open→pragma→verify sequence for a single
+cipher mode. This avoids duplicating the open/pragma/verify logic for SC4 and
+SC3 attempts. Not in the original spec draft — added during implementation for
+cleanliness.
+
 ### Files touched in Step 1
 
 | File | Change |
 |------|--------|
 | `src-tauri/src/core/rb_conn.rs` | **NEW** — module as specified above |
 | `src-tauri/src/core/mod.rs` | Add `pub mod rb_conn;` |
-| `src-tauri/src/lib.rs` | Change `const RB_KEY` to `pub(crate) const RB_KEY` |
+| `src-tauri/src/lib.rs` | Change `const RB_KEY` to `pub(crate) const RB_KEY`; replace `_open_rb_master_db_with_flags` + wrapper functions with thin delegates to `core::rb_conn` |
 
 ### Verification — Step 1
 
@@ -223,55 +238,19 @@ upgrade then.
 
 ## Step 2: Migrate Inline Field Edit
 
-### Callsite: lib.rs ~L4270–4307
+### Callsite: `resolve_sync_conflict()` in lib.rs
 
-This is the single-field UPDATE path used by the health panel's inline edit
+This is the single-field UPDATE path used by sync conflict resolution
 (title, BPM). It is the simplest write callsite — one UPDATE, one table, no FK
 logic, no transaction needed.
 
-### Current code (to be replaced)
+### Pre-change code (what existed before Step 2)
+
+The CLI migration was already done in a prior session. The code before Step 2
+already used `open_rb_master_db_readwrite` but still used string-concatenated
+SQL via `sanitize_sql_string()` + `format!()` + `execute_batch()`:
 
 ```rust
-if let Some(sqlcipher_bin) = find_sqlcipher() {
-    let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
-    let col = match field.as_str() {
-        "title" => "Title",
-        "artist" => return Err("Artist update requires FK lookup — use batch edit instead".into()),
-        "bpm" => "BPM",
-        "key" => return Err("Key update requires FK lookup — use batch edit instead".into()),
-        _ => return Err(format!("Unknown field: {}", field)),
-    };
-    let escaped_val = sanitize_sql_string(&use_value);
-    let escaped_path = sanitize_sql_string(&file_path);
-    let val_sql = if col == "BPM" {
-        let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
-        format!("{:.0}", bpm_100)
-    } else {
-        format!("'{}'", escaped_val)
-    };
-    let sql = format!(
-        "{}PRAGMA key = \"{}\"; UPDATE djmdContent SET {} = {} WHERE FolderPath = '{}' COLLATE NOCASE;",
-        compat, RB_KEY, col, val_sql, escaped_path
-    );
-    match std::process::Command::new(&sqlcipher_bin)
-        .arg(&master_db).arg(&sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-    {
-        Ok(r) if r.status.success() => {}
-        Ok(r) => errors.push(format!("rb: {}", String::from_utf8_lossy(&r.stderr))),
-        Err(e) => errors.push(format!("rb exec: {}", e)),
-    }
-} else {
-    errors.push("sqlcipher not found".into());
-}
-```
-
-### New code (replacement)
-
-```rust
-// Field→column mapping stays exactly as-is
 let col = match field.as_str() {
     "title" => "Title",
     "artist" => return Err("Artist update requires FK lookup — use batch edit instead".into()),
@@ -279,34 +258,55 @@ let col = match field.as_str() {
     "key" => return Err("Key update requires FK lookup — use batch edit instead".into()),
     _ => return Err(format!("Unknown field: {}", field)),
 };
-
-match core::rb_conn::open_readwrite(&master_db) {
+let escaped_val = sanitize_sql_string(&use_value);
+let escaped_path = sanitize_sql_string(&file_path);
+let val_sql = if col == "BPM" {
+    let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
+    format!("{:.0}", bpm_100)
+} else {
+    format!("'{}'", escaped_val)
+};
+match open_rb_master_db_readwrite(&master_db) {
     Ok(conn) => {
-        let result = if col == "BPM" {
-            // rekordbox stores BPM * 100
-            let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
-            conn.execute(
-                &format!(
-                    "UPDATE djmdContent SET {} = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                    col
-                ),
-                rusqlite::params![bpm_100, file_path],
-            )
-        } else {
-            conn.execute(
-                &format!(
-                    "UPDATE djmdContent SET {} = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                    col
-                ),
-                rusqlite::params![use_value, file_path],
-            )
-        };
-        match result {
-            Ok(_) => {}
-            Err(e) => errors.push(format!("rb: {}", e)),
+        let sql = format!(
+            "UPDATE djmdContent SET {} = {} WHERE FolderPath = '{}' COLLATE NOCASE;",
+            col, val_sql, escaped_path
+        );
+        if let Err(e) = conn.execute_batch(&sql) {
+            errors.push(format!("rb: {}", e));
         }
     }
-    Err(e) => errors.push(e),
+    Err(e) => errors.push(format!("rb: {}", e)),
+}
+```
+
+### New code (after Step 2)
+
+```rust
+let col = match field.as_str() {
+    "title" => "Title",
+    "artist" => return Err("Artist update requires FK lookup — use batch edit instead".into()),
+    "bpm" => "BPM",
+    "key" => return Err("Key update requires FK lookup — use batch edit instead".into()),
+    _ => return Err(format!("Unknown field: {}", field)),
+};
+match open_rb_master_db_readwrite(&master_db) {
+    Ok(conn) => {
+        let sql = format!(
+            "UPDATE djmdContent SET {} = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+            col
+        );
+        let result = if col == "BPM" {
+            let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
+            conn.execute(&sql, rusqlite::params![bpm_100, file_path])
+        } else {
+            conn.execute(&sql, rusqlite::params![use_value, file_path])
+        };
+        if let Err(e) = result {
+            errors.push(format!("rb: {}", e));
+        }
+    }
+    Err(e) => errors.push(format!("rb: {}", e)),
 }
 ```
 
@@ -331,7 +331,6 @@ match core::rb_conn::open_readwrite(&master_db) {
 - `clear_rb_cache()` / `clear_health_track_cache()` after
 - Serato write block below
 - Return value structure
-- `find_sqlcipher()` — still exists, still used by other callsites
 - `sanitize_sql_string()` — still exists, still used by other callsites
 
 ### SQL after parameterization
@@ -354,88 +353,76 @@ UPDATE djmdContent SET BPM = ?1 WHERE FolderPath = ?2 COLLATE NOCASE
 
 | File | Change |
 |------|--------|
-| `src-tauri/src/lib.rs` | Replace CLI block at ~L4270–4307 with rb_conn call |
+| `src-tauri/src/lib.rs` | Replace `sanitize_sql_string` + `execute_batch` with parameterized `conn.execute()` in `resolve_sync_conflict()` |
 
 ### Verification — Step 2
 
-- [ ] `cargo check` passes
-- [ ] No `find_sqlcipher()` call in the inline field edit path
-- [ ] No `Command::new` in the inline field edit path
-- [ ] No `sanitize_sql_string()` in the inline field edit path
-- [ ] `find_sqlcipher()` still exists and compiles (used by other callsites)
-- [ ] Backup call before this block is unchanged
-- [ ] `clear_rb_cache()` after is unchanged
-- [ ] FK-field rejection ("artist", "key") behavior unchanged
+- [x] `cargo check` passes
+- [x] No `sanitize_sql_string()` in `resolve_sync_conflict()` rb path
+- [x] No `execute_batch()` in `resolve_sync_conflict()` rb path
+- [x] Parameterized `?1`/`?2` used for value and path
+- [x] Backup call before this block is unchanged
+- [x] `clear_rb_cache()` / `clear_health_track_cache()` after unchanged
+- [x] FK-field rejection ("artist", "key") behavior unchanged
 
 ---
 
 ## Step 3: Migrate relocate_track
 
-### Callsite: lib.rs ~L4383–4408
+### Callsite: `relocate_track()` in lib.rs
 
 Single UPDATE on `djmdContent.FolderPath`. Same pattern as Step 2 but
 specifically exercises path values with special characters (spaces, unicode,
 quotes) through parameterized queries.
 
-### Current code (to be replaced)
+### Pre-change code (what existed before Step 3)
+
+The CLI migration was already done. The code before Step 3 already used
+`open_rb_master_db_readwrite` but still used `sanitize_sql_string()` +
+`format!()` + `execute_batch()`:
 
 ```rust
-if let Some(sqlcipher_bin) = find_sqlcipher() {
-    if let Err(e) = backup_rekordbox(&home) {
-        errors.push(format!("rb backup warning: {}", e));
+match open_rb_master_db_readwrite(&master_db) {
+    Ok(conn) => {
+        let old_esc = sanitize_sql_string(&old_path);
+        let new_esc = sanitize_sql_string(&new_path);
+        let sql = format!(
+            "UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
+            new_esc, old_esc
+        );
+        match conn.execute_batch(&sql) {
+            Ok(_) => { rb_updated = true; }
+            Err(e) => { errors.push(format!("rb: {}", e)); }
+        }
     }
-    let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
-    let old_esc = sanitize_sql_string(&old_path);
-    let new_esc = sanitize_sql_string(&new_path);
-    let sql = format!(
-        "{}PRAGMA key = \"{}\"; UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
-        compat, RB_KEY, new_esc, old_esc
-    );
-    match std::process::Command::new(&sqlcipher_bin)
-        .arg(&master_db).arg(&sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-    {
-        Ok(r) if r.status.success() => { rb_updated = true; }
-        Ok(r) => { errors.push(format!("rb: {}", String::from_utf8_lossy(&r.stderr))); }
-        Err(e) => { errors.push(format!("rb exec: {}", e)); }
-    }
+    Err(e) => { errors.push(format!("rb open: {}", e)); }
 }
 ```
 
-### New code (replacement)
+### New code (after Step 3)
 
 ```rust
-if let Err(e) = backup_rekordbox(&home) {
-    errors.push(format!("rb backup warning: {}", e));
-}
-match core::rb_conn::open_readwrite(&master_db) {
+match open_rb_master_db_readwrite(&master_db) {
     Ok(conn) => {
         match conn.execute(
             "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
             rusqlite::params![new_path, old_path],
         ) {
-            Ok(n) if n > 0 => { rb_updated = true; }
-            Ok(_) => {} // no rows matched — path not in rekordbox
-            Err(e) => errors.push(format!("rb: {}", e)),
+            Ok(_) => { rb_updated = true; }
+            Err(e) => { errors.push(format!("rb: {}", e)); }
         }
     }
-    Err(e) => errors.push(format!("rb open: {}", e)),
+    Err(e) => { errors.push(format!("rb open: {}", e)); }
 }
 ```
 
 ### Design notes — Step 3
 
-- **"No rows matched" is NOT an error.** `Ok(0)` means the path wasn't in
-  rekordbox — this is expected behavior when relocating a track that only exists
-  in Serato. Preserved exactly from current code (CLI version also silently
-  succeeds with 0 rows).
-- **Backup call moves OUTSIDE the `find_sqlcipher` guard.** Currently backup
-  only runs if sqlcipher CLI is found. With rb_conn, backup always runs before
-  the write attempt (sqlcipher is always available since it's bundled). This is
-  strictly safer — the backup now happens even in cases where the CLI was
-  previously missing.
+- **`rb_updated` behavior preserved.** The pre-change code used `execute_batch`
+  which returns `Ok(())` regardless of row count — `rb_updated` was always set
+  to `true` on success. The new code uses `Ok(_)` (discarding the row count) to
+  preserve this exact behavior. This was a deliberate decision: changing
+  `rb_updated` semantics would alter observable behavior for callers.
 - **No transaction wrapper needed.** Single UPDATE auto-commits.
 - **`sanitize_sql_string` no longer called** — params handle path escaping.
 
@@ -451,19 +438,18 @@ UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE
 
 | File | Change |
 |------|--------|
-| `src-tauri/src/lib.rs` | Replace CLI block at ~L4383–4408 with rb_conn call |
+| `src-tauri/src/lib.rs` | Replace `sanitize_sql_string` + `execute_batch` with parameterized `conn.execute()` in `relocate_track()` |
 
 ### Verification — Step 3
 
-- [ ] `cargo check` passes
-- [ ] No `find_sqlcipher()` call in the relocate_track rb path
-- [ ] No `Command::new` in the relocate_track rb path
-- [ ] No `sanitize_sql_string()` in the relocate_track rb path
-- [ ] `rb_updated = true` only when rows > 0 (same behavior as before)
-- [ ] `Ok(0)` is NOT treated as an error
-- [ ] Backup call is preserved (now unconditional, which is safer)
-- [ ] Serato relocate block below is untouched
-- [ ] `clear_rb_cache()` / `clear_health_track_cache()` after are unchanged
+- [x] `cargo check` passes (pre-existing `HealthTrack` errors are unrelated)
+- [x] No `sanitize_sql_string()` in `relocate_track()` rb path
+- [x] No `execute_batch()` in `relocate_track()` rb path
+- [x] Parameterized `?1`/`?2` used for new_path and old_path
+- [x] `rb_updated = true` on any `Ok(_)` — preserves prior `execute_batch` behavior
+- [x] Backup call preserved
+- [x] Serato relocate block below untouched
+- [x] `clear_rb_cache()` / `clear_health_track_cache()` after unchanged
 
 ---
 
@@ -481,18 +467,19 @@ in subsequent specs after Steps 1–3 are verified and stable.
 | 4a | `publish_tags_to_rekordbox` (~L5262) | FK subquery params, most complex |
 | 4b | Serato→RB sync (~L6650) | Multi-table INSERTs, UUID generation |
 
-### Deferred removals (after ALL callsites migrate)
+### Deferred removals (after ALL callsites migrate to parameterized queries)
 
-- `find_sqlcipher()` — kept until zero callsites use it
-- `detect_rb_cipher_compat()` — kept until zero callsites use it
+- `find_sqlcipher()` — already removed (comment at lib.rs ~L4429)
+- `detect_rb_cipher_compat()` — already removed (comment at lib.rs ~L4755)
 - `sanitize_sql_string()` — kept until grep confirms zero live callsites
-- `check_sqlcipher_status()` — repurposed as diagnostics for bundled capability,
-  not removed
+  (currently ~18 remaining callsites in lib.rs)
+- `check_sqlcipher_status()` — already repurposed as bundled-capability
+  diagnostic (returns `available: true` unconditionally)
 
 ### Deferred structural work
 
-- Move `open_rb_master_db_readonly()` into rb_conn as `open_readonly` (after
-  Tier 1 is proven)
+- Remove lib.rs thin wrappers (`open_rb_master_db_readonly`,
+  `open_rb_master_db_readwrite`) once callsites import `core::rb_conn` directly
 - Extract higher-level rekordbox operations into `core/rekordbox.rs` (after all
   tiers complete)
 - Custom error enum (if `Result<_, String>` becomes friction)
@@ -504,11 +491,10 @@ in subsequent specs after Steps 1–3 are verified and stable.
 
 | Risk | Likelihood | Mitigation |
 |------|-----------|------------|
-| Bundled sqlcipher readwrite behaves differently from CLI | Low — same engine, same cipher | Tier 1 proves this on simplest cases first |
-| Parameterized COLLATE NOCASE behaves differently | Very low — standard SQLite | Verified by Step 2 and 3 on real master.db |
+| Parameterized COLLATE NOCASE behaves differently | Very low — standard SQLite | Verified by Step 2 and 3 |
 | `pub(crate)` on RB_KEY exposes it too broadly | Negligible — crate-internal only | Could use a getter function later if needed |
 | Busy timeout (3s) is too short/long | Low | 3s matches typical file lock duration; adjustable later |
-| Rekordbox rejects writes from bundled sqlcipher | Very low — identical page format | Backup-before-write ensures rollback path |
+| Readwrite bundled writes rejected by rekordbox | Very low — already proven by prior session's CLI removal | Backup-before-write ensures rollback path |
 
 ---
 

@@ -89,7 +89,12 @@ export default function SyncPanel() {
     unlistenRef.current = null;
     setStage("scanning"); setErrMsg(null);
     try {
-      const data = await invoke<SyncPreview>("cross_library_sync_preview");
+      // Race the scan against a 30-second timeout to prevent stuck UI
+      const scanPromise = invoke<SyncPreview>("cross_library_sync_preview");
+      const timeoutPromise = new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error("Scan timed out — try again or check if both libraries are accessible")), 30000)
+      );
+      const data = await Promise.race([scanPromise, timeoutPromise]);
       setPreview(data);
       // Auto-select first non-empty tab
       if (data.to_add_to_rekordbox.length > 0) setTab("to_rb");
@@ -97,7 +102,7 @@ export default function SyncPanel() {
       else if (data.playlist_diffs.length > 0) setTab("playlists");
       setStage("preview");
     } catch (e: unknown) {
-      setErrMsg(String(e));
+      setErrMsg(e instanceof Error ? e.message : String(e));
       setStage("pick");
     }
   }

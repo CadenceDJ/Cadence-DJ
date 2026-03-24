@@ -46,17 +46,18 @@
 - **Add:** New table schemas from beta spec
 
 ### Step 4: Chromaprint fingerprint generation → `core/fingerprint.rs`
-- **Why:** Required for audio identification when tags are empty/wrong
-- **New crate:** `rusty-chromaprint` (pure Rust) or FFI to `fpcalc`
+- **Status:** Module exists, compiles, rusty-chromaprint crate added
 - **Reuses:** symphonia PCM decoding from `core/waveform.rs`
+- **Gate:** Module is architecturally ready. Do NOT build Tauri commands or UI wiring until the main Cadence build proves the correct safety behavior for fingerprint → enrichment flow.
 
-### Step 5: AcoustID lookup → `core/acoustid.rs`
-- **Why:** Maps fingerprint → MusicBrainz recording → canonical metadata
-- **Uses:** `reqwest` (already in Cargo.toml)
-
-### Step 6: Enrichment pipeline + derivative detection → `core/enrichment.rs`
-- **Why:** DJ edits/remixes must not be renamed to originals
-- **Critical behavioral rule** from beta spec Section 3
+### Steps 5–6: AcoustID lookup + Enrichment pipeline — GATED
+- **Gate:** Do NOT implement until the main Cadence build establishes the proven-safe approach for:
+  - AcoustID lookup flow and error handling
+  - derivative detection rules and confidence gates
+  - candidate-reference vs rename-truth behavior
+  - per-target apply (file tags, rb DB, sr DB) safety
+- **Why the gate:** Alpha should learn from the main build's safety decisions, not fork into a separate product path. Architecture stays ready, product behavior waits for proof.
+- **What Alpha CAN do now:** Define interfaces/contracts, ensure core/db.rs schema supports it, keep module structure clean
 
 ### Step 7: Remove Python
 - **Why:** Dead code, Rust replacement complete

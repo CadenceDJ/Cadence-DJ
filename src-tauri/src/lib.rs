@@ -31,6 +31,14 @@ use core::utils::{
     location_label, percent_encode_path, timestamp_slug,
 };
 
+// Re-export config and path functions from the new module
+use core::config::{
+    home_dir, validate_file_path, validate_crate_name,
+    PathConfig, load_path_config, save_path_config,
+    get_cached_path_config, invalidate_path_config_cache,
+    rb_dir, serato_dir,
+};
+
 // Re-export Serato parsing functions from the new module
 use core::serato::{
     TopTrack, decode_utf16be, encode_utf16be,
@@ -43,124 +51,29 @@ use core::serato::{
 //  PATH CONFIG — configurable library paths with defaults
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
-struct PathConfig {
-    #[serde(default)]
-    rekordbox_dir: Option<String>,  // overrides ~/Library/Pioneer/rekordbox
-    #[serde(default)]
-    serato_dir: Option<String>,     // overrides ~/Music/_Serato_
-}
+// PathConfig has been extracted to core::config module.
 
-fn home_dir() -> String {
-    std::env::var("HOME").unwrap_or_else(|_| {
-        eprintln!("[warn] HOME env var not set, falling back to /tmp");
-        "/tmp".to_string()
-    })
-}
+// home_dir has been extracted to core::config module.
 
-/// Validate that a file path is within allowed directories.
-/// Returns Ok(()) if the path is allowed, Err with message otherwise.
-fn validate_file_path(file_path: &str) -> Result<(), String> {
-    let home = home_dir();
-    let allowed_prefixes: Vec<String> = vec![
-        format!("{}/Music", home),
-        format!("{}/Downloads", home),
-        format!("{}/Desktop", home),
-        format!("{}/Documents", home),
-        format!("{}/Library/Pioneer", home),
-        format!("{}/Library/Serato", home),
-        format!("{}/Library/Application Support/Cadence", home),
-        "/Volumes".to_string(),
-    ];
-    let path = std::path::Path::new(file_path);
-    let canonical = path.canonicalize()
-        .map_err(|e| format!("Cannot resolve path '{}': {}", file_path, e))?;
-    for prefix in &allowed_prefixes {
-        if let Ok(canonical_prefix) = std::path::Path::new(prefix).canonicalize() {
-            if canonical.starts_with(&canonical_prefix) {
-                return Ok(());
-            }
-        } else {
-            // Prefix dir doesn't exist — skip rather than raw string fallback
-            continue;
-        }
-    }
-    Err(format!("Path '{}' is outside allowed directories", file_path))
-}
+// validate_file_path has been extracted to core::config module.
 
-/// Validate a Serato crate name to prevent path traversal.
-/// Rejects names containing `/`, `\`, `..`, or null bytes.
-fn validate_crate_name(name: &str) -> bool {
-    !name.is_empty()
-        && !name.contains('/')
-        && !name.contains('\\')
-        && !name.contains("..")
-        && !name.contains('\0')
-}
+// validate_crate_name has been extracted to core::config module.
 
-fn config_path() -> std::path::PathBuf {
-    let home = home_dir();
-    let dir = std::path::PathBuf::from(format!("{}/Library/Application Support/Cadence", home));
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join("config.json")
-}
+// config_path has been extracted to core::config module.
 
-fn load_path_config() -> PathConfig {
-    let path = config_path();
-    match std::fs::read_to_string(&path) {
-        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
-        Err(_) => PathConfig::default(),
-    }
-}
+// load_path_config has been extracted to core::config module.
 
-fn save_path_config(config: &PathConfig) -> Result<(), String> {
-    let path = config_path();
-    let json = serde_json::to_string_pretty(config)
-        .map_err(|e| format!("Failed to serialize config: {e}"))?;
-    let tmp = format!("{}.tmp", path.display());
-    std::fs::write(&tmp, &json).map_err(|e| format!("Failed to write config: {e}"))?;
-    std::fs::rename(&tmp, &path).map_err(|e| format!("Failed to save config: {e}"))?;
-    Ok(())
-}
+// save_path_config has been extracted to core::config module.
 
-static PATH_CONFIG_CACHE: Mutex<Option<PathConfig>> = Mutex::new(None);
+// PATH_CONFIG_CACHE has been extracted to core::config module.
 
-fn get_cached_path_config() -> PathConfig {
-    // Cache only — recovery from poisoned mutex is acceptable here
-    let guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(config) = guard.as_ref() {
-        return config.clone();
-    }
-    drop(guard);
-    let config = load_path_config();
-    let mut guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| {
-        eprintln!("[warn] PATH_CONFIG_CACHE poisoned, recovering");
-        e.into_inner()
-    });
-    *guard = Some(config.clone());
-    drop(guard);
-    config
-}
+// get_cached_path_config has been extracted to core::config module.
 
-fn invalidate_path_config_cache() {
-    let mut guard = PATH_CONFIG_CACHE.lock().unwrap_or_else(|e| {
-        eprintln!("[warn] PATH_CONFIG_CACHE poisoned, recovering");
-        e.into_inner()
-    });
-    *guard = None;
-}
+// invalidate_path_config_cache has been extracted to core::config module.
 
-/// Get the rekordbox directory path (custom or default).
-fn rb_dir(home: &str) -> String {
-    let config = get_cached_path_config();
-    config.rekordbox_dir.unwrap_or_else(|| format!("{}/Library/Pioneer/rekordbox", home))
-}
+// rb_dir has been extracted to core::config module.
 
-/// Get the Serato directory path (custom or default).
-fn serato_dir(home: &str) -> String {
-    let config = get_cached_path_config();
-    config.serato_dir.unwrap_or_else(|| format!("{}/Music/_Serato_", home))
-}
+// serato_dir has been extracted to core::config module.
 
 #[tauri::command]
 fn get_library_paths() -> HashMap<String, String> {

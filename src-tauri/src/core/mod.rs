@@ -1,3 +1,4 @@
-pub mod waveform;
-pub mod utils;
+pub mod config;
 pub mod serato;
+pub mod utils;
+pub mod waveform;

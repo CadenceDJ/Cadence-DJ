@@ -31,6 +31,12 @@ use core::utils::{
     location_label, percent_encode_path, timestamp_slug,
 };
 
+// Re-export backup functions from the new module
+use core::backup::{
+    copy_dir_recursive, prune_backups, dir_size,
+    backup_serato, backup_rekordbox, backup_cadence_snapshot,
+};
+
 // Re-export config and path functions from the new module
 use core::config::{
     home_dir, validate_file_path, validate_crate_name,
@@ -3850,36 +3856,7 @@ fn focus_main_window(app: tauri::AppHandle) {
 
 // timestamp_slug has been extracted to core::utils module.
 
-fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> Result<(), String> {
-    std::fs::create_dir_all(dst).map_err(|e| format!("mkdir {}: {}", dst.display(), e))?;
-    let entries =
-        std::fs::read_dir(src).map_err(|e| format!("readdir {}: {}", src.display(), e))?;
-    for entry in entries.flatten() {
-        let ft = match entry.file_type() {
-            Ok(ft) => ft,
-            Err(_) => match std::fs::metadata(entry.path()) {
-                Ok(m) => m.file_type(),
-                Err(_) => continue,
-            },
-        };
-        // Skip symlinks to prevent traversal attacks
-        if ft.is_symlink() { continue; }
-        let dest = dst.join(entry.file_name());
-        if ft.is_dir() {
-            copy_dir_recursive(&entry.path(), &dest)?;
-        } else {
-            std::fs::copy(entry.path(), &dest).map_err(|e| {
-                format!(
-                    "copy {} → {}: {}",
-                    entry.path().display(),
-                    dest.display(),
-                    e
-                )
-            })?;
-        }
-    }
-    Ok(())
-}
+// copy_dir_recursive has been extracted to core::backup module.
 
 /// Restore Serato files from a previous backup directory
 #[tauri::command]
@@ -3936,118 +3913,13 @@ fn restore_serato_backup(backup_dir: String, entitlements: State<'_, Entitlement
     }))
 }
 
-/// Prune old timestamped backups, keeping the `keep` most recent.
-/// `prefix` matches directory/file names that start with it (e.g. "serato-", "rekordbox-", "cadence-backup-").
-fn prune_backups(backup_root: &str, prefix: &str, keep: usize) {
-    let dir = std::path::Path::new(backup_root);
-    if !dir.exists() {
-        return;
-    }
-    let items = match std::fs::read_dir(dir) {
-        Ok(r) => r,
-        Err(_) => return,
-    };
-    let mut matches: Vec<(String, std::path::PathBuf)> = Vec::new();
-    for entry in items.flatten() {
-        let name = entry.file_name().to_string_lossy().to_string();
-        if name.starts_with(prefix) {
-            matches.push((name, entry.path()));
-        }
-    }
-    // Sort by name descending — timestamp in the name ensures lexicographic = chronological
-    matches.sort_by(|a, b| b.0.cmp(&a.0));
-    // Remove everything past the keep threshold
-    for (_name, path) in matches.into_iter().skip(keep) {
-        if path.is_dir() {
-            let _ = std::fs::remove_dir_all(&path);
-        } else {
-            let _ = std::fs::remove_file(&path);
-        }
-    }
-}
+// prune_backups has been extracted to core::backup module.
 
-/// Back up Serato files into ~/Music/Cadence/Backups/serato-<ts>/
-fn backup_serato(home: &str) -> Result<String, String> {
-    let ts = timestamp_slug();
-    let backup_root = format!("{}/Music/Cadence/Backups", home);
-    let backup_dir = format!("{}/serato-{}", backup_root, ts);
-    std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
+// backup_serato has been extracted to core::backup module.
 
-    let serato_root = serato_dir(&home);
-    // database V2
-    let db_src = format!("{}/database V2", serato_root);
-    if std::path::Path::new(&db_src).exists() {
-        std::fs::copy(&db_src, format!("{}/database V2", backup_dir))
-            .map_err(|e| format!("copy database V2: {}", e))?;
-    }
-    // neworder.pref
-    let no_src = format!("{}/neworder.pref", serato_root);
-    if std::path::Path::new(&no_src).exists() {
-        std::fs::copy(&no_src, format!("{}/neworder.pref", backup_dir))
-            .map_err(|e| format!("copy neworder.pref: {}", e))?;
-    }
-    // Subcrates/
-    let sc_src = format!("{}/Subcrates", serato_root);
-    if std::path::Path::new(&sc_src).exists() {
-        copy_dir_recursive(
-            std::path::Path::new(&sc_src),
-            std::path::Path::new(&format!("{}/Subcrates", backup_dir)),
-        )?;
-    }
-    // Auto-prune: keep 10 most recent serato backups
-    prune_backups(&backup_root, "serato-", 10);
-    Ok(backup_dir)
-}
+// backup_rekordbox has been extracted to core::backup module.
 
-/// Back up Rekordbox files into ~/Music/Cadence/Backups/rekordbox-<ts>/
-fn backup_rekordbox(home: &str) -> Result<String, String> {
-    let ts = timestamp_slug();
-    let backup_root = format!("{}/Music/Cadence/Backups", home);
-    let backup_dir = format!("{}/rekordbox-{}", backup_root, ts);
-    std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
-
-    let rb_root = rb_dir(&home);
-    for fname in &["master.db", "networkAnalyze6.db"] {
-        let src = format!("{}/{}", rb_root, fname);
-        if std::path::Path::new(&src).exists() {
-            std::fs::copy(&src, format!("{}/{}", backup_dir, fname))
-                .map_err(|e| format!("copy {}: {}", fname, e))?;
-        }
-    }
-    // Auto-prune: keep 10 most recent rekordbox backups
-    prune_backups(&backup_root, "rekordbox-", 10);
-    Ok(backup_dir)
-}
-
-/// Write a Cadence state snapshot JSON
-fn backup_cadence_snapshot(
-    home: &str,
-    context: &str,
-    affected_paths: &[String],
-) -> Result<String, String> {
-    let ts = timestamp_slug();
-    let backup_dir = format!("{}/Music/Cadence/Backups", home);
-    std::fs::create_dir_all(&backup_dir).map_err(|e| format!("mkdir: {}", e))?;
-
-    let snapshot_path = format!("{}/cadence-backup-{}.json", backup_dir, ts);
-    let snapshot = serde_json::json!({
-        "timestamp": chrono::Local::now().to_rfc3339(),
-        "version": env!("CARGO_PKG_VERSION"),
-        "context": context,
-        "affected_tracks": affected_paths,
-        "serato_db": format!("{}/database V2", serato_dir(&home)),
-        "rekordbox_db": format!("{}/master.db", rb_dir(&home)),
-        "rekordbox_analyze": format!("{}/networkAnalyze6.db", rb_dir(&home)),
-    });
-    std::fs::write(
-        &snapshot_path,
-        serde_json::to_string_pretty(&snapshot).unwrap_or_default(),
-    )
-    .map_err(|e| format!("write snapshot: {}", e))?;
-    // Auto-prune: keep 10 most recent cadence snapshot backups
-    prune_backups(&backup_dir, "cadence-backup-", 10);
-    Ok(snapshot_path)
-}
+// backup_cadence_snapshot has been extracted to core::backup module.
 
 // ─────────────────────────────────────────────────────────────
 //  BACKUP MANAGEMENT — list, inspect, restore, delete
@@ -4064,17 +3936,7 @@ struct BackupEntry {
     detail: Option<String>, // context from snapshot JSON
 }
 
-fn dir_size(path: &std::path::Path) -> u64 {
-    walkdir::WalkDir::new(path)
-        .max_depth(5)
-        .follow_links(false)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_type().is_file())
-        .filter_map(|e| e.metadata().ok())
-        .map(|m| m.len())
-        .sum()
-}
+// dir_size has been extracted to core::backup module.
 
 #[tauri::command]
 fn list_backups() -> Vec<BackupEntry> {

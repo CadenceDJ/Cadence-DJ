@@ -499,12 +499,70 @@ Cadence must recover missing metadata even when title, artist, or album tags are
 - Score by field agreement across providers
 - High confidence if 3+ providers agree
 
+**Tier 1.5 — Title cleaning (always runs first):**
+
+Title cleaning removes junk only — never meaningful musical identity.
+
+**Strip (junk):**
+- Numbering prefixes: `/^\d{1,3}[\.\-\s]+/`, `/^[A-Z]\d[\.\-\s]+/` (vinyl side markers like "A1 ")
+- Leading/trailing dashes, dots, underscores used as separators
+- Filename noise: file extensions in title, encoding artifacts, `_` → space
+- Collapse whitespace, trim
+
+**Normalize (safe transforms):**
+- Casing: all-caps or all-lower → Title Case; preserve mixed-case
+- If stripping leaves < 2 chars, treat title as empty → force Tier 2
+
+**NEVER strip — protected version markers (case-insensitive match):**
+- `edit`, `remix`, `rework`, `mashup`, `bootleg`, `VIP`
+- `intro`, `outro`, `intro edit`, `outro edit`
+- `extended mix`, `extended`, `club mix`, `radio edit`
+- `instrumental`, `acapella`, `a cappella`
+- `re-drum`, `redrum`, `flip`, `rework`
+- `dub`, `dub mix`, `original mix`
+- Parenthesized or bracketed variants: `(DJ Edit)`, `[Club Mix]`, `- Remix`, etc.
+- Any `feat.` / `ft.` / `featuring` artist credits
+
+**Examples:**
+```
+"03 - strobe dj edit"           → "Strobe DJ Edit"         (strip number, preserve "DJ Edit")
+"A1 Blue Monday (Re-Drum)"     → "Blue Monday (Re-Drum)"  (strip vinyl marker, preserve version)
+"01_midnight_city_extended"     → "Midnight City Extended"  (strip number, underscores → spaces)
+"Track 1"                       → "" → force Tier 2        (nothing meaningful remains)
+"04 - Opus (Club Mix)"         → "Opus (Club Mix)"         (strip number, preserve mix type)
+"STROBE (INTRO EDIT)"          → "Strobe (Intro Edit)"     (normalize caps, preserve version)
+```
+
 **Tier 2 — Tags empty/wrong (new capability needed):**
 - Generate audio fingerprint via chromaprint
 - Look up AcoustID → get MusicBrainz recording ID
 - Use MBID to get canonical title + artist
 - Then fall through to Tier 1 search with recovered title + artist
 - Lower initial confidence; boosted if multiple providers confirm
+
+**DJ Derivative Version Rule (CRITICAL — applies to all tiers):**
+
+Edits, remixes, mashups, bootlegs, re-drums, VIPs, intros/outros, extended mixes, club mixes, radio edits, instrumentals, acapellas, flips, reworks, dubs, and all other DJ-specific versions are **distinct track identities** — they are NOT the original song.
+
+**Detection signals that a file is a derivative version:**
+- Duration mismatch vs fingerprint match (>15% or >30s difference)
+- Local title/filename contains a protected version marker (see Tier 1.5 list)
+- Fingerprint confidence is partial (matches a segment but not the full track)
+- Artist credit differs from the fingerprint match's artist
+
+**When fingerprint/store match identifies only the likely original or sampled track:**
+1. **Never rename the file to the original** — the local file is not that track
+2. **Preserve the cleaned local version title** — title cleaning output is the primary identity
+3. **Show "Possible original/reference: [title] by [artist]"** as a separate informational field — clearly labeled, not a rename suggestion
+4. **Lower confidence score** — derivative matches cap at 40% confidence regardless of fingerprint quality
+5. **Require explicit user review** — no auto-apply, no batch-apply for derivative-flagged tracks
+6. **Artist field from fingerprint is reference only** — the edit's artist may differ from the original's artist
+
+**When file is basically unnamed AND no confident exact-version identification exists:**
+1. Use cleaned local title if anything meaningful remains after Tier 1.5 cleaning
+2. Otherwise mark as **"Unresolved — needs review"** with any reference matches shown as informational
+3. **Never force-rename to the sampled or original song** — "Unknown" is better than wrong
+4. User can manually accept a reference match if they recognize it — but Cadence never assumes
 
 **Tier 3 — Batch enrichment (new capability needed):**
 - Scan library for tracks flagged by Health (missing tags)
@@ -533,7 +591,9 @@ Cadence must recover missing metadata even when title, artist, or album tags are
 5. **Undo mindset** — backup audio file tags before writing (lofty can read-then-write)
 6. **Persist suggestions separately from applied changes** — user can review suggestions later without re-querying
 7. **Rate limit awareness** — don't hammer APIs; queue and throttle batch enrichment
-8. **Publishing enriched metadata to source DBs is safety-critical:**
+8. **Never misidentify derivatives as originals** — DJ libraries contain edits, remixes, mashups, bootlegs, re-drums, VIPs, intros/outros, extended mixes, club mixes, radio edits, instrumentals, acapellas, flips, reworks, and dubs. These are all DISTINCT track identities. Fingerprint/store matches against the original must be shown as "possible original/reference" not "identified as". Derivative matches cap at 40% confidence. Never force-rename. This is the highest-trust rule in the enrichment pipeline — getting this wrong means Cadence doesn't understand DJ music.
+9. **Title cleaning preserves musical identity** — strip numbering junk but never strip version markers (edit, remix, bootleg, VIP, intro/outro, extended mix, club mix, radio edit, instrumental, acapella, re-drum, flip, rework, dub, mashup, or any parenthesized/bracketed variant). "Strobe (DJ Edit)" stays as-is after cleaning; only "03 - " prefix is removed.
+10. **Publishing enriched metadata to source DBs is safety-critical:**
    - Preview-first: show exactly what will change in rb DB / Serato DB / audio file before any write
    - Explicit apply: user must confirm each target (file tags, rb DB, sr DB) individually
    - Source-aware: show which database(s) will be modified and what the current value is in each

@@ -39,6 +39,13 @@ use core::config::{
     rb_dir, serato_dir,
 };
 
+// Re-export rekordbox types and parsing functions from the new module
+use core::rekordbox::{
+    RbXmlTrack, RbXmlPlaylistNode, RbXmlResult,
+    decode_rb_location, xml_attr, xml_unescape,
+    find_rekordbox_xml, count_rekordbox_tracks, parse_rekordbox_xml,
+};
+
 // Re-export Serato parsing functions from the new module
 use core::serato::{
     TopTrack, decode_utf16be, encode_utf16be,
@@ -423,16 +430,7 @@ struct DetectedLibrary {
     track_count: usize,
 }
 
-fn count_rekordbox_tracks(rb_dir: &str) -> usize {
-    let db_path = format!("{}/networkAnalyze6.db", rb_dir);
-    rusqlite::Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .and_then(|conn| {
-            conn.query_row("SELECT COUNT(*) FROM manage_tbl", [], |row| {
-                row.get::<_, usize>(0)
-            })
-        })
-        .unwrap_or(0)
-}
+// count_rekordbox_tracks has been extracted to core::rekordbox module.
 
 // count_serato_tracks has been extracted to core::serato module.
 
@@ -440,65 +438,13 @@ fn count_rekordbox_tracks(rb_dir: &str) -> usize {
 //  REKORDBOX XML PARSER  (master.db is encrypted; use XML export)
 // ─────────────────────────────────────────────────────────────
 
-/// A single track parsed from the Rekordbox XML export.
-#[derive(Clone, Default)]
-struct RbXmlTrack {
-    track_id: String,
-    name: String,
-    artist: String,
-    album: String,
-    genre: String,
-    bpm: String,
-    tonality: String, // key
-    bitrate: i64,
-    sample_rate: i64,
-    total_time: i64, // seconds
-    play_count: u32,
-    rating: u32,
-    date_added: String,
-    #[allow(dead_code)]
-    location: String,  // file:// URL
-    file_path: String, // decoded local path
-    label: String,
-    remixer: String,
-    year: String,
-    comment: String,
-    #[allow(dead_code)]
-    kind: String, // e.g. "AIFF File"
-    size: i64,    // bytes
-    /// Path to ANLZ files directory (from djmdContent.AnalysisDataPath)
-    analysis_path: String,
-}
+// RbXmlTrack has been extracted to core::rekordbox module.
 
-/// Playlist node from Rekordbox XML.
-#[derive(Clone)]
-struct RbXmlPlaylistNode {
-    db_id: Option<String>, // DB playlist ID (sqlcipher only), None for XML source
-    name: String,
-    node_type: u8, // 0 = folder, 1 = playlist
-    parent_id: Option<String>,
-    track_keys: Vec<String>,
-}
+// RbXmlPlaylistNode has been extracted to core::rekordbox module.
 
-/// Full parsed result from Rekordbox XML.
-#[derive(Clone)]
-struct RbXmlResult {
-    tracks: Vec<RbXmlTrack>,
-    playlists: Vec<RbXmlPlaylistNode>,
-}
+// RbXmlResult has been extracted to core::rekordbox module.
 
-/// Find the Rekordbox XML export file in known locations.
-fn find_rekordbox_xml(home: &str) -> Option<String> {
-    let candidates = [
-        format!("{}/Music/Cadence/rekordbox_collection.xml", home),
-        format!("{}/Documents/rekordbox export.xml", home),
-        format!("{}/Downloads/rekordbox collection.xml", home),
-        format!("{}/Music/rekordbox/rekordbox.xml", home),
-    ];
-    candidates
-        .into_iter()
-        .find(|p| std::path::Path::new(p).exists())
-}
+// find_rekordbox_xml has been extracted to core::rekordbox module.
 
 // ─────────────────────────────────────────────────────────────
 //  REKORDBOX DATA CACHE — sqlcipher first, XML fallback
@@ -744,213 +690,13 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
     }
 }
 
-/// Decode a `file://localhost/...` URL to a local path.
-fn decode_rb_location(loc: &str) -> String {
-    let stripped = loc.strip_prefix("file://localhost").unwrap_or(loc);
-    // Percent-decode into raw bytes, then convert to UTF-8
-    let src = stripped.as_bytes();
-    let mut buf: Vec<u8> = Vec::with_capacity(src.len());
-    let mut i = 0;
-    while i < src.len() {
-        if src[i] == b'%' && i + 2 < src.len() {
-            if let Some(hex) = stripped.get(i + 1..i + 3) {
-                if let Ok(val) = u8::from_str_radix(hex, 16) {
-                    buf.push(val);
-                    i += 3;
-                    continue;
-                }
-            }
-        }
-        buf.push(src[i]);
-        i += 1;
-    }
-    String::from_utf8(buf).unwrap_or_else(|e| {
-        eprintln!("[warn] non-UTF-8 path in rekordbox location: {:?}", loc);
-        String::from_utf8_lossy(e.as_bytes()).into_owned()
-    })
-}
+// decode_rb_location has been extracted to core::rekordbox module.
 
-/// Extract an XML attribute value: `key="value"` → `value`
-fn xml_attr<'a>(tag: &'a str, attr_name: &str) -> &'a str {
-    let needle = format!("{}=\"", attr_name);
-    if let Some(start) = tag.find(&needle) {
-        let val_start = start + needle.len();
-        if let Some(end) = tag[val_start..].find('"') {
-            return &tag[val_start..val_start + end];
-        }
-    }
-    ""
-}
+// xml_attr has been extracted to core::rekordbox module.
 
-/// Unescape basic XML entities (&amp; &lt; &gt; &quot; &apos;)
-fn xml_unescape(s: &str) -> String {
-    s.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-}
+// xml_unescape has been extracted to core::rekordbox module.
 
-/// Parse the Rekordbox XML export file.
-fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
-    let content = match std::fs::read_to_string(path) {
-        Ok(c) => c,
-        Err(_) => {
-            return RbXmlResult {
-                tracks: vec![],
-                playlists: vec![],
-            }
-        }
-    };
-
-    let mut tracks: Vec<RbXmlTrack> = Vec::new();
-    let mut playlists: Vec<RbXmlPlaylistNode> = Vec::new();
-
-    // ── Parse <TRACK ...> elements in <COLLECTION> ──
-    // Each TRACK is a single tag (may be self-closing or have children, but attrs are on the opening tag)
-    let mut pos = 0;
-    while let Some(idx) = content[pos..].find("<TRACK ") {
-        let abs = pos + idx;
-        // Find end of opening tag (could be > or />)
-        let tag_end = content[abs..]
-            .find('>')
-            .map(|e| abs + e)
-            .unwrap_or(content.len());
-        let tag = &content[abs..=tag_end];
-
-        // Only parse tracks inside COLLECTION (they have TrackID)
-        let track_id = xml_attr(tag, "TrackID");
-        if !track_id.is_empty() {
-            let location = xml_unescape(xml_attr(tag, "Location"));
-            let file_path = decode_rb_location(&location);
-            if validate_file_path(&file_path).is_err() {
-                continue; // Skip tracks with invalid/malicious paths
-            }
-            let total_time: i64 = xml_attr(tag, "TotalTime").parse().unwrap_or(0);
-            let bitrate: i64 = xml_attr(tag, "BitRate").parse().unwrap_or(0);
-            let sample_rate: i64 = xml_attr(tag, "SampleRate").parse().unwrap_or(0);
-            let play_count: u32 = xml_attr(tag, "PlayCount").parse().unwrap_or(0);
-            let rating: u32 = xml_attr(tag, "Rating").parse().unwrap_or(0);
-            let size: i64 = xml_attr(tag, "Size").parse().unwrap_or(0);
-
-            tracks.push(RbXmlTrack {
-                track_id: track_id.to_string(),
-                name: xml_unescape(xml_attr(tag, "Name")),
-                artist: xml_unescape(xml_attr(tag, "Artist")),
-                album: xml_unescape(xml_attr(tag, "Album")),
-                genre: xml_unescape(xml_attr(tag, "Genre")),
-                bpm: xml_attr(tag, "AverageBpm").to_string(),
-                tonality: xml_attr(tag, "Tonality").to_string(),
-                bitrate,
-                sample_rate,
-                total_time,
-                play_count,
-                rating,
-                date_added: xml_attr(tag, "DateAdded").to_string(),
-                location,
-                file_path,
-                label: xml_unescape(xml_attr(tag, "Label")),
-                remixer: xml_unescape(xml_attr(tag, "Remixer")),
-                year: xml_attr(tag, "Year").to_string(),
-                comment: xml_unescape(xml_attr(tag, "Comments")),
-                kind: xml_attr(tag, "Kind").to_string(),
-                size,
-                analysis_path: String::new(), // XML source has no ANLZ path
-            });
-        }
-        pos = tag_end + 1;
-    }
-
-    // ── Parse <NODE ...> elements in <PLAYLISTS> ──
-    // We use a simple depth-tracking approach with a parent stack
-    let playlists_start = content.find("<PLAYLISTS>").unwrap_or(content.len());
-    let playlists_end = content.find("</PLAYLISTS>").unwrap_or(content.len());
-    if playlists_start < playlists_end {
-        let pl_section = &content[playlists_start..playlists_end];
-        let mut parent_stack: Vec<String> = Vec::new(); // stack of node IDs
-        let mut node_counter: usize = 0;
-
-        let mut ppos = 0;
-        while ppos < pl_section.len() {
-            // Check for closing NODE tag
-            if pl_section[ppos..].starts_with("</NODE>") {
-                parent_stack.pop();
-                ppos += 7;
-                continue;
-            }
-            // Check for opening NODE tag
-            if pl_section[ppos..].starts_with("<NODE ") {
-                let tag_e = pl_section[ppos..]
-                    .find('>')
-                    .map(|e| ppos + e)
-                    .unwrap_or(pl_section.len());
-                let tag = &pl_section[ppos..=tag_e];
-                let name = xml_unescape(xml_attr(tag, "Name"));
-                let ntype: u8 = xml_attr(tag, "Type").parse().unwrap_or(0);
-
-                if name != "ROOT" && !name.is_empty() {
-                    node_counter += 1;
-                    let node_id = format!("rbxml:{}", node_counter);
-                    let parent_id = parent_stack.last().cloned();
-
-                    // Collect track keys if it's a playlist (Type=1)
-                    let mut track_keys: Vec<String> = Vec::new();
-                    if ntype == 1 {
-                        // Scan inside this node for <TRACK Key="..."/> entries
-                        // They're between current pos and the matching </NODE>
-                        let inner_start = tag_e + 1;
-                        let mut scan = inner_start;
-                        while scan < pl_section.len() {
-                            if pl_section[scan..].starts_with("</NODE>") {
-                                break;
-                            }
-                            if pl_section[scan..].starts_with("<TRACK ") {
-                                let tk_end = pl_section[scan..]
-                                    .find('>')
-                                    .map(|e| scan + e)
-                                    .unwrap_or(pl_section.len());
-                                let tk_tag = &pl_section[scan..=tk_end];
-                                let key_val = xml_attr(tk_tag, "Key");
-                                if !key_val.is_empty() {
-                                    track_keys.push(key_val.to_string());
-                                }
-                                scan = tk_end + 1;
-                            } else {
-                                scan += 1;
-                            }
-                        }
-                    }
-
-                    playlists.push(RbXmlPlaylistNode {
-                        db_id: None, // XML source has no DB ID
-                        name,
-                        node_type: ntype,
-                        parent_id,
-                        track_keys,
-                    });
-
-                    // Self-closing tag? Don't push to stack
-                    let is_self_closing = tag.ends_with("/>");
-                    if !is_self_closing {
-                        parent_stack.push(node_id);
-                    }
-                } else if name == "ROOT" {
-                    // ROOT node — push a sentinel
-                    let is_self_closing = tag.ends_with("/>");
-                    if !is_self_closing {
-                        parent_stack.push("ROOT".to_string());
-                    }
-                }
-
-                ppos = tag_e + 1;
-                continue;
-            }
-            ppos += 1;
-        }
-    }
-
-    RbXmlResult { tracks, playlists }
-}
+// parse_rekordbox_xml has been extracted to core::rekordbox module.
 
 #[tauri::command]
 fn detect_libraries() -> Vec<DetectedLibrary> {

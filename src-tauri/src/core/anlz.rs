@@ -432,6 +432,7 @@ pub fn load_serato_beats(file_path: &str) -> Option<Vec<AnlzBeatEntry>> {
 }
 
 /// Read Serato autotags (BPM, key) from audio file GEOB tags.
+#[allow(dead_code)]
 pub fn load_serato_autotags(file_path: &str) -> Option<(f64, String)> {
     use lofty::prelude::*;
     let tagged = lofty::read_from_path(file_path).ok()?;

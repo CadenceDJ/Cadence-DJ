@@ -47,6 +47,7 @@ pub struct ApplyResult {
 
 /// A record in the applied_enrichments audit trail.
 #[derive(serde::Serialize, Clone, Debug)]
+#[allow(dead_code)]
 pub struct AppliedEnrichment {
     pub file_path: String,
     pub field: String,
@@ -88,6 +89,7 @@ pub fn init_enrichment_tables(conn: &rusqlite::Connection) {
 // ── Suggestion Storage ──────────────────────────────────────────
 
 /// Store an enrichment suggestion for a track.
+#[allow(dead_code)]
 pub fn store_suggestion(
     file_path: &str,
     field: &str,
@@ -190,6 +192,7 @@ pub fn log_applied_enrichment(
 }
 
 /// Load the audit trail for a track (most recent first).
+#[allow(dead_code)]
 pub fn load_audit_trail(file_path: &str) -> Vec<AppliedEnrichment> {
     let db_path = analysis_db_path();
     let conn = match rusqlite::Connection::open_with_flags(

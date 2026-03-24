@@ -1,6 +1,7 @@
 //! Rekordbox data parsing — XML export and master.db types.
 //!
 //! Pure parsing functions for rekordbox data formats.
+//! XML parser kept as reference (DB-only in production).
 //! The cache layer and master.db decryption remain in lib.rs.
 
 use super::config::validate_file_path;
@@ -93,6 +94,7 @@ pub fn xml_attr<'a>(tag: &'a str, attr_name: &str) -> &'a str {
 }
 
 /// Unescape basic XML entities.
+#[allow(dead_code)]
 pub fn xml_unescape(s: &str) -> String {
     s.replace("&amp;", "&")
         .replace("&lt;", "<")
@@ -126,7 +128,8 @@ pub fn count_rekordbox_tracks(rb_dir: &str) -> usize {
         .unwrap_or(0)
 }
 
-/// Parse the Rekordbox XML export file.
+/// Parse the Rekordbox XML export file (reference — DB-only in production).
+#[allow(dead_code)]
 pub fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
     let content = match std::fs::read_to_string(path) {
         Ok(c) => c,

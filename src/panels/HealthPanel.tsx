@@ -219,6 +219,7 @@ interface HealthTrack {
   missingFields: string[];
   playCount?: number | null;
   dateAdded?: string | null;
+  cleanedTitle?: string | null;
 }
 
 // ── Drilldown cache — persists across navigations within the same session ──
@@ -272,7 +273,11 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
           {filtered.slice(startIdx, endIdx).map((t, i) => (
             <div key={`${t.filePath}-${startIdx + i}`} className="hp-drill-row" style={{ height: ROW_H }}>
               <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>
-                {t.title || "(untitled)"}
+                {t.cleanedTitle ? (
+                  <><span className="hp-drill-cleaned-title">{t.cleanedTitle}</span><span className="hp-drill-raw-title">{t.title}</span></>
+                ) : (
+                  t.title || "(untitled)"
+                )}
               </span>
               <span className="hp-drill-col hp-drill-col-artist">
                 {t.artist || "\u2014"}
@@ -463,11 +468,15 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   }, []);
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
     if (activeView === "health-missing-tags") {
-      if (onEnrichTrack && (track.title.trim() || track.artist.trim())) {
-        // Route to StoresPanel analyze tab with track info pre-filled
-        onEnrichTrack({ title: track.title.trim(), artist: track.artist.trim(), filePath: track.filePath });
+      // Use cleaned title if available (derived from filename), otherwise raw title
+      const title = track.cleanedTitle || track.title.trim();
+      const artist = track.artist.trim();
+      if (onEnrichTrack && (title || artist)) {
+        onEnrichTrack({ title, artist, filePath: track.filePath });
+      } else if (onEnrichTrack) {
+        // Even with no title/artist, route to stores — fingerprinting can identify
+        onEnrichTrack({ title: "", artist: "", filePath: track.filePath });
       } else if (onEditTrackTags) {
-        // Fallback to batch editor if no title/artist to search with
         onEditTrackTags([track.filePath]);
       }
     } else {

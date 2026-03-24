@@ -231,3 +231,89 @@ pub fn apply_derivative_cap(
     result.derivative_reason = reason;
     result
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_derivative_filename_markers() {
+        let cases = vec![
+            ("/music/Strobe (DJ Edit).mp3", true),
+            ("/music/A Milli (SIDEPIECE Remix).mp3", true),
+            ("/music/Blue Monday (Re-Drum).mp3", true),
+            ("/music/Opus (Extended Mix).mp3", true),
+            ("/music/Midnight City.mp3", false),
+            ("/music/Track 1.mp3", false),
+            ("/music/Some Song (VIP).mp3", true),
+            ("/music/Song (Intro Edit).mp3", true),
+            ("/music/Song (Acapella).mp3", true),
+            ("/music/Song - Bootleg.mp3", true),
+            ("/music/Clean Song Name.mp3", false),
+        ];
+        for (path, expected) in cases {
+            let (is_deriv, _) = check_derivative_signals(180.0, Some(180.0), path);
+            assert_eq!(is_deriv, expected, "Filename derivative for '{}': expected {}, got {}", path, expected, is_deriv);
+        }
+    }
+
+    #[test]
+    fn test_derivative_duration_mismatch() {
+        // Same duration — not derivative
+        let (d, _) = check_derivative_signals(180.0, Some(180.0), "/music/Song.mp3");
+        assert!(!d, "Same duration should not flag derivative");
+
+        // 33% longer — derivative
+        let (d, r) = check_derivative_signals(240.0, Some(180.0), "/music/Song.mp3");
+        assert!(d, "33% duration mismatch should flag derivative");
+        assert!(r.contains("duration"), "Reason should mention duration");
+
+        // 31s difference — derivative
+        let (d, _) = check_derivative_signals(211.0, Some(180.0), "/music/Song.mp3");
+        assert!(d, "31s diff should flag derivative");
+
+        // 10s / 5.5% — within tolerance
+        let (d, _) = check_derivative_signals(190.0, Some(180.0), "/music/Song.mp3");
+        assert!(!d, "10s / 5.5% should not flag derivative");
+
+        // No match duration — can't tell
+        let (d, _) = check_derivative_signals(180.0, None, "/music/Song.mp3");
+        assert!(!d, "No match duration should not flag derivative");
+    }
+
+    #[test]
+    fn test_derivative_combined_signals() {
+        // Duration mismatch + filename marker
+        let (d, r) = check_derivative_signals(300.0, Some(180.0), "/music/Song (Remix).mp3");
+        assert!(d);
+        assert!(r.contains("duration") && r.contains("filename"), "Should have both reasons: {}", r);
+    }
+
+    #[test]
+    fn test_confidence_cap() {
+        let result = AcoustIdMatch {
+            mbid: Some("test".into()),
+            matched_title: Some("Original Song".into()),
+            matched_artist: Some("Artist".into()),
+            matched_duration_secs: Some(180.0),
+            confidence: 0.95,
+            is_derivative: false,
+            derivative_reason: String::new(),
+        };
+
+        // Non-derivative: confidence preserved
+        let capped = apply_derivative_cap(result.clone(), 180.0, "/music/Song.mp3");
+        assert_eq!(capped.confidence, 0.95, "Non-derivative should preserve confidence");
+        assert!(!capped.is_derivative);
+
+        // Derivative (duration mismatch): confidence capped at 0.4
+        let capped = apply_derivative_cap(result.clone(), 300.0, "/music/Song.mp3");
+        assert!(capped.confidence <= 0.4, "Derivative should cap confidence at 0.4, got {}", capped.confidence);
+        assert!(capped.is_derivative);
+
+        // Derivative (filename marker): confidence capped
+        let capped = apply_derivative_cap(result, 180.0, "/music/Song (Remix).mp3");
+        assert!(capped.confidence <= 0.4);
+        assert!(capped.is_derivative);
+    }
+}

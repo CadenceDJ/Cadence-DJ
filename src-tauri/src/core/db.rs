@@ -270,6 +270,7 @@ pub fn load_health_tracks_from_db(lib_filter: &str) -> Option<Vec<crate::HealthT
                 missing_fields: Vec::new(),
                 play_count: row.get(8)?,
                 date_added: row.get(9)?,
+                cleaned_title: None,
             })
         })
         .ok()?;

@@ -256,6 +256,7 @@ pub fn location_label(path: &str) -> String {
 }
 
 /// Percent-encode a file path for use in rekordbox XML location attributes.
+#[allow(dead_code)]
 pub fn percent_encode_path(path: &str) -> String {
     let mut out = String::with_capacity(path.len() * 2);
     for b in path.bytes() {
@@ -283,6 +284,7 @@ pub fn timestamp_slug() -> String {
 
 /// Protected version markers that must NEVER be stripped from a title.
 /// These define a DJ track's identity — an edit is not the original song.
+#[allow(dead_code)]
 const PROTECTED_MARKERS: &[&str] = &[
     "edit", "remix", "rework", "mashup", "bootleg", "vip",
     "intro", "outro", "intro edit", "outro edit",
@@ -293,6 +295,7 @@ const PROTECTED_MARKERS: &[&str] = &[
 ];
 
 /// Check if a substring (case-insensitive) is a protected DJ version marker.
+#[allow(dead_code)]
 fn contains_protected_marker(s: &str) -> bool {
     let lower = s.to_lowercase();
     PROTECTED_MARKERS.iter().any(|m| lower.contains(m))

@@ -43,8 +43,17 @@ interface DiffField {
 interface AnalysisResult {
   track_id: number; track_title: string; track_artist: string;
   track_file_path?: string;
+  track_source?: string; // "rekordbox" | "serato" | "both" — which source DB(s) this track belongs to
   best_match: TrackResult | null; best_score: number; diff: DiffField[];
   service_counts: Record<string,number>; top_results: TrackResult[];
+}
+
+interface FingerprintInfoState {
+  matched_title: string | null;
+  matched_artist: string | null;
+  confidence: number;
+  is_derivative: boolean;
+  derivative_reason: string;
 }
 
 interface LibraryTrack {
@@ -290,7 +299,8 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
   const prefillConsumed = useRef(false);
   const [analyzing,   setAnalyzing]   = useState(false);
   const [analysis,    setAnalysis]    = useState<AnalysisResult | null>(null);
-  const [applyDone,   setApplyDone]   = useState<Record<string,boolean>>({});
+  const [applyResult, setApplyResult] = useState<{ file: boolean; rekordbox?: boolean | string; serato?: boolean | string } | null>(null);
+  const [fingerprintInfo, setFingerprintInfo] = useState<FingerprintInfoState | null>(null);
   const [fieldFlags,  setFieldFlags]  = useState<Record<string,boolean>>({});
   const [error,       setError]       = useState<string|null>(null);
 
@@ -306,17 +316,17 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleAnalyze() {
-    const title = titleInput.trim();
-    const artist = artistInput.trim();
-    if (!title || !artist) return;
-    setAnalyzing(true); setAnalysis(null); setError(null); setApplyDone({});
+    let title = titleInput.trim();
+    let artist = artistInput.trim();
+    setAnalyzing(true); setAnalysis(null); setError(null); setApplyResult(null);
+    setFingerprintInfo(null);
     try {
-      // Look up local track to get current metadata + file path
+      // Look up local track to get current metadata + file path + source
       let currentMetadata: Record<string, string|number|null> = {};
       let filePath: string | undefined = prefillFilePath || undefined;
+      let trackSource: string | undefined;
       try {
         const allTracks = await invoke<LibraryTrack[]>("list_library_tracks");
-        // If we have a pre-filled file path from Health bridge, match by path first
         const normPath = (p: string) => p.replace(/\\/g, "/").toLowerCase();
         const match = prefillFilePath
           ? allTracks.find(t => normPath(t.file_path) === normPath(prefillFilePath))
@@ -327,6 +337,7 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
         );
         if (match) {
           filePath = match.file_path;
+          trackSource = match.source;
           currentMetadata = {
             title: match.title, artist: match.artist,
             album: (match.album as string) ?? null,
@@ -338,6 +349,50 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
           };
         }
       } catch { /* library lookup is best-effort */ }
+
+      // If title or artist are empty, try audio fingerprinting to identify the track
+      if ((!title || !artist) && filePath) {
+        try {
+          const acoustid = await invoke<{
+            mbid: string | null; matched_title: string | null; matched_artist: string | null;
+            matched_duration_secs: number | null; confidence: number;
+            cached: boolean; is_derivative: boolean; derivative_reason: string;
+          }>("lookup_acoustid", { filePath });
+
+          if (acoustid.matched_title || acoustid.matched_artist) {
+            const info: FingerprintInfoState = {
+              matched_title: acoustid.matched_title,
+              matched_artist: acoustid.matched_artist,
+              confidence: acoustid.confidence,
+              is_derivative: acoustid.is_derivative,
+              derivative_reason: acoustid.derivative_reason,
+            };
+            setFingerprintInfo(info);
+
+            // Use fingerprint result as search terms (candidate, not truth)
+            if (!title && acoustid.matched_title) title = acoustid.matched_title;
+            if (!artist && acoustid.matched_artist) artist = acoustid.matched_artist;
+            // Update inputs so user sees what we're searching for
+            if (acoustid.matched_title) setTitleInput(acoustid.matched_title);
+            if (acoustid.matched_artist) setArtistInput(acoustid.matched_artist);
+          }
+        } catch (fpErr) {
+          // Fingerprint failed — that's OK, just means we can't identify the track
+          const msg = fpErr instanceof Error ? fpErr.message : String(fpErr);
+          if (msg.includes("API key")) {
+            setError("Audio fingerprinting requires an AcoustID API key. " + msg);
+            setAnalyzing(false);
+            return;
+          }
+          // Otherwise continue with whatever title/artist we have
+        }
+      }
+
+      if (!title || !artist) {
+        setError("Cannot identify track — title and artist are both missing and audio fingerprinting did not return a match.");
+        setAnalyzing(false);
+        return;
+      }
 
       const hdrs = await authHeaders({ "Content-Type": "application/json" });
       const res = await fetch(`${API}/metadata/analyze`, {
@@ -355,6 +410,7 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
         setError((data as unknown as Record<string, unknown>).error as string);
       } else {
         if (filePath) data.track_file_path = filePath;
+        if (trackSource) data.track_source = trackSource;
         setAnalysis(data);
         const flags: Record<string,boolean> = {};
         data.diff.forEach(d => { flags[d.field] = d.apply; });
@@ -378,8 +434,10 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
       return;
     }
 
+    setApplyResult(null);
+    setError(null);
+
     try {
-      // Convert numeric values to strings for batch_write_tags (it expects Option<String> for all fields)
       const tagEdits: Record<string, string> = {};
       for (const [k, v] of Object.entries(payload)) {
         tagEdits[k] = String(v);
@@ -390,9 +448,33 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
       );
 
       if (res.succeeded > 0) {
-        const done: Record<string,boolean> = {};
-        Object.keys(payload).forEach(k => { done[k] = true; });
-        setApplyDone(done);
+        const result: { file: boolean; rekordbox?: boolean | string; serato?: boolean | string } = { file: true };
+        const source = analysis.track_source || "";
+        const publishRequest = { file_paths: [filePath], ...tagEdits };
+
+        if (source === "serato" || source === "both") {
+          try {
+            const sr = await invoke<{ updated: number; errors: string[] }>(
+              "publish_tags_to_serato", { request: publishRequest }
+            );
+            result.serato = sr.errors.length > 0 ? sr.errors[0] : true;
+          } catch (e) {
+            result.serato = e instanceof Error ? e.message : String(e);
+          }
+        }
+
+        if (source === "rekordbox" || source === "both") {
+          try {
+            const rb = await invoke<{ updated: number; errors: string[] }>(
+              "publish_tags_to_rekordbox", { request: publishRequest }
+            );
+            result.rekordbox = rb.errors.length > 0 ? rb.errors[0] : true;
+          } catch (e) {
+            result.rekordbox = e instanceof Error ? e.message : String(e);
+          }
+        }
+
+        setApplyResult(result);
       } else if (res.errors.length > 0) {
         setError(`Tag write failed: ${res.errors[0]}`);
       } else if (res.failed.length > 0) {
@@ -422,11 +504,33 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
           value={artistInput} onChange={e => setArtistInput(e.target.value)}
           onKeyDown={e => e.key === "Enter" && handleAnalyze()}/>
         <button className="stores-analyze-btn" onClick={handleAnalyze}
-          disabled={!titleInput.trim() || !artistInput.trim() || analyzing}>
-          {analyzing ? <div className="stores-spinner"/> : "Analyze"}
+          disabled={((!titleInput.trim() || !artistInput.trim()) && !prefillFilePath) || analyzing}>
+          {analyzing ? <div className="stores-spinner"/> : (!titleInput.trim() || !artistInput.trim()) && prefillFilePath ? "Identify" : "Analyze"}
         </button>
       </div>
       {error && <div className="stores-analyze-error">{error}</div>}
+      {fingerprintInfo && (
+        <div className={`stores-fingerprint-info ${fingerprintInfo.is_derivative ? "stores-fingerprint-derivative" : ""}`}>
+          <div className="stores-fingerprint-label">
+            {fingerprintInfo.is_derivative ? "Possible original/reference track" : "Identified via audio fingerprint"}
+          </div>
+          <div className="stores-fingerprint-match">
+            {fingerprintInfo.matched_title && <span className="stores-fingerprint-title">{fingerprintInfo.matched_title}</span>}
+            {fingerprintInfo.matched_artist && <span className="stores-fingerprint-artist"> — {fingerprintInfo.matched_artist}</span>}
+          </div>
+          <div className="stores-fingerprint-meta">
+            Confidence: {Math.round(fingerprintInfo.confidence * 100)}%
+            {fingerprintInfo.is_derivative && (
+              <span className="stores-fingerprint-warn"> · {fingerprintInfo.derivative_reason}</span>
+            )}
+          </div>
+          {fingerprintInfo.is_derivative && (
+            <div className="stores-fingerprint-note">
+              This may be an edit, remix, or derivative version. Results are reference only — review carefully before applying.
+            </div>
+          )}
+        </div>
+      )}
       {analysis && (
         <div className="stores-analyze-results">
           <div className="stores-analyze-head">
@@ -483,8 +587,37 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
                 <button className="stores-apply-selected-btn" disabled={selectedCount===0} onClick={handleApplySelected}>
                   Apply {selectedCount} Selected Field{selectedCount!==1?"s":""}
                 </button>
-                {Object.keys(applyDone).length > 0 && (
-                  <span className="stores-applied-confirm"><CheckIcon/> {Object.keys(applyDone).length} fields updated</span>
+                {applyResult && (
+                  <div className="stores-apply-result">
+                    <div className="stores-apply-result-row stores-apply-result-ok">
+                      <CheckIcon /> File tags updated
+                    </div>
+                    {applyResult.rekordbox === true && (
+                      <div className="stores-apply-result-row stores-apply-result-ok">
+                        <CheckIcon /> rekordbox updated
+                      </div>
+                    )}
+                    {typeof applyResult.rekordbox === "string" && (
+                      <div className="stores-apply-result-row stores-apply-result-warn">
+                        <span className="stores-apply-result-warn-icon">!</span> rekordbox: {applyResult.rekordbox}
+                      </div>
+                    )}
+                    {applyResult.serato === true && (
+                      <div className="stores-apply-result-row stores-apply-result-ok">
+                        <CheckIcon /> Serato updated
+                      </div>
+                    )}
+                    {typeof applyResult.serato === "string" && (
+                      <div className="stores-apply-result-row stores-apply-result-warn">
+                        <span className="stores-apply-result-warn-icon">!</span> Serato: {applyResult.serato}
+                      </div>
+                    )}
+                    {applyResult.rekordbox === undefined && applyResult.serato === undefined && (
+                      <div className="stores-apply-result-row stores-apply-result-note">
+                        Track not in a library database — file tags only
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             </>

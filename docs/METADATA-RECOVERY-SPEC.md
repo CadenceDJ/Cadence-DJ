@@ -69,7 +69,7 @@ Parenthesized/bracketed variants are also protected: `(DJ Edit)`, `[Club Mix]`, 
 
 **Rust location:** New function in `lib.rs`, called from enrichment pipeline. Not yet wired — `is_effectively_empty_title` is detection only for now.
 
-### 2.2 Audio Fingerprinting (Chromaprint)
+### 2.2 Audio Fingerprinting (Chromaprint) — DONE
 
 **Purpose:** Identify tracks when tags are empty/wrong by analyzing the audio itself.
 
@@ -96,7 +96,7 @@ CREATE TABLE audio_fingerprints (
 - Durable key for downstream lookups is the chromaprint hash, not the file path
 - Fingerprints persist across relaunch
 
-### 2.3 AcoustID Lookup
+### 2.3 AcoustID Lookup — DONE
 
 **Purpose:** Map audio fingerprint → MusicBrainz recording ID → canonical title/artist.
 
@@ -160,18 +160,16 @@ CREATE TABLE applied_enrichments (
 );
 ```
 
-### 2.5 Publish Enriched Tags to Source DBs
+### 2.5 Publish Enriched Tags to Source DBs — DONE
 
-**Existing functions (already built, need wiring):**
-- `publish_tags_to_serato(filePath, fields)` — writes to Serato database V2
-- `publish_tags_to_rekordbox(filePath, fields)` — writes to rb master.db via sqlcipher
-- `batch_write_tags(filePaths, fields)` — writes to audio file ID3/Vorbis tags via lofty
+**All three write targets are wired and working:**
+- `batch_write_tags` — writes to audio file ID3/Vorbis tags via lofty
+- `publish_tags_to_serato` — writes to Serato database V2 (backup-first)
+- `publish_tags_to_rekordbox` — writes to rb master.db via **bundled sqlcipher** (backup-first, no external CLI)
 
-**What's needed:**
-- After user applies enrichment suggestions, call all three in sequence: file tags → Serato DB → rb DB
-- Each target must be individually confirmable (user can choose file-only, or file+serato, or all three)
-- Preview-first: show exact diff per target before any write
-- Backup audio file tags before lofty write
+**Source-aware publish is live:** StoresPanel `handleApplySelected` calls all three in sequence after user applies enrichment suggestions. The track's source (`rekordbox`, `serato`, or `both`) determines which DBs are updated. Per-target result feedback shows green check or yellow warning for each target.
+
+**Rekordbox CLI dependency eliminated:** All rb write paths (publish tags, resolve conflicts, relocate tracks, remove tracks, consolidation, sync inserts, playlist sync) now use `open_rb_master_db_readwrite()` — the same bundled sqlcipher that reads use. Zero external `sqlcipher` CLI dependency remains for any write operation.
 
 ---
 

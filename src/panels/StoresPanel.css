@@ -660,6 +660,71 @@
   display: flex; align-items: center; gap: 5px;
   font-size: 12px; color: #4ade80; font-weight: 600;
 }
+/* ── Fingerprint identification info ─────────────────────── */
+.stores-fingerprint-info {
+  margin-top: 12px; padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(102,86,178,0.08);
+  border: 1px solid rgba(102,86,178,0.18);
+}
+.stores-fingerprint-derivative {
+  background: rgba(250,204,21,0.06);
+  border-color: rgba(250,204,21,0.15);
+}
+.stores-fingerprint-label {
+  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: rgba(255,255,255,0.4);
+  margin-bottom: 4px;
+}
+.stores-fingerprint-derivative .stores-fingerprint-label {
+  color: #facc15;
+}
+.stores-fingerprint-match {
+  font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.85);
+}
+.stores-fingerprint-artist { font-weight: 400; opacity: 0.7; }
+.stores-fingerprint-meta {
+  font-size: 11px; color: rgba(255,255,255,0.35); margin-top: 4px;
+}
+.stores-fingerprint-warn { color: #facc15; }
+.stores-fingerprint-note {
+  margin-top: 6px; padding: 8px 10px;
+  border-radius: 6px; background: rgba(250,204,21,0.06);
+  font-size: 11px; color: rgba(250,204,21,0.8); line-height: 1.4;
+}
+
+/* ── Apply result feedback ──────────────────────────────── */
+.stores-apply-result {
+  display: flex; flex-direction: column; gap: 4px;
+  margin-top: 10px; padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+}
+.stores-apply-result-row {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 500;
+  line-height: 1.4;
+}
+.stores-apply-result-ok {
+  color: #4ade80;
+}
+.stores-apply-result-ok svg {
+  width: 13px; height: 13px; flex-shrink: 0;
+}
+.stores-apply-result-warn {
+  color: #facc15;
+}
+.stores-apply-result-warn-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+  background: rgba(250,204,21,0.15);
+  font-size: 10px; font-weight: 800; color: #facc15;
+}
+.stores-apply-result-note {
+  color: rgba(255,255,255,0.4);
+  font-style: italic;
+}
 .stores-diff-clean {
   display: flex; align-items: center; gap: 8px;
   padding: 14px; border-radius: 10px;

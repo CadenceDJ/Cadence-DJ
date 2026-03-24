@@ -472,6 +472,8 @@
 /* Columns */
 .hp-drill-col { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-drill-col-title { flex: 3; min-width: 0; font-weight: 600; color: var(--text-1); padding-right: 12px; }
+.hp-drill-cleaned-title { display: block; }
+.hp-drill-raw-title { display: block; font-size: 10px; font-weight: 400; color: var(--text-3, rgba(255,255,255,0.3)); margin-top: 1px; }
 .hp-drill-col-artist { flex: 2; min-width: 0; color: var(--text-2); padding-right: 12px; }
 .hp-drill-col-info { flex: 1.5; min-width: 0; padding-right: 12px; }
 .hp-drill-col-source { flex: 0 0 70px; text-align: right; }

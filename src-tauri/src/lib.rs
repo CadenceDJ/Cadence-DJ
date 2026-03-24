@@ -17,10 +17,10 @@ mod core;
 
 // Re-export analysis DB functions from the new module
 use core::db::{
-    analysis_db_path, source_fingerprint, init_analysis_db,
-    is_analysis_fresh, clear_analysis_db,
+    analysis_db_path, init_analysis_db, is_analysis_fresh,
+    clear_analysis_db,
     load_metadata_issues_from_db,
-    load_duplicate_result_from_db, ANALYSIS_VERSION,
+    load_duplicate_result_from_db,
 };
 
 // Re-export waveform types and functions from the new module
@@ -4566,15 +4566,7 @@ fn apply_enrichment(
     Ok(result)
 }
 
-/// Check if a track appears to be a DJ derivative version.
-/// Delegate to core::acoustid for derivative detection.
-fn check_derivative_signals(
-    local_duration: f64,
-    matched_duration: Option<f64>,
-    file_path: &str,
-) -> (bool, String) {
-    core::acoustid::check_derivative_signals(local_duration, matched_duration, file_path)
-}
+// check_derivative_signals lives in core::acoustid — used directly by lookup_acoustid via apply_derivative_cap.
 
 
 /// Rekordbox master.db decryption key — must be provided via env var.
@@ -4654,32 +4646,29 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
         }
     }
 
-    // 3. Delete from master.db using bundled sqlcipher
+    // 3. Delete from master.db using bundled sqlcipher with explicit transaction
     let master_db = format!("{}/master.db", rb_dir(&home));
     if std::path::Path::new(&master_db).exists() {
-        let conn = open_rb_master_db_readwrite(&master_db)
+        let mut conn = open_rb_master_db_readwrite(&master_db)
             .map_err(|e| format!("Cannot open master.db for write: {}", e))?;
 
-        let mut delete_stmts: Vec<String> = Vec::new();
-        for p in &paths_set {
-            let escaped = sanitize_sql_string(p);
-            delete_stmts.push(format!(
-                "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
-                escaped
-            ));
-            delete_stmts.push(format!(
-                "DELETE FROM djmdCue WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
-                escaped
-            ));
-            delete_stmts.push(format!(
-                "DELETE FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE;",
-                escaped
-            ));
-        }
-
-        let full_sql = format!("BEGIN TRANSACTION; {} COMMIT;", delete_stmts.join(" "));
-        conn.execute_batch(&full_sql)
-            .map_err(|e| format!("Rekordbox track removal failed: {}", e))?;
+        core::rb_conn::with_transaction(&mut conn, |tx| {
+            for p in &paths_set {
+                tx.execute(
+                    "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE)",
+                    rusqlite::params![p],
+                ).map_err(|e| format!("delete playlist refs for {}: {}", p, e))?;
+                tx.execute(
+                    "DELETE FROM djmdCue WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE)",
+                    rusqlite::params![p],
+                ).map_err(|e| format!("delete cue refs for {}: {}", p, e))?;
+                tx.execute(
+                    "DELETE FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE",
+                    rusqlite::params![p],
+                ).map_err(|e| format!("delete content {}: {}", p, e))?;
+            }
+            Ok(())
+        }).map_err(|e| format!("Rekordbox track removal failed: {}", e))?;
 
         clear_rb_cache();
     }
@@ -5979,22 +5968,17 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
                 });
             } else {
                 match open_rb_master_db_readwrite(&master_db) {
-                    Ok(conn) => {
-                        let mut update_stmts: Vec<String> = Vec::new();
-                        for (old_path, new_path) in &path_map {
-                            let old_escaped = sanitize_sql_string(old_path);
-                            let new_escaped = sanitize_sql_string(new_path);
-                            update_stmts.push(format!(
-                                "UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
-                                new_escaped, old_escaped
-                            ));
-                        }
-                        let full_sql = format!(
-                            "BEGIN TRANSACTION; {} COMMIT;",
-                            update_stmts.join(" ")
-                        );
-                        match conn.execute_batch(&full_sql) {
-                            Ok(_) => {
+                    Ok(mut conn) => {
+                        match core::rb_conn::with_transaction(&mut conn, |tx| {
+                            for (old_path, new_path) in &path_map {
+                                tx.execute(
+                                    "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                                    rusqlite::params![new_path, old_path],
+                                ).map_err(|e| format!("path update {}: {}", old_path, e))?;
+                            }
+                            Ok(())
+                        }) {
+                            Ok(()) => {
                                 result.rekordbox_updated = path_map.len();
                             }
                             Err(e) => {

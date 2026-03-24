@@ -196,14 +196,15 @@ function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
   );
 }
 
-// ── Results-view health cards config (matches Library Health MODULES order) ──
-const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string; action: string; resultFn: (n: number) => string }[] = [
-  { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠", action: "Locate", resultFn: (n) => n > 0 ? "Reconnect broken paths" : "All files found" },
-  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
-  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review", resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
-  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
-  { view: "health-orphans",       label: "Stale Tracks",     key: "orphans",       color: "#00d4ff", icon: "⧖", action: "Review", resultFn: (n) => n > 0 ? "Trim the dead weight" : "No stale tracks" },
-  { view: "health-metadata",      label: "Sync Conflicts",   key: "metadata",      color: "#C47AAC", icon: "⇄", action: "Review", resultFn: (n) => n > 0 ? "Align your libraries" : "Libraries in sync" },
+// ── Results-view health cards — deliberate repair order ──
+// Order matters: fix broken paths → resolve truth conflicts → fill identity gaps → clean duplicates → upgrade quality → trim stale
+const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string; action: string; reason: string; resultFn: (n: number) => string }[] = [
+  { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠", action: "Locate",   reason: "Fix first — nothing works if files can't be found",                       resultFn: (n) => n > 0 ? "Reconnect broken paths" : "All files found" },
+  { view: "health-metadata",      label: "Sync Conflicts",   key: "metadata",      color: "#C47AAC", icon: "⇄", action: "Resolve",  reason: "Resolve before editing — Rekordbox and Serato disagree on these",          resultFn: (n) => n > 0 ? "Align your libraries" : "Libraries in sync" },
+  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", reason: "Complete identity so search, sort, and dedup work correctly",                resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
+  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", reason: "Safe to clean once identity is solid — reclaim space",                      resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
+  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review",   reason: "Upgrade files once the library is clean",                                   resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
+  { view: "health-orphans",       label: "Stale Tracks",     key: "orphans",       color: "#00d4ff", icon: "⧖", action: "Review",   reason: "Never-played tracks older than 30 days — safe to trim",                     resultFn: (n) => n > 0 ? "Trim the dead weight" : "No stale tracks" },
 ];
 
 // ── Health track type from Rust backend ──────────────────────
@@ -2037,9 +2038,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 <div className="hp-ov-sub">{summary}</div>
               </div>
 
-              {/* 3x2 card grid */}
+              {/* Repair queue — ordered by priority */}
+              {RESULT_CARDS.some(c => (counts[c.key] ?? 0) > 0) && (
+                <div className="hp-ov-queue-header">Recommended repair order</div>
+              )}
               <div className="hp-ov-grid">
-                {RESULT_CARDS.map(card => {
+                {RESULT_CARDS.map((card, idx) => {
                   const count = counts[card.key] ?? 0;
                   const hasIssues = count > 0;
                   return (
@@ -2048,12 +2052,16 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                       onClick={() => onNavigate(card.view)}
                       style={{ "--cc": card.color, "--cc-rgb": hexToRgb(card.color) } as React.CSSProperties}
                     >
+                      {hasIssues && <div className="hp-ov-card-step">{idx + 1}</div>}
                       <div className="hp-ov-card-icon">{card.icon}</div>
                       <span className="hp-ov-card-label">{card.label}</span>
                       <div className="hp-ov-card-val">{count.toLocaleString()}</div>
                       <div className="hp-ov-card-desc">{card.resultFn(count)}</div>
                       {hasIssues && (
-                        <div className="hp-ov-card-action">{card.action} &rarr;</div>
+                        <>
+                          <div className="hp-ov-card-reason">{card.reason}</div>
+                          <div className="hp-ov-card-action">{card.action} &rarr;</div>
+                        </>
                       )}
                     </div>
                   );

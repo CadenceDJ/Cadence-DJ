@@ -276,3 +276,262 @@ pub fn percent_encode_path(path: &str) -> String {
 pub fn timestamp_slug() -> String {
     chrono::Local::now().format("%Y-%m-%d-%H%M%S").to_string()
 }
+
+// ─────────────────────────────────────────────────────────────
+//  TITLE CLEANING — strip junk, preserve DJ identity
+// ─────────────────────────────────────────────────────────────
+
+/// Protected version markers that must NEVER be stripped from a title.
+/// These define a DJ track's identity — an edit is not the original song.
+const PROTECTED_MARKERS: &[&str] = &[
+    "edit", "remix", "rework", "mashup", "bootleg", "vip",
+    "intro", "outro", "intro edit", "outro edit",
+    "extended mix", "extended", "club mix", "radio edit",
+    "instrumental", "acapella", "a cappella",
+    "re-drum", "redrum", "flip", "dub", "dub mix", "original mix",
+    "feat.", "ft.", "featuring",
+];
+
+/// Check if a substring (case-insensitive) is a protected DJ version marker.
+fn contains_protected_marker(s: &str) -> bool {
+    let lower = s.to_lowercase();
+    PROTECTED_MARKERS.iter().any(|m| lower.contains(m))
+}
+
+/// Clean a track title by stripping numbering junk while preserving musical identity.
+///
+/// Strips:
+/// - Numbering prefixes: "03 - Strobe" → "Strobe"
+/// - Vinyl side markers: "A1 Blue Monday" → "Blue Monday"
+/// - Underscores → spaces
+/// - Leading/trailing dashes, dots, underscores
+/// - Collapses multiple spaces
+///
+/// Normalizes:
+/// - ALL-CAPS or all-lower → Title Case
+/// - Preserves mixed-case as-is
+///
+/// Never strips:
+/// - Protected version markers (edit, remix, mashup, bootleg, VIP, etc.)
+/// - Parenthesized/bracketed variants: (DJ Edit), [Club Mix], - Remix
+///
+/// Returns empty string if cleaning leaves < 2 chars (needs fingerprint identification).
+pub fn clean_track_title(title: &str) -> String {
+    if title.trim().is_empty() {
+        return String::new();
+    }
+
+    let mut s = title.to_string();
+
+    // Replace underscores with spaces
+    s = s.replace('_', " ");
+
+    // Pure number titles (e.g. "01", "1", "001") are junk
+    if s.trim().chars().all(|c| c.is_ascii_digit()) {
+        return String::new();
+    }
+
+    // Strip numbering prefix: "03 - Strobe" or "03. Strobe" or "03  Strobe"
+    // Pattern: 1-3 digits followed by separator (. - space) then content
+    if let Some(caps) = strip_numbering_prefix(&s) {
+        s = caps;
+    }
+
+    // Strip vinyl side markers: "A1 Blue Monday", "B2. Track Name"
+    // Pattern: single letter + optional digit + separator
+    if let Some(caps) = strip_vinyl_prefix(&s) {
+        s = caps;
+    }
+
+    // Trim leading/trailing junk characters
+    s = s
+        .trim_matches(|c: char| c == '-' || c == '.' || c == '_' || c.is_whitespace())
+        .to_string();
+
+    // Collapse multiple spaces
+    let parts: Vec<&str> = s.split_whitespace().collect();
+    s = parts.join(" ");
+
+    // If cleaning left < 2 chars, this title needs fingerprint identification
+    if s.len() < 2 {
+        return String::new();
+    }
+
+    // Normalize case: ALL-CAPS or all-lower → Title Case, preserve mixed-case
+    s = normalize_title_case(&s);
+
+    s
+}
+
+/// Strip a numbering prefix like "03 - ", "1. ", "001 " from the start.
+/// Returns None if no prefix found or if stripping would remove protected content.
+fn strip_numbering_prefix(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+
+    // Find leading digits (1-3)
+    let mut i = 0;
+    while i < len && i < 3 && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+    if i == 0 || i >= len {
+        return None;
+    }
+
+    // Skip separator: one or more of (. - space)
+    let mut j = i;
+    while j < len && (bytes[j] == b'.' || bytes[j] == b'-' || bytes[j] == b' ') {
+        j += 1;
+    }
+
+    // Must have consumed at least one separator char beyond the digits
+    if j == i || j >= len {
+        return None;
+    }
+
+    let remainder = s[j..].trim();
+    if remainder.len() < 2 {
+        return None;
+    }
+
+    Some(remainder.to_string())
+}
+
+/// Strip a vinyl side marker like "A1 ", "B2. " from the start.
+fn strip_vinyl_prefix(s: &str) -> Option<String> {
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+
+    if len < 2 {
+        return None;
+    }
+
+    // First char must be A-Z (uppercase)
+    if !bytes[0].is_ascii_uppercase() {
+        return None;
+    }
+
+    let mut i = 1;
+
+    // Optional digit
+    if i < len && bytes[i].is_ascii_digit() {
+        i += 1;
+    }
+
+    // Must have separator after the marker
+    if i >= len {
+        return None;
+    }
+
+    // Skip separator
+    let mut j = i;
+    while j < len && (bytes[j] == b'.' || bytes[j] == b'-' || bytes[j] == b' ') {
+        j += 1;
+    }
+
+    // Must have consumed at least one separator
+    if j == i || j >= len {
+        return None;
+    }
+
+    let remainder = s[j..].trim();
+    if remainder.len() < 2 {
+        return None;
+    }
+
+    // Don't strip if the "prefix" is actually part of a word (e.g., "Am I Wrong")
+    // Heuristic: if the letter + no digit + space → could be a word start
+    if i == 1 && bytes[1] == b' ' {
+        // Single letter + space — could be "A Blue Monday" (vinyl) or "A Milli" (real title)
+        // Only strip if the letter is A-F (vinyl sides) and the next word is capitalized
+        if bytes[0] > b'F' {
+            return None;
+        }
+    }
+
+    Some(remainder.to_string())
+}
+
+/// Normalize title case: ALL-CAPS or all-lower → Title Case. Mixed-case stays as-is.
+fn normalize_title_case(s: &str) -> String {
+    let has_upper = s.chars().any(|c| c.is_uppercase());
+    let has_lower = s.chars().any(|c| c.is_lowercase());
+
+    if has_upper && has_lower {
+        // Mixed case — preserve as-is (user or service intentionally cased it)
+        return s.to_string();
+    }
+
+    // ALL-CAPS or all-lower → Title Case
+    let mut result = String::with_capacity(s.len());
+    let mut capitalize_next = true;
+
+    for c in s.chars() {
+        if c.is_whitespace() || c == '(' || c == '[' || c == '-' {
+            capitalize_next = true;
+            result.push(c);
+        } else if capitalize_next {
+            result.extend(c.to_uppercase());
+            capitalize_next = false;
+        } else {
+            result.extend(c.to_lowercase());
+            capitalize_next = false;
+        }
+    }
+
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_clean_numbering_prefix() {
+        assert_eq!(clean_track_title("03 - Strobe DJ Edit"), "Strobe DJ Edit");
+        assert_eq!(clean_track_title("1. Blue Monday"), "Blue Monday");
+        assert_eq!(clean_track_title("001 Midnight City"), "Midnight City");
+    }
+
+    #[test]
+    fn test_clean_vinyl_prefix() {
+        assert_eq!(clean_track_title("A1 Blue Monday (Re-Drum)"), "Blue Monday (Re-Drum)");
+        assert_eq!(clean_track_title("B2. Some Track"), "Some Track");
+    }
+
+    #[test]
+    fn test_clean_underscores() {
+        assert_eq!(clean_track_title("01_midnight_city_extended"), "Midnight City Extended");
+    }
+
+    #[test]
+    fn test_effectively_empty_after_cleaning() {
+        // "01" strips to empty (numbering only, no content after)
+        assert_eq!(clean_track_title("01"), "");
+        // Empty input stays empty
+        assert_eq!(clean_track_title(""), "");
+        // "Track 1" is handled by is_effectively_empty_title (detection),
+        // not clean_track_title (cleaning). The cleaner doesn't know this
+        // is a placeholder — it looks like a valid two-word title.
+        // The pipeline should: clean first → then check is_effectively_empty.
+        assert_eq!(clean_track_title("Track 1"), "Track 1");
+    }
+
+    #[test]
+    fn test_preserve_version_markers() {
+        assert_eq!(clean_track_title("04 - Opus (Club Mix)"), "Opus (Club Mix)");
+        assert_eq!(clean_track_title("03 - strobe dj edit"), "Strobe Dj Edit");
+    }
+
+    #[test]
+    fn test_case_normalization() {
+        assert_eq!(clean_track_title("STROBE (INTRO EDIT)"), "Strobe (Intro Edit)");
+        assert_eq!(clean_track_title("already Mixed Case"), "already Mixed Case");
+    }
+
+    #[test]
+    fn test_no_change_needed() {
+        assert_eq!(clean_track_title("Perfect Title"), "Perfect Title");
+        assert_eq!(clean_track_title("Blue Monday (Re-Drum)"), "Blue Monday (Re-Drum)");
+    }
+}

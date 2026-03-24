@@ -4508,24 +4508,35 @@ fn apply_enrichment(
             }
             match open_rb_master_db_readwrite(&master_db) {
                 Ok(conn) => {
+                    // Build parameterized UPDATE with dynamic SET clause
                     let mut set_parts: Vec<String> = Vec::new();
-                    let escaped_path = sanitize_sql_string(&file_path);
+                    let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+                    let mut idx = 1usize;
+
                     if let Some(v) = fields.get("title") {
-                        set_parts.push(format!("Title = '{}'", sanitize_sql_string(v)));
+                        set_parts.push(format!("Title = ?{}", idx));
+                        params.push(Box::new(v.clone()));
+                        idx += 1;
                     }
                     if let Some(v) = fields.get("bpm") {
                         let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
-                        set_parts.push(format!("BPM = {}", bpm_val));
+                        set_parts.push(format!("BPM = ?{}", idx));
+                        params.push(Box::new(bpm_val));
+                        idx += 1;
                     }
                     if let Some(v) = fields.get("comment") {
-                        set_parts.push(format!("Commnt = '{}'", sanitize_sql_string(v)));
+                        set_parts.push(format!("Commnt = ?{}", idx));
+                        params.push(Box::new(v.clone()));
+                        idx += 1;
                     }
                     if !set_parts.is_empty() {
                         let sql = format!(
-                            "UPDATE djmdContent SET {} WHERE FolderPath = '{}' COLLATE NOCASE;",
-                            set_parts.join(", "), escaped_path
+                            "UPDATE djmdContent SET {} WHERE FolderPath = ?{} COLLATE NOCASE",
+                            set_parts.join(", "), idx
                         );
-                        match conn.execute_batch(&sql) {
+                        params.push(Box::new(file_path.clone()));
+                        let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+                        match conn.execute(&sql, param_refs.as_slice()) {
                             Ok(_) => result.rekordbox_updated = true,
                             Err(e) => result.errors.push(format!("Rekordbox: {}", e)),
                         }
@@ -5319,150 +5330,133 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_
 
     let paths_set: HashSet<String> = request.file_paths.iter().map(|p| normalize_path(p)).collect();
     let errors: Vec<String> = Vec::new();
-
-    // Build SQL to execute directly on the encrypted DB via bundled sqlcipher.
-    // This avoids the decrypt→export→re-encrypt roundtrip which corrupts the DB format.
-    let mut insert_stmts: Vec<String> = Vec::new();
-    let mut update_stmts: Vec<String> = Vec::new();
     let now = rb_datetime_now();
 
-    // Collect FK lookup inserts — clone from existing rows so Rekordbox recognizes them.
-    // Rekordbox rejects records created with raw INSERT VALUES but accepts INSERT...SELECT clones.
-    let artist_name = request.artist.as_deref().unwrap_or("");
-    let album_name = request.album.as_deref().unwrap_or("");
-    let genre_name = request.genre.as_deref().unwrap_or("");
-    let key_name = request.key.as_deref().unwrap_or("");
-    let label_name = request.label.as_deref().unwrap_or("");
-    let remixer_name = request.remixer.as_deref().unwrap_or("");
-
-    if request.artist.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdArtist", artist_name); }
-    if request.album.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdAlbum", album_name); }
-    if request.genre.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdGenre", genre_name); }
-    if request.key.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdKey", key_name); }
-    if request.label.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdLabel", label_name); }
-    if request.remixer.is_some() { ensure_rb_lookup(&mut insert_stmts, "djmdArtist", remixer_name); }
-
-    for p in &paths_set {
-        let mut set_parts: Vec<String> = Vec::new();
-        let escaped_path = sanitize_sql_string(p);
-
-        if let Some(ref v) = request.title {
-            set_parts.push(format!("Title = '{}'", sanitize_sql_string(v)));
-        }
-        if let Some(ref v) = request.bpm {
-            let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
-            set_parts.push(format!("BPM = {}", bpm_val));
-        }
-        if let Some(ref v) = request.comment {
-            set_parts.push(format!("Commnt = '{}'", sanitize_sql_string(v)));
-        }
-        if let Some(ref v) = request.year {
-            let yr: i64 = v.parse::<i64>().unwrap_or(0);
-            set_parts.push(format!("ReleaseYear = {}", yr));
-        }
-        if let Some(rating) = request.rating {
-            set_parts.push(format!("Rating = {}", rating));
-        }
-
-        // FK fields use subqueries to resolve the correct ID.
-        // COALESCE preserves existing value if lookup fails.
-        if let Some(ref v) = request.artist {
-            if v.is_empty() {
-                set_parts.push("ArtistID = ''".to_string());
-            } else {
-                set_parts.push(format!(
-                    "ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = '{}' LIMIT 1), ArtistID)",
-                    sanitize_sql_string(v)
-                ));
-            }
-        }
-        if let Some(ref v) = request.album {
-            if v.is_empty() {
-                set_parts.push("AlbumID = ''".to_string());
-            } else {
-                set_parts.push(format!(
-                    "AlbumID = COALESCE((SELECT ID FROM djmdAlbum WHERE Name = '{}' LIMIT 1), AlbumID)",
-                    sanitize_sql_string(v)
-                ));
-            }
-        }
-        if let Some(ref v) = request.genre {
-            if v.is_empty() {
-                set_parts.push("GenreID = ''".to_string());
-            } else {
-                set_parts.push(format!(
-                    "GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = '{}' LIMIT 1), GenreID)",
-                    sanitize_sql_string(v)
-                ));
-            }
-        }
-        if let Some(ref v) = request.key {
-            if v.is_empty() {
-                set_parts.push("KeyID = ''".to_string());
-            } else {
-                set_parts.push(format!(
-                    "KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = '{}' LIMIT 1), KeyID)",
-                    sanitize_sql_string(v)
-                ));
-            }
-        }
-        if let Some(ref v) = request.label {
-            if v.is_empty() {
-                set_parts.push("LabelID = ''".to_string());
-            } else {
-                set_parts.push(format!(
-                    "LabelID = COALESCE((SELECT ID FROM djmdLabel WHERE Name = '{}' LIMIT 1), LabelID)",
-                    sanitize_sql_string(v)
-                ));
-            }
-        }
-        if let Some(ref v) = request.remixer {
-            if v.is_empty() {
-                set_parts.push("RemixerID = ''".to_string());
-            } else {
-                set_parts.push(format!(
-                    "RemixerID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = '{}' LIMIT 1), RemixerID)",
-                    sanitize_sql_string(v)
-                ));
-            }
-        }
-
-        if set_parts.is_empty() {
-            continue;
-        }
-
-        // Always bump updated_at
-        set_parts.push(format!("updated_at = '{}'", now));
-
-        update_stmts.push(format!(
-            "UPDATE djmdContent SET {} WHERE FolderPath = '{}' COLLATE NOCASE;",
-            set_parts.join(", "),
-            escaped_path
-        ));
-    }
-
-    if update_stmts.is_empty() {
-        return Ok(PublishTagsResult { updated: 0, not_found: paths_set.len(), errors });
-    }
-
-    // Execute via bundled sqlcipher: begin → inserts → updates → commit
     let conn = open_rb_master_db_readwrite(&master_db)
         .map_err(|e| format!("Cannot open master.db for write: {}", e))?;
 
-    let full_sql = format!(
-        "BEGIN TRANSACTION; {} {} COMMIT;",
-        insert_stmts.join(" "),
-        update_stmts.join(" ")
-    );
-    conn.execute_batch(&full_sql)
-        .map_err(|e| format!("Rekordbox publish failed: {}", e))?;
+    conn.execute("BEGIN", []).map_err(|e| format!("begin: {}", e))?;
 
-    let total_changes: i64 = conn
-        .query_row("SELECT total_changes()", [], |row| row.get(0))
-        .unwrap_or(0);
-    // Subtract insert statements (lookup records) to get actual content updates
-    let updated = (total_changes as usize)
-        .saturating_sub(insert_stmts.len())
+    // FK lookup inserts — ensure lookup entries exist before referencing them.
+    // Uses INSERT...SELECT clone pattern that Rekordbox accepts.
+    let mut fk_inserts = 0usize;
+    if let Some(ref v) = request.artist {
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v)?; fk_inserts += 1; }
+    }
+    if let Some(ref v) = request.album {
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdAlbum", "Name", v)?; fk_inserts += 1; }
+    }
+    if let Some(ref v) = request.genre {
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdGenre", "Name", v)?; fk_inserts += 1; }
+    }
+    if let Some(ref v) = request.key {
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", v)?; fk_inserts += 1; }
+    }
+    if let Some(ref v) = request.label {
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdLabel", "Name", v)?; fk_inserts += 1; }
+    }
+    if let Some(ref v) = request.remixer {
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v)?; fk_inserts += 1; }
+    }
+
+    // Build parameterized UPDATE for each path
+    let mut updated_count = 0usize;
+    for p in &paths_set {
+        let mut set_parts: Vec<String> = Vec::new();
+        let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+        let mut idx = 1usize;
+
+        if let Some(ref v) = request.title {
+            set_parts.push(format!("Title = ?{}", idx));
+            params.push(Box::new(v.clone())); idx += 1;
+        }
+        if let Some(ref v) = request.bpm {
+            let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
+            set_parts.push(format!("BPM = ?{}", idx));
+            params.push(Box::new(bpm_val)); idx += 1;
+        }
+        if let Some(ref v) = request.comment {
+            set_parts.push(format!("Commnt = ?{}", idx));
+            params.push(Box::new(v.clone())); idx += 1;
+        }
+        if let Some(ref v) = request.year {
+            let yr: i64 = v.parse::<i64>().unwrap_or(0);
+            set_parts.push(format!("ReleaseYear = ?{}", idx));
+            params.push(Box::new(yr)); idx += 1;
+        }
+        if let Some(rating) = request.rating {
+            set_parts.push(format!("Rating = ?{}", idx));
+            params.push(Box::new(rating as i64)); idx += 1;
+        }
+
+        // FK fields — subquery with parameterized name lookup
+        if let Some(ref v) = request.artist {
+            if v.is_empty() { set_parts.push("ArtistID = ''".to_string()); }
+            else {
+                set_parts.push(format!("ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?{} LIMIT 1), ArtistID)", idx));
+                params.push(Box::new(v.clone())); idx += 1;
+            }
+        }
+        if let Some(ref v) = request.album {
+            if v.is_empty() { set_parts.push("AlbumID = ''".to_string()); }
+            else {
+                set_parts.push(format!("AlbumID = COALESCE((SELECT ID FROM djmdAlbum WHERE Name = ?{} LIMIT 1), AlbumID)", idx));
+                params.push(Box::new(v.clone())); idx += 1;
+            }
+        }
+        if let Some(ref v) = request.genre {
+            if v.is_empty() { set_parts.push("GenreID = ''".to_string()); }
+            else {
+                set_parts.push(format!("GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = ?{} LIMIT 1), GenreID)", idx));
+                params.push(Box::new(v.clone())); idx += 1;
+            }
+        }
+        if let Some(ref v) = request.key {
+            if v.is_empty() { set_parts.push("KeyID = ''".to_string()); }
+            else {
+                set_parts.push(format!("KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = ?{} LIMIT 1), KeyID)", idx));
+                params.push(Box::new(v.clone())); idx += 1;
+            }
+        }
+        if let Some(ref v) = request.label {
+            if v.is_empty() { set_parts.push("LabelID = ''".to_string()); }
+            else {
+                set_parts.push(format!("LabelID = COALESCE((SELECT ID FROM djmdLabel WHERE Name = ?{} LIMIT 1), LabelID)", idx));
+                params.push(Box::new(v.clone())); idx += 1;
+            }
+        }
+        if let Some(ref v) = request.remixer {
+            if v.is_empty() { set_parts.push("RemixerID = ''".to_string()); }
+            else {
+                set_parts.push(format!("RemixerID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?{} LIMIT 1), RemixerID)", idx));
+                params.push(Box::new(v.clone())); idx += 1;
+            }
+        }
+
+        if set_parts.is_empty() { continue; }
+
+        // Always bump updated_at
+        set_parts.push(format!("updated_at = ?{}", idx));
+        params.push(Box::new(now.clone())); idx += 1;
+
+        let sql = format!(
+            "UPDATE djmdContent SET {} WHERE FolderPath = ?{} COLLATE NOCASE",
+            set_parts.join(", "), idx
+        );
+        params.push(Box::new(p.clone()));
+        let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|b| b.as_ref()).collect();
+        match conn.execute(&sql, param_refs.as_slice()) {
+            Ok(n) => updated_count += n,
+            Err(e) => {
+                conn.execute("ROLLBACK", []).ok();
+                return Err(format!("Rekordbox publish failed: {}", e));
+            }
+        }
+    }
+
+    conn.execute("COMMIT", []).map_err(|e| format!("commit: {}", e))?;
+
+    let updated = updated_count.min(paths_set.len())
         .min(paths_set.len());
 
     clear_rb_cache();
@@ -6231,6 +6225,32 @@ fn ensure_rb_lookup(stmts: &mut Vec<String>, table: &str, name: &str) {
     stmts.push(sql);
 }
 
+/// Parameterized FK lookup insert — ensures a lookup entry exists in the given table.
+/// Uses INSERT...SELECT clone pattern that Rekordbox accepts.
+/// `name_col` is the column to match (e.g., "Name" for djmdArtist, "ScaleName" for djmdKey).
+fn ensure_rb_lookup_param(conn: &rusqlite::Connection, table: &str, name_col: &str, name: &str) -> Result<(), String> {
+    if name.is_empty() { return Ok(()); }
+    let id = uuid_v4_simple();
+    let u = rb_generate_uuid();
+    // Check if already exists (parameterized)
+    let exists: bool = conn.query_row(
+        &format!("SELECT COUNT(*) FROM {} WHERE {} = ?1", table, name_col),
+        rusqlite::params![name],
+        |row| row.get::<_, i64>(0),
+    ).unwrap_or(0) > 0;
+    if exists { return Ok(()); }
+    // Clone from existing row to inherit rb_data_status/usn/etc fields
+    let sql = format!(
+        "INSERT INTO {} (ID, {}, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+         SELECT ?1, ?2, ?3, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
+         FROM {} LIMIT 1",
+        table, name_col, table
+    );
+    conn.execute(&sql, rusqlite::params![id, name, u])
+        .map_err(|e| format!("FK lookup insert into {}: {}", table, e))?;
+    Ok(())
+}
+
 // ═══════════════════════════════════════════════════════════
 //  CROSS-LIBRARY SYNC — Compare and sync tracks/playlists between Rekordbox and Serato
 // ═══════════════════════════════════════════════════════════
@@ -6632,67 +6652,52 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                     .map_err(|e| format!("Cannot open master.db: {}", e))?;
                 let now = rb_datetime_now();
 
-                // Batch in groups of 100 for safer transactions
+                // Add tracks in batched transactions with parameterized queries
                 for chunk in tracks_to_add.chunks(100) {
-                    let mut stmts: Vec<String> = Vec::new();
+                    conn.execute("BEGIN", []).ok();
+                    let mut chunk_added = 0usize;
 
                     for t in chunk {
                         let id = uuid_v4_simple();
                         let uuid = rb_generate_uuid();
-                        let title = sanitize_sql_string(&t.title);
-                        let artist = sanitize_sql_string(&t.artist);
-                        let genre = sanitize_sql_string(&t.genre);
-                        let key = sanitize_sql_string(&t.key);
-                        let bpm_str = &t.bpm;
-                        let file_path = sanitize_sql_string(&t.file_path);
-                        let filename = sanitize_sql_string(
-                            std::path::Path::new(&t.file_path)
-                                .file_name()
-                                .and_then(|n| n.to_str())
-                                .unwrap_or("")
-                        );
+                        let bpm_val: f64 = t.bpm.parse::<f64>().unwrap_or(0.0) * 100.0;
+                        let filename = std::path::Path::new(&t.file_path)
+                            .file_name()
+                            .and_then(|n| n.to_str())
+                            .unwrap_or("")
+                            .to_string();
 
-                        ensure_rb_lookup(&mut stmts, "djmdArtist", &artist);
-                        ensure_rb_lookup(&mut stmts, "djmdGenre", &genre);
-                        ensure_rb_lookup(&mut stmts, "djmdKey", &key);
+                        // Ensure FK lookup entries exist (parameterized)
+                        ensure_rb_lookup_param(&conn, "djmdArtist", "Name", &t.artist).ok();
+                        ensure_rb_lookup_param(&conn, "djmdGenre", "Name", &t.genre).ok();
+                        ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", &t.key).ok();
 
-                        let bpm_val: f64 = bpm_str.parse::<f64>().unwrap_or(0.0) * 100.0;
-
-                        let sql = format!(
-                            "INSERT INTO djmdContent (ID, FolderPath, FileNameL, Title, ArtistID, AlbumID, GenreID, BPM, KeyID, BitRate, SampleRate, Length, FileSize, FileType, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, UUID, created_at, updated_at, StockDate, DJPlayCount, Rating, Commnt, ReleaseYear, LabelID, RemixerID) \
-                             SELECT '{id}', '{file_path}', '{filename}', '{title}', \
-                             COALESCE((SELECT ID FROM djmdArtist WHERE Name = '{artist}' LIMIT 1), ''), \
+                        // Parameterized INSERT...SELECT — all user values are bound
+                        let sql = "INSERT INTO djmdContent (ID, FolderPath, FileNameL, Title, ArtistID, AlbumID, GenreID, BPM, KeyID, BitRate, SampleRate, Length, FileSize, FileType, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, UUID, created_at, updated_at, StockDate, DJPlayCount, Rating, Commnt, ReleaseYear, LabelID, RemixerID) \
+                             SELECT ?1, ?2, ?3, ?4, \
+                             COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?5 LIMIT 1), ''), \
                              '', \
-                             COALESCE((SELECT ID FROM djmdGenre WHERE Name = '{genre}' LIMIT 1), ''), \
-                             {bpm_val}, \
-                             COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = '{key}' LIMIT 1), ''), \
+                             COALESCE((SELECT ID FROM djmdGenre WHERE Name = ?6 LIMIT 1), ''), \
+                             ?7, \
+                             COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = ?8 LIMIT 1), ''), \
                              0, 0, 0, 0, 0, \
                              rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, \
-                             '{uuid}', '{now}', '{now}', '{now}', 0, 0, '', 0, '', '' \
+                             ?9, ?10, ?10, ?10, 0, 0, '', 0, '', '' \
                              FROM djmdContent \
-                             WHERE NOT EXISTS (SELECT 1 FROM djmdContent WHERE FolderPath = '{file_path}' COLLATE NOCASE) \
-                             LIMIT 1;",
-                        );
-                        stmts.push(sql);
-                    }
-
-                    if !stmts.is_empty() {
-                        let full_sql = format!(
-                            "BEGIN TRANSACTION; {} COMMIT;",
-                            stmts.join(" ")
-                        );
-                        match conn.execute_batch(&full_sql) {
-                            Ok(_) => {
-                                let tc: i64 = conn.query_row(
-                                    "SELECT total_changes()", [], |row| row.get(0),
-                                ).unwrap_or(0);
-                                result.added_to_rekordbox += tc as usize;
-                            }
-                            Err(e) => {
-                                result.errors.push(format!("RB batch error: {}", e));
-                            }
+                             WHERE NOT EXISTS (SELECT 1 FROM djmdContent WHERE FolderPath = ?2 COLLATE NOCASE) \
+                             LIMIT 1";
+                        match conn.execute(sql, rusqlite::params![
+                            id, t.file_path, filename, t.title,
+                            t.artist, t.genre, bpm_val, t.key,
+                            uuid, now
+                        ]) {
+                            Ok(n) => chunk_added += n,
+                            Err(e) => result.errors.push(format!("RB add {}: {}", t.title, e)),
                         }
                     }
+
+                    conn.execute("COMMIT", []).ok();
+                    result.added_to_rekordbox += chunk_added;
                 }
 
                 clear_rb_cache();
@@ -6712,63 +6717,56 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                             if diff.source_platform != "serato" { continue; }
                             if diff.missing_in_target == 0 && diff.target_match.is_some() { continue; }
 
-                            let playlist_name = sanitize_sql_string(diff.target_match.as_ref().unwrap_or(&diff.source_name));
+                            let playlist_name = diff.target_match.as_ref().unwrap_or(&diff.source_name).clone();
 
-                            // Get Serato crate members
                             if !validate_crate_name(&diff.source_name) { continue; }
                             let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
                             let crate_path = format!("{}/{}.crate", subcrates_dir, diff.source_name);
                             let track_paths = parse_serato_crate(&crate_path);
                             if track_paths.is_empty() { continue; }
 
-                            let mut stmts: Vec<String> = Vec::new();
+                            conn.execute("BEGIN", []).ok();
 
-                            // Create playlist if not exists
+                            // Create playlist if not exists (parameterized)
                             let pl_id = uuid_v4_simple();
                             let pl_uuid = rb_generate_uuid();
-                            stmts.push(format!(
+                            conn.execute(
                                 "INSERT INTO djmdPlaylist (ID, Name, ParentID, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                                 SELECT '{pl_id}', '{playlist_name}', 'root', \
+                                 SELECT ?1, ?2, 'root', \
                                  COALESCE((SELECT MAX(Seq)+1 FROM djmdPlaylist WHERE ParentID = 'root'), 1), \
-                                 '{pl_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
+                                 ?3, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, ?4, ?4 \
                                  FROM djmdPlaylist \
-                                 WHERE NOT EXISTS (SELECT 1 FROM djmdPlaylist WHERE Name = '{playlist_name}') \
-                                 LIMIT 1;",
-                            ));
+                                 WHERE NOT EXISTS (SELECT 1 FROM djmdPlaylist WHERE Name = ?2) \
+                                 LIMIT 1",
+                                rusqlite::params![pl_id, playlist_name, pl_uuid, now],
+                            ).ok();
 
-                            // Add tracks to playlist
+                            // Add tracks to playlist (parameterized)
                             for path in &track_paths {
-                                let fp = sanitize_sql_string(path);
                                 let sp_id = uuid_v4_simple();
                                 let sp_uuid = rb_generate_uuid();
-                                stmts.push(format!(
+                                conn.execute(
                                     "INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                                     SELECT '{sp_id}', \
-                                     (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1), \
-                                     (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1), \
-                                     COALESCE((SELECT MAX(TrackNo)+1 FROM djmdSongPlaylist WHERE PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1)), 1), \
-                                     '{sp_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
+                                     SELECT ?1, \
+                                     (SELECT ID FROM djmdPlaylist WHERE Name = ?2 LIMIT 1), \
+                                     (SELECT ID FROM djmdContent WHERE FolderPath = ?3 COLLATE NOCASE LIMIT 1), \
+                                     COALESCE((SELECT MAX(TrackNo)+1 FROM djmdSongPlaylist WHERE PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = ?2 LIMIT 1)), 1), \
+                                     ?4, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, ?5, ?5 \
                                      FROM djmdSongPlaylist \
-                                     WHERE (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1) IS NOT NULL \
+                                     WHERE (SELECT ID FROM djmdContent WHERE FolderPath = ?3 COLLATE NOCASE LIMIT 1) IS NOT NULL \
                                      AND NOT EXISTS ( \
                                          SELECT 1 FROM djmdSongPlaylist sp \
                                          JOIN djmdContent c ON sp.ContentID = c.ID \
-                                         WHERE sp.PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1) \
-                                         AND c.FolderPath = '{fp}' COLLATE NOCASE \
+                                         WHERE sp.PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = ?2 LIMIT 1) \
+                                         AND c.FolderPath = ?3 COLLATE NOCASE \
                                      ) \
-                                     LIMIT 1;",
-                                ));
+                                     LIMIT 1",
+                                    rusqlite::params![sp_id, playlist_name, path, sp_uuid, now],
+                                ).ok();
                             }
 
-                            let full_sql = format!(
-                                "BEGIN TRANSACTION; {} COMMIT;",
-                                stmts.join(" ")
-                            );
-
-                            match conn.execute_batch(&full_sql) {
-                                Ok(_) => {
-                                    result.playlists_synced += 1;
-                                }
+                            match conn.execute("COMMIT", []) {
+                                Ok(_) => { result.playlists_synced += 1; }
                                 Err(e) => {
                                     result.errors.push(format!("Playlist '{}' sync error: {}", diff.source_name, e));
                                 }

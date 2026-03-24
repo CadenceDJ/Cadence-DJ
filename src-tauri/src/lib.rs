@@ -687,6 +687,8 @@ struct RbXmlTrack {
     #[allow(dead_code)]
     kind: String, // e.g. "AIFF File"
     size: i64,    // bytes
+    /// Path to ANLZ files directory (from djmdContent.AnalysisDataPath)
+    analysis_path: String,
 }
 
 /// Playlist node from Rekordbox XML.
@@ -835,7 +837,8 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
                     COALESCE(rmx.Name, '') as Remixer,
                     COALESCE(c.ReleaseYear, 0) as Year,
                     COALESCE(c.Commnt, '') as Comment,
-                    COALESCE(c.FileType, 0) as Kind
+                    COALESCE(c.FileType, 0) as Kind,
+                    COALESCE(c.AnalysisDataPath, '') as AnalysisDataPath
              FROM djmdContent c
              LEFT JOIN djmdArtist a ON c.ArtistID = a.ID
              LEFT JOIN djmdAlbum al ON c.AlbumID = al.ID
@@ -881,6 +884,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
                 comment: row.get::<_, String>(19).unwrap_or_default(),
                 kind: row.get::<_, i64>(20).map(|k| k.to_string()).unwrap_or_default(),
                 size: row.get::<_, i64>(15).unwrap_or(0),
+                analysis_path: row.get::<_, String>(21).unwrap_or_default(),
             })
         }).map_err(|e| format!("query tracks: {}", e))?
           .filter_map(|r| r.ok())
@@ -1072,6 +1076,7 @@ fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
                 comment: xml_unescape(xml_attr(tag, "Comments")),
                 kind: xml_attr(tag, "Kind").to_string(),
                 size,
+                analysis_path: String::new(), // XML source has no ANLZ path
             });
         }
         pos = tag_end + 1;
@@ -3785,7 +3790,291 @@ fn parse_bpm_or_num(s: &str) -> f64 {
 }
 
 // ─────────────────────────────────────────────────────────────
-//  WAVEFORM ANALYSIS — real audio FFT → bass/mid/high bands
+//  REKORDBOX ANLZ PARSER — read waveforms, cues, beat grids
+// ─────────────────────────────────────────────────────────────
+
+/// Try to load waveform data from rekordbox ANLZ files for a given track.
+/// Returns WaveformData in the same format as the FFT analyzer if found.
+fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
+    // Look up the track's analysis_path from the cached rb data
+    let analysis_path = {
+        let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
+        let data = cache.as_ref()?;
+        let norm_fp = file_path.replace('\\', "/").to_lowercase();
+        data.tracks.iter()
+            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp)
+            .map(|t| t.analysis_path.clone())
+            .filter(|p| !p.is_empty())?
+    };
+
+    // Build the full path to the ANLZ EXT file
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_share = format!("{}/share", rb_dir(&home));
+    let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, analysis_path);
+
+    if !std::path::Path::new(&ext_path).exists() {
+        return None;
+    }
+
+    let data = std::fs::read(&ext_path).ok()?;
+    if data.len() < 28 || &data[0..4] != b"PMAI" {
+        return None;
+    }
+
+    // Parse ANLZ sections to find PWV5 (high-res color waveform)
+    let mut offset = 28; // After PMAI header
+    while offset + 12 < data.len() {
+        let tag = &data[offset..offset+4];
+        let hdr_len = u32::from_be_bytes(data[offset+4..offset+8].try_into().ok()?) as usize;
+        let total_len = u32::from_be_bytes(data[offset+8..offset+12].try_into().ok()?) as usize;
+
+        if total_len == 0 || total_len > data.len() - offset {
+            break;
+        }
+
+        if tag == b"PWV5" && hdr_len <= total_len && offset + total_len <= data.len() {
+            let wv_data = &data[offset + hdr_len..offset + total_len];
+            return parse_pwv5_to_waveform(wv_data);
+        }
+
+        offset += total_len;
+    }
+
+    None
+}
+
+/// Convert PWV5 data (2 bytes per entry: height + color) into WaveformData.
+/// The color byte encodes a hue that maps roughly to frequency bands:
+///   red tones → bass, green tones → mid, blue/purple tones → high
+fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
+    if wv_data.len() < 4 {
+        return None;
+    }
+
+    let entry_count = wv_data.len() / 2;
+    // Downsample to ~1200 points to match the FFT waveform size
+    let target_points = 1200usize;
+    let step = (entry_count as f32 / target_points as f32).max(1.0);
+
+    let mut bass = Vec::with_capacity(target_points);
+    let mut mid = Vec::with_capacity(target_points);
+    let mut high = Vec::with_capacity(target_points);
+
+    let mut i = 0.0f32;
+    while (i as usize) < entry_count {
+        let idx = (i as usize) * 2;
+        if idx + 1 >= wv_data.len() { break; }
+
+        let height = wv_data[idx] as f32 / 255.0;
+        let color = wv_data[idx + 1];
+
+        // Decompose the color byte into RGB-ish frequency bands.
+        // rekordbox PWV5 color encoding: the byte represents a hue/intensity
+        // where lower values = blue (high freq), mid values = green (mid), higher = red (bass)
+        // This is a simplified mapping — rekordbox's exact encoding is more complex
+        // but this gives a good visual approximation.
+        let r = if color > 128 { (color as f32 - 128.0) / 127.0 } else { 0.0 };
+        let g = if color > 64 && color <= 192 { (1.0 - ((color as f32 - 128.0).abs() / 64.0)).max(0.0) } else { 0.0 };
+        let b = if color < 128 { (128.0 - color as f32) / 128.0 } else { 0.0 };
+
+        bass.push(height * r.max(0.15)); // bass always has some presence when height > 0
+        mid.push(height * g.max(0.1));
+        high.push(height * b.max(0.1));
+
+        i += step;
+    }
+
+    if bass.is_empty() {
+        return None;
+    }
+
+    // Estimate duration from entry count (rekordbox uses ~150 entries per second for PWV5)
+    let duration_secs = entry_count as f32 / 150.0;
+
+    Some(WaveformData { bass, mid, high, duration_secs })
+}
+
+/// A cue point or loop from rekordbox ANLZ data.
+#[derive(serde::Serialize, Clone)]
+struct AnlzCuePoint {
+    /// Hot cue number (0-7) or -1 for memory cue
+    hot_cue: i32,
+    /// Position in milliseconds from track start
+    time_ms: u32,
+    /// Loop end position (0 if not a loop)
+    loop_end_ms: u32,
+    /// Cue type: "cue" or "loop"
+    kind: String,
+    /// Color as hex (from PCO2, empty from PCOB)
+    color: String,
+    /// User label (from PCO2, empty from PCOB)
+    label: String,
+}
+
+/// A beat grid entry from rekordbox ANLZ data.
+#[derive(serde::Serialize, Clone)]
+struct AnlzBeatEntry {
+    /// Beat number in bar (1-4)
+    beat: u16,
+    /// BPM at this point (supports variable BPM tracks)
+    bpm: f64,
+    /// Position in milliseconds
+    time_ms: u32,
+}
+
+/// All pre-analyzed data from rekordbox ANLZ files for a single track.
+#[derive(serde::Serialize, Clone)]
+struct AnlzData {
+    cues: Vec<AnlzCuePoint>,
+    beats: Vec<AnlzBeatEntry>,
+    has_waveform: bool,
+}
+
+/// Read all ANLZ sections from a file, returning (tag, header_len, raw_section_bytes).
+fn read_anlz_sections(path: &str) -> Vec<([u8; 4], usize, Vec<u8>)> {
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return vec![],
+    };
+    if data.len() < 28 || &data[0..4] != b"PMAI" {
+        return vec![];
+    }
+    let mut sections = Vec::new();
+    let mut offset = 28;
+    while offset + 12 < data.len() {
+        let mut tag = [0u8; 4];
+        tag.copy_from_slice(&data[offset..offset+4]);
+        let hdr_len = u32::from_be_bytes(data[offset+4..offset+8].try_into().unwrap_or([0;4])) as usize;
+        let total_len = u32::from_be_bytes(data[offset+8..offset+12].try_into().unwrap_or([0;4])) as usize;
+        if total_len == 0 || total_len > data.len() - offset { break; }
+        sections.push((tag, hdr_len, data[offset..offset+total_len].to_vec()));
+        offset += total_len;
+    }
+    sections
+}
+
+/// Parse cue points from PCOB sections (DAT format — no colors/labels).
+fn parse_pcob_cues(raw: &[u8], hdr_len: usize) -> Vec<AnlzCuePoint> {
+    let mut cues = Vec::new();
+    if raw.len() < hdr_len + 12 { return cues; }
+
+    // PCOB header at bytes 12-13: type (4 bytes: 0=hot cue bank, 1=memory cue bank)
+    let _cue_bank_type = if raw.len() > 15 {
+        u32::from_be_bytes(raw[12..16].try_into().unwrap_or([0;4]))
+    } else { 0 };
+
+    // Parse PCPT entries after header
+    let mut off = hdr_len;
+    while off + 40 <= raw.len() {
+        if &raw[off..off+4] != b"PCPT" { break; }
+        let e_total = u32::from_be_bytes(raw[off+8..off+12].try_into().unwrap_or([0;4])) as usize;
+        if e_total == 0 || off + e_total > raw.len() { break; }
+
+        // PCPT fields
+        let hot_cue = u32::from_be_bytes(raw[off+12..off+16].try_into().unwrap_or([0;4]));
+        let status = u32::from_be_bytes(raw[off+16..off+20].try_into().unwrap_or([0;4]));
+        let cue_type = u32::from_be_bytes(raw[off+24..off+28].try_into().unwrap_or([0;4]));
+        let time_ms = if off + 40 <= raw.len() {
+            u32::from_be_bytes(raw[off+36..off+40].try_into().unwrap_or([0;4]))
+        } else { 0 };
+        let loop_end = if off + 44 <= raw.len() {
+            u32::from_be_bytes(raw[off+40..off+44].try_into().unwrap_or([0;4]))
+        } else { 0 };
+
+        if status != 0 { // status 0 = empty slot
+            cues.push(AnlzCuePoint {
+                hot_cue: if hot_cue == 0 { -1 } else { hot_cue as i32 - 1 }, // 0 = memory, 1-8 = hot cue 0-7
+                time_ms,
+                loop_end_ms: if cue_type == 2 { loop_end } else { 0 }, // type 2 = loop
+                kind: if cue_type == 2 { "loop".into() } else { "cue".into() },
+                color: String::new(),
+                label: String::new(),
+            });
+        }
+        off += e_total;
+    }
+    cues
+}
+
+/// Parse beat grid from PQTZ section.
+fn parse_pqtz_beats(raw: &[u8], hdr_len: usize) -> Vec<AnlzBeatEntry> {
+    let mut beats = Vec::new();
+    if raw.len() < hdr_len + 8 { return beats; }
+
+    let entry_count = if hdr_len >= 24 {
+        u32::from_be_bytes(raw[20..24].try_into().unwrap_or([0;4])) as usize
+    } else { 0 };
+
+    // Each entry: beat(u16) + tempo(u16) + time(u32) = 8 bytes
+    for i in 0..entry_count {
+        let e_off = hdr_len + i * 8;
+        if e_off + 8 > raw.len() { break; }
+        let beat = u16::from_be_bytes(raw[e_off..e_off+2].try_into().unwrap_or([0;2]));
+        let tempo = u16::from_be_bytes(raw[e_off+2..e_off+4].try_into().unwrap_or([0;2]));
+        let time_ms = u32::from_be_bytes(raw[e_off+4..e_off+8].try_into().unwrap_or([0;4]));
+        beats.push(AnlzBeatEntry {
+            beat,
+            bpm: tempo as f64 / 100.0,
+            time_ms,
+        });
+    }
+    beats
+}
+
+/// Load all ANLZ data (cues + beat grid) for a track by its file path.
+fn load_anlz_data_for_track(file_path: &str) -> Option<AnlzData> {
+    let analysis_path = {
+        let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
+        let data = cache.as_ref()?;
+        let norm_fp = file_path.replace('\\', "/").to_lowercase();
+        data.tracks.iter()
+            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp)
+            .map(|t| t.analysis_path.clone())
+            .filter(|p| !p.is_empty())?
+    };
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_share = format!("{}/share", rb_dir(&home));
+    let dat_path = format!("{}{}/ANLZ0000.DAT", rb_share, analysis_path);
+    let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, analysis_path);
+
+    let mut cues = Vec::new();
+    let mut beats = Vec::new();
+    let mut has_waveform = false;
+
+    // Parse DAT file (cues + beat grid + basic waveform)
+    if std::path::Path::new(&dat_path).exists() {
+        for (tag, hdr_len, raw) in read_anlz_sections(&dat_path) {
+            match &tag {
+                b"PCOB" => cues.extend(parse_pcob_cues(&raw, hdr_len)),
+                b"PQTZ" => beats = parse_pqtz_beats(&raw, hdr_len),
+                _ => {}
+            }
+        }
+    }
+
+    // Parse EXT file (color waveform + extended cues with colors)
+    if std::path::Path::new(&ext_path).exists() {
+        for (tag, _hdr_len, _raw) in read_anlz_sections(&ext_path) {
+            match &tag {
+                b"PWV5" | b"PWV4" | b"PWV3" => has_waveform = true,
+                // PCO2 extended cues could override PCOB cues here in the future
+                _ => {}
+            }
+        }
+    }
+
+    Some(AnlzData { cues, beats, has_waveform })
+}
+
+/// Tauri command: get ANLZ data (cues + beat grid) for a track.
+#[tauri::command]
+fn get_anlz_data(file_path: String) -> Option<AnlzData> {
+    load_anlz_data_for_track(&file_path)
+}
+
+// ─────────────────────────────────────────────────────────────
+//  WAVEFORM ANALYSIS — ANLZ first, FFT fallback
 // ─────────────────────────────────────────────────────────────
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -3846,13 +4135,17 @@ fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
 async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
     validate_file_path(&file_path)?;
     tauri::async_runtime::spawn_blocking(move || {
-        // Check cache first
+        // 1. Check local waveform cache
         if let Some(cached) = load_cached_waveform(&file_path) {
             return Ok(cached);
         }
-        // Analyze from scratch
+        // 2. Try rekordbox ANLZ data (instant — pre-analyzed by rekordbox)
+        if let Some(anlz_wf) = load_anlz_waveform(&file_path) {
+            save_cached_waveform(&file_path, &anlz_wf); // cache for next time
+            return Ok(anlz_wf);
+        }
+        // 3. Fall back to FFT analysis from audio file (~2-5s)
         let wf = analyze_waveform_sync(&file_path)?;
-        // Save to cache for next time
         save_cached_waveform(&file_path, &wf);
         Ok(wf)
     })
@@ -5164,6 +5457,218 @@ fn remove_serato_track_refs_inner(
 // ─────────────────────────────────────────────────────────────
 //  REKORDBOX TRACK REMOVAL — decrypt → modify → re-encrypt
 // ─────────────────────────────────────────────────────────────
+
+/// A single field conflict between rekordbox and Serato.
+#[derive(serde::Serialize, Clone)]
+struct FieldConflict {
+    field: String,
+    rb_value: String,
+    sr_value: String,
+}
+
+/// A track with detailed sync conflict data (both rb and sr values).
+#[derive(serde::Serialize, Clone)]
+struct SyncConflictTrack {
+    file_path: String,
+    title: String,      // from rb
+    artist: String,     // from rb
+    source: String,
+    conflicts: Vec<FieldConflict>,
+}
+
+/// Get detailed sync conflicts with both rb and sr values per field.
+#[tauri::command]
+fn get_sync_conflicts_detailed() -> Vec<SyncConflictTrack> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_map: std::collections::HashMap<String, (String, String, String, String, String)> = std::collections::HashMap::new();
+    let mut results: Vec<SyncConflictTrack> = Vec::new();
+
+    // Build rb map: path → (title, artist, bpm, key, genre)
+    if let Some(data) = get_rekordbox_data(&home) {
+        for t in data.tracks {
+            rb_map.insert(
+                t.file_path.replace('\\', "/").to_lowercase(),
+                (t.name, t.artist, t.bpm, t.tonality, t.genre),
+            );
+        }
+    }
+
+    // Compare with Serato
+    let serato_db = format!("{}/database V2", serato_dir(&home));
+    if std::path::Path::new(&serato_db).exists() {
+        let track_map = parse_serato_main_db(&serato_db);
+        for (fp, sr) in &track_map {
+            let key = fp.replace('\\', "/").to_lowercase();
+            if let Some(rb) = rb_map.get(&key) {
+                let mut conflicts = Vec::new();
+                if !rb.0.is_empty() && !sr.title.is_empty() && rb.0.trim() != sr.title.trim() {
+                    conflicts.push(FieldConflict { field: "title".into(), rb_value: rb.0.clone(), sr_value: sr.title.clone() });
+                }
+                if !rb.1.is_empty() && !sr.artist.is_empty() && rb.1.trim() != sr.artist.trim() {
+                    conflicts.push(FieldConflict { field: "artist".into(), rb_value: rb.1.clone(), sr_value: sr.artist.clone() });
+                }
+                if !rb.2.is_empty() && !sr.bpm.is_empty() && rb.2.trim() != sr.bpm.trim() {
+                    conflicts.push(FieldConflict { field: "bpm".into(), rb_value: rb.2.clone(), sr_value: sr.bpm.clone() });
+                }
+                if !rb.3.is_empty() && !sr.key.is_empty() && rb.3.trim() != sr.key.trim() {
+                    conflicts.push(FieldConflict { field: "key".into(), rb_value: rb.3.clone(), sr_value: sr.key.clone() });
+                }
+                if !conflicts.is_empty() {
+                    results.push(SyncConflictTrack {
+                        file_path: fp.clone(),
+                        title: rb.0.clone(),
+                        artist: rb.1.clone(),
+                        source: "both".into(),
+                        conflicts,
+                    });
+                }
+            }
+        }
+    }
+
+    results
+}
+
+/// Resolve a sync conflict by writing one library's value to the other.
+#[tauri::command]
+fn resolve_sync_conflict(file_path: String, field: String, use_value: String, target: String) -> Result<serde_json::Value, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut errors: Vec<String> = Vec::new();
+
+    if target == "rekordbox" || target == "both" {
+        // Write value to rekordbox master.db
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if std::path::Path::new(&master_db).exists() {
+            if let Some(sqlcipher_bin) = find_sqlcipher() {
+                let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+                let col = match field.as_str() {
+                    "title" => "Title",
+                    "artist" => return Err("Artist update requires FK lookup — use batch edit instead".into()),
+                    "bpm" => "BPM",
+                    "key" => return Err("Key update requires FK lookup — use batch edit instead".into()),
+                    _ => return Err(format!("Unknown field: {}", field)),
+                };
+                let escaped_val = sanitize_sql_string(&use_value);
+                let escaped_path = sanitize_sql_string(&file_path);
+                let val_sql = if col == "BPM" {
+                    // rekordbox stores BPM × 100
+                    let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
+                    format!("{:.0}", bpm_100)
+                } else {
+                    format!("'{}'", escaped_val)
+                };
+                let sql = format!(
+                    "{}PRAGMA key = \"{}\"; UPDATE djmdContent SET {} = {} WHERE FolderPath = '{}' COLLATE NOCASE;",
+                    compat, RB_KEY, col, val_sql, escaped_path
+                );
+                match std::process::Command::new(&sqlcipher_bin)
+                    .arg(&master_db).arg(&sql)
+                    .stdout(std::process::Stdio::piped())
+                    .stderr(std::process::Stdio::piped())
+                    .output()
+                {
+                    Ok(r) if r.status.success() => {}
+                    Ok(r) => errors.push(format!("rb: {}", String::from_utf8_lossy(&r.stderr))),
+                    Err(e) => errors.push(format!("rb exec: {}", e)),
+                }
+            } else {
+                errors.push("sqlcipher not found".into());
+            }
+        }
+    }
+
+    if target == "serato" || target == "both" {
+        // Write value to Serato database V2
+        let serato_db = format!("{}/database V2", serato_dir(&home));
+        if std::path::Path::new(&serato_db).exists() {
+            // Serato field-level binary rewrite is complex. For full control, use Edit Tags.
+            // Direct title/BPM updates could be added here in the future.
+            errors.push("Serato field-level sync: use Edit Tags for full control".into());
+        }
+    }
+
+    // Clear caches
+    clear_rb_cache();
+    clear_health_track_cache();
+
+    Ok(serde_json::json!({
+        "ok": errors.is_empty(),
+        "errors": errors,
+    }))
+}
+
+/// Relocate a track: update its file path in rekordbox DB + Serato DB.
+/// Used by the Missing Files Health drilldown to fix broken paths.
+#[tauri::command]
+fn relocate_track(old_path: String, new_path: String) -> Result<serde_json::Value, String> {
+    if old_path.is_empty() || new_path.is_empty() {
+        return Err("Both old and new paths are required".into());
+    }
+    if !std::path::Path::new(&new_path).exists() {
+        return Err(format!("New path does not exist: {}", new_path));
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_updated = false;
+    let mut sr_updated = false;
+    let mut errors: Vec<String> = Vec::new();
+
+    // Update rekordbox master.db via sqlcipher
+    let master_db = format!("{}/master.db", rb_dir(&home));
+    if std::path::Path::new(&master_db).exists() {
+        if let Some(sqlcipher_bin) = find_sqlcipher() {
+            if let Err(e) = backup_rekordbox(&home) {
+                errors.push(format!("rb backup warning: {}", e));
+            }
+            let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+            let old_esc = sanitize_sql_string(&old_path);
+            let new_esc = sanitize_sql_string(&new_path);
+            let sql = format!(
+                "{}PRAGMA key = \"{}\"; UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
+                compat, RB_KEY, new_esc, old_esc
+            );
+            match std::process::Command::new(&sqlcipher_bin)
+                .arg(&master_db).arg(&sql)
+                .stdout(std::process::Stdio::piped())
+                .stderr(std::process::Stdio::piped())
+                .output()
+            {
+                Ok(r) if r.status.success() => { rb_updated = true; }
+                Ok(r) => { errors.push(format!("rb: {}", String::from_utf8_lossy(&r.stderr))); }
+                Err(e) => { errors.push(format!("rb exec: {}", e)); }
+            }
+        }
+    }
+
+    // Update Serato database V2
+    let path_map = vec![(old_path.clone(), new_path.clone())];
+    let sr_count = update_serato_paths(&home, &path_map);
+    if sr_count > 0 { sr_updated = true; }
+
+    // Clear caches
+    clear_rb_cache();
+    clear_health_track_cache();
+
+    Ok(serde_json::json!({
+        "rekordboxUpdated": rb_updated,
+        "seratoUpdated": sr_updated,
+        "errors": errors,
+    }))
+}
+
+/// Check if sqlcipher is available for rekordbox DB writes.
+/// Returns { available: bool, path: Option<String>, rekordboxFound: bool }
+#[tauri::command]
+fn check_sqlcipher_status() -> serde_json::Value {
+    let available = find_sqlcipher();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let rb_found = std::path::Path::new(&format!("{}/master.db", rb_dir(&home))).exists();
+    serde_json::json!({
+        "available": available.is_some(),
+        "path": available,
+        "rekordboxFound": rb_found,
+    })
+}
 
 fn find_sqlcipher() -> Option<String> {
     for p in &["/opt/homebrew/bin/sqlcipher", "/usr/local/bin/sqlcipher"] {
@@ -6729,18 +7234,66 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         result.serato_updated = update_serato_paths(&home, &path_map);
     }
 
-    // 5. Generate updated Rekordbox XML export if source is rekordbox
+    // 5. Update Rekordbox paths directly in master.db via sqlcipher
     if request.source == "rekordbox" && !path_map.is_empty() {
-        match generate_updated_rekordbox_xml(&home, &path_map) {
-            Ok((xml_path, count)) => {
-                result.xml_export_path = Some(xml_path);
-                result.rekordbox_updated = count;
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if std::path::Path::new(&master_db).exists() {
+            match find_sqlcipher() {
+                Some(sqlcipher_bin) => {
+                    // Backup before modifying
+                    if let Err(e) = backup_rekordbox(&home) {
+                        result.errors.push(ConsolidationError {
+                            path: None, source: Some("rekordbox".into()),
+                            error: format!("Backup failed — skipping rb path update: {}", e),
+                        });
+                    } else {
+                        let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+                        let mut update_stmts: Vec<String> = Vec::new();
+                        for (old_path, new_path) in &path_map {
+                            let old_escaped = sanitize_sql_string(old_path);
+                            let new_escaped = sanitize_sql_string(new_path);
+                            update_stmts.push(format!(
+                                "UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
+                                new_escaped, old_escaped
+                            ));
+                        }
+                        let full_sql = format!(
+                            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT;",
+                            compat, RB_KEY, update_stmts.join(" ")
+                        );
+                        match std::process::Command::new(&sqlcipher_bin)
+                            .arg(&master_db)
+                            .arg(&full_sql)
+                            .stdout(std::process::Stdio::piped())
+                            .stderr(std::process::Stdio::piped())
+                            .output()
+                        {
+                            Ok(r) if r.status.success() => {
+                                result.rekordbox_updated = path_map.len();
+                            }
+                            Ok(r) => {
+                                let stderr = String::from_utf8_lossy(&r.stderr);
+                                result.errors.push(ConsolidationError {
+                                    path: None, source: Some("rekordbox".into()),
+                                    error: format!("sqlcipher path update failed: {}", stderr),
+                                });
+                            }
+                            Err(e) => {
+                                result.errors.push(ConsolidationError {
+                                    path: None, source: Some("rekordbox".into()),
+                                    error: format!("sqlcipher exec: {}", e),
+                                });
+                            }
+                        }
+                    }
+                }
+                None => {
+                    result.errors.push(ConsolidationError {
+                        path: None, source: Some("rekordbox".into()),
+                        error: "sqlcipher not found — rekordbox paths not updated. Install: brew install sqlcipher".into(),
+                    });
+                }
             }
-            Err(e) => result.errors.push(ConsolidationError {
-                path: None,
-                source: Some("rekordbox_xml".into()),
-                error: e,
-            }),
         }
     }
 
@@ -7757,6 +8310,11 @@ pub fn run() {
             focus_main_window,
             analyze_libraries,
             get_last_analysis,
+            check_sqlcipher_status,
+            get_anlz_data,
+            relocate_track,
+            get_sync_conflicts_detailed,
+            resolve_sync_conflict,
             set_quality_threshold,
             set_active_library_filter,
             get_low_quality_tracks,

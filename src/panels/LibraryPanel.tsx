@@ -136,9 +136,32 @@ interface WaveformData {
   duration_secs: number;
 }
 
+interface CuePoint {
+  hot_cue: number; // -1 = memory cue, 0-7 = hot cue
+  time_ms: number;
+  loop_end_ms: number;
+  kind: "cue" | "loop";
+  color: string;
+  label: string;
+}
+
+interface BeatEntry {
+  beat: number; // 1-4
+  bpm: number;
+  time_ms: number;
+}
+
+interface AnlzData {
+  cues: CuePoint[];
+  beats: BeatEntry[];
+  has_waveform: boolean;
+}
+
 interface DeckState {
   track: Track; waveform: WaveformData | null;
   loading: boolean; playing: boolean; currentTime: number;
+  cues?: CuePoint[];
+  beats?: BeatEntry[];
 }
 
 interface CadencePlaylistRef { id: string; name: string; tracks: string[]; }
@@ -1279,6 +1302,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     if (track.file_path) {
       const filePath = track.file_path; // capture for closures
       if (import.meta.env.DEV) console.log("[deck] loading track:", filePath);
+      // Load waveform (ANLZ → cache → FFT fallback) and ANLZ data (cues + beats) in parallel
       invoke<WaveformData>("analyze_waveform", { filePath })
         .then(wf => {
           if (deckRequestRef.current !== reqId) return;  // stale
@@ -1288,6 +1312,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           if (deckRequestRef.current !== reqId) return;
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         });
+      invoke<AnlzData | null>("get_anlz_data", { filePath })
+        .then(anlz => {
+          if (deckRequestRef.current !== reqId || !anlz) return;
+          setDeck(prev => prev ? { ...prev, cues: anlz.cues, beats: anlz.beats } : prev);
+        })
+        .catch(() => {}); // best-effort — cues/beats are optional
       // Load audio via Rust command — read file, base64 encode, create blob URL
       const audio = document.createElement("audio");
       audio.style.display = "none";
@@ -1661,27 +1691,47 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       {/* Playhead — positioned via ref at 60fps for GPU-composited smoothness */}
                       <div ref={playheadRef} className="lp-deck-playhead" />
 
-                      {/* Beat grid — multi-level hierarchy: beat → bar → phrase → section */}
-                      {deckBPM > 0 && deckDuration > 0 && (
+                      {/* Beat grid — use ANLZ data if available, fall back to BPM-computed grid */}
+                      {deckDuration > 0 && (deck.beats?.length || deckBPM > 0) && (
                         <div className="lp-deck-beatgrid">
                           {(() => {
-                            const beatSec = 60 / deckBPM;
-                            const totalBeats = Math.floor(deckDuration / beatSec);
-                            // When zoomed in, show more beat detail (don't skip beats)
-                            const maxTicks = waveZoom > 2 ? 1200 : 600;
-                            const step = totalBeats > maxTicks ? Math.ceil(totalBeats / maxTicks) : 1;
                             const ticks = [];
-                            for (let b = 0; b < totalBeats; b += step) {
-                              const globalPct = (b * beatSec / deckDuration);
-                              const viewPct = toViewPct(globalPct);
-                              if (viewPct == null) continue;
-                              const isSection = b % 64 === 0;
-                              const isPhrase = b % 16 === 0;
-                              const isBar = b % 4 === 0;
-                              const cls = isSection ? "lp-beat-section"
-                                : isPhrase ? "lp-beat-phrase"
-                                : isBar ? "lp-beat-bar" : "";
-                              ticks.push(<div key={b} className={`lp-beat-tick ${cls}`} style={{ left: `${viewPct}%` }}/>);
+                            if (deck.beats && deck.beats.length > 10) {
+                              // ANLZ beat grid — precise positions from rekordbox analysis
+                              const maxTicks = waveZoom > 2 ? 1200 : 600;
+                              const step = deck.beats.length > maxTicks ? Math.ceil(deck.beats.length / maxTicks) : 1;
+                              for (let i = 0; i < deck.beats.length; i += step) {
+                                const b = deck.beats[i];
+                                const globalPct = (b.time_ms / 1000) / deckDuration;
+                                const viewPct = toViewPct(globalPct);
+                                if (viewPct == null) continue;
+                                const beatIdx = i; // approximate bar position from sequential index
+                                const isSection = beatIdx % 64 === 0;
+                                const isPhrase = beatIdx % 16 === 0;
+                                const isBar = b.beat === 1;
+                                const cls = isSection ? "lp-beat-section"
+                                  : isPhrase ? "lp-beat-phrase"
+                                  : isBar ? "lp-beat-bar" : "";
+                                ticks.push(<div key={i} className={`lp-beat-tick ${cls}`} style={{ left: `${viewPct}%` }}/>);
+                              }
+                            } else if (deckBPM > 0) {
+                              // Fallback: compute evenly-spaced beats from BPM
+                              const beatSec = 60 / deckBPM;
+                              const totalBeats = Math.floor(deckDuration / beatSec);
+                              const maxTicks = waveZoom > 2 ? 1200 : 600;
+                              const step = totalBeats > maxTicks ? Math.ceil(totalBeats / maxTicks) : 1;
+                              for (let b = 0; b < totalBeats; b += step) {
+                                const globalPct = (b * beatSec / deckDuration);
+                                const viewPct = toViewPct(globalPct);
+                                if (viewPct == null) continue;
+                                const isSection = b % 64 === 0;
+                                const isPhrase = b % 16 === 0;
+                                const isBar = b % 4 === 0;
+                                const cls = isSection ? "lp-beat-section"
+                                  : isPhrase ? "lp-beat-phrase"
+                                  : isBar ? "lp-beat-bar" : "";
+                                ticks.push(<div key={b} className={`lp-beat-tick ${cls}`} style={{ left: `${viewPct}%` }}/>);
+                              }
                             }
                             return ticks;
                           })()}
@@ -1707,6 +1757,24 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                             }
                             return markers;
                           })()}
+                        </div>
+                      )}
+
+                      {/* Cue point markers from rekordbox ANLZ */}
+                      {deck.cues && deck.cues.length > 0 && deckDuration > 0 && (
+                        <div className="lp-deck-cue-markers">
+                          {deck.cues.map((cue, i) => {
+                            const globalPct = (cue.time_ms / 1000) / deckDuration;
+                            const viewPct = toViewPct(globalPct);
+                            if (viewPct == null) return null;
+                            const color = cue.color || (cue.hot_cue >= 0 ? ["#28c840","#00c8ff","#ff2800","#ffa500","#c800ff","#ff00ff","#00ff80","#ffff00"][cue.hot_cue % 8] : "#fff");
+                            return (
+                              <div key={i} className={`lp-cue-marker${cue.kind === "loop" ? " lp-cue-loop" : ""}`}
+                                style={{ left: `${viewPct}%`, borderBottomColor: color }}
+                                title={`${cue.hot_cue >= 0 ? `Hot Cue ${cue.hot_cue + 1}` : "Memory Cue"} — ${(cue.time_ms / 1000).toFixed(1)}s${cue.label ? ` · ${cue.label}` : ""}`}
+                              />
+                            );
+                          })}
                         </div>
                       )}
 

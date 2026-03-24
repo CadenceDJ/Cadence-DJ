@@ -323,6 +323,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       .catch(() => {}); // best-effort — no persisted data is fine
   }, []);
 
+  // Check sqlcipher availability for rekordbox writes
+  const [sqlcipherMissing, setSqlcipherMissing] = useState(false);
+  useEffect(() => {
+    invoke<{ available: boolean; rekordboxFound: boolean }>("check_sqlcipher_status")
+      .then(s => { if (!s.available && s.rekordboxFound) setSqlcipherMissing(true); })
+      .catch(() => {}); // best-effort
+  }, []);
+
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Detected library info
@@ -1342,6 +1350,19 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </span>
             <button className="fb-nudge-btn" onClick={() => setView("feedback")}>
               Send Feedback
+            </button>
+          </div>
+        )}
+
+        {/* sqlcipher missing warning — rekordbox writes won't work */}
+        {sqlcipherMissing && (
+          <div className="fb-nudge" style={{ borderColor: "rgba(232,169,62,0.2)", background: "rgba(232,169,62,0.04)" }}>
+            <span className="fb-nudge-icon">⚠</span>
+            <span className="fb-nudge-text">
+              <strong>rekordbox writes require sqlcipher.</strong> Install it with: <code style={{ fontSize: 11, background: "rgba(255,255,255,0.06)", padding: "2px 6px", borderRadius: 4 }}>brew install sqlcipher</code>
+            </span>
+            <button className="fb-nudge-btn" style={{ background: "rgba(232,169,62,0.15)", color: "#E8A93E" }} onClick={() => setSqlcipherMissing(false)}>
+              Dismiss
             </button>
           </div>
         )}

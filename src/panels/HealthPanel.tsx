@@ -230,10 +230,15 @@ function clearDrilldownCache() {
 const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
 const OVERSCAN = 20; // extra rows above/below viewport
 
-function VirtualDrillList({ filtered, activeView, sourceLabel }: {
+function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, syncDetails, onResolveConflict }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
+  onRemoveTrack?: (track: HealthTrack) => void;
+  onEnrichTrack?: (track: HealthTrack) => void;
+  onRelocateTrack?: (track: HealthTrack) => void;
+  syncDetails?: Map<string, { file_path: string; conflicts: { field: string; rb_value: string; sr_value: string }[] }>;
+  onResolveConflict?: (filePath: string, field: string, useValue: string, target: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -284,13 +289,52 @@ function VirtualDrillList({ filtered, activeView, sourceLabel }: {
                   ))}
                 </span>
               )}
-              {activeView === "health-metadata" && (
-                <span className="hp-drill-col hp-drill-col-info">
-                  {t.missingFields.map(f => (
-                    <span key={f} className="hp-drill-pill hp-drill-pill-meta">{f}</span>
-                  ))}
-                </span>
-              )}
+              {activeView === "health-metadata" && (() => {
+                const detail = syncDetails?.get(t.filePath.replace(/\\/g, "/").toLowerCase());
+                if (detail) {
+                  return (
+                    <span className="hp-drill-col hp-drill-col-info hp-sync-conflicts">
+                      {detail.conflicts.map(c => {
+                        const canResolve = c.field === "title" || c.field === "bpm";
+                        return (
+                          <span key={c.field} className="hp-sync-field">
+                            <span className="hp-sync-label">{c.field}</span>
+                            <span className="hp-sync-values">
+                              <span className="hp-sync-rb" title={`rekordbox: ${c.rb_value}`}>
+                                {canResolve && onResolveConflict ? (
+                                  <button className="hp-sync-use-btn" title={`Write "${c.rb_value}" to Serato`}
+                                    onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.rb_value, "serato"); }}>
+                                    RB: {c.rb_value.slice(0, 20)}
+                                  </button>
+                                ) : (
+                                  <span>RB: {c.rb_value.slice(0, 20)}</span>
+                                )}
+                              </span>
+                              <span className="hp-sync-sr" title={`Serato: ${c.sr_value}`}>
+                                {canResolve && onResolveConflict ? (
+                                  <button className="hp-sync-use-btn" title={`Write "${c.sr_value}" to rekordbox`}
+                                    onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.sr_value, "rekordbox"); }}>
+                                    SR: {c.sr_value.slice(0, 20)}
+                                  </button>
+                                ) : (
+                                  <span>SR: {c.sr_value.slice(0, 20)}</span>
+                                )}
+                              </span>
+                            </span>
+                          </span>
+                        );
+                      })}
+                    </span>
+                  );
+                }
+                return (
+                  <span className="hp-drill-col hp-drill-col-info">
+                    {t.missingFields.map(f => (
+                      <span key={f} className="hp-drill-pill hp-drill-pill-meta">{f}</span>
+                    ))}
+                  </span>
+                );
+              })()}
               {activeView === "health-missing-files" && (
                 <span className="hp-drill-col hp-drill-col-info hp-drill-path-info" title={t.filePath}>
                   {t.filePath.split("/").slice(-3).join("/")}
@@ -306,6 +350,21 @@ function VirtualDrillList({ filtered, activeView, sourceLabel }: {
                   {sourceLabel(t.source)}
                 </span>
               </span>
+              {onRelocateTrack && (
+                <button className="hp-drill-col hp-drill-enrich-btn" title="Relocate file" onClick={(e) => { e.stopPropagation(); onRelocateTrack(t); }}>
+                  📂
+                </button>
+              )}
+              {onEnrichTrack && (
+                <button className="hp-drill-col hp-drill-enrich-btn" title="Find metadata in stores" onClick={(e) => { e.stopPropagation(); onEnrichTrack(t); }}>
+                  ✦
+                </button>
+              )}
+              {onRemoveTrack && (
+                <button className="hp-drill-col hp-drill-remove-btn" title="Remove from library" onClick={(e) => { e.stopPropagation(); onRemoveTrack(t); }}>
+                  ×
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -314,9 +373,10 @@ function VirtualDrillList({ filtered, activeView, sourceLabel }: {
   );
 }
 
-function HealthDrilldown({ activeView, onBack }: {
+function HealthDrilldown({ activeView, onBack, onNavigate }: {
   activeView: ActiveView;
   onBack: () => void;
+  onNavigate?: (view: ActiveView) => void;
 }) {
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);
@@ -330,6 +390,102 @@ function HealthDrilldown({ activeView, onBack }: {
   const [sortAsc, setSortAsc] = useState(true);
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
+
+  // Sync Conflicts detailed data (both rb and sr values)
+  interface SyncConflictDetail {
+    file_path: string;
+    title: string;
+    artist: string;
+    source: string;
+    conflicts: { field: string; rb_value: string; sr_value: string }[];
+  }
+  const [syncDetails, setSyncDetails] = useState<Map<string, SyncConflictDetail>>(new Map());
+  // Load detailed sync conflict data when viewing metadata issues
+  useEffect(() => {
+    if (activeView !== "health-metadata") return;
+    invoke<SyncConflictDetail[]>("get_sync_conflicts_detailed")
+      .then(details => {
+        const map = new Map<string, SyncConflictDetail>();
+        for (const d of details) {
+          map.set(d.file_path.replace(/\\/g, "/").toLowerCase(), d);
+        }
+        setSyncDetails(map);
+      })
+      .catch(() => {}); // best-effort
+  }, [activeView]);
+
+  // Track removal from drilldown — available for missing-files, quality, orphans
+  const canRemove = ["health-missing-files", "health-quality", "health-orphans"].includes(activeView);
+  const canEnrich = activeView === "health-missing-tags" || activeView === "health-quality";
+
+  // Relocate handler for missing files
+  const handleRelocateTrack = useCallback(async (track: HealthTrack) => {
+    try {
+      // Open native file picker
+      const newPath = await invoke<string | null>("pick_library_file");
+      if (!newPath) return; // User cancelled
+      const result = await invoke<{ rekordboxUpdated: boolean; seratoUpdated: boolean; errors: string[] }>(
+        "relocate_track", { oldPath: track.filePath, newPath }
+      );
+      if (result.errors.length > 0) {
+        alert(`Relocate warnings: ${result.errors.join(", ")}`);
+      }
+      // Remove from local list (path is now valid — no longer "missing")
+      setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
+    } catch (e) {
+      alert(`Failed to relocate: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
+  const handleEnrichTrack = useCallback((_track: HealthTrack) => {
+    // Navigate to Stores panel for metadata enrichment
+    if (onNavigate) onNavigate("stores" as ActiveView);
+  }, [onNavigate]);
+
+  const handleResolveConflict = useCallback(async (filePath: string, field: string, useValue: string, target: string) => {
+    try {
+      const result = await invoke<{ ok: boolean; errors: string[] }>(
+        "resolve_sync_conflict", { filePath, field, useValue, target }
+      );
+      if (result.errors.length > 0) {
+        alert(`Resolve note: ${result.errors.join(", ")}`);
+      }
+      // Remove the resolved conflict from the detail map
+      setSyncDetails(prev => {
+        const next = new Map(prev);
+        const key = filePath.replace(/\\/g, "/").toLowerCase();
+        const detail = next.get(key);
+        if (detail) {
+          const remaining = detail.conflicts.filter(c => c.field !== field);
+          if (remaining.length === 0) {
+            next.delete(key);
+            // Also remove from the track list
+            setTracks(prev => prev.filter(t => t.filePath.replace(/\\/g, "/").toLowerCase() !== key));
+          } else {
+            next.set(key, { ...detail, conflicts: remaining });
+          }
+        }
+        return next;
+      });
+    } catch (e) {
+      alert(`Failed to resolve: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
+  const handleRemoveTrack = useCallback(async (track: HealthTrack) => {
+    if (!confirm(`Remove "${track.title || track.filePath}" from your library?\n\nThis removes the database reference only — the audio file stays on disk.`)) return;
+    const path = track.filePath;
+    try {
+      if (track.source === "rekordbox" || track.source === "both") {
+        await invoke("remove_rekordbox_track_refs", { paths: [path] });
+      }
+      if (track.source === "serato" || track.source === "both") {
+        await invoke("remove_serato_track_refs", { paths: [path] });
+      }
+      // Remove from local list
+      setTracks(prev => prev.filter(t => t.filePath !== path));
+    } catch (e) {
+      alert(`Failed to remove track: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }, []);
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyMsg: "All tracks meet quality standards", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
@@ -622,7 +778,7 @@ function HealthDrilldown({ activeView, onBack }: {
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={activeView === "health-missing-files" ? handleRelocateTrack : undefined} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} />
         </div>
       )}
     </div>
@@ -954,12 +1110,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       }
       if (uniqueRb.length > 0) {
         try {
-          const rb = await invoke<{ export_path: string; tracks_removed: number; backup_path: string | null; errors: string[] }>(
-            "export_rekordbox_cleanup_xml", { request: { paths_to_remove: uniqueRb } });
-          res.rekordboxExportPath = rb.export_path;
-          res.rekordboxRemoved = rb.tracks_removed;
-          rbBackupDir = rb.backup_path ?? null;
-          if (rb.backup_path) res.backupPaths.push(rb.backup_path);
+          const rb = await invoke<{ rekordbox_backup_dir: string | null; cadence_snapshot: string | null; rekordbox_removed: number; errors: string[] }>(
+            "remove_rekordbox_track_refs", { paths: uniqueRb });
+          res.rekordboxRemoved = rb.rekordbox_removed;
+          rbBackupDir = rb.rekordbox_backup_dir ?? null;
+          if (!cadenceSnap) cadenceSnap = rb.cadence_snapshot ?? null;
+          if (rb.rekordbox_backup_dir) res.backupPaths.push(rb.rekordbox_backup_dir);
           res.errors.push(...rb.errors);
         } catch (e: unknown) { res.errors.push(`rekordbox: ${e instanceof Error ? e.message : String(e)}`); }
       }
@@ -981,7 +1137,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         cadenceBackupPath: cadenceSnap,
         seratoBackupDir: srBackupDir,
         rekordboxBackupDir: rbBackupDir,
-        rekordboxExportPath: res.rekordboxExportPath,
+        rekordboxExportPath: null,
         trashedFiles: trashedPaths,
         summary: { seratoRemoved: res.seratoRemoved, rekordboxRemoved: res.rekordboxRemoved, filesTrashed: res.filesTrashed },
       });
@@ -1043,17 +1199,17 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           res.errors.push(...sr.errors);
         } catch (e: unknown) { res.errors.push(`Serato: ${e instanceof Error ? e.message : String(e)}`); }
       }
-      // 2. Rekordbox XML export
+      // 2. Rekordbox direct DB removal
       if (uniqueRb.length > 0) {
         try {
           const rb = await invoke<{
-            export_path: string; tracks_removed: number;
-            backup_path: string | null; errors: string[];
-          }>("export_rekordbox_cleanup_xml", { request: { paths_to_remove: uniqueRb } });
-          res.rekordboxExportPath = rb.export_path;
-          res.rekordboxRemoved = rb.tracks_removed;
-          rbBackupDir2 = rb.backup_path ?? null;
-          if (rb.backup_path) res.backupPaths.push(rb.backup_path);
+            rekordbox_backup_dir: string | null; cadence_snapshot: string | null;
+            rekordbox_removed: number; errors: string[];
+          }>("remove_rekordbox_track_refs", { paths: uniqueRb });
+          res.rekordboxRemoved = rb.rekordbox_removed;
+          rbBackupDir2 = rb.rekordbox_backup_dir ?? null;
+          if (!cadenceSnap2) cadenceSnap2 = rb.cadence_snapshot ?? null;
+          if (rb.rekordbox_backup_dir) res.backupPaths.push(rb.rekordbox_backup_dir);
           res.errors.push(...rb.errors);
         } catch (e: unknown) { res.errors.push(`rekordbox: ${e instanceof Error ? e.message : String(e)}`); }
       }
@@ -1076,7 +1232,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         cadenceBackupPath: cadenceSnap2,
         seratoBackupDir: srBackupDir2,
         rekordboxBackupDir: rbBackupDir2,
-        rekordboxExportPath: res.rekordboxExportPath,
+        rekordboxExportPath: null,
         trashedFiles: trashedPaths2,
         summary: { seratoRemoved: res.seratoRemoved, rekordboxRemoved: res.rekordboxRemoved, filesTrashed: res.filesTrashed },
       });
@@ -1552,14 +1708,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                       <span className="hp-done-item-note">Applied</span>
                     </div>
                   )}
-                  {dupApply.rekordboxExportPath && dupApply.rekordboxRemoved > 0 && (
-                    <div className="hp-done-item hp-done-item--action">
+                  {dupApply.rekordboxRemoved > 0 && (
+                    <div className="hp-done-item">
                       <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
-                      <div className="hp-done-item-text">
-                        {dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} removed
-                        <code className="hp-done-item-path">{dupApply.rekordboxExportPath}</code>
-                      </div>
-                      <span className="hp-done-item-note hp-done-item-note--pending">Import XML</span>
+                      <span className="hp-done-item-text">
+                        {dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} removed from rekordbox
+                      </span>
                     </div>
                   )}
                   {dupApply.filesTrashed > 0 && (
@@ -1701,6 +1855,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         <HealthDrilldown
           activeView={activeView}
           onBack={() => onNavigate("health-overview")}
+          onNavigate={onNavigate}
         />
       </div>
     );

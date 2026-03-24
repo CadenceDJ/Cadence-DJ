@@ -476,6 +476,47 @@
 .hp-drill-col-info { flex: 1.5; min-width: 0; padding-right: 12px; }
 .hp-drill-col-source { flex: 0 0 70px; text-align: right; }
 
+/* ── Sync Conflict inline display ─────────────────────── */
+.hp-sync-conflicts { display: flex; flex-wrap: wrap; gap: 4px; }
+.hp-sync-field {
+  display: inline-flex; align-items: center; gap: 3px;
+  font-size: 10px; background: rgba(196,122,172,0.08);
+  border: 1px solid rgba(196,122,172,0.15); border-radius: 4px;
+  padding: 2px 6px; line-height: 1.3;
+}
+.hp-sync-label { font-weight: 700; color: var(--accent-orchid, #C47AAC); margin-right: 2px; }
+.hp-sync-values { display: inline-flex; gap: 4px; align-items: center; }
+.hp-sync-rb, .hp-sync-sr { font-size: 9px; }
+.hp-sync-rb { color: #E8A93E; }
+.hp-sync-sr { color: #00d4ff; }
+.hp-sync-use-btn {
+  border: none; background: none; cursor: pointer; font-family: inherit;
+  font-size: 9px; padding: 1px 4px; border-radius: 3px;
+  transition: background 0.15s;
+}
+.hp-sync-use-btn:hover { background: rgba(255,255,255,0.08); }
+.hp-sync-rb .hp-sync-use-btn { color: #E8A93E; }
+.hp-sync-sr .hp-sync-use-btn { color: #00d4ff; }
+.hp-sync-rb .hp-sync-use-btn:hover { background: rgba(232,169,62,0.12); }
+.hp-sync-sr .hp-sync-use-btn:hover { background: rgba(0,212,255,0.12); }
+
+.hp-drill-enrich-btn {
+  flex: 0 0 24px; display: flex; align-items: center; justify-content: center;
+  font-size: 12px; color: var(--accent-orange, #E8A93E); cursor: pointer;
+  border: none; background: none; font-family: inherit; padding: 0;
+  opacity: 0; transition: opacity 0.15s;
+}
+.hp-drill-row:hover .hp-drill-enrich-btn { opacity: 1; }
+.hp-drill-enrich-btn:hover { filter: brightness(1.3); }
+.hp-drill-remove-btn {
+  flex: 0 0 24px; display: flex; align-items: center; justify-content: center;
+  font-size: 14px; color: var(--text-4); cursor: pointer;
+  border: none; background: none; font-family: inherit; padding: 0;
+  opacity: 0; transition: opacity 0.15s, color 0.15s;
+}
+.hp-drill-row:hover .hp-drill-remove-btn { opacity: 1; }
+.hp-drill-remove-btn:hover { color: var(--accent-red, #ef4444); }
+
 /* Badges & pills */
 .hp-drill-badge-warn { color: rgba(232,169,62,0.9); font-weight: 600; }
 .hp-drill-pill {

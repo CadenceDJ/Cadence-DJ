@@ -192,6 +192,29 @@
   letter-spacing: 0.02em;
 }
 
+/* ── Cue point markers (from rekordbox ANLZ) ─────────── */
+.lp-deck-cue-markers {
+  position: absolute; inset: 0; pointer-events: none; z-index: 6;
+}
+.lp-cue-marker {
+  position: absolute; top: 0; bottom: 0;
+  width: 0; height: 0;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-bottom: 8px solid #28c840; /* color overridden inline */
+  transform: translateX(-4px);
+  pointer-events: auto; cursor: pointer;
+  filter: drop-shadow(0 0 2px rgba(0,0,0,0.5));
+}
+.lp-cue-marker::after {
+  content: ""; position: absolute;
+  left: -0.5px; top: 8px; width: 1px; bottom: 0;
+  background: inherit; opacity: 0.3;
+  border-bottom-color: inherit;
+  background: currentColor;
+}
+.lp-cue-loop { border-bottom-style: dashed; }
+
 /* ── Zoom badge ───────────────────────────────────────── */
 .lp-deck-zoom-badge {
   position: absolute; bottom: 5px; right: 8px;

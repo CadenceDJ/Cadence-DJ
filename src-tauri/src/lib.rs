@@ -4069,21 +4069,19 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
                     "key" => return Err("Key update requires FK lookup — use batch edit instead".into()),
                     _ => return Err(format!("Unknown field: {}", field)),
                 };
-                let escaped_val = sanitize_sql_string(&use_value);
-                let escaped_path = sanitize_sql_string(&file_path);
-                let val_sql = if col == "BPM" {
-                    let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
-                    format!("{:.0}", bpm_100)
-                } else {
-                    format!("'{}'", escaped_val)
-                };
                 match open_rb_master_db_readwrite(&master_db) {
                     Ok(conn) => {
                         let sql = format!(
-                            "UPDATE djmdContent SET {} = {} WHERE FolderPath = '{}' COLLATE NOCASE;",
-                            col, val_sql, escaped_path
+                            "UPDATE djmdContent SET {} = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                            col
                         );
-                        if let Err(e) = conn.execute_batch(&sql) {
+                        let result = if col == "BPM" {
+                            let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
+                            conn.execute(&sql, rusqlite::params![bpm_100, file_path])
+                        } else {
+                            conn.execute(&sql, rusqlite::params![use_value, file_path])
+                        };
+                        if let Err(e) = result {
                             errors.push(format!("rb: {}", e));
                         }
                     }
@@ -4326,55 +4324,29 @@ struct AcoustIdLookupResult {
 /// Returns cached results when available.
 #[tauri::command]
 async fn lookup_acoustid(file_path: String) -> Result<AcoustIdLookupResult, String> {
-    // First, get the fingerprint (uses cache if available)
+    // 1. Get fingerprint (uses durable cache)
     let fp = generate_audio_fingerprint(file_path.clone())?;
 
-    // Check AcoustID result cache
-    let db_path = analysis_db_path();
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-        init_analysis_db(&conn);
-        if let Ok(cached) = conn.query_row(
-            "SELECT mbid, matched_title, matched_artist, matched_duration_secs, confidence, raw_json
-             FROM acoustid_results WHERE chromaprint = ?1",
-            rusqlite::params![fp.fingerprint],
-            |row| Ok((
-                row.get::<_, Option<String>>(0)?,
-                row.get::<_, Option<String>>(1)?,
-                row.get::<_, Option<String>>(2)?,
-                row.get::<_, Option<f64>>(3)?,
-                row.get::<_, f64>(4)?,
-                row.get::<_, Option<String>>(5)?,
-            )),
-        ) {
-            let (mbid, title, artist, matched_dur, confidence, _) = cached;
-            let (is_derivative, derivative_reason) = check_derivative_signals(
-                fp.duration_secs, matched_dur, &file_path,
-            );
-            return Ok(AcoustIdLookupResult {
-                mbid,
-                matched_title: title,
-                matched_artist: artist,
-                matched_duration_secs: matched_dur,
-                confidence: if is_derivative { confidence.min(0.4) } else { confidence },
-                cached: true,
-                is_derivative,
-                derivative_reason,
-            });
-        }
+    // 2. Check AcoustID result cache
+    if let Some(cached) = core::acoustid::load_cached_acoustid(&fp.fingerprint) {
+        let result = core::acoustid::apply_derivative_cap(cached, fp.duration_secs, &file_path);
+        return Ok(AcoustIdLookupResult {
+            mbid: result.mbid,
+            matched_title: result.matched_title,
+            matched_artist: result.matched_artist,
+            matched_duration_secs: result.matched_duration_secs,
+            confidence: result.confidence,
+            cached: true,
+            is_derivative: result.is_derivative,
+            derivative_reason: result.derivative_reason,
+        });
     }
 
-    // Get AcoustID API key — check env var, then config file
-    let api_key = std::env::var("ACOUSTID_API_KEY")
-        .ok()
-        .or_else(|| {
-            let home = std::env::var("HOME").ok()?;
-            let config_path = format!("{}/Library/Application Support/Cadence/acoustid_key.txt", home);
-            std::fs::read_to_string(config_path).ok().map(|s| s.trim().to_string())
-        })
-        .filter(|k| !k.is_empty())
+    // 3. Resolve API key
+    let api_key = core::acoustid::resolve_api_key()
         .ok_or_else(|| "AcoustID API key not configured. Set ACOUSTID_API_KEY or create ~/Library/Application Support/Cadence/acoustid_key.txt".to_string())?;
 
-    // Call AcoustID API
+    // 4. Call AcoustID API
     let url = format!(
         "https://api.acoustid.org/v2/lookup?client={}&fingerprint={}&duration={}&meta=recordings+releasegroups",
         api_key,
@@ -4391,110 +4363,47 @@ async fn lookup_acoustid(file_path: String) -> Result<AcoustIdLookupResult, Stri
     let body = resp.text().await
         .map_err(|e| format!("AcoustID response read failed: {}", e))?;
 
-    let json: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|e| format!("AcoustID response parse failed: {}", e))?;
+    // 5. Parse and cache
+    let (best_mbid, best_title, best_artist, best_duration, best_confidence) =
+        core::acoustid::parse_acoustid_response(&body);
 
-    // Parse best result
-    let mut best_mbid: Option<String> = None;
-    let mut best_title: Option<String> = None;
-    let mut best_artist: Option<String> = None;
-    let mut best_duration: Option<f64> = None;
-    let mut best_confidence: f64 = 0.0;
-
-    if let Some(results) = json.get("results").and_then(|r| r.as_array()) {
-        for result in results {
-            let score = result.get("score").and_then(|s| s.as_f64()).unwrap_or(0.0);
-            if score <= best_confidence { continue; }
-
-            if let Some(recordings) = result.get("recordings").and_then(|r| r.as_array()) {
-                if let Some(rec) = recordings.first() {
-                    best_mbid = rec.get("id").and_then(|v| v.as_str()).map(String::from);
-                    best_title = rec.get("title").and_then(|v| v.as_str()).map(String::from);
-                    best_duration = rec.get("duration").and_then(|v| v.as_f64());
-                    // Get first artist
-                    if let Some(artists) = rec.get("artists").and_then(|a| a.as_array()) {
-                        if let Some(artist) = artists.first() {
-                            best_artist = artist.get("name").and_then(|v| v.as_str()).map(String::from);
-                        }
-                    }
-                    best_confidence = score;
-                }
-            }
-        }
-    }
-
-    // Cache result (even if no match — prevents repeated API calls)
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-        conn.execute(
-            "INSERT OR REPLACE INTO acoustid_results (chromaprint, mbid, matched_title, matched_artist, matched_duration_secs, confidence, raw_json)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            rusqlite::params![
-                fp.fingerprint, best_mbid, best_title, best_artist,
-                best_duration, best_confidence, body
-            ],
-        ).ok();
-    }
-
-    let (is_derivative, derivative_reason) = check_derivative_signals(
-        fp.duration_secs, best_duration, &file_path,
+    core::acoustid::cache_acoustid_result(
+        &fp.fingerprint, &best_mbid, &best_title, &best_artist,
+        best_duration, best_confidence, &body,
     );
 
-    Ok(AcoustIdLookupResult {
+    // 6. Apply derivative detection + confidence cap
+    let raw_match = core::acoustid::AcoustIdMatch {
         mbid: best_mbid,
         matched_title: best_title,
         matched_artist: best_artist,
         matched_duration_secs: best_duration,
-        confidence: if is_derivative { best_confidence.min(0.4) } else { best_confidence },
+        confidence: best_confidence,
+        is_derivative: false,
+        derivative_reason: String::new(),
+    };
+    let result = core::acoustid::apply_derivative_cap(raw_match, fp.duration_secs, &file_path);
+
+    Ok(AcoustIdLookupResult {
+        mbid: result.mbid,
+        matched_title: result.matched_title,
+        matched_artist: result.matched_artist,
+        matched_duration_secs: result.matched_duration_secs,
+        confidence: result.confidence,
         cached: false,
-        is_derivative,
-        derivative_reason,
+        is_derivative: result.is_derivative,
+        derivative_reason: result.derivative_reason,
     })
 }
 
 /// Check if a track appears to be a DJ derivative version.
-/// Returns (is_derivative, reason_string).
+/// Delegate to core::acoustid for derivative detection.
 fn check_derivative_signals(
     local_duration: f64,
     matched_duration: Option<f64>,
     file_path: &str,
 ) -> (bool, String) {
-    let mut reasons: Vec<&str> = Vec::new();
-
-    // Duration mismatch: >15% or >30s difference
-    if let Some(match_dur) = matched_duration {
-        if match_dur > 0.0 && local_duration > 0.0 {
-            let diff = (local_duration - match_dur).abs();
-            let pct = diff / match_dur;
-            if diff > 30.0 || pct > 0.15 {
-                reasons.push("duration mismatch");
-            }
-        }
-    }
-
-    // Check filename for version markers
-    let filename = std::path::Path::new(file_path)
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("")
-        .to_lowercase();
-
-    let markers = [
-        "edit", "remix", "rework", "mashup", "bootleg", "vip",
-        "intro", "outro", "extended", "club mix", "radio edit",
-        "instrumental", "acapella", "a cappella", "re-drum", "redrum",
-        "flip", "dub", "dub mix",
-    ];
-
-    for marker in &markers {
-        if filename.contains(marker) {
-            reasons.push("version marker in filename");
-            break;
-        }
-    }
-
-    let is_derivative = !reasons.is_empty();
-    let reason = reasons.join("; ");
-    (is_derivative, reason)
+    core::acoustid::check_derivative_signals(local_duration, matched_duration, file_path)
 }
 
 

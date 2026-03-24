@@ -63,7 +63,7 @@ Every Health category must be a complete repair workflow: detect → review → 
 | Detect incomplete metadata | **Working** | A (done) | Flags missing artist, title, BPM, key, genre |
 | Show missing field pills | **Working** | A (done) | Per-field filter chips |
 | **Edit tags inline / batch** | **Missing from drilldown** | **A** | Batch editor exists in LibraryPanel but can't be reached from Health |
-| **Auto-identify + enrich** | **Missing** | **A** | Audio fingerprint → store lookup → suggest canonical metadata (see Metadata Recovery section) |
+| **Auto-identify + enrich** | **Missing** | **A** | Audio fingerprint → store lookup → suggest candidate metadata for user review (see Metadata Recovery section). Derivative versions get reference-only matches, not rename suggestions. |
 | **Publish to source DBs** | **Partial** | **A** | `batch_write_tags` writes file only; need to also call `publish_tags_to_serato` + `publish_tags_to_rekordbox` |
 
 **Current status: Detection only.** Must ship: batch editor bridge + enrichment path + safe DB publish.
@@ -438,7 +438,7 @@ These features MUST ship because they directly affect data safety and user trust
 
 ### Core Requirement
 
-Cadence must recover missing metadata even when title, artist, or album tags are absent or wrong — by identifying the track from the audio itself, then pulling canonical metadata from connected music stores.
+Cadence must recover missing metadata even when title, artist, or album tags are absent or wrong — by identifying the track from the audio itself, then suggesting candidate metadata from connected music stores for user review. For DJ derivative versions (edits, remixes, bootlegs, etc.), fingerprint/store matches against the original are reference only — the local version's identity is preserved.
 
 ### Current State Audit
 
@@ -600,9 +600,25 @@ Edits, remixes, mashups, bootlegs, re-drums, VIPs, intros/outros, extended mixes
    - Undo/rollback-minded: backup before write, log what was changed, provide restore path
    - Never silent: every write to a source DB must produce visible confirmation or error — no fire-and-forget
 
+### Implementation Note: Derivative Detection Order
+
+Derivative detection **must run before** any high-confidence auto-suggestion is surfaced to the user. The pipeline order is:
+
+1. **Title clean** (Tier 1.5) — strip junk, preserve version markers
+2. **Derivative check** — scan both the cleaned title AND the raw filename for protected version markers; compare duration against fingerprint match AND provider match when both are available
+3. **Confidence gate** — if derivative flag is set, cap confidence at 40% and block auto-apply regardless of match quality
+4. **Surface suggestion** — only after derivative check has run
+
+This prevents a race condition where a high-confidence fingerprint match is shown as "identified" before the derivative check has a chance to downgrade it. The version marker regex must match against both `cleaned_title` and `raw_filename` because cleaning may normalize casing or punctuation that the raw filename preserves (e.g. raw `"03_strobe_DJED.mp3"` might clean to `"Strobe Djed"` but the raw `DJED` is a stronger signal for "DJ Edit" than the cleaned form).
+
+Duration comparison should use both sources when available:
+- **Fingerprint match duration** — from AcoustID/MusicBrainz recording metadata
+- **Provider match duration** — from Spotify/Apple Music/etc. track metadata
+- Flag as derivative if local duration differs from **either** by >15% or >30s
+
 ### Release 1 Classification: **A — Must Ship**
 
-**Rationale:** Cadence's core requirement is that missing/wrong metadata can be recovered from the audio itself. Without audio-based identification, the feature does not meet the product requirement — text-based search alone cannot help when title and artist are empty or wrong. Audio fingerprinting is the backbone that makes this real, not a nice-to-have enhancement.
+**Rationale:** Cadence's core requirement is that missing/wrong metadata can be recovered from the audio itself. Without audio-based identification, the feature does not meet the product requirement — text-based search alone cannot help when title and artist are empty or wrong. Audio fingerprinting is the backbone that makes this real, not a nice-to-have enhancement. However, fingerprint/store results are candidate suggestions, not naming truth — especially for DJ derivative versions where the match may identify only the original/sampled track.
 
 ### Release 1 Must-Ship Slice
 

@@ -504,48 +504,66 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
     result
 }
 
-/// Read rekordbox master.db via sqlcipher. Returns None if sqlcipher not installed
-/// or master.db not found.
-/// Guard that removes a temp file (and its parent dir) on drop, including panics.
-/// Guard that removes a temp file on drop. Also removes parent if it matches
-/// the expected `.tmp-rb-read` directory name (never removes arbitrary parents).
-struct TempFileGuard(String);
-impl Drop for TempFileGuard {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-        if let Some(parent) = std::path::Path::new(&self.0).parent() {
-            // Only remove parent if it's our known temp directory
-            if parent.file_name().and_then(|n| n.to_str()) == Some(".tmp-rb-read") {
-                let _ = std::fs::remove_dir_all(parent);
-            }
+/// Read rekordbox master.db directly using bundled sqlcipher.
+/// No external CLI dependency — sqlcipher is compiled into the binary.
+
+/// Open rekordbox master.db for read-only access using bundled sqlcipher.
+/// Auto-detects SC3 vs SC4 cipher format. Returns the open connection.
+fn open_rb_master_db_readonly(path: &str) -> Result<rusqlite::Connection, String> {
+    // Try SC4 first (RB 6.7+ / 7.x — current default)
+    let conn = rusqlite::Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).map_err(|e| format!("open master.db: {}", e))?;
+
+    conn.pragma_update(None, "key", RB_KEY)
+        .map_err(|e| format!("set key: {}", e))?;
+
+    // Verify SC4 decryption
+    if let Ok(count) = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0),
+    ) {
+        if count > 0 {
+            eprintln!("[rb] opened master.db with SQLCipher 4");
+            return Ok(conn);
         }
     }
+    drop(conn);
+
+    // Fall back to SC3 (RB 6.0–6.6)
+    let conn = rusqlite::Connection::open_with_flags(
+        path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ).map_err(|e| format!("reopen for SC3: {}", e))?;
+
+    conn.pragma_update(None, "cipher_compatibility", "3")
+        .map_err(|e| format!("set SC3 compat: {}", e))?;
+    conn.pragma_update(None, "key", RB_KEY)
+        .map_err(|e| format!("set SC3 key: {}", e))?;
+
+    let count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sqlite_master", [], |row| row.get(0),
+    ).map_err(|e| format!("SC3 decrypt also failed: {}", e))?;
+
+    if count == 0 {
+        return Err("master.db decrypted but contains no tables".into());
+    }
+
+    eprintln!("[rb] opened master.db with SQLCipher 3 compatibility");
+    Ok(conn)
 }
 
 fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
-    let sqlcipher_bin = find_sqlcipher()?;
     let master_db = format!("{}/master.db", rb_dir(&home));
     if !std::path::Path::new(&master_db).exists() {
         return None;
     }
 
     let t0 = std::time::Instant::now();
-    let backup_dir = format!("{}/Music/Cadence/Backups/.tmp-rb-read", home);
-    let _ = std::fs::create_dir_all(&backup_dir);
-    let plain_path = format!("{}/master_plain_read.db", backup_dir);
-    let _temp_guard = TempFileGuard(plain_path.clone());
 
-    // Decrypt
-    if let Err(e) = decrypt_master_db(&sqlcipher_bin, &master_db, &plain_path) {
-        eprintln!("[rb-reader] decrypt failed: {}", e);
-        let _ = std::fs::remove_file(&plain_path);
-        return None;
-    }
-    // compat string not needed for read-only path
-
+    // Open master.db directly with bundled sqlcipher — no CLI, no temp files
     let result = (|| -> Result<RbXmlResult, String> {
-        let conn = rusqlite::Connection::open(&plain_path)
-            .map_err(|e| format!("open plain db: {}", e))?;
+        let conn = open_rb_master_db_readonly(&master_db)?;
 
         // ── Query tracks with JOINs for names ──
         let mut stmt = conn.prepare(
@@ -673,8 +691,6 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
         Ok(RbXmlResult { tracks, playlists })
     })();
 
-    // Cleanup handled by _temp_guard on drop (including panics)
-
     match result {
         Ok(data) => {
             eprintln!("[rb-reader] loaded {} tracks, {} playlists from master.db in {:?}",
@@ -682,7 +698,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
             Some(data)
         }
         Err(e) => {
-            eprintln!("[rb-reader] master.db query failed: {} — falling back to XML", e);
+            eprintln!("[rb-reader] master.db read failed: {}", e);
             None
         }
     }
@@ -1308,7 +1324,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
     emit("Scanning metadata fields…", slice * 3.0);
     for (i, t) in all_tracks.iter().enumerate() {
         let missing = t.artist.trim().is_empty()
-            || t.title.trim().is_empty()
+            || is_effectively_empty_title(t.title.trim())
             || t.genre.trim().is_empty()
             || t.bpm.trim().is_empty()
             || t.bpm.trim() == "0"
@@ -1557,6 +1573,40 @@ fn get_low_quality_tracks() -> Vec<HealthTrack> {
         .collect()
 }
 
+/// Returns true if a title is empty or a generic placeholder that carries no
+/// meaningful track identity. Used by both the scan-phase counter and the
+/// drilldown filter so counts always match.
+///
+/// Matches:
+///   - empty / whitespace-only
+///   - bare numbers: "01", "1", "001"
+///   - "Track N" / "Track_N" / "Audio Track N" patterns
+///   - "Untitled", "Unknown", "Unknown Title", "No Title"
+///   - single-letter titles ("A", "B") which are often vinyl side markers
+fn is_effectively_empty_title(title: &str) -> bool {
+    if title.is_empty() {
+        return true;
+    }
+    let t = title.to_lowercase();
+    // Bare numbers: "01", "1", "001", "0001" etc.
+    if t.chars().all(|c| c.is_ascii_digit()) {
+        return true;
+    }
+    // "Track 1", "Track 01", "Track_1", "Audio Track 01"
+    let t_no_underscore = t.replace('_', " ");
+    let stripped = t_no_underscore.trim();
+    if let Some(rest) = stripped.strip_prefix("audio track") {
+        return rest.trim().is_empty() || rest.trim().chars().all(|c| c.is_ascii_digit());
+    }
+    if let Some(rest) = stripped.strip_prefix("track") {
+        return rest.trim().is_empty() || rest.trim().chars().all(|c| c.is_ascii_digit());
+    }
+    // Common placeholders
+    matches!(stripped, "untitled" | "unknown" | "unknown title" | "no title" | "new track")
+    // Single letter (vinyl side markers without a number are not titles)
+    || (title.len() == 1 && title.chars().next().map_or(false, |c| c.is_ascii_alphabetic()))
+}
+
 #[tauri::command]
 fn get_missing_tags_tracks() -> Vec<HealthTrack> {
     collect_all_health_tracks()
@@ -1564,7 +1614,7 @@ fn get_missing_tags_tracks() -> Vec<HealthTrack> {
         .filter_map(|mut t| {
             let mut missing = Vec::new();
             if t.artist.trim().is_empty() { missing.push("artist".into()); }
-            if t.title.trim().is_empty() { missing.push("title".into()); }
+            if is_effectively_empty_title(t.title.trim()) { missing.push("title".into()); }
             if t.bpm.trim().is_empty() || t.bpm.trim() == "0" || t.bpm.trim() == "0.00" {
                 missing.push("bpm".into());
             }

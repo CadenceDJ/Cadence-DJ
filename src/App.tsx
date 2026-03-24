@@ -139,7 +139,7 @@ class ErrorBoundary extends React.Component<
               onClick={() => window.location.reload()}
               style={{
                 padding: "10px 28px", borderRadius: 999,
-                background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
+                background: "var(--gradient-brand, linear-gradient(135deg, #E8A93E, #D85C74, #6656B2))",
                 color: "#fff", border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer",
               }}
             >
@@ -354,7 +354,7 @@ function AppInner() {
           onClick={() => window.open(betaGate.url, "_blank")}
           style={{
             padding: "12px 36px", borderRadius: 999, marginTop: 8,
-            background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
+            background: "var(--gradient-brand, linear-gradient(135deg, #E8A93E, #D85C74, #6656B2))",
             color: "#fff", border: "none", fontSize: 15, fontWeight: 600, cursor: "pointer",
           }}
         >

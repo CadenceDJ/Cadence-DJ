@@ -176,6 +176,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [dismissedTooltipIds, setDismissedTooltipIds] = useState<TooltipId[]>(prefs.dismissedTooltipIds ?? []);
   const [feedbackInitCat, setFeedbackInitCat] = useState<"bug" | undefined>(undefined);
   const [pendingEditPaths, setPendingEditPaths] = useState<string[] | null>(null);
+  const [pendingEnrichTrack, setPendingEnrichTrack] = useState<{ title: string; artist: string; filePath: string } | null>(null);
   const isOffline = useOffline();
   // Clear feedback pre-fill when navigating away
   useEffect(() => { if (view !== "feedback") setFeedbackInitCat(undefined); }, [view]);
@@ -1431,7 +1432,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             {view === "backups" && <BackupsPanel />}
 
             {/* Music Stores */}
-            {view === "stores" && <StoresPanel />}
+            {view === "stores" && <StoresPanel
+              prefillTitle={pendingEnrichTrack?.title}
+              prefillArtist={pendingEnrichTrack?.artist}
+              prefillFilePath={pendingEnrichTrack?.filePath}
+              onPrefillConsumed={() => setPendingEnrichTrack(null)}
+            />}
 
             {/* Prep */}
             {["prep-sets", "prep-suggestions", "prep-setlist"].includes(view) && (

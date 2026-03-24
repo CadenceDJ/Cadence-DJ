@@ -37,6 +37,7 @@ interface Props {
   totalTracks: number;
   topTracks:   TopTrack[];
   onEditTrackTags?: (filePaths: string[]) => void;
+  onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
 }
 
 
@@ -381,11 +382,12 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
   );
 }
 
-function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags }: {
+function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEnrichTrack }: {
   activeView: ActiveView;
   onBack: () => void;
   onNavigate?: (view: ActiveView) => void;
   onEditTrackTags?: (filePaths: string[]) => void;
+  onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
 }) {
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);

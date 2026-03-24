@@ -280,14 +280,30 @@ function ResultRow({ result }: {
 }
 
 // ── Cross-Analyze panel ────────────────────────────────────────
-function CrossAnalysisPanel() {
-  const [titleInput,  setTitleInput]  = useState("");
-  const [artistInput, setArtistInput] = useState("");
+function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
+  prefillTitle?: string;
+  prefillArtist?: string;
+  prefillFilePath?: string;
+}) {
+  const [titleInput,  setTitleInput]  = useState(prefillTitle || "");
+  const [artistInput, setArtistInput] = useState(prefillArtist || "");
+  const prefillConsumed = useRef(false);
   const [analyzing,   setAnalyzing]   = useState(false);
   const [analysis,    setAnalysis]    = useState<AnalysisResult | null>(null);
   const [applyDone,   setApplyDone]   = useState<Record<string,boolean>>({});
   const [fieldFlags,  setFieldFlags]  = useState<Record<string,boolean>>({});
   const [error,       setError]       = useState<string|null>(null);
+
+  // Auto-analyze when pre-filled from Health bridge (runs once)
+  useEffect(() => {
+    if (prefillConsumed.current) return;
+    if (prefillTitle && prefillArtist) {
+      prefillConsumed.current = true;
+      // Small delay so the component is fully mounted
+      const t = setTimeout(() => handleAnalyze(), 200);
+      return () => clearTimeout(t);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleAnalyze() {
     const title = titleInput.trim();
@@ -495,8 +511,14 @@ function CrossAnalysisPanel() {
 }
 
 // ── Main component ────────────────────────────────────────────
-export default function StoresPanel() {
-  const [tab,        setTab]       = useState("beatport");
+export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePath, onPrefillConsumed }: {
+  prefillTitle?: string;
+  prefillArtist?: string;
+  prefillFilePath?: string;
+  onPrefillConsumed?: () => void;
+} = {}) {
+  // Auto-switch to analyze tab when pre-fill data arrives from Health bridge
+  const [tab,        setTab]       = useState(prefillTitle ? "analyze" : "beatport");
   const [query,      setQuery]     = useState("");
   const [loading,    setLoading]   = useState(false);
   const [results,    setResults]   = useState<TrackResult[]>([]);
@@ -788,7 +810,7 @@ export default function StoresPanel() {
       <div className="stores-content">
 
         {/* Cross-Analyze */}
-        {tab === "analyze" && <CrossAnalysisPanel/>}
+        {tab === "analyze" && <CrossAnalysisPanel prefillTitle={prefillTitle} prefillArtist={prefillArtist} prefillFilePath={prefillFilePath}/>}
 
         {/* Apple Music — always on, no connect needed */}
         {tab === "apple" && (

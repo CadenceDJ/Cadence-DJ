@@ -31,6 +31,13 @@ use core::utils::{
     location_label, percent_encode_path, timestamp_slug,
 };
 
+// Re-export ANLZ types and parsing functions from the new module
+use core::anlz::{
+    AnlzCuePoint, AnlzBeatEntry, AnlzData,
+    read_anlz_sections, parse_pcob_cues, parse_pqtz_beats,
+    parse_pwv5_to_waveform, load_serato_beats, load_serato_autotags,
+};
+
 // Re-export backup functions from the new module
 use core::backup::{
     copy_dir_recursive, prune_backups, dir_size,
@@ -3109,99 +3116,9 @@ fn parse_bpm_or_num(s: &str) -> f64 {
 //  SERATO GEOB READER — cues, beat grid from audio file tags
 // ─────────────────────────────────────────────────────────────
 
-/// Read Serato beat grid from a track's audio file GEOB tags.
-/// Returns beat entries compatible with the ANLZ format.
-fn load_serato_beats(file_path: &str) -> Option<Vec<AnlzBeatEntry>> {
-    use lofty::prelude::*;
-    let tagged = lofty::read_from_path(file_path).ok()?;
-    let tag = tagged.primary_tag()?;
+// load_serato_beats has been extracted to core::anlz module.
 
-    // Find Serato BeatGrid GEOB
-    for item in tag.items() {
-        if let lofty::tag::ItemValue::Binary(data) = item.value() {
-            // GEOB binary: encoding(1) + mime(null-term) + filename(null-term) + description(null-term) + payload
-            // lofty may store just the payload or the full frame — check for "Serato BeatGrid" in the data
-            let desc_needle = b"Serato BeatGrid";
-            if let Some(pos) = data.windows(desc_needle.len()).position(|w| w == desc_needle) {
-                // Find the null after the description
-                let payload_start = data[pos..].iter().position(|&b| b == 0).map(|p| pos + p + 1)?;
-                let payload = &data[payload_start..];
-                if payload.len() < 6 { return None; }
-                // Parse: version(2) + num_markers(4BE) + markers...
-                let num_markers = u32::from_be_bytes(payload[2..6].try_into().ok()?) as usize;
-                let mut beats = Vec::new();
-                let mut off = 6;
-                let duration_secs = 300.0f64; // estimate — will be refined by audio duration
-
-                for _ in 0..num_markers {
-                    if off + 9 > payload.len() { break; }
-                    let pos_secs = f32::from_be_bytes(payload[off..off+4].try_into().ok()?) as f64;
-                    let bpm = f32::from_be_bytes(payload[off+4..off+8].try_into().ok()?) as f64;
-                    let _beats_till_next = payload[off+8];
-                    if bpm > 0.0 {
-                        // Generate beats from this marker at the given BPM until the next marker
-                        let beat_sec = 60.0 / bpm;
-                        let mut t = pos_secs;
-                        let mut beat_num = 1u16;
-                        while t < duration_secs && beats.len() < 5000 {
-                            beats.push(AnlzBeatEntry {
-                                beat: beat_num,
-                                bpm,
-                                time_ms: (t * 1000.0) as u32,
-                            });
-                            t += beat_sec;
-                            beat_num = if beat_num >= 4 { 1 } else { beat_num + 1 };
-                        }
-                    }
-                    off += 9;
-                }
-                // Terminal marker
-                if off + 8 <= payload.len() {
-                    let _term_pos = f32::from_be_bytes(payload[off..off+4].try_into().ok()?);
-                    let term_bpm = f32::from_be_bytes(payload[off+4..off+8].try_into().ok()?) as f64;
-                    if term_bpm > 0.0 && beats.is_empty() {
-                        // Single-BPM track with only terminal marker
-                        let beat_sec = 60.0 / term_bpm;
-                        let mut t = 0.0;
-                        let mut beat_num = 1u16;
-                        while t < duration_secs && beats.len() < 5000 {
-                            beats.push(AnlzBeatEntry { beat: beat_num, bpm: term_bpm, time_ms: (t * 1000.0) as u32 });
-                            t += beat_sec;
-                            beat_num = if beat_num >= 4 { 1 } else { beat_num + 1 };
-                        }
-                    }
-                }
-                if !beats.is_empty() { return Some(beats); }
-            }
-        }
-    }
-    None
-}
-
-/// Read Serato autotags (BPM, key, gain) from audio file GEOB tags.
-fn load_serato_autotags(file_path: &str) -> Option<(f64, String)> {
-    use lofty::prelude::*;
-    let tagged = lofty::read_from_path(file_path).ok()?;
-    let tag = tagged.primary_tag()?;
-
-    for item in tag.items() {
-        if let lofty::tag::ItemValue::Binary(data) = item.value() {
-            let desc_needle = b"Serato Autotags";
-            if let Some(pos) = data.windows(desc_needle.len()).position(|w| w == desc_needle) {
-                let payload_start = data[pos..].iter().position(|&b| b == 0).map(|p| pos + p + 1)?;
-                let payload = &data[payload_start..];
-                if payload.len() < 4 { return None; }
-                // version(2) + BPM(null-term) + key(null-term) + gain(null-term)
-                let rest = &payload[2..];
-                let parts: Vec<&[u8]> = rest.splitn(4, |&b| b == 0).collect();
-                let bpm: f64 = std::str::from_utf8(parts.first()?).ok()?.parse().ok()?;
-                let key = std::str::from_utf8(parts.get(1)?).ok()?.to_string();
-                return Some((bpm, key));
-            }
-        }
-    }
-    None
-}
+// load_serato_autotags has been extracted to core::anlz module.
 
 /// Try to load waveform data from rekordbox ANLZ files for a given track.
 /// Returns WaveformData in the same format as the FFT analyzer if found.
@@ -3253,183 +3170,19 @@ fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
     None
 }
 
-/// Convert PWV5 data (2 bytes per entry: height + color) into WaveformData.
-/// The color byte encodes a hue that maps roughly to frequency bands:
-///   red tones → bass, green tones → mid, blue/purple tones → high
-fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
-    if wv_data.len() < 4 {
-        return None;
-    }
+// parse_pwv5_to_waveform has been extracted to core::anlz module.
 
-    let entry_count = wv_data.len() / 2;
-    // Downsample to ~1200 points to match the FFT waveform size
-    let target_points = 1200usize;
-    let step = (entry_count as f32 / target_points as f32).max(1.0);
+// AnlzCuePoint has been extracted to core::anlz module.
 
-    let mut bass = Vec::with_capacity(target_points);
-    let mut mid = Vec::with_capacity(target_points);
-    let mut high = Vec::with_capacity(target_points);
+// AnlzBeatEntry has been extracted to core::anlz module.
 
-    let mut i = 0.0f32;
-    while (i as usize) < entry_count {
-        let idx = (i as usize) * 2;
-        if idx + 1 >= wv_data.len() { break; }
+// AnlzData has been extracted to core::anlz module.
 
-        let height = wv_data[idx] as f32 / 255.0;
-        let color = wv_data[idx + 1];
+// read_anlz_sections has been extracted to core::anlz module.
 
-        // Decompose the color byte into RGB-ish frequency bands.
-        // rekordbox PWV5 color encoding: the byte represents a hue/intensity
-        // where lower values = blue (high freq), mid values = green (mid), higher = red (bass)
-        // This is a simplified mapping — rekordbox's exact encoding is more complex
-        // but this gives a good visual approximation.
-        let r = if color > 128 { (color as f32 - 128.0) / 127.0 } else { 0.0 };
-        let g = if color > 64 && color <= 192 { (1.0 - ((color as f32 - 128.0).abs() / 64.0)).max(0.0) } else { 0.0 };
-        let b = if color < 128 { (128.0 - color as f32) / 128.0 } else { 0.0 };
+// parse_pcob_cues has been extracted to core::anlz module.
 
-        bass.push(height * r.max(0.15)); // bass always has some presence when height > 0
-        mid.push(height * g.max(0.1));
-        high.push(height * b.max(0.1));
-
-        i += step;
-    }
-
-    if bass.is_empty() {
-        return None;
-    }
-
-    // Estimate duration from entry count (rekordbox uses ~150 entries per second for PWV5)
-    let duration_secs = entry_count as f32 / 150.0;
-
-    Some(WaveformData { bass, mid, high, duration_secs })
-}
-
-/// A cue point or loop from rekordbox ANLZ data.
-#[derive(serde::Serialize, Clone)]
-struct AnlzCuePoint {
-    /// Hot cue number (0-7) or -1 for memory cue
-    hot_cue: i32,
-    /// Position in milliseconds from track start
-    time_ms: u32,
-    /// Loop end position (0 if not a loop)
-    loop_end_ms: u32,
-    /// Cue type: "cue" or "loop"
-    kind: String,
-    /// Color as hex (from PCO2, empty from PCOB)
-    color: String,
-    /// User label (from PCO2, empty from PCOB)
-    label: String,
-}
-
-/// A beat grid entry from rekordbox ANLZ data.
-#[derive(serde::Serialize, Clone)]
-struct AnlzBeatEntry {
-    /// Beat number in bar (1-4)
-    beat: u16,
-    /// BPM at this point (supports variable BPM tracks)
-    bpm: f64,
-    /// Position in milliseconds
-    time_ms: u32,
-}
-
-/// All pre-analyzed data from rekordbox ANLZ files for a single track.
-#[derive(serde::Serialize, Clone)]
-struct AnlzData {
-    cues: Vec<AnlzCuePoint>,
-    beats: Vec<AnlzBeatEntry>,
-    has_waveform: bool,
-}
-
-/// Read all ANLZ sections from a file, returning (tag, header_len, raw_section_bytes).
-fn read_anlz_sections(path: &str) -> Vec<([u8; 4], usize, Vec<u8>)> {
-    let data = match std::fs::read(path) {
-        Ok(d) => d,
-        Err(_) => return vec![],
-    };
-    if data.len() < 28 || &data[0..4] != b"PMAI" {
-        return vec![];
-    }
-    let mut sections = Vec::new();
-    let mut offset = 28;
-    while offset + 12 < data.len() {
-        let mut tag = [0u8; 4];
-        tag.copy_from_slice(&data[offset..offset+4]);
-        let hdr_len = u32::from_be_bytes(data[offset+4..offset+8].try_into().unwrap_or([0;4])) as usize;
-        let total_len = u32::from_be_bytes(data[offset+8..offset+12].try_into().unwrap_or([0;4])) as usize;
-        if total_len == 0 || total_len > data.len() - offset { break; }
-        sections.push((tag, hdr_len, data[offset..offset+total_len].to_vec()));
-        offset += total_len;
-    }
-    sections
-}
-
-/// Parse cue points from PCOB sections (DAT format — no colors/labels).
-fn parse_pcob_cues(raw: &[u8], hdr_len: usize) -> Vec<AnlzCuePoint> {
-    let mut cues = Vec::new();
-    if raw.len() < hdr_len + 12 { return cues; }
-
-    // PCOB header at bytes 12-13: type (4 bytes: 0=hot cue bank, 1=memory cue bank)
-    let _cue_bank_type = if raw.len() > 15 {
-        u32::from_be_bytes(raw[12..16].try_into().unwrap_or([0;4]))
-    } else { 0 };
-
-    // Parse PCPT entries after header
-    let mut off = hdr_len;
-    while off + 40 <= raw.len() {
-        if &raw[off..off+4] != b"PCPT" { break; }
-        let e_total = u32::from_be_bytes(raw[off+8..off+12].try_into().unwrap_or([0;4])) as usize;
-        if e_total == 0 || off + e_total > raw.len() { break; }
-
-        // PCPT fields
-        let hot_cue = u32::from_be_bytes(raw[off+12..off+16].try_into().unwrap_or([0;4]));
-        let status = u32::from_be_bytes(raw[off+16..off+20].try_into().unwrap_or([0;4]));
-        let cue_type = u32::from_be_bytes(raw[off+24..off+28].try_into().unwrap_or([0;4]));
-        let time_ms = if off + 40 <= raw.len() {
-            u32::from_be_bytes(raw[off+36..off+40].try_into().unwrap_or([0;4]))
-        } else { 0 };
-        let loop_end = if off + 44 <= raw.len() {
-            u32::from_be_bytes(raw[off+40..off+44].try_into().unwrap_or([0;4]))
-        } else { 0 };
-
-        if status != 0 { // status 0 = empty slot
-            cues.push(AnlzCuePoint {
-                hot_cue: if hot_cue == 0 { -1 } else { hot_cue as i32 - 1 }, // 0 = memory, 1-8 = hot cue 0-7
-                time_ms,
-                loop_end_ms: if cue_type == 2 { loop_end } else { 0 }, // type 2 = loop
-                kind: if cue_type == 2 { "loop".into() } else { "cue".into() },
-                color: String::new(),
-                label: String::new(),
-            });
-        }
-        off += e_total;
-    }
-    cues
-}
-
-/// Parse beat grid from PQTZ section.
-fn parse_pqtz_beats(raw: &[u8], hdr_len: usize) -> Vec<AnlzBeatEntry> {
-    let mut beats = Vec::new();
-    if raw.len() < hdr_len + 8 { return beats; }
-
-    let entry_count = if hdr_len >= 24 {
-        u32::from_be_bytes(raw[20..24].try_into().unwrap_or([0;4])) as usize
-    } else { 0 };
-
-    // Each entry: beat(u16) + tempo(u16) + time(u32) = 8 bytes
-    for i in 0..entry_count {
-        let e_off = hdr_len + i * 8;
-        if e_off + 8 > raw.len() { break; }
-        let beat = u16::from_be_bytes(raw[e_off..e_off+2].try_into().unwrap_or([0;2]));
-        let tempo = u16::from_be_bytes(raw[e_off+2..e_off+4].try_into().unwrap_or([0;2]));
-        let time_ms = u32::from_be_bytes(raw[e_off+4..e_off+8].try_into().unwrap_or([0;4]));
-        beats.push(AnlzBeatEntry {
-            beat,
-            bpm: tempo as f64 / 100.0,
-            time_ms,
-        });
-    }
-    beats
-}
+// parse_pqtz_beats has been extracted to core::anlz module.
 
 /// Load all ANLZ data (cues + beat grid) for a track by its file path.
 fn load_anlz_data_for_track(file_path: &str) -> Option<AnlzData> {

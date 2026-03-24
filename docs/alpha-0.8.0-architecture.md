@@ -6,7 +6,7 @@
 
 | Layer | Files | Lines | Tech |
 |-------|-------|-------|------|
-| Rust/Tauri | `src-tauri/src/lib.rs` (monolith) | 8,908 | Rust, rusqlite, symphonia, lofty, rustfft |
+| Rust/Tauri | `src-tauri/src/lib.rs` + `core/` modules | 7,249 + 1,909 | Rust, rusqlite (bundled-sqlcipher), symphonia, lofty, rustfft |
 | React/TS | 50 files in `src/` | ~12,400 | React 19, TypeScript, Vite 7, Tauri API |
 | CSS | 23 files in `src/` | ~13,900 | Vanilla CSS (no preprocessor) |
 | Python | 7 files in `backend/cadence/` | 2,120 | FastAPI, SQLAlchemy, urllib |
@@ -138,7 +138,7 @@ Cadence-v0.8.1/
 │   │   │   └── settings.rs       # library paths, config, cache
 │   │   ├── core/                 # NEW: Pure business logic (no Tauri dependency)
 │   │   │   ├── mod.rs
-│   │   │   ├── rekordbox.rs      # rekordbox XML + master.db parsing
+│   │   │   ├── rekordbox.rs      # rekordbox master.db parsing (DB-only, no XML)
 │   │   │   ├── serato.rs         # Serato binary parsing
 │   │   │   ├── analysis.rs       # Health analysis engine
 │   │   │   ├── duplicates.rs     # Duplicate detection engine
@@ -151,7 +151,7 @@ Cadence-v0.8.1/
 │   │   │   ├── mod.rs
 │   │   │   ├── schema.rs         # DDL, migrations
 │   │   │   ├── analysis_store.rs # Health/analysis persistence
-│   │   │   └── connection.rs     # Connection pool / manager
+│   │   │   └── connection.rs     # Connection manager (bundled sqlcipher for rb master.db)
 │   │   └── state.rs              # NEW: App state management (replaces static Mutexes)
 │   └── Cargo.toml
 ├── backend/                      # Python (LEGACY — kept for reference)
@@ -193,7 +193,7 @@ Schema (unified):
 - Tauri async commands run on tokio runtime (already the case)
 - Progress emitted via `app.emit("analysis-progress", ...)` (already the case)
 - Future: dedicated background worker thread pool for heavy analysis
-- Python worker: spawned as a subprocess only when metadata enrichment or audio fingerprinting is needed
+- Python: DEAD CODE for desktop app. Metadata enrichment will be Rust-native (reqwest + chromaprint). Python removal deferred until Rust replacement is built (steps 4–6 of rebuild order).
 
 ### Safety / Preview / Apply Model
 
@@ -201,10 +201,23 @@ For any write to source DJ databases:
 1. **Preview**: Show user exactly what will change
 2. **Confirm**: User explicitly approves
 3. **Backup**: Automatic backup before write
-4. **Apply**: Execute write
+4. **Apply**: Execute write via bundled sqlcipher (in-process, no external CLI)
 5. **Log**: Record in `source_db_writes` table
 6. **Verify**: Confirm write succeeded
 7. **Undo path**: Backup enables rollback
+
+### Rekordbox Access Standard (FOUNDATIONAL RULE)
+
+**All rekordbox master.db reads AND writes use bundled sqlcipher via rusqlite.**
+
+- `open_rb_master_db_readonly(path)` for reads
+- `open_rb_master_db_readwrite(path)` for writes
+- Both share `_open_rb_master_db_with_flags()` with SC3/SC4 auto-detection
+- **No external sqlcipher CLI dependency.** Not for reads, not for writes, not for diagnostics.
+- `check_sqlcipher_status()` always returns `available: true, bundled: true`
+- This is a trust, data-safety, and product-quality rule — not just a tooling preference.
+- Backup-before-write is mandatory for all write paths.
+- Errors must be calm and clear, never blame the user for missing tools.
 
 ### Durable Analysis Persistence
 
@@ -215,109 +228,146 @@ For any write to source DJ databases:
 
 ---
 
-## PART 3 — UI/UX Preservation Strategy
+## PART 3 — UI/UX Migration Standard
+
+### Core Rule
+
+Alpha preserves the recognizable Cadence experience but does NOT blindly copy the old implementation. It uses the preferred stack to make the product smoother, cleaner, calmer, and more premium.
+
+- Same product identity, same core UX strengths
+- Better execution, motion, responsiveness, consistency
+- More native macOS quality, less technical debt, less clunky interaction
+- No unnecessary visual noise
+
+### Per-Area Strategy
 
 | Area | Decision | Rationale |
 |------|----------|-----------|
-| AppShell | **Reuse unchanged** | Shell structure, sidebar, nav, status bar — all pure UI with invoke calls that will have identical signatures |
-| Splash / Onboarding / Permissions | **Reuse unchanged** | Pure UI, no backend coupling beyond `detect_libraries` |
-| HealthPanel | **Reuse unchanged** | Calls invoke commands; command signatures stay identical |
-| LibraryPanel | **Reuse unchanged** | Same invoke interface |
-| AccountPanel | **Reuse unchanged** | Calls web API (cadencedj.com), not local backend |
-| BackupsPanel | **Reuse unchanged** | Calls invoke commands with stable signatures |
-| OrganizePanel | **Reuse unchanged** | Receives data via props from AppShell |
-| SyncPanel | **Reuse unchanged** | Receives data via props from AppShell |
-| StoresPanel | **Lightly adapted** | Calls web API for metadata search — may need adapter when Python metadata search moves to Rust or becomes a local subprocess |
-| SettingsPanel | **Reuse unchanged** | Simple invoke calls |
-| FeedbackPanel | **Reuse unchanged** | Calls web API |
-| PrepPanel | **Reuse unchanged** | Minimal, pure UI |
-| Design tokens / CSS | **Reuse unchanged** | All vanilla CSS, no backend coupling |
-| Tauri window config | **Reuse unchanged** | tauri.conf.json stays identical |
-| Frontend invoke calls | **Reuse unchanged** | This IS the migration seam — keep command names + signatures identical |
-| Settings / cache / persistence | **Wrapped behind new interface** | Move from static Mutex to proper state management |
-| Account / billing / device | **Reuse unchanged** | Web API calls, not affected by local architecture |
+| AppShell | **Reuse, improve motion** | Shell structure stays. Sidebar transitions, panel handoffs, and status bar updates should be smoother. |
+| Splash / Onboarding | **Reuse, improve handoff** | Visual identity stays. Splash→onboarding→main transition should feel seamless, not stepped. |
+| PermissionsGate | **Reuse as-is** | Simple, works. |
+| HealthPanel | **Reuse, improve loading states** | Drilldown transitions feel abrupt. Loading should be calmer (skeleton, not spinner). |
+| LibraryPanel | **Reuse, improve scroll/table** | Scroll feel, row selection, and column resize should feel more native. Virtual scrolling if not already. |
+| AccountPanel | **Reuse as-is** | Web API-driven, works. |
+| BackupsPanel | **Reuse as-is** | Functional, not a pain point. |
+| OrganizePanel (Consolidation) | **Reuse, improve preview UX** | Preview→apply flow should feel calmer. Progress feedback should be smoother. |
+| SyncPanel | **Reuse, improve conflict UI** | Conflict resolution should feel more guided, less technical. |
+| StoresPanel | **Lightly adapt** | Metadata search will move to Rust-native. Adapter needed when enrichment pipeline lands. |
+| SettingsPanel | **Reuse as-is** | Simple invoke calls. |
+| FeedbackPanel | **Reuse as-is** | Minimal. |
+| PrepPanel | **Reuse as-is** | Minimal. |
+| Design tokens / CSS | **Reuse, audit for consistency** | Verify spacing, radius, shadow, and color tokens are consistent across all panels. |
+| Tauri window config | **Reuse as-is** | tauri.conf.json stays identical. |
+| Frontend invoke calls | **Reuse unchanged** | This IS the migration seam — command names + signatures stay identical. |
 
-**Result: 0 frontend files need rewriting. The entire migration is backend-only.**
+### Top 10 Places Alpha Should Be Better Than Current Build
+
+| # | Area | Current Weakness | Alpha Target |
+|---|------|-----------------|--------------|
+| 1 | Panel transitions | Abrupt swap, no animation | Smooth cross-fade or slide with 150-200ms ease |
+| 2 | Health drilldown loading | Flash of empty → data | Skeleton/placeholder that resolves calmly |
+| 3 | Library table scroll | Passable but not buttery | Native-feel momentum scroll, 60fps |
+| 4 | Startup sequence | Splash → permissions → onboarding → main feels stepped | Seamless flow with minimal jarring cuts |
+| 5 | Modal/popover behavior | Functional but boxy | Smoother enter/exit, proper backdrop blur |
+| 6 | Toast notifications | Basic | Calmer slide-in, auto-dismiss with progress, swipe-to-dismiss |
+| 7 | Consolidation progress | Progress bar with phases | Smoother progress with phase labels that transition calmly |
+| 8 | Sidebar selection | Instant highlight swap | Subtle animated indicator that slides between items |
+| 9 | Settings clear cache | Button → done, no feedback | Subtle confirmation animation, not just text change |
+| 10 | Empty states | Some panels show nothing when empty | Calm, helpful empty states with clear next action |
+
+### What To Carry Forward Exactly
+
+- All invoke command signatures (this is the contract)
+- All CSS design tokens and brand colors
+- AppShell sidebar structure and navigation model
+- Panel component boundaries (one component per panel)
+- Auth/entitlements hook architecture
+- Toast/Commander/Tooltip component APIs
+
+### What NOT To Carry Forward
+
+- Large monolithic panel files (2000+ lines) — split into sub-components
+- Inline styles where CSS classes exist
+- Any animation using `translateZ(0)` hacks on non-animation elements
+- Any loading state that shows raw "Loading..." text
+- Any transition that takes 0ms (instant swap with no ease)
 
 ---
 
 ## PART 4 — Migration Priority Order
 
-### Step 1: Rust Module Extraction (Foundation)
-- **Purpose**: Break 8,908-line monolith into modules
-- **Why now**: Every subsequent step depends on clean module boundaries
-- **Areas touched**: `src-tauri/src/lib.rs` → split into `commands/`, `core/`, `db/`, `state.rs`
-- **Risk**: LOW — pure refactor, no behavior change
-- **Acceptance**: All 82 invoke commands work identically, `cargo check` passes
-- **Unchanged**: All frontend code, all behavior
+### Step 1: Rust Module Extraction (Foundation) — DONE ✓
+- **Status**: COMPLETE — 12 commits, 7 modules extracted
+- **Result**: lib.rs 8,908 → 7,249 lines. core/ modules: 1,909 lines.
+- Modules: `config`, `rekordbox`, `serato`, `utils`, `waveform`, `anlz`, `backup`
 
-### Step 2: SQLite Persistence Unification
-- **Purpose**: Single Rust-owned database with proper schema
-- **Why now**: Foundation for durable analysis, audit trails, safe writes
-- **Areas touched**: `db/schema.rs`, `db/connection.rs`, `db/analysis_store.rs`
-- **Risk**: LOW-MEDIUM — must migrate existing analysis.db data
-- **Acceptance**: Analysis persistence works, freshness check works, data survives restart
-- **Unchanged**: Frontend, invoke interface, behavior
+### Step 1b: Bundled SQLCipher for All Rekordbox Access — DONE ✓
+- **Status**: COMPLETE — reads AND writes use bundled sqlcipher
+- **Result**: Zero external CLI dependency. `find_sqlcipher()` removed.
+- All 7 write callsites migrated. `check_sqlcipher_status()` reports bundled.
+- XML fallback removed — master.db is the only rekordbox data source.
 
-### Step 3: Health Analysis Engine Hardening
-- **Purpose**: Make health analysis durable, actionable, content-addressed
-- **Why now**: Health is a core product pillar; current implementation is good but needs content-based identity
-- **Areas touched**: `core/analysis.rs`, `db/analysis_store.rs`
-- **Risk**: MEDIUM — must preserve existing behavior while adding capability
-- **Acceptance**: Health scan produces same results, plus content-based cache identity
-- **Unchanged**: HealthPanel UI, invoke signatures
+### Step 2: `clean_track_title()` + Title Cleaning
+- **Purpose**: Strip numbering junk from titles while preserving DJ version markers
+- **Why now**: Required by metadata recovery spec, pure function, easy to test
+- **Areas touched**: `core/utils.rs`
+- **Risk**: LOW
+- **Acceptance**: Title cleaning produces correct output per spec examples
 
-### Step 4: Safe Source DB Write Layer
-- **Purpose**: Preview-first, explicit-apply, audit-logged writes to rekordbox/Serato
-- **Why now**: Data safety is the #1 product priority
-- **Areas touched**: `core/rekordbox.rs`, `core/serato.rs`, `db/` (write log)
-- **Risk**: HIGH — touches source databases
-- **Acceptance**: All source DB writes go through preview → confirm → backup → apply → log pipeline
-- **Unchanged**: Frontend (already uses preview/confirm flow)
+### Step 3: SQLite Persistence Layer (`core/db.rs`)
+- **Purpose**: Extract analysis.db functions from lib.rs, add new tables for fingerprints/enrichment
+- **Why now**: Foundation for durable enrichment, audit trails
+- **Areas touched**: NEW `core/db.rs`, modify lib.rs to delegate
+- **Risk**: LOW-MEDIUM — must migrate existing analysis.db callers
+- **Acceptance**: Analysis persistence works, new tables created, data survives restart
 
-### Step 5: Consolidation Engine Hardening
-- **Purpose**: File consolidation with full audit trail, rollback capability
-- **Why now**: Core product pillar, current implementation works but lacks audit trail
-- **Areas touched**: `core/consolidation.rs`, `db/` (consolidation log)
-- **Risk**: MEDIUM — file moves are destructive
-- **Acceptance**: Consolidation produces identical results plus audit log
-- **Unchanged**: OrganizePanel UI
+### Step 4: Audio Fingerprinting (`core/fingerprint.rs`)
+- **Purpose**: Identify tracks when tags are empty/wrong by analyzing audio
+- **Why now**: Required for metadata recovery Release 1
+- **Areas touched**: NEW `core/fingerprint.rs`, extend `core/db.rs`
+- **Risk**: MEDIUM — new dependency (rusty-chromaprint or fpcalc FFI)
+- **Acceptance**: Can fingerprint a track and cache the result durably
 
-### Step 6: Metadata Enrichment Bridge
-- **Purpose**: Bridge Python metadata search into Rust via subprocess
-- **Why now**: Removes web API dependency for metadata enrichment
-- **Areas touched**: New Rust subprocess spawner, Python worker protocol
-- **Risk**: LOW — additive, doesn't replace anything
-- **Acceptance**: Metadata search works locally without web backend
-- **Unchanged**: StoresPanel UI (adapter layer)
+### Step 5: AcoustID Lookup (`core/acoustid.rs`)
+- **Purpose**: Map audio fingerprint → MusicBrainz recording → canonical metadata
+- **Why now**: Required for metadata recovery Release 1
+- **Areas touched**: NEW `core/acoustid.rs`, extend `core/db.rs`
+- **Risk**: LOW — uses existing reqwest, additive
+- **Acceptance**: Fingerprint → AcoustID → title/artist with confidence score
+
+### Step 6: Enrichment Pipeline + Derivative Detection (`core/enrichment.rs`)
+- **Purpose**: Full metadata recovery pipeline with DJ derivative protection
+- **Why now**: The culmination of steps 2–5
+- **Areas touched**: NEW `core/enrichment.rs`, extend `core/db.rs`, new Tauri commands
+- **Risk**: MEDIUM — behavioral complexity (derivative detection rules)
+- **Acceptance**: Suggestions shown, derivatives flagged, explicit apply, audit logged
+
+### Step 7: Remove Python
+- **Purpose**: Eliminate dead code now that Rust-native enrichment exists
+- **Why now**: Only after steps 4–6 create the Rust replacement
+- **Areas touched**: Delete `backend/cadence/`
+- **Risk**: LOW — confirmed dead code
+- **Acceptance**: App works identically without Python directory
 
 ---
 
-## PART 5 — Best First Migration Slice
+## PART 5 — Migration Status & Next Slice
 
-### Recommended: Step 1 — Rust Module Extraction
+### COMPLETED: Step 1 + 1b (Foundation + Bundled SQLCipher)
 
-**Why this is the best first slice:**
+Step 1 (module extraction) and Step 1b (bundled sqlcipher for all rekordbox access) are done. 12 commits. This proved the architecture and eliminated the biggest hidden fragility.
 
-1. **Foundational**: Every subsequent migration step is easier with clean modules
-2. **Zero risk to data**: Pure refactor, no behavior change, no database changes
-3. **Immediately valuable**: Makes the codebase understandable, testable, maintainable
-4. **Proves the architecture**: Demonstrates that the monolith CAN be decomposed without breaking anything
-5. **Fast verification**: `cargo check` + all existing invoke commands work = done
-6. **No frontend changes**: Zero UI risk
+### Current Best Next Slice: Step 2 — `clean_track_title()`
 
-**What it involves:**
-- Extract `lib.rs` functions into `commands/`, `core/`, `db/`, `state.rs` modules
-- Replace `static Mutex` globals with Tauri managed state
-- Keep all function signatures identical
-- Keep all invoke command names identical
+**Why this is the best next slice:**
 
-**What it does NOT involve:**
-- No new features
-- No database schema changes
-- No frontend changes
-- No Python changes
-- No new dependencies
+1. **Pure function, zero risk**: No state, no I/O, no database changes
+2. **Required by metadata recovery spec**: Beta spec step 2 depends on it
+3. **Testable in isolation**: Input/output, no side effects
+4. **Small**: ~40 lines in `core/utils.rs`
+5. **Proves enrichment readiness**: First piece of the metadata pipeline
+
+After that: Step 3 (`core/db.rs`) → Step 4 (chromaprint) → Step 5 (AcoustID) → Step 6 (enrichment)
 
 ---
 
@@ -402,19 +452,35 @@ For any write to source DJ databases:
 - **All Tauri plugins and window config**
 - **All auth/billing/account flows** (web API)
 
-### What Should Migrate First
-- **Rust module extraction** (Step 1) — break monolith into clean modules
-- This is the foundation that makes everything else possible
+### What Already Migrated (Steps 1 + 1b — DONE)
+- **Rust module extraction**: 7 modules, lib.rs reduced 18%
+- **Bundled sqlcipher**: All rekordbox reads AND writes — zero external CLI dependency
+- **XML fallback removed**: master.db is the only rekordbox data source
+- **Dead CLI helpers removed**: `find_sqlcipher`, `detect_rb_cipher_compat`, `decrypt_master_db`
 
-### What Should Stay Python for Now
-- `metadata_search.py` — HTTP API clients for music services
-- `metadata_analyzer.py` — cross-service scoring
-- Future: audio fingerprinting (new Python worker, not yet built)
+### What Migrates Next
+- **`clean_track_title()`** (Step 2) — title cleaning for metadata recovery
+- **`core/db.rs`** (Step 3) — persistence layer with enrichment tables
+- **Chromaprint + AcoustID + enrichment** (Steps 4–6) — full metadata pipeline
+
+### What Should Stay Python Until Steps 4–6 Are Done
+- `metadata_search.py` — HTTP API clients (dead for desktop, reference for contracts)
+- `metadata_analyzer.py` — cross-service scoring (dead for desktop)
+- Remove only after Rust-native enrichment pipeline exists
+
+### Foundational Rules (Inherited from Current Build)
+1. **Bundled sqlcipher for all rekordbox access** — no external CLI, ever
+2. **Backup before every write** to source databases — mandatory, not optional
+3. **Explicit, source-aware writes** — user sees what changes in which DB
+4. **Calm diagnostics** — errors explain the situation, never blame the user
+5. **Self-contained** — Cadence works on any Mac without Homebrew or external tools
+6. **No split truth** — one path for reads, one path for writes, same technology
 
 ### What Success Looks Like
-1. `lib.rs` goes from 8,908 lines to ~200 (just setup + registration)
-2. All 82 invoke commands work identically
-3. Frontend is byte-for-byte unchanged
-4. `cargo check` and `cargo build` pass
-5. App launches, all panels work, all features work
-6. Clear module boundaries make subsequent migration steps straightforward
+1. All rekordbox access uses bundled sqlcipher (DONE ✓)
+2. All 81 invoke commands work identically (DONE ✓)
+3. Frontend is byte-for-byte unchanged (DONE ✓)
+4. `cargo check` and `cargo build` pass (DONE ✓)
+5. lib.rs continues shrinking as modules are extracted
+6. Metadata recovery pipeline built on the clean module foundation
+7. Python removed only after Rust replacement is verified

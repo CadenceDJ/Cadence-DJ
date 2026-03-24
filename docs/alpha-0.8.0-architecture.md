@@ -614,3 +614,23 @@ These are non-negotiable for Alpha:
 | Gap: needs new code | 1 area (enrichment pipeline, Steps 5-6) |
 
 **Alpha's first migration slice does NOT need to change.** Step 2 (clean_track_title) is done. Step 3 (core/db.rs) is the correct next slice — it unlocks enrichment persistence.
+
+---
+
+## PART 10 — ANLZ Override Rules (Proven from Legacy)
+
+Rekordbox ANLZ files come in two variants:
+- **DAT** (basic): PCOB cues, PQTZ beat grid
+- **EXT** (extended): PCO2 cues (with color + labels), PQT2 beat grid (higher precision), PWV5 waveform
+
+**Override rules (proven, implemented in Alpha):**
+1. **PCO2 overrides PCOB** — PCO2 carries richer cue data (color, label, extended details)
+2. **PQT2 overrides PQTZ** — PQT2 is the higher-precision beat-grid source
+3. **Waveform presence** comes from PWV3/PWV4/PWV5 sections in EXT
+
+**Implementation status in Alpha:**
+- `core/anlz.rs`: `parse_pco2_cues()` and `parse_pqt2_beats()` implemented
+- `lib.rs`: `load_anlz_data_for_track()` wires the override logic
+- Imports fixed (the legacy build stopped at a missing-import compile error — Alpha already resolved this)
+
+This is not a future task — it's done.

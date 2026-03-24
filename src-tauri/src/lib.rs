@@ -517,53 +517,61 @@ fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
     result
 }
 
-/// Read rekordbox master.db directly using bundled sqlcipher.
-/// No external CLI dependency — sqlcipher is compiled into the binary.
+// ─────────────────────────────────────────────────────────────
+//  REKORDBOX MASTER.DB OPENERS — bundled sqlcipher, no CLI
+// ─────────────────────────────────────────────────────────────
 
-/// Open rekordbox master.db for read-only access using bundled sqlcipher.
-/// Auto-detects SC3 vs SC4 cipher format. Returns the open connection.
-fn open_rb_master_db_readonly(path: &str) -> Result<rusqlite::Connection, String> {
+/// Internal: open master.db with the given flags, auto-detect SC3/SC4.
+fn _open_rb_master_db_with_flags(
+    path: &str,
+    flags: rusqlite::OpenFlags,
+) -> Result<rusqlite::Connection, String> {
     // Try SC4 first (RB 6.7+ / 7.x — current default)
-    let conn = rusqlite::Connection::open_with_flags(
-        path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ).map_err(|e| format!("open master.db: {}", e))?;
-
+    let conn = rusqlite::Connection::open_with_flags(path, flags)
+        .map_err(|e| format!("open master.db: {}", e))?;
     conn.pragma_update(None, "key", RB_KEY)
         .map_err(|e| format!("set key: {}", e))?;
 
-    // Verify SC4 decryption
     if let Ok(count) = conn.query_row(
-        "SELECT COUNT(*) FROM sqlite_master", [], |row| row.get::<_, i64>(0),
+        "SELECT COUNT(*) FROM sqlite_master",
+        [],
+        |row| row.get::<_, i64>(0),
     ) {
         if count > 0 {
-            eprintln!("[rb] opened master.db with SQLCipher 4");
             return Ok(conn);
         }
     }
     drop(conn);
 
     // Fall back to SC3 (RB 6.0–6.6)
-    let conn = rusqlite::Connection::open_with_flags(
-        path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    ).map_err(|e| format!("reopen for SC3: {}", e))?;
-
+    let conn = rusqlite::Connection::open_with_flags(path, flags)
+        .map_err(|e| format!("reopen for SC3: {}", e))?;
     conn.pragma_update(None, "cipher_compatibility", "3")
         .map_err(|e| format!("set SC3 compat: {}", e))?;
     conn.pragma_update(None, "key", RB_KEY)
         .map_err(|e| format!("set SC3 key: {}", e))?;
 
     let count: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM sqlite_master", [], |row| row.get(0),
-    ).map_err(|e| format!("SC3 decrypt also failed: {}", e))?;
+        "SELECT COUNT(*) FROM sqlite_master",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(|e| format!("SC3 decrypt also failed: {}", e))?;
 
     if count == 0 {
         return Err("master.db decrypted but contains no tables".into());
     }
-
-    eprintln!("[rb] opened master.db with SQLCipher 3 compatibility");
     Ok(conn)
+}
+
+/// Open rekordbox master.db for **read-only** access.
+fn open_rb_master_db_readonly(path: &str) -> Result<rusqlite::Connection, String> {
+    _open_rb_master_db_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+}
+
+/// Open rekordbox master.db for **read-write** access (writes to encrypted DB in-place).
+fn open_rb_master_db_readwrite(path: &str) -> Result<rusqlite::Connection, String> {
+    _open_rb_master_db_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
 }
 
 fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
@@ -4270,9 +4278,7 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
         // Write value to rekordbox master.db
         let master_db = format!("{}/master.db", rb_dir(&home));
         if std::path::Path::new(&master_db).exists() {
-            if let Some(sqlcipher_bin) = find_sqlcipher() {
-                let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
-                let col = match field.as_str() {
+            let col = match field.as_str() {
                     "title" => "Title",
                     "artist" => return Err("Artist update requires FK lookup — use batch edit instead".into()),
                     "bpm" => "BPM",
@@ -4282,29 +4288,23 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
                 let escaped_val = sanitize_sql_string(&use_value);
                 let escaped_path = sanitize_sql_string(&file_path);
                 let val_sql = if col == "BPM" {
-                    // rekordbox stores BPM × 100
                     let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
                     format!("{:.0}", bpm_100)
                 } else {
                     format!("'{}'", escaped_val)
                 };
-                let sql = format!(
-                    "{}PRAGMA key = \"{}\"; UPDATE djmdContent SET {} = {} WHERE FolderPath = '{}' COLLATE NOCASE;",
-                    compat, RB_KEY, col, val_sql, escaped_path
-                );
-                match std::process::Command::new(&sqlcipher_bin)
-                    .arg(&master_db).arg(&sql)
-                    .stdout(std::process::Stdio::piped())
-                    .stderr(std::process::Stdio::piped())
-                    .output()
-                {
-                    Ok(r) if r.status.success() => {}
-                    Ok(r) => errors.push(format!("rb: {}", String::from_utf8_lossy(&r.stderr))),
-                    Err(e) => errors.push(format!("rb exec: {}", e)),
+                match open_rb_master_db_readwrite(&master_db) {
+                    Ok(conn) => {
+                        let sql = format!(
+                            "UPDATE djmdContent SET {} = {} WHERE FolderPath = '{}' COLLATE NOCASE;",
+                            col, val_sql, escaped_path
+                        );
+                        if let Err(e) = conn.execute_batch(&sql) {
+                            errors.push(format!("rb: {}", e));
+                        }
+                    }
+                    Err(e) => errors.push(format!("rb: {}", e)),
                 }
-            } else {
-                errors.push("sqlcipher not found".into());
-            }
         }
     }
 
@@ -4380,30 +4380,26 @@ fn relocate_track(old_path: String, new_path: String) -> Result<serde_json::Valu
     let mut sr_updated = false;
     let mut errors: Vec<String> = Vec::new();
 
-    // Update rekordbox master.db via sqlcipher
+    // Update rekordbox master.db via bundled sqlcipher
     let master_db = format!("{}/master.db", rb_dir(&home));
     if std::path::Path::new(&master_db).exists() {
-        if let Some(sqlcipher_bin) = find_sqlcipher() {
-            if let Err(e) = backup_rekordbox(&home) {
-                errors.push(format!("rb backup warning: {}", e));
+        if let Err(e) = backup_rekordbox(&home) {
+            errors.push(format!("rb backup warning: {}", e));
+        }
+        match open_rb_master_db_readwrite(&master_db) {
+            Ok(conn) => {
+                let old_esc = sanitize_sql_string(&old_path);
+                let new_esc = sanitize_sql_string(&new_path);
+                let sql = format!(
+                    "UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
+                    new_esc, old_esc
+                );
+                match conn.execute_batch(&sql) {
+                    Ok(_) => { rb_updated = true; }
+                    Err(e) => { errors.push(format!("rb: {}", e)); }
+                }
             }
-            let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
-            let old_esc = sanitize_sql_string(&old_path);
-            let new_esc = sanitize_sql_string(&new_path);
-            let sql = format!(
-                "{}PRAGMA key = \"{}\"; UPDATE djmdContent SET FolderPath = '{}' WHERE FolderPath = '{}' COLLATE NOCASE;",
-                compat, RB_KEY, new_esc, old_esc
-            );
-            match std::process::Command::new(&sqlcipher_bin)
-                .arg(&master_db).arg(&sql)
-                .stdout(std::process::Stdio::piped())
-                .stderr(std::process::Stdio::piped())
-                .output()
-            {
-                Ok(r) if r.status.success() => { rb_updated = true; }
-                Ok(r) => { errors.push(format!("rb: {}", String::from_utf8_lossy(&r.stderr))); }
-                Err(e) => { errors.push(format!("rb exec: {}", e)); }
-            }
+            Err(e) => { errors.push(format!("rb open: {}", e)); }
         }
     }
 
@@ -4423,17 +4419,24 @@ fn relocate_track(old_path: String, new_path: String) -> Result<serde_json::Valu
     }))
 }
 
-/// Check if sqlcipher is available for rekordbox DB writes.
-/// Returns { available: bool, path: Option<String>, rekordboxFound: bool }
+/// Check if sqlcipher is available for rekordbox DB access.
+/// Bundled sqlcipher is always available — no external CLI needed.
+/// Preserves `available` and `rekordboxFound` keys for frontend compatibility.
 #[tauri::command]
 fn check_sqlcipher_status() -> serde_json::Value {
-    let available = find_sqlcipher();
     let home = std::env::var("HOME").unwrap_or_default();
-    let rb_found = std::path::Path::new(&format!("{}/master.db", rb_dir(&home))).exists();
+    let master_path = format!("{}/master.db", rb_dir(&home));
+    let rb_found = std::path::Path::new(&master_path).exists();
+    let can_open = if rb_found {
+        open_rb_master_db_readonly(&master_path).is_ok()
+    } else {
+        false
+    };
     serde_json::json!({
-        "available": available.is_some(),
-        "path": available,
+        "available": true,
+        "bundled": true,
         "rekordboxFound": rb_found,
+        "canOpen": can_open,
     })
 }
 
@@ -4479,56 +4482,9 @@ const RB_KEY: &str = {
     }
 };
 
-/// Detect which SQLCipher format Rekordbox master.db uses.
-/// RB 6.7+/7.x = SC4 defaults, RB 6.0–6.6 = SC3 defaults.
-/// Returns "" for SC4 (native) or "PRAGMA cipher_compatibility = 3; " for SC3.
-fn detect_rb_cipher_compat(sqlcipher_bin: &str, encrypted_path: &str) -> String {
-    // Try SC4 first (no compat pragma needed — native defaults)
-    let sql_sc4 = format!(
-        "PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
-        RB_KEY
-    );
-    if let Ok(r) = std::process::Command::new(sqlcipher_bin)
-        .arg(encrypted_path)
-        .arg(&sql_sc4)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-    {
-        if r.status.success() {
-            let out = String::from_utf8_lossy(&r.stdout);
-            if out.lines().any(|l| l.trim().parse::<i64>().unwrap_or(0) > 0) {
-                eprintln!("[rb] detected SQLCipher 4 format");
-                return String::new();
-            }
-        }
-    }
-    // Fall back to SC3
-    let sql_sc3 = format!(
-        "PRAGMA cipher_compatibility = 3; PRAGMA key = \"{}\"; SELECT COUNT(*) FROM sqlite_master;",
-        RB_KEY
-    );
-    if let Ok(r) = std::process::Command::new(sqlcipher_bin)
-        .arg(encrypted_path)
-        .arg(&sql_sc3)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-    {
-        if r.status.success() {
-            let out = String::from_utf8_lossy(&r.stdout);
-            if out.lines().any(|l| l.trim().parse::<i64>().unwrap_or(0) > 0) {
-                eprintln!("[rb] detected SQLCipher 3 format");
-                return "PRAGMA cipher_compatibility = 3; ".to_string();
-            }
-        }
-    }
-    eprintln!("[rb] could not detect cipher format, defaulting to SC4");
-    String::new()
-}
-
-// decrypt_master_db removed — reads now use bundled sqlcipher directly via
-// open_rb_master_db_readonly(). Write paths use inline CLI sqlcipher commands.
+// detect_rb_cipher_compat removed — SC3/SC4 detection is handled by
+// _open_rb_master_db_with_flags() which both read and write paths use.
+// All rb write paths now use bundled sqlcipher via open_rb_master_db_readwrite().
 
 #[tauri::command]
 fn remove_serato_track_refs(
@@ -4588,55 +4544,32 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
         }
     }
 
-    // 3. In-place sqlcipher CLI execution on master.db (no decrypt/re-encrypt roundtrip)
-    let sqlcipher_bin = find_sqlcipher()
-        .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
+    // 3. Delete from master.db using bundled sqlcipher
     let master_db = format!("{}/master.db", rb_dir(&home));
     if std::path::Path::new(&master_db).exists() {
-        let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+        let conn = open_rb_master_db_readwrite(&master_db)
+            .map_err(|e| format!("Cannot open master.db for write: {}", e))?;
 
-        // Build DELETE statements for each path.
-        // Use subqueries so cascade deletes (playlist memberships, cue points)
-        // and content removal all happen in a single sqlcipher invocation.
         let mut delete_stmts: Vec<String> = Vec::new();
         for p in &paths_set {
             let escaped = sanitize_sql_string(p);
-            // Remove playlist memberships for matching content
             delete_stmts.push(format!(
                 "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
                 escaped
             ));
-            // Remove cue points for matching content
             delete_stmts.push(format!(
                 "DELETE FROM djmdCue WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE);",
                 escaped
             ));
-            // Remove the content entries themselves
             delete_stmts.push(format!(
                 "DELETE FROM djmdContent WHERE FolderPath = '{}' COLLATE NOCASE;",
                 escaped
             ));
         }
 
-        let full_sql = format!(
-            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT;",
-            compat,
-            RB_KEY,
-            delete_stmts.join(" ")
-        );
-
-        let r = std::process::Command::new(&sqlcipher_bin)
-            .arg(&master_db)
-            .arg(&full_sql)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .output()
-            .map_err(|e| format!("sqlcipher exec: {}", e))?;
-
-        if !r.status.success() {
-            let stderr = String::from_utf8_lossy(&r.stderr);
-            return Err(format!("Rekordbox track removal failed: {}", stderr));
-        }
+        let full_sql = format!("BEGIN TRANSACTION; {} COMMIT;", delete_stmts.join(" "));
+        conn.execute_batch(&full_sql)
+            .map_err(|e| format!("Rekordbox track removal failed: {}", e))?;
 
         clear_rb_cache();
     }
@@ -5268,14 +5201,8 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_
         return Err("Rekordbox master.db not found".to_string());
     }
 
-    let sqlcipher_bin = find_sqlcipher()
-        .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
-
     // Backup first
     backup_rekordbox(&home).map_err(|e| format!("Backup failed — aborting: {}", e))?;
-
-    // Detect cipher format
-    let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
 
     let paths_set: HashSet<String> = request.file_paths.iter().map(|p| normalize_path(p)).collect();
     let errors: Vec<String> = Vec::new();
@@ -5405,36 +5332,25 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_
         return Ok(PublishTagsResult { updated: 0, not_found: paths_set.len(), errors });
     }
 
-    // Execute: key pragma → begin → inserts → updates → commit → report total changes
-    // SELECT total_changes() returns cumulative rows modified across all statements
+    // Execute via bundled sqlcipher: begin → inserts → updates → commit
+    let conn = open_rb_master_db_readwrite(&master_db)
+        .map_err(|e| format!("Cannot open master.db for write: {}", e))?;
+
     let full_sql = format!(
-        "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} {} COMMIT; SELECT total_changes();",
-        compat, RB_KEY,
+        "BEGIN TRANSACTION; {} {} COMMIT;",
         insert_stmts.join(" "),
         update_stmts.join(" ")
     );
+    conn.execute_batch(&full_sql)
+        .map_err(|e| format!("Rekordbox publish failed: {}", e))?;
 
-    let r = std::process::Command::new(&sqlcipher_bin)
-        .arg(&master_db)
-        .arg(&full_sql)
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .output()
-        .map_err(|e| format!("sqlcipher exec: {}", e))?;
-
-    if !r.status.success() {
-        let stderr = String::from_utf8_lossy(&r.stderr);
-        return Err(format!("Rekordbox publish failed: {}", stderr));
-    }
-
-    // Parse total_changes() from stdout — includes INSERT + UPDATE row counts
-    let stdout = String::from_utf8_lossy(&r.stdout);
-    let total_changes: usize = stdout.lines()
-        .filter_map(|l| l.trim().parse::<usize>().ok())
-        .last()
+    let total_changes: i64 = conn
+        .query_row("SELECT total_changes()", [], |row| row.get(0))
         .unwrap_or(0);
     // Subtract insert statements (lookup records) to get actual content updates
-    let updated = total_changes.saturating_sub(insert_stmts.len()).min(paths_set.len());
+    let updated = (total_changes as usize)
+        .saturating_sub(insert_stmts.len())
+        .min(paths_set.len());
 
     clear_rb_cache();
 
@@ -5936,20 +5852,18 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         result.serato_updated = update_serato_paths(&home, &path_map);
     }
 
-    // 5. Update Rekordbox paths directly in master.db via sqlcipher
+    // 5. Update Rekordbox paths directly in master.db via bundled sqlcipher
     if request.source == "rekordbox" && !path_map.is_empty() {
         let master_db = format!("{}/master.db", rb_dir(&home));
         if std::path::Path::new(&master_db).exists() {
-            match find_sqlcipher() {
-                Some(sqlcipher_bin) => {
-                    // Backup before modifying
-                    if let Err(e) = backup_rekordbox(&home) {
-                        result.errors.push(ConsolidationError {
-                            path: None, source: Some("rekordbox".into()),
-                            error: format!("Backup failed — skipping rb path update: {}", e),
-                        });
-                    } else {
-                        let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+            if let Err(e) = backup_rekordbox(&home) {
+                result.errors.push(ConsolidationError {
+                    path: None, source: Some("rekordbox".into()),
+                    error: format!("Backup failed — skipping rb path update: {}", e),
+                });
+            } else {
+                match open_rb_master_db_readwrite(&master_db) {
+                    Ok(conn) => {
                         let mut update_stmts: Vec<String> = Vec::new();
                         for (old_path, new_path) in &path_map {
                             let old_escaped = sanitize_sql_string(old_path);
@@ -5960,40 +5874,27 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
                             ));
                         }
                         let full_sql = format!(
-                            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT;",
-                            compat, RB_KEY, update_stmts.join(" ")
+                            "BEGIN TRANSACTION; {} COMMIT;",
+                            update_stmts.join(" ")
                         );
-                        match std::process::Command::new(&sqlcipher_bin)
-                            .arg(&master_db)
-                            .arg(&full_sql)
-                            .stdout(std::process::Stdio::piped())
-                            .stderr(std::process::Stdio::piped())
-                            .output()
-                        {
-                            Ok(r) if r.status.success() => {
+                        match conn.execute_batch(&full_sql) {
+                            Ok(_) => {
                                 result.rekordbox_updated = path_map.len();
-                            }
-                            Ok(r) => {
-                                let stderr = String::from_utf8_lossy(&r.stderr);
-                                result.errors.push(ConsolidationError {
-                                    path: None, source: Some("rekordbox".into()),
-                                    error: format!("sqlcipher path update failed: {}", stderr),
-                                });
                             }
                             Err(e) => {
                                 result.errors.push(ConsolidationError {
                                     path: None, source: Some("rekordbox".into()),
-                                    error: format!("sqlcipher exec: {}", e),
+                                    error: format!("path update failed: {}", e),
                                 });
                             }
                         }
                     }
-                }
-                None => {
-                    result.errors.push(ConsolidationError {
-                        path: None, source: Some("rekordbox".into()),
-                        error: "sqlcipher not found — rekordbox paths not updated. Install: brew install sqlcipher".into(),
-                    });
+                    Err(e) => {
+                        result.errors.push(ConsolidationError {
+                            path: None, source: Some("rekordbox".into()),
+                            error: format!("Cannot open master.db: {}", e),
+                        });
+                    }
                 }
             }
         }
@@ -6613,19 +6514,17 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
             if !std::path::Path::new(&master_db).exists() {
                 result.errors.push("Rekordbox master.db not found".into());
             } else {
-                let sqlcipher_bin = find_sqlcipher()
-                    .ok_or_else(|| "sqlcipher not found — install: brew install sqlcipher".to_string())?;
-
                 // Backup RB first
                 match backup_rekordbox(&home) {
                     Ok(path) => result.rb_backup_path = Some(path),
                     Err(e) => return Err(format!("Rekordbox backup failed — aborting: {}", e)),
                 }
 
-                let compat = detect_rb_cipher_compat(&sqlcipher_bin, &master_db);
+                let conn = open_rb_master_db_readwrite(&master_db)
+                    .map_err(|e| format!("Cannot open master.db: {}", e))?;
                 let now = rb_datetime_now();
 
-                // Batch in groups of 100 to avoid CLI arg limits
+                // Batch in groups of 100 for safer transactions
                 for chunk in tracks_to_add.chunks(100) {
                     let mut stmts: Vec<String> = Vec::new();
 
@@ -6645,15 +6544,12 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                                 .unwrap_or("")
                         );
 
-                        // Ensure lookup entries exist
                         ensure_rb_lookup(&mut stmts, "djmdArtist", &artist);
                         ensure_rb_lookup(&mut stmts, "djmdGenre", &genre);
                         ensure_rb_lookup(&mut stmts, "djmdKey", &key);
 
-                        // BPM: Serato stores as string (e.g. "128.00"), RB stores as float * 100
                         let bpm_val: f64 = bpm_str.parse::<f64>().unwrap_or(0.0) * 100.0;
 
-                        // INSERT new track via INSERT...SELECT clone pattern
                         let sql = format!(
                             "INSERT INTO djmdContent (ID, FolderPath, FileNameL, Title, ArtistID, AlbumID, GenreID, BPM, KeyID, BitRate, SampleRate, Length, FileSize, FileType, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, UUID, created_at, updated_at, StockDate, DJPlayCount, Rating, Commnt, ReleaseYear, LabelID, RemixerID) \
                              SELECT '{id}', '{file_path}', '{filename}', '{title}', \
@@ -6674,34 +6570,23 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
 
                     if !stmts.is_empty() {
                         let full_sql = format!(
-                            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT; SELECT total_changes();",
-                            compat, RB_KEY, stmts.join(" ")
+                            "BEGIN TRANSACTION; {} COMMIT;",
+                            stmts.join(" ")
                         );
-
-                        let r = std::process::Command::new(&sqlcipher_bin)
-                            .arg(&master_db)
-                            .arg(&full_sql)
-                            .stdout(std::process::Stdio::piped())
-                            .stderr(std::process::Stdio::piped())
-                            .output()
-                            .map_err(|e| format!("sqlcipher exec: {}", e))?;
-
-                        if !r.status.success() {
-                            let stderr = String::from_utf8_lossy(&r.stderr);
-                            result.errors.push(format!("RB batch error: {}", stderr));
-                        } else {
-                            let stdout = String::from_utf8_lossy(&r.stdout);
-                            for line in stdout.lines() {
-                                if let Ok(n) = line.trim().parse::<usize>() {
-                                    result.added_to_rekordbox += n;
-                                    break;
-                                }
+                        match conn.execute_batch(&full_sql) {
+                            Ok(_) => {
+                                let tc: i64 = conn.query_row(
+                                    "SELECT total_changes()", [], |row| row.get(0),
+                                ).unwrap_or(0);
+                                result.added_to_rekordbox += tc as usize;
+                            }
+                            Err(e) => {
+                                result.errors.push(format!("RB batch error: {}", e));
                             }
                         }
                     }
                 }
 
-                // Clear RB cache so next read picks up new tracks
                 clear_rb_cache();
             }
         }
@@ -6711,89 +6596,82 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
         if request.sync_playlists && !preview.playlist_diffs.is_empty() {
             let master_db = format!("{}/master.db", rb_dir(&home));
             if std::path::Path::new(&master_db).exists() {
-                if let Some(ref sqlcipher_bin) = find_sqlcipher() {
-                    let compat = detect_rb_cipher_compat(sqlcipher_bin, &master_db);
-                    let now = rb_datetime_now();
+                match open_rb_master_db_readwrite(&master_db) {
+                    Ok(conn) => {
+                        let now = rb_datetime_now();
 
-                    for diff in &preview.playlist_diffs {
-                        if diff.source_platform != "serato" { continue; }
-                        if diff.missing_in_target == 0 && diff.target_match.is_some() { continue; }
+                        for diff in &preview.playlist_diffs {
+                            if diff.source_platform != "serato" { continue; }
+                            if diff.missing_in_target == 0 && diff.target_match.is_some() { continue; }
 
-                        let playlist_name = sanitize_sql_string(diff.target_match.as_ref().unwrap_or(&diff.source_name));
+                            let playlist_name = sanitize_sql_string(diff.target_match.as_ref().unwrap_or(&diff.source_name));
 
-                        // Get Serato crate members
-                        if !validate_crate_name(&diff.source_name) { continue; }
-                        let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
-                        let crate_path = format!("{}/{}.crate", subcrates_dir, diff.source_name);
-                        let track_paths = parse_serato_crate(&crate_path);
-                        if track_paths.is_empty() { continue; }
+                            // Get Serato crate members
+                            if !validate_crate_name(&diff.source_name) { continue; }
+                            let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
+                            let crate_path = format!("{}/{}.crate", subcrates_dir, diff.source_name);
+                            let track_paths = parse_serato_crate(&crate_path);
+                            if track_paths.is_empty() { continue; }
 
-                        let mut stmts: Vec<String> = Vec::new();
+                            let mut stmts: Vec<String> = Vec::new();
 
-                        // Create playlist if not exists
-                        let pl_id = uuid_v4_simple();
-                        let pl_uuid = rb_generate_uuid();
-                        stmts.push(format!(
-                            "INSERT INTO djmdPlaylist (ID, Name, ParentID, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                             SELECT '{pl_id}', '{playlist_name}', 'root', \
-                             COALESCE((SELECT MAX(Seq)+1 FROM djmdPlaylist WHERE ParentID = 'root'), 1), \
-                             '{pl_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
-                             FROM djmdPlaylist \
-                             WHERE NOT EXISTS (SELECT 1 FROM djmdPlaylist WHERE Name = '{playlist_name}') \
-                             LIMIT 1;",
-                        ));
-
-                        // Add tracks to playlist
-                        for path in &track_paths {
-                            let fp = sanitize_sql_string(path);
-                            let sp_id = uuid_v4_simple();
-                            let sp_uuid = rb_generate_uuid();
+                            // Create playlist if not exists
+                            let pl_id = uuid_v4_simple();
+                            let pl_uuid = rb_generate_uuid();
                             stmts.push(format!(
-                                "INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-                                 SELECT '{sp_id}', \
-                                 (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1), \
-                                 (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1), \
-                                 COALESCE((SELECT MAX(TrackNo)+1 FROM djmdSongPlaylist WHERE PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1)), 1), \
-                                 '{sp_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
-                                 FROM djmdSongPlaylist \
-                                 WHERE (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1) IS NOT NULL \
-                                 AND NOT EXISTS ( \
-                                     SELECT 1 FROM djmdSongPlaylist sp \
-                                     JOIN djmdContent c ON sp.ContentID = c.ID \
-                                     WHERE sp.PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1) \
-                                     AND c.FolderPath = '{fp}' COLLATE NOCASE \
-                                 ) \
+                                "INSERT INTO djmdPlaylist (ID, Name, ParentID, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+                                 SELECT '{pl_id}', '{playlist_name}', 'root', \
+                                 COALESCE((SELECT MAX(Seq)+1 FROM djmdPlaylist WHERE ParentID = 'root'), 1), \
+                                 '{pl_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
+                                 FROM djmdPlaylist \
+                                 WHERE NOT EXISTS (SELECT 1 FROM djmdPlaylist WHERE Name = '{playlist_name}') \
                                  LIMIT 1;",
                             ));
+
+                            // Add tracks to playlist
+                            for path in &track_paths {
+                                let fp = sanitize_sql_string(path);
+                                let sp_id = uuid_v4_simple();
+                                let sp_uuid = rb_generate_uuid();
+                                stmts.push(format!(
+                                    "INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
+                                     SELECT '{sp_id}', \
+                                     (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1), \
+                                     (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1), \
+                                     COALESCE((SELECT MAX(TrackNo)+1 FROM djmdSongPlaylist WHERE PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1)), 1), \
+                                     '{sp_uuid}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, '{now}', '{now}' \
+                                     FROM djmdSongPlaylist \
+                                     WHERE (SELECT ID FROM djmdContent WHERE FolderPath = '{fp}' COLLATE NOCASE LIMIT 1) IS NOT NULL \
+                                     AND NOT EXISTS ( \
+                                         SELECT 1 FROM djmdSongPlaylist sp \
+                                         JOIN djmdContent c ON sp.ContentID = c.ID \
+                                         WHERE sp.PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = '{playlist_name}' LIMIT 1) \
+                                         AND c.FolderPath = '{fp}' COLLATE NOCASE \
+                                     ) \
+                                     LIMIT 1;",
+                                ));
+                            }
+
+                            let full_sql = format!(
+                                "BEGIN TRANSACTION; {} COMMIT;",
+                                stmts.join(" ")
+                            );
+
+                            match conn.execute_batch(&full_sql) {
+                                Ok(_) => {
+                                    result.playlists_synced += 1;
+                                }
+                                Err(e) => {
+                                    result.errors.push(format!("Playlist '{}' sync error: {}", diff.source_name, e));
+                                }
+                            }
                         }
 
-                        let full_sql = format!(
-                            "{}PRAGMA key = \"{}\"; BEGIN TRANSACTION; {} COMMIT;",
-                            compat, RB_KEY, stmts.join(" ")
-                        );
-
-                        let r = std::process::Command::new(sqlcipher_bin)
-                            .arg(&master_db)
-                            .arg(&full_sql)
-                            .stdout(std::process::Stdio::piped())
-                            .stderr(std::process::Stdio::piped())
-                            .output();
-
-                        match r {
-                            Ok(output) if output.status.success() => {
-                                result.playlists_synced += 1;
-                            }
-                            Ok(output) => {
-                                let stderr = String::from_utf8_lossy(&output.stderr);
-                                result.errors.push(format!("Playlist '{}' sync error: {}", diff.source_name, stderr));
-                            }
-                            Err(e) => {
-                                result.errors.push(format!("Playlist '{}' exec error: {}", diff.source_name, e));
-                            }
-                        }
+                        clear_rb_cache();
                     }
-
-                    clear_rb_cache();
+                    Err(e) => {
+                        result.errors.push(format!("Cannot open master.db for playlist sync: {}", e));
+                    }
                 }
             }
         }

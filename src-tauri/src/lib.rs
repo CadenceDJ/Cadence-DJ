@@ -460,7 +460,7 @@ struct DetectedLibrary {
 // find_rekordbox_xml has been extracted to core::rekordbox module.
 
 // ─────────────────────────────────────────────────────────────
-//  REKORDBOX DATA CACHE — sqlcipher first, XML fallback
+//  REKORDBOX DATA CACHE — bundled sqlcipher, master.db only
 // ─────────────────────────────────────────────────────────────
 
 // Cache only — poison recovery via into_inner() is acceptable (data is re-parseable)
@@ -493,7 +493,7 @@ fn clear_cache() {
     }
 }
 
-/// Get rekordbox data: try master.db via sqlcipher first, fall back to XML.
+/// Get rekordbox data from master.db via bundled sqlcipher.
 /// Results are cached in memory — call `clear_rb_cache()` after writes.
 fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
     // Check cache first
@@ -4440,31 +4440,7 @@ fn check_sqlcipher_status() -> serde_json::Value {
     })
 }
 
-fn find_sqlcipher() -> Option<String> {
-    for p in &["/opt/homebrew/bin/sqlcipher", "/usr/local/bin/sqlcipher"] {
-        if std::path::Path::new(p).exists() {
-            return Some(p.to_string());
-        }
-    }
-    // fallback: which sqlcipher — validate resolved path is safe
-    std::process::Command::new("which")
-        .arg("sqlcipher")
-        .output()
-        .ok()
-        .and_then(|o| {
-            if o.status.success() {
-                String::from_utf8(o.stdout)
-                    .ok()
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| {
-                        let p = std::path::Path::new(s);
-                        p.is_absolute() && p.exists() && p.is_file()
-                    })
-            } else {
-                None
-            }
-        })
-}
+// find_sqlcipher removed — all sqlcipher access is now bundled in-process.
 
 
 /// Rekordbox master.db decryption key — must be provided via env var.
@@ -5207,7 +5183,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_
     let paths_set: HashSet<String> = request.file_paths.iter().map(|p| normalize_path(p)).collect();
     let errors: Vec<String> = Vec::new();
 
-    // Build SQL to execute directly on the encrypted DB via sqlcipher CLI.
+    // Build SQL to execute directly on the encrypted DB via bundled sqlcipher.
     // This avoids the decrypt→export→re-encrypt roundtrip which corrupts the DB format.
     let mut insert_stmts: Vec<String> = Vec::new();
     let mut update_stmts: Vec<String> = Vec::new();
@@ -6088,7 +6064,7 @@ fn rewrite_serato_paths(
 }
 
 // generate_updated_rekordbox_xml removed — Alpha 0.8.0 uses master.db directly,
-// path updates go through sqlcipher CLI commands to the encrypted DB.
+// path updates go through bundled sqlcipher to the encrypted DB.
 
 /// Ensure a lookup row exists in a Rekordbox FK table (djmdArtist, djmdGenre, etc.).
 /// Uses INSERT...SELECT clone pattern that Rekordbox accepts.

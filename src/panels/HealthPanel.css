@@ -514,6 +514,15 @@
   border: none; background: none; font-family: inherit; padding: 0;
   opacity: 0; transition: opacity 0.15s, color 0.15s;
 }
+.hp-drill-flag-btn {
+  flex: 0 0 22px; display: flex; align-items: center; justify-content: center;
+  font-size: 11px; color: var(--text-4); cursor: pointer;
+  border: none; background: none; font-family: inherit; padding: 0;
+  opacity: 0; transition: opacity 0.15s, color 0.15s;
+}
+.hp-drill-flag-btn--active { opacity: 1 !important; color: var(--accent-orange, #E8A93E); }
+.hp-drill-row:hover .hp-drill-flag-btn { opacity: 0.7; }
+.hp-drill-flag-btn:hover { color: var(--accent-orange, #E8A93E); opacity: 1 !important; }
 .hp-drill-row:hover .hp-drill-remove-btn { opacity: 1; }
 .hp-drill-remove-btn:hover { color: var(--accent-red, #ef4444); }
 

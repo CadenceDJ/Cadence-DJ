@@ -36,6 +36,7 @@ interface Props {
   onStartScan: () => void;
   totalTracks: number;
   topTracks:   TopTrack[];
+  onEditTrackTags?: (filePaths: string[]) => void;
 }
 
 
@@ -230,13 +231,15 @@ function clearDrilldownCache() {
 const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
 const OVERSCAN = 20; // extra rows above/below viewport
 
-function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, syncDetails, onResolveConflict }: {
+function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, flaggedPaths, syncDetails, onResolveConflict }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
   onRemoveTrack?: (track: HealthTrack, e?: React.MouseEvent) => void;
   onEnrichTrack?: (track: HealthTrack) => void;
   onRelocateTrack?: (track: HealthTrack) => void;
+  onFlagTrack?: (track: HealthTrack) => void;
+  flaggedPaths?: Set<string>;
   syncDetails?: Map<string, { file_path: string; conflicts: { field: string; rb_value: string; sr_value: string }[] }>;
   onResolveConflict?: (filePath: string, field: string, useValue: string, target: string) => void;
 }) {
@@ -350,8 +353,13 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
                   {sourceLabel(t.source)}
                 </span>
               </span>
+              {onFlagTrack && (
+                <button className={`hp-drill-col hp-drill-flag-btn${flaggedPaths?.has(t.filePath) ? " hp-drill-flag-btn--active" : ""}`} title={flaggedPaths?.has(t.filePath) ? "Unflag — remove replacement marker" : "Flag for replacement"} onClick={(e) => { e.stopPropagation(); onFlagTrack(t); }}>
+                  ⚑
+                </button>
+              )}
               {onRelocateTrack && (
-                <button className="hp-drill-col hp-drill-enrich-btn" title="Relocate file" onClick={(e) => { e.stopPropagation(); onRelocateTrack(t); }}>
+                <button className="hp-drill-col hp-drill-enrich-btn" title="Relocate / replace with better file" onClick={(e) => { e.stopPropagation(); onRelocateTrack(t); }}>
                   📂
                 </button>
               )}
@@ -373,10 +381,11 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
   );
 }
 
-function HealthDrilldown({ activeView, onBack, onNavigate }: {
+function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags }: {
   activeView: ActiveView;
   onBack: () => void;
   onNavigate?: (view: ActiveView) => void;
+  onEditTrackTags?: (filePaths: string[]) => void;
 }) {
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);
@@ -414,6 +423,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
       .catch(() => {}); // best-effort
   }, [activeView]);
 
+  // Flag for replacement (Low Quality only)
+  const [flaggedPaths, setFlaggedPaths] = useState<Set<string>>(new Set());
+  const handleFlagTrack = useCallback(async (track: HealthTrack) => {
+    try {
+      const nowFlagged = await invoke<boolean>("toggle_health_track_flag", { filePath: track.filePath });
+      setFlaggedPaths(prev => {
+        const next = new Set(prev);
+        if (nowFlagged) next.add(track.filePath); else next.delete(track.filePath);
+        return next;
+      });
+    } catch {} // best-effort
+  }, []);
+
   // Track removal from drilldown — available for missing-files, quality, orphans
   const canRemove = ["health-missing-files", "health-quality", "health-orphans"].includes(activeView);
   const canEnrich = activeView === "health-missing-tags" || activeView === "health-quality";
@@ -437,10 +459,15 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
       alert(`Failed to relocate: ${e instanceof Error ? e.message : String(e)}`);
     }
   }, []);
-  const handleEnrichTrack = useCallback((_track: HealthTrack) => {
-    // Navigate to Stores panel for metadata enrichment
-    if (onNavigate) onNavigate("stores" as ActiveView);
-  }, [onNavigate]);
+  const handleEnrichTrack = useCallback((track: HealthTrack) => {
+    if (activeView === "health-missing-tags" && onEditTrackTags) {
+      // For missing tags: navigate to library with batch editor pre-opened for this track
+      onEditTrackTags([track.filePath]);
+    } else {
+      // For low quality: navigate to Stores panel for store search
+      if (onNavigate) onNavigate("stores" as ActiveView);
+    }
+  }, [activeView, onNavigate, onEditTrackTags]);
 
   const handleResolveConflict = useCallback(async (filePath: string, field: string, useValue: string, target: string) => {
     try {
@@ -795,7 +822,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} />
         </div>
       )}
 
@@ -830,7 +857,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate }: {
 }
 
 // ── Main component ────────────────────────────────────────────
-export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks }: Props) {
+export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, onEditTrackTags }: Props) {
   const isDone     = scan.status === "done";
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
@@ -1900,6 +1927,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           activeView={activeView}
           onBack={() => onNavigate("health-overview")}
           onNavigate={onNavigate}
+          onEditTrackTags={onEditTrackTags}
         />
       </div>
     );

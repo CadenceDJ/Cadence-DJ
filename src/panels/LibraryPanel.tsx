@@ -181,6 +181,8 @@ interface Props {
   onCloseStats?: () => void;
   cadencePlaylists?: CadencePlaylistRef[];
   onPlaylistsChanged?: () => void;
+  pendingEditPaths?: string[] | null;
+  onPendingEditConsumed?: () => void;
 }
 
 
@@ -694,7 +696,7 @@ function BatchEditModal({ tracks, initVals, ratingInit, saving, onSave, onClose 
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged }: Props) {
+export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged, pendingEditPaths, onPendingEditConsumed }: Props) {
   const toast = useToast();
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
@@ -785,6 +787,23 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // Real library from backend
   const [libraryTracks, setLibraryTracks] = useState<Track[]>([]);
   const [, setLibLoaded] = useState(false);
+
+  // Consume pending edit paths from Health bridge
+  useEffect(() => {
+    if (!pendingEditPaths || pendingEditPaths.length === 0) return;
+    const timer = setTimeout(() => {
+      const pathSet = new Set(pendingEditPaths.map(p => p.replace(/\\/g, "/").toLowerCase()));
+      const matches = libraryTracks.filter(t => {
+        const fp = (t.file_path || t.filePath || "").replace(/\\/g, "/").toLowerCase();
+        return pathSet.has(fp);
+      });
+      if (matches.length > 0) {
+        setBatchEditTracks(matches);
+      }
+      onPendingEditConsumed?.();
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [pendingEditPaths, libraryTracks, onPendingEditConsumed]);
 
   // Virtual scrolling
   const listRef = useRef<HTMLDivElement>(null);

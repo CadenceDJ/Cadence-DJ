@@ -1267,6 +1267,7 @@ fn init_analysis_db(conn: &rusqlite::Connection) {
     conn.execute("ALTER TABLE analysis_meta ADD COLUMN metadata_issues_json TEXT", []).ok();
     conn.execute("ALTER TABLE analysis_meta ADD COLUMN source_fingerprint TEXT", []).ok();
     conn.execute("ALTER TABLE analysis_meta ADD COLUMN duplicate_result_json TEXT", []).ok();
+    conn.execute("ALTER TABLE health_tracks ADD COLUMN flagged INTEGER DEFAULT 0", []).ok();
 }
 
 fn save_analysis_summary(counts: &HealthCounts, track_count: usize) {
@@ -5597,6 +5598,27 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
     }))
 }
 
+/// Toggle the "flagged for replacement" state on a health track.
+#[tauri::command]
+fn toggle_health_track_flag(file_path: String) -> Result<bool, String> {
+    let path = analysis_db_path();
+    if !path.exists() { return Err("No analysis data".into()); }
+    let conn = rusqlite::Connection::open(&path)
+        .map_err(|e| format!("open analysis db: {}", e))?;
+    // Get current flag
+    let current: i64 = conn.query_row(
+        "SELECT COALESCE(flagged, 0) FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
+        [&file_path],
+        |r| r.get(0),
+    ).unwrap_or(0);
+    let new_val = if current == 0 { 1 } else { 0 };
+    conn.execute(
+        "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
+        rusqlite::params![new_val, file_path],
+    ).ok();
+    Ok(new_val == 1)
+}
+
 /// Clear a single track from the durable health cache (analysis.db).
 /// Called after a track is removed/relocated so relaunch doesn't show resolved issues.
 #[tauri::command]
@@ -8329,6 +8351,7 @@ pub fn run() {
             get_anlz_data,
             relocate_track,
             clear_health_track_by_path,
+            toggle_health_track_flag,
             get_sync_conflicts_detailed,
             resolve_sync_conflict,
             set_quality_threshold,

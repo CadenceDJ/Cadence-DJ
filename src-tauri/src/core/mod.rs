@@ -3,6 +3,7 @@ pub mod anlz;
 pub mod backup;
 pub mod config;
 pub mod db;
+pub mod enrichment;
 pub mod fingerprint;
 pub mod rb_conn;
 pub mod rekordbox;

@@ -41,8 +41,9 @@ use core::utils::{
 
 // Re-export ANLZ types and parsing functions from the new module
 use core::anlz::{
-    AnlzData,
-    read_anlz_sections, parse_pcob_cues, parse_pqtz_beats,
+    AnlzCuePoint, AnlzBeatEntry, AnlzData,
+    read_anlz_sections, parse_pcob_cues, parse_pco2_cues,
+    parse_pqtz_beats, parse_pqt2_beats,
     parse_pwv5_to_waveform, load_serato_beats,
 };
 
@@ -3028,14 +3029,33 @@ fn load_anlz_data_for_track(file_path: &str) -> Option<AnlzData> {
         }
     }
 
-    // Parse EXT file (color waveform + extended cues with colors)
+    // Parse EXT file (color waveform + extended cues with colors + extended beat grid)
     if std::path::Path::new(&ext_path).exists() {
-        for (tag, _hdr_len, _raw) in read_anlz_sections(&ext_path) {
+        let mut ext_cues: Vec<AnlzCuePoint> = Vec::new();
+        let mut ext_beats: Vec<AnlzBeatEntry> = Vec::new();
+        for (tag, hdr_len, raw) in read_anlz_sections(&ext_path) {
             match &tag {
                 b"PWV5" | b"PWV4" | b"PWV3" => has_waveform = true,
-                // PCO2 extended cues could override PCOB cues here in the future
+                b"PCO2" => {
+                    let parsed = parse_pco2_cues(&raw, hdr_len);
+                    ext_cues.extend(parsed);
+                }
+                b"PQT2" => {
+                    let parsed = parse_pqt2_beats(&raw, hdr_len);
+                    if !parsed.is_empty() {
+                        ext_beats = parsed;
+                    }
+                }
                 _ => {}
             }
+        }
+        // PCO2 cues override PCOB — they have color + label data
+        if !ext_cues.is_empty() {
+            cues = ext_cues;
+        }
+        // PQT2 beats override PQTZ — higher precision
+        if !ext_beats.is_empty() {
+            beats = ext_beats;
         }
     }
 
@@ -4413,6 +4433,139 @@ async fn lookup_acoustid(file_path: String) -> Result<AcoustIdLookupResult, Stri
     })
 }
 
+// ─────────────────────────────────────────────────────────────
+//  ENRICHMENT — suggestions, apply, audit trail
+// ─────────────────────────────────────────────────────────────
+
+#[derive(serde::Serialize)]
+struct EnrichmentSuggestionResult {
+    suggestions: Vec<core::enrichment::EnrichmentSuggestion>,
+}
+
+/// Get cached enrichment suggestions for a track.
+#[tauri::command]
+fn get_enrichment_suggestions(file_path: String) -> EnrichmentSuggestionResult {
+    EnrichmentSuggestionResult {
+        suggestions: core::enrichment::load_suggestions(&file_path),
+    }
+}
+
+/// Apply enrichment: write to file tags + optionally rekordbox DB + Serato DB.
+/// Logs every change to the immutable audit trail.
+#[tauri::command]
+fn apply_enrichment(
+    file_path: String,
+    fields: HashMap<String, String>,
+    targets: core::enrichment::ApplyTargets,
+    source_provider: String,
+    entitlements: State<'_, EntitlementState>,
+) -> Result<core::enrichment::ApplyResult, String> {
+    require_plan(&entitlements, "pro")?;
+
+    let mut result = core::enrichment::ApplyResult {
+        file_tags_updated: false,
+        rekordbox_updated: false,
+        serato_updated: false,
+        errors: vec![],
+    };
+
+    if fields.is_empty() {
+        return Ok(result);
+    }
+
+    // 1. Write to file tags via lofty (if requested — preserves Serato GEOB data)
+    if targets.file_tags {
+        let batch = BatchTagEdit {
+            file_paths: vec![file_path.clone()],
+            title: fields.get("title").cloned(),
+            artist: fields.get("artist").cloned(),
+            album: fields.get("album").cloned(),
+            genre: fields.get("genre").cloned(),
+            year: fields.get("year").cloned(),
+            bpm: fields.get("bpm").cloned(),
+            key: fields.get("key").cloned(),
+            comment: fields.get("comment").cloned(),
+            label: fields.get("label").cloned(),
+            remixer: fields.get("remixer").cloned(),
+            rating: None,
+        };
+        match batch_write_tags_inner(batch) {
+            Ok(r) => {
+                result.file_tags_updated = r.succeeded > 0;
+                result.errors.extend(r.errors);
+            }
+            Err(e) => result.errors.push(format!("File tags: {}", e)),
+        }
+    }
+
+    // 2. Publish to rekordbox DB (if requested — bundled sqlcipher, backup-first)
+    if targets.rekordbox_db {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if std::path::Path::new(&master_db).exists() {
+            if let Err(e) = backup_rekordbox(&home) {
+                result.errors.push(format!("rb backup: {}", e));
+            }
+            match open_rb_master_db_readwrite(&master_db) {
+                Ok(conn) => {
+                    let mut set_parts: Vec<String> = Vec::new();
+                    let escaped_path = sanitize_sql_string(&file_path);
+                    if let Some(v) = fields.get("title") {
+                        set_parts.push(format!("Title = '{}'", sanitize_sql_string(v)));
+                    }
+                    if let Some(v) = fields.get("bpm") {
+                        let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
+                        set_parts.push(format!("BPM = {}", bpm_val));
+                    }
+                    if let Some(v) = fields.get("comment") {
+                        set_parts.push(format!("Commnt = '{}'", sanitize_sql_string(v)));
+                    }
+                    if !set_parts.is_empty() {
+                        let sql = format!(
+                            "UPDATE djmdContent SET {} WHERE FolderPath = '{}' COLLATE NOCASE;",
+                            set_parts.join(", "), escaped_path
+                        );
+                        match conn.execute_batch(&sql) {
+                            Ok(_) => result.rekordbox_updated = true,
+                            Err(e) => result.errors.push(format!("Rekordbox: {}", e)),
+                        }
+                    }
+                }
+                Err(e) => result.errors.push(format!("Rekordbox open: {}", e)),
+            }
+        }
+    }
+
+    // 3. Serato DB update — file tags (step 1) are the primary source for Serato
+    // Serato reads tags from the audio file on next library scan, so writing file
+    // tags is sufficient. Direct binary otrk rewrite is a follow-up optimization.
+    if targets.serato_db {
+        // Serato picks up changes from file tags on next scan.
+        // If file_tags was also requested, Serato will see the update.
+        if targets.file_tags && result.file_tags_updated {
+            result.serato_updated = true;
+        } else {
+            result.errors.push("Serato update requires file tags to be written first".into());
+        }
+    }
+
+    // 4. Log to immutable audit trail
+    for (field, new_value) in &fields {
+        core::enrichment::log_applied_enrichment(
+            &file_path, field, "", new_value, &source_provider,
+        );
+    }
+
+    // 5. Clear suggestions (they've been applied)
+    core::enrichment::clear_suggestions(&file_path);
+
+    // 6. Clear caches
+    clear_rb_cache();
+    clear_health_track_cache();
+
+    Ok(result)
+}
+
 /// Check if a track appears to be a DJ derivative version.
 /// Delegate to core::acoustid for derivative detection.
 fn check_derivative_signals(
@@ -4738,6 +4891,12 @@ struct BatchTagResult {
 #[tauri::command]
 fn batch_write_tags(request: BatchTagEdit, entitlements: State<'_, EntitlementState>) -> Result<BatchTagResult, String> {
     require_plan(&entitlements, "pro")?;
+    batch_write_tags_inner(request)
+}
+
+/// Inner implementation of batch tag writing (no entitlement check).
+/// Used by both the Tauri command and the enrichment apply pipeline.
+fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagResult, String> {
     use lofty::prelude::*;
     use lofty::config::WriteOptions;
 
@@ -6703,6 +6862,8 @@ pub fn run() {
             check_sqlcipher_status,
             generate_audio_fingerprint,
             lookup_acoustid,
+            get_enrichment_suggestions,
+            apply_enrichment,
             get_anlz_data,
             relocate_track,
             clear_health_track_by_path,

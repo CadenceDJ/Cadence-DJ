@@ -521,8 +521,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       toast.error( "Failed to resolve", e instanceof Error ? e.message : String(e));
     }
   }, [toast]);
-  // Remove menu state — shows per-library choice
-  const [removeMenu, setRemoveMenu] = useState<{ track: HealthTrack; x: number; y: number } | null>(null);
+  // Remove menu state — shows per-library choice, then confirmation
+  const [removeMenu, setRemoveMenu] = useState<{ track: HealthTrack; x: number; y: number; confirmTarget?: "rekordbox" | "serato" | "both" } | null>(null);
 
   const handleRemoveTrack = useCallback((track: HealthTrack, e?: React.MouseEvent) => {
     // Show source-aware remove menu at click position
@@ -531,10 +531,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     setRemoveMenu({ track, x, y });
   }, []);
 
-  const executeRemove = useCallback(async (track: HealthTrack, target: "rekordbox" | "serato" | "both") => {
-    const label = target === "both" ? "both libraries" : target;
-    if (!confirm(`Remove "${track.title || track.filePath}" from ${label}?\n\nThis removes the database reference only — the audio file stays on disk.`)) {
-      setRemoveMenu(null);
+  const executeRemove = useCallback(async (track: HealthTrack, target: "rekordbox" | "serato" | "both", confirmed?: boolean) => {
+    // Two-step: first call sets confirmTarget, second call (confirmed=true) executes
+    if (!confirmed) {
+      setRemoveMenu(prev => prev ? { ...prev, confirmTarget: target } : null);
       return;
     }
     const path = track.filePath;
@@ -853,25 +853,42 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {removeMenu && (
         <div className="hp-remove-menu-backdrop" onClick={() => setRemoveMenu(null)}>
           <div className="hp-remove-menu" style={{ top: removeMenu.y, left: removeMenu.x }} onClick={e => e.stopPropagation()}>
-            <div className="hp-remove-menu-title">Remove "{removeMenu.track.title || "track"}"</div>
-            {(removeMenu.track.source === "rekordbox" || removeMenu.track.source === "both") && (
-              <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "rekordbox")}>
-                <span className="hp-drill-source hp-drill-source-rb">RB</span> Remove from rekordbox
-              </button>
+            {removeMenu.confirmTarget ? (
+              <>
+                <div className="hp-remove-menu-title">Confirm removal</div>
+                <div className="hp-remove-menu-warning">
+                  This removes the database reference from {removeMenu.confirmTarget === "both" ? "both libraries" : removeMenu.confirmTarget}. The audio file stays on disk.
+                </div>
+                <button className="hp-remove-menu-item hp-remove-menu-item--danger" onClick={() => executeRemove(removeMenu.track, removeMenu.confirmTarget!, true)}>
+                  Remove
+                </button>
+                <button className="hp-remove-menu-item hp-remove-menu-cancel" onClick={() => setRemoveMenu(null)}>
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                <div className="hp-remove-menu-title">Remove "{removeMenu.track.title || "track"}"</div>
+                {(removeMenu.track.source === "rekordbox" || removeMenu.track.source === "both") && (
+                  <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "rekordbox")}>
+                    <span className="hp-drill-source hp-drill-source-rb">RB</span> Remove from rekordbox
+                  </button>
+                )}
+                {(removeMenu.track.source === "serato" || removeMenu.track.source === "both") && (
+                  <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "serato")}>
+                    <span className="hp-drill-source hp-drill-source-sr">SR</span> Remove from Serato
+                  </button>
+                )}
+                {removeMenu.track.source === "both" && (
+                  <button className="hp-remove-menu-item hp-remove-menu-item--danger" onClick={() => executeRemove(removeMenu.track, "both")}>
+                    Remove from both libraries
+                  </button>
+                )}
+                <button className="hp-remove-menu-item hp-remove-menu-cancel" onClick={() => setRemoveMenu(null)}>
+                  Cancel
+                </button>
+              </>
             )}
-            {(removeMenu.track.source === "serato" || removeMenu.track.source === "both") && (
-              <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "serato")}>
-                <span className="hp-drill-source hp-drill-source-sr">SR</span> Remove from Serato
-              </button>
-            )}
-            {removeMenu.track.source === "both" && (
-              <button className="hp-remove-menu-item hp-remove-menu-item--danger" onClick={() => executeRemove(removeMenu.track, "both")}>
-                Remove from both libraries
-              </button>
-            )}
-            <button className="hp-remove-menu-item hp-remove-menu-cancel" onClick={() => setRemoveMenu(null)}>
-              Cancel
-            </button>
           </div>
         </div>
       )}

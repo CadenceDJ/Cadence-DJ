@@ -132,7 +132,6 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
   };
 
   const handleDownload = async (backup: CloudBackup) => {
-    if (!confirm(`Download cloud backup?\n${backup.sources.join(", ")} — ${formatSize(backup.sizeBytes)}\n\nThis will open your browser to download the file.`)) return;
     setDownloading(backup.id);
     try {
       const url = await getDownloadUrl(backup.id);

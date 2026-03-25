@@ -2071,35 +2071,50 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 <div className="hp-ov-sub">{summary}</div>
               </div>
 
-              {/* Repair queue — ordered by priority */}
-              {RESULT_CARDS.some(c => (counts[c.key] ?? 0) > 0) && (
-                <div className="hp-ov-queue-header">Recommended repair order</div>
+              {totalIssues === 0 ? (
+                /* All healthy — celebration state */
+                <div className="hp-ov-allclear">
+                  <div className="hp-ov-allclear-checks">
+                    {RESULT_CARDS.map(card => (
+                      <div key={card.view} className="hp-ov-allclear-item">
+                        <span className="hp-ov-allclear-check">✓</span>
+                        <span>{card.label}</span>
+                        <span className="hp-ov-allclear-status">{card.resultFn(0)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Repair queue — ordered by priority */}
+                  <div className="hp-ov-queue-header">Recommended repair order</div>
+                  <div className="hp-ov-grid">
+                    {RESULT_CARDS.map((card, idx) => {
+                      const count = counts[card.key] ?? 0;
+                      const hasIssues = count > 0;
+                      return (
+                        <div key={card.view}
+                          className={`hp-ov-card${hasIssues ? " hp-ov-card--issue" : " hp-ov-card--clean"}`}
+                          onClick={() => onNavigate(card.view)}
+                          style={{ "--cc": card.color, "--cc-rgb": hexToRgb(card.color) } as React.CSSProperties}
+                        >
+                          {hasIssues && <div className="hp-ov-card-step">{idx + 1}</div>}
+                          <div className="hp-ov-card-icon">{card.icon}</div>
+                          <span className="hp-ov-card-label">{card.label}</span>
+                          <div className="hp-ov-card-val">{count.toLocaleString()}</div>
+                          <div className="hp-ov-card-desc">{card.resultFn(count)}</div>
+                          {hasIssues && (
+                            <>
+                              <div className="hp-ov-card-reason">{card.reason}</div>
+                              <div className="hp-ov-card-action">{card.action} &rarr;</div>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </>
               )}
-              <div className="hp-ov-grid">
-                {RESULT_CARDS.map((card, idx) => {
-                  const count = counts[card.key] ?? 0;
-                  const hasIssues = count > 0;
-                  return (
-                    <div key={card.view}
-                      className={`hp-ov-card${hasIssues ? " hp-ov-card--issue" : " hp-ov-card--clean"}`}
-                      onClick={() => onNavigate(card.view)}
-                      style={{ "--cc": card.color, "--cc-rgb": hexToRgb(card.color) } as React.CSSProperties}
-                    >
-                      {hasIssues && <div className="hp-ov-card-step">{idx + 1}</div>}
-                      <div className="hp-ov-card-icon">{card.icon}</div>
-                      <span className="hp-ov-card-label">{card.label}</span>
-                      <div className="hp-ov-card-val">{count.toLocaleString()}</div>
-                      <div className="hp-ov-card-desc">{card.resultFn(count)}</div>
-                      {hasIssues && (
-                        <>
-                          <div className="hp-ov-card-reason">{card.reason}</div>
-                          <div className="hp-ov-card-action">{card.action} &rarr;</div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
               <button className="hp-ov-rescan" onClick={onStartScan}>Re-scan Library</button>
             </div>
           </div>

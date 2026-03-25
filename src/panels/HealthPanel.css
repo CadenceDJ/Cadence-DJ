@@ -65,6 +65,35 @@
   margin-top: 4px; line-height: 1.4;
 }
 
+/* All-clear celebration — replaces card grid when every category is 0 */
+.hp-ov-allclear {
+  width: 100%; max-width: 420px;
+  animation: fadeSlideUp 0.4s 0.1s ease both;
+}
+.hp-ov-allclear-checks {
+  display: flex; flex-direction: column; gap: 4px;
+}
+.hp-ov-allclear-item {
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 12px;
+  font-size: 12px; color: var(--text-2);
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+.hp-ov-allclear-item:hover { background: rgba(255,255,255,0.02); }
+.hp-ov-allclear-check {
+  width: 18px; height: 18px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 10px; font-weight: 700;
+  background: rgba(74,222,128,0.10);
+  color: rgba(74,222,128,0.8);
+  flex-shrink: 0;
+}
+.hp-ov-allclear-status {
+  margin-left: auto;
+  font-size: 11px; color: var(--text-4);
+}
+
 /* Repair queue header */
 .hp-ov-queue-header {
   font-size: 10px;

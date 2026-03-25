@@ -2947,15 +2947,23 @@ fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
             .filter(|p| !p.is_empty())?
     };
 
-    // Build the full path to the ANLZ EXT file
+    // Build the full path to the ANLZ EXT file.
+    // analysis_path from master.db includes the filename (e.g. "/PIONEER/USBANLZ/.../ANLZ0000.DAT")
+    // — strip the filename to get the directory, then append .EXT
     let home = std::env::var("HOME").unwrap_or_default();
     let rb_share = format!("{}/share", rb_dir(&home));
-    let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, analysis_path);
+    let anlz_dir = std::path::Path::new(&analysis_path)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| analysis_path.clone());
+    let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, anlz_dir);
 
     if !std::path::Path::new(&ext_path).exists() {
+        eprintln!("[anlz-wf] EXT file not found: {}", ext_path);
         return None;
     }
 
+    eprintln!("[anlz-wf] loading waveform from ANLZ: {}", ext_path);
     let data = std::fs::read(&ext_path).ok()?;
     if data.len() < 28 || &data[0..4] != b"PMAI" {
         return None;
@@ -3011,8 +3019,13 @@ fn load_anlz_data_for_track(file_path: &str) -> Option<AnlzData> {
 
     let home = std::env::var("HOME").unwrap_or_default();
     let rb_share = format!("{}/share", rb_dir(&home));
-    let dat_path = format!("{}{}/ANLZ0000.DAT", rb_share, analysis_path);
-    let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, analysis_path);
+    // analysis_path from master.db includes filename — strip to get directory
+    let anlz_dir = std::path::Path::new(&analysis_path)
+        .parent()
+        .map(|p| p.to_string_lossy().to_string())
+        .unwrap_or_else(|| analysis_path.clone());
+    let dat_path = format!("{}{}/ANLZ0000.DAT", rb_share, anlz_dir);
+    let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, anlz_dir);
 
     let mut cues = Vec::new();
     let mut beats = Vec::new();

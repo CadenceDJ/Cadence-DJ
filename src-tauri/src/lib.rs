@@ -476,7 +476,7 @@ struct DetectedLibrary {
 // Cache only — poison recovery via into_inner() is acceptable (data is re-parseable)
 static RB_DATA_CACHE: std::sync::Mutex<Option<RbXmlResult>> = std::sync::Mutex::new(None);
 
-fn clear_rb_cache() {
+pub(crate) fn clear_rb_cache() {
     let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *cache = None;
 }
@@ -537,7 +537,7 @@ fn open_rb_master_db_readonly(path: &str) -> Result<rusqlite::Connection, String
 }
 
 /// Open rekordbox master.db for **read-write** access (writes to encrypted DB in-place).
-fn open_rb_master_db_readwrite(path: &str) -> Result<rusqlite::Connection, String> {
+pub(crate) fn open_rb_master_db_readwrite(path: &str) -> Result<rusqlite::Connection, String> {
     core::rb_conn::open_readwrite(path)
 }
 
@@ -1280,7 +1280,7 @@ static METADATA_ISSUES_CACHE: std::sync::Mutex<Option<Vec<HealthTrack>>> =
 // clear_analysis_db has been extracted to core::db module.
 
 /// Clear all health caches (call when starting a new analysis).
-fn clear_health_track_cache() {
+pub(crate) fn clear_health_track_cache() {
     let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
     *cache = None;
     let mut dup_cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
@@ -5071,7 +5071,7 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
         if std::path::Path::new(&master_db).exists() {
             match open_rb_master_db_readwrite(&master_db) {
                 Ok(conn) => {
-                    if let Err(e) = resolve_sync_field_rb(&conn, &file_path, &field, &use_value) {
+                    if let Err(e) = core::health_commands::resolve_sync_field_rb(&conn, &file_path, &field, &use_value) {
                         errors.push(format!("rb: {}", e));
                     }
                 }
@@ -5095,284 +5095,31 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
     }))
 }
 
-/// Inner helper: resolve a single field for a single track in rekordbox master.db.
-/// Handles both direct-value fields (title, bpm) and FK-backed fields (artist, key, genre).
-fn resolve_sync_field_rb(
-    conn: &rusqlite::Connection,
-    file_path: &str,
-    field: &str,
-    use_value: &str,
-) -> Result<(), String> {
-    match field {
-        // Direct-value fields
-        "title" => {
-            conn.execute(
-                "UPDATE djmdContent SET Title = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                rusqlite::params![use_value, file_path],
-            ).map_err(|e| e.to_string())?;
-        }
-        "bpm" => {
-            let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
-            conn.execute(
-                "UPDATE djmdContent SET BPM = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                rusqlite::params![bpm_100, file_path],
-            ).map_err(|e| e.to_string())?;
-        }
-        // FK-backed fields — ensure lookup row exists, then update via subquery
-        "artist" => {
-            if !use_value.is_empty() {
-                ensure_rb_lookup_param(conn, "djmdArtist", "Name", use_value)?;
-                conn.execute(
-                    "UPDATE djmdContent SET ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?1 LIMIT 1), ArtistID) WHERE FolderPath = ?2 COLLATE NOCASE",
-                    rusqlite::params![use_value, file_path],
-                ).map_err(|e| e.to_string())?;
-            }
-        }
-        "key" => {
-            if !use_value.is_empty() {
-                ensure_rb_lookup_param(conn, "djmdKey", "ScaleName", use_value)?;
-                conn.execute(
-                    "UPDATE djmdContent SET KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = ?1 LIMIT 1), KeyID) WHERE FolderPath = ?2 COLLATE NOCASE",
-                    rusqlite::params![use_value, file_path],
-                ).map_err(|e| e.to_string())?;
-            }
-        }
-        "genre" => {
-            if !use_value.is_empty() {
-                ensure_rb_lookup_param(conn, "djmdGenre", "Name", use_value)?;
-                conn.execute(
-                    "UPDATE djmdContent SET GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = ?1 LIMIT 1), GenreID) WHERE FolderPath = ?2 COLLATE NOCASE",
-                    rusqlite::params![use_value, file_path],
-                ).map_err(|e| e.to_string())?;
-            }
-        }
-        _ => return Err(format!("Unknown field: {}", field)),
-    }
-    Ok(())
-}
-
-/// Batch resolve sync conflicts: apply chosen values for multiple tracks/fields
-/// in a single transaction. Each item specifies which track, which field, which
-/// value to use, and which target library to write to.
-#[derive(serde::Deserialize, Clone, Debug)]
-struct SyncConflictResolution {
-    file_path: String,
-    field: String,
-    use_value: String,
-    target: String, // "rekordbox" | "serato" | "both"
-}
+// Health batch commands — implementations extracted to core::health_commands
 
 #[tauri::command]
-fn batch_resolve_sync_conflicts(items: Vec<SyncConflictResolution>) -> Result<serde_json::Value, String> {
-    if items.is_empty() {
-        return Ok(serde_json::json!({ "resolved": 0, "errors": [] }));
-    }
-
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut resolved = 0usize;
-    let mut errors: Vec<String> = Vec::new();
-
-    // Collect rb-targeted items
-    let rb_items: Vec<&SyncConflictResolution> = items.iter()
-        .filter(|i| i.target == "rekordbox" || i.target == "both")
-        .collect();
-
-    // Process rekordbox in a single connection + transaction
-    if !rb_items.is_empty() {
-        let master_db = format!("{}/master.db", rb_dir(&home));
-        if std::path::Path::new(&master_db).exists() {
-            match open_rb_master_db_readwrite(&master_db) {
-                Ok(conn) => {
-                    conn.execute("BEGIN", []).ok();
-                    let mut any_error = false;
-                    for item in &rb_items {
-                        match resolve_sync_field_rb(&conn, &item.file_path, &item.field, &item.use_value) {
-                            Ok(()) => resolved += 1,
-                            Err(e) => {
-                                errors.push(format!("{} {}: {}", item.file_path, item.field, e));
-                                any_error = true;
-                            }
-                        }
-                    }
-                    if any_error {
-                        conn.execute("ROLLBACK", []).ok();
-                        resolved = 0;
-                    } else {
-                        conn.execute("COMMIT", []).ok();
-                    }
-                }
-                Err(e) => errors.push(format!("rb open: {}", e)),
-            }
-        }
-    }
-
-    // Serato field-level writes not yet supported
-    let serato_items: Vec<&SyncConflictResolution> = items.iter()
-        .filter(|i| i.target == "serato" || i.target == "both")
-        .collect();
-    if !serato_items.is_empty() {
-        errors.push("Serato field-level sync: write file tags instead (Serato reads from tags on next scan)".into());
-    }
-
-    clear_rb_cache();
-    clear_health_track_cache();
-
-    Ok(serde_json::json!({
-        "resolved": resolved,
-        "errors": errors,
-    }))
+fn batch_resolve_sync_conflicts(items: Vec<core::health_commands::SyncConflictResolution>) -> Result<serde_json::Value, String> {
+    core::health_commands::batch_resolve_sync_conflicts_inner(items)
 }
 
-/// Toggle the "flagged for replacement" state on a health track.
 #[tauri::command]
 fn toggle_health_track_flag(file_path: String) -> Result<bool, String> {
-    let path = analysis_db_path();
-    if !path.exists() { return Err("No analysis data".into()); }
-    let conn = rusqlite::Connection::open(&path)
-        .map_err(|e| format!("open analysis db: {}", e))?;
-    // Get current flag
-    let current: i64 = conn.query_row(
-        "SELECT COALESCE(flagged, 0) FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
-        [&file_path],
-        |r| r.get(0),
-    ).unwrap_or(0);
-    let new_val = if current == 0 { 1 } else { 0 };
-    conn.execute(
-        "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
-        rusqlite::params![new_val, file_path],
-    ).ok();
-    Ok(new_val == 1)
+    core::health_commands::toggle_health_track_flag_inner(&file_path)
 }
 
-/// Clear a single track from the durable health cache (analysis.db).
-/// Called after a track is removed/relocated so relaunch doesn't show resolved issues.
 #[tauri::command]
 fn clear_health_track_by_path(file_path: String) -> Result<(), String> {
-    let path = analysis_db_path();
-    if !path.exists() { return Ok(()); }
-    let conn = rusqlite::Connection::open(&path)
-        .map_err(|e| format!("open analysis db: {}", e))?;
-    conn.execute(
-        "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
-        [&file_path],
-    ).ok(); // best-effort
-    Ok(())
+    core::health_commands::clear_health_track_by_path_inner(&file_path)
 }
 
-/// Batch set the "flagged for replacement" state on multiple health tracks.
-/// Replaces N individual `toggle_health_track_flag` calls with a single transaction.
 #[tauri::command]
 fn batch_flag_tracks(paths: Vec<String>, flag_value: bool) -> Result<serde_json::Value, String> {
-    let db_path = analysis_db_path();
-    if !db_path.exists() { return Err("No analysis data".into()); }
-    let conn = rusqlite::Connection::open(&db_path)
-        .map_err(|e| format!("open analysis db: {}", e))?;
-
-    let flag_int: i64 = if flag_value { 1 } else { 0 };
-    let mut updated = 0usize;
-    let mut errors: Vec<String> = Vec::new();
-
-    conn.execute("BEGIN", []).ok();
-    for p in &paths {
-        match conn.execute(
-            "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
-            rusqlite::params![flag_int, p],
-        ) {
-            Ok(n) => updated += n,
-            Err(e) => errors.push(format!("{}: {}", p, e)),
-        }
-    }
-    conn.execute("COMMIT", []).ok();
-
-    Ok(serde_json::json!({
-        "updated": updated,
-        "flagValue": flag_value,
-        "errors": errors,
-    }))
+    core::health_commands::batch_flag_tracks_inner(&paths, flag_value)
 }
 
-/// Batch relocate tracks: update file paths in rekordbox DB + Serato DB.
-/// Single transaction for rb, single pass for Serato. Backup-first.
-/// Each entry is [old_path, new_path].
 #[tauri::command]
 fn batch_relocate_tracks(relocations: Vec<(String, String)>) -> Result<serde_json::Value, String> {
-    if relocations.is_empty() {
-        return Ok(serde_json::json!({ "rbUpdated": 0, "srUpdated": 0, "errors": [] }));
-    }
-
-    // Validate all new paths exist before modifying anything
-    for (_, new_path) in &relocations {
-        if !std::path::Path::new(new_path).exists() {
-            return Err(format!("New path does not exist: {}", new_path));
-        }
-    }
-
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut rb_updated = 0usize;
-    let mut sr_updated = 0usize;
-    let mut errors: Vec<String> = Vec::new();
-
-    // 1. Update rekordbox master.db in a single transaction
-    let master_db = format!("{}/master.db", rb_dir(&home));
-    if std::path::Path::new(&master_db).exists() {
-        if let Err(e) = backup_rekordbox(&home) {
-            errors.push(format!("rb backup warning: {}", e));
-        }
-        match open_rb_master_db_readwrite(&master_db) {
-            Ok(conn) => {
-                conn.execute("BEGIN", []).ok();
-                let mut any_error = false;
-                for (old_path, new_path) in &relocations {
-                    match conn.execute(
-                        "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                        rusqlite::params![new_path, old_path],
-                    ) {
-                        Ok(n) => rb_updated += n,
-                        Err(e) => {
-                            errors.push(format!("rb {}: {}", old_path, e));
-                            any_error = true;
-                        }
-                    }
-                }
-                if any_error {
-                    conn.execute("ROLLBACK", []).ok();
-                    rb_updated = 0;
-                } else {
-                    conn.execute("COMMIT", []).ok();
-                }
-            }
-            Err(e) => errors.push(format!("rb open: {}", e)),
-        }
-    }
-
-    // 2. Update Serato database V2 (batch path map)
-    let path_map: Vec<(String, String)> = relocations.iter()
-        .map(|(old, new)| (old.clone(), new.clone()))
-        .collect();
-    sr_updated = update_serato_paths(&home, &path_map);
-
-    // 3. Clear health cache for all relocated tracks
-    let db_path = analysis_db_path();
-    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-        conn.execute("BEGIN", []).ok();
-        for (old_path, _) in &relocations {
-            conn.execute(
-                "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
-                [old_path],
-            ).ok();
-        }
-        conn.execute("COMMIT", []).ok();
-    }
-
-    // 4. Clear caches
-    clear_rb_cache();
-    clear_health_track_cache();
-
-    Ok(serde_json::json!({
-        "rbUpdated": rb_updated,
-        "srUpdated": sr_updated,
-        "errors": errors,
-    }))
+    core::health_commands::batch_relocate_tracks_inner(&relocations)
 }
 
 /// Relocate a track: update its file path in rekordbox DB + Serato DB.
@@ -7267,7 +7014,7 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
 }
 
 /// Update Serato database V2 and crate files: replace old paths with new paths.
-fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
+pub(crate) fn update_serato_paths(home: &str, path_map: &[(String, String)]) -> usize {
     let mut updated = 0usize;
 
     // Build lookup: old_normalized → new_path
@@ -7457,7 +7204,7 @@ fn rewrite_serato_paths(
 /// Parameterized FK lookup insert — ensures a lookup entry exists in the given table.
 /// Uses INSERT...SELECT clone pattern that Rekordbox accepts.
 /// `name_col` is the column to match (e.g., "Name" for djmdArtist, "ScaleName" for djmdKey).
-fn ensure_rb_lookup_param(conn: &rusqlite::Connection, table: &str, name_col: &str, name: &str) -> Result<(), String> {
+pub(crate) fn ensure_rb_lookup_param(conn: &rusqlite::Connection, table: &str, name_col: &str, name: &str) -> Result<(), String> {
     if name.is_empty() { return Ok(()); }
     let id = uuid_v4_simple();
     let u = rb_generate_uuid();

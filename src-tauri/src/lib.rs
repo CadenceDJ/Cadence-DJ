@@ -35,8 +35,8 @@ use core::waveform::{
 use core::utils::{
     normalize_str, round_bpm, parse_duration_secs, duration_bucket,
     normalize_key, cluster_id, csv_escape, normalize_path,
-    normalize_membership_path, sanitize_filename,
-    location_label, timestamp_slug,
+    normalize_membership_path,
+    timestamp_slug,
 };
 
 // Re-export ANLZ types and parsing functions from the new module
@@ -505,7 +505,7 @@ fn clear_cache() {
 
 /// Get rekordbox data from master.db via bundled sqlcipher.
 /// Results are cached in memory — call `clear_rb_cache()` after writes.
-fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
+pub(crate) fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
     // Check cache first
     {
         let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
@@ -829,9 +829,9 @@ struct HealthCounts {
 }
 
 #[derive(serde::Serialize, Clone)]
-struct ScanProgress {
-    phase: String,
-    progress: f32,
+pub(crate) struct ScanProgress {
+    pub phase: String,
+    pub progress: f32,
 }
 
 // User-configurable quality threshold (kbps). Default 320.
@@ -3745,7 +3745,7 @@ async fn beatport_status() -> Result<serde_json::Value, String> {
 
 use core::enrichment::{
     BatchTrackInput, BatchTrackResult, ProviderMatch,
-    score_match, merge_provider_results, normalize_for_match,
+    score_match, merge_provider_results,
 };
 
 /// Search MusicBrainz for a track by title + artist. Returns best match fields.
@@ -6519,84 +6519,28 @@ fn uuid_v4_simple() -> String {
 //  FILE CONSOLIDATION — preview + execute
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, Clone)]
-struct ConsolidationMoveItem {
-    track_id: usize,
-    title: String,
-    artist: String,
-    current_path: String,
-    dest_path: String,
-    artist_folder: String,
-    flagged_no_artist: bool,
-    filename: String,
-    current_location: String,
-    has_conflict: bool,
-    source: String,
-}
-
-#[derive(serde::Serialize, Clone)]
-struct ConsolidationPreview {
-    moves: Vec<ConsolidationMoveItem>,
-    total: usize,
-    flagged_count: usize,
-    conflict_count: usize,
-    already_organized: usize,
-    missing: usize,
-    dest_root: String,
-    source: String,
-    #[serde(skip)]
-    cached_at: std::time::Instant,
-}
-
-/// Summary-only version (no moves array) to avoid serializing 20K+ items over IPC
-#[derive(serde::Serialize)]
-struct ConsolidationPreviewSummary {
-    total: usize,
-    flagged_count: usize,
-    conflict_count: usize,
-    already_organized: usize,
-    missing: usize,
-    dest_root: String,
-    source: String,
-}
-
-/// Paginated slice of preview moves
-#[derive(serde::Serialize)]
-struct ConsolidationPreviewPage {
-    rows: Vec<ConsolidationMoveItem>,
-    total: usize,
-    offset: usize,
-}
+// Consolidation types — extracted to core::consolidation_commands
+use core::consolidation_commands::{
+    ConsolidationPreview, ConsolidationPreviewSummary,
+    ConsolidationPreviewPage, ConsolidationResult, ConsolidationError,
+    ConsolidationExecuteRequest,
+};
 
 static CONSOLIDATION_CACHE: std::sync::Mutex<Option<ConsolidationPreview>> = std::sync::Mutex::new(None);
-
-#[derive(serde::Serialize)]
-struct ConsolidationResult {
-    moved: usize,
-    skipped: usize,
-    errors: Vec<ConsolidationError>,
-    flagged_no_artist: usize,
-    rekordbox_updated: usize,
-    serato_updated: usize,
-    backup_path: Option<String>,
-}
-
-#[derive(serde::Serialize)]
-struct ConsolidationError {
-    path: Option<String>,
-    source: Option<String>,
-    error: String,
-}
 
 /// Sanitize a string for use in file/folder names
 // sanitize_filename and location_label have been extracted to core::utils module.
 
+// Consolidation commands — implementations extracted to core::consolidation_commands
+
 #[tauri::command]
 async fn consolidation_preview(source: String, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationPreviewSummary, String> {
     require_plan(&entitlements, "max")?;
-    let preview = tokio::task::spawn_blocking(move || consolidation_preview_sync(source))
-        .await
-        .map_err(|e| format!("Preview task panicked: {}", e))??;
+    let preview = tokio::task::spawn_blocking(move || {
+        core::consolidation_commands::consolidation_preview_sync(source)
+    })
+    .await
+    .map_err(|e| format!("Preview task panicked: {}", e))??;
 
     let summary = ConsolidationPreviewSummary {
         total: preview.total,
@@ -6608,10 +6552,8 @@ async fn consolidation_preview(source: String, entitlements: State<'_, Entitleme
         source: preview.source.clone(),
     };
 
-    // Cache full preview for page requests and execute
     let mut cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     *cache = Some(preview);
-
     Ok(summary)
 }
 
@@ -6619,345 +6561,53 @@ async fn consolidation_preview(source: String, entitlements: State<'_, Entitleme
 fn consolidation_preview_page(offset: usize, limit: usize) -> Result<ConsolidationPreviewPage, String> {
     let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     let preview = cache.as_ref().ok_or("No preview cached — run consolidation_preview first")?;
-    let end = (offset + limit).min(preview.moves.len());
-    let rows = if offset < preview.moves.len() {
-        preview.moves[offset..end].to_vec()
-    } else {
-        vec![]
-    };
-    Ok(ConsolidationPreviewPage {
-        rows,
-        total: preview.moves.len(),
-        offset,
-    })
-}
-
-fn consolidation_preview_sync(source: String) -> Result<ConsolidationPreview, String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dest_root = format!("{}/Music/Cadence/Organized", home);
-
-    // Collect tracks from the chosen source
-    struct TrackInfo {
-        title: String,
-        artist: String,
-        file_path: String,
-    }
-    let mut all_tracks: Vec<TrackInfo> = Vec::new();
-
-    if source == "rekordbox" {
-        if let Some(data) = get_rekordbox_data(&home) {
-            for t in data.tracks {
-                if !t.file_path.is_empty() {
-                    all_tracks.push(TrackInfo {
-                        title: t.name,
-                        artist: t.artist,
-                        file_path: t.file_path,
-                    });
-                }
-            }
-        }
-    } else {
-        // Serato
-        let db_path = format!("{}/database V2", serato_dir(&home));
-        let track_map = parse_serato_main_db(&db_path);
-        for (fp, t) in track_map {
-            all_tracks.push(TrackInfo {
-                title: t.title,
-                artist: t.artist,
-                file_path: fp,
-            });
-        }
-    }
-
-    let mut moves: Vec<ConsolidationMoveItem> = Vec::new();
-    let mut flagged_count = 0usize;
-    let mut conflict_count = 0usize;
-    let mut already_organized = 0usize;
-    let mut missing = 0usize;
-    let mut dest_set: HashSet<String> = HashSet::new();
-
-    for (idx, t) in all_tracks.iter().enumerate() {
-        // Skip tracks already in the organized folder
-        if t.file_path.starts_with(&dest_root) {
-            already_organized += 1;
-            continue;
-        }
-
-        // Check if source file exists
-        if !std::path::Path::new(&t.file_path).exists() {
-            missing += 1;
-            continue;
-        }
-
-        let artist_raw = t.artist.trim();
-        let no_artist = artist_raw.is_empty();
-        let artist_folder = if no_artist {
-            "Unknown Artist".to_string()
-        } else {
-            sanitize_filename(artist_raw)
-        };
-
-        if no_artist {
-            flagged_count += 1;
-        }
-
-        // Get the original filename
-        let filename = std::path::Path::new(&t.file_path)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("track")
-            .to_string();
-
-        let dest_path = format!("{}/{}/{}", dest_root, artist_folder, filename);
-
-        // Check for conflict (dest already exists OR duplicate dest in this batch)
-        let has_conflict = std::path::Path::new(&dest_path).exists() || dest_set.contains(&dest_path);
-        if has_conflict {
-            conflict_count += 1;
-        }
-        dest_set.insert(dest_path.clone());
-
-        let current_location = location_label(&t.file_path);
-
-        moves.push(ConsolidationMoveItem {
-            track_id: idx,
-            title: if t.title.is_empty() {
-                filename.clone()
-            } else {
-                t.title.clone()
-            },
-            artist: if no_artist {
-                "Unknown Artist".to_string()
-            } else {
-                t.artist.clone()
-            },
-            current_path: t.file_path.clone(),
-            dest_path,
-            artist_folder,
-            flagged_no_artist: no_artist,
-            filename,
-            current_location,
-            has_conflict,
-            source: source.clone(),
-        });
-    }
-
-    let total = moves.len();
-
-    Ok(ConsolidationPreview {
-        moves,
-        total,
-        flagged_count,
-        conflict_count,
-        already_organized,
-        missing,
-        dest_root,
-        source,
-        cached_at: std::time::Instant::now(),
-    })
-}
-
-#[derive(serde::Deserialize)]
-struct ConsolidationExecuteRequest {
-    source: String,
-    conflict_resolutions: HashMap<String, String>, // track_id → "skip"|"overwrite"|"rename"
+    Ok(core::consolidation_commands::consolidation_preview_page_inner(preview, offset, limit))
 }
 
 #[tauri::command]
 async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationResult, String> {
     require_plan(&entitlements, "max")?;
     let home = std::env::var("HOME").unwrap_or_default();
-    let dest_root = format!("{}/Music/Cadence/Organized", home);
 
-    let mut result = ConsolidationResult {
-        moved: 0,
-        skipped: 0,
-        errors: vec![],
-        flagged_no_artist: 0,
-        rekordbox_updated: 0,
-        serato_updated: 0,
-        backup_path: None,
-    };
-
-    // 1. Get the cached preview (already computed by consolidation_preview)
+    // 1. Get the cached preview
     let preview = {
         let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         cache.clone().ok_or("No preview cached — run consolidation_preview first")?
     };
 
-    // Reject stale previews (>10 minutes old) to avoid acting on outdated data
     if preview.cached_at.elapsed() > std::time::Duration::from_secs(600) {
         return Err("Preview is stale (>10 min old). Please re-run consolidation_preview.".to_string());
     }
 
     if preview.moves.is_empty() {
-        return Ok(result);
+        return Ok(ConsolidationResult {
+            moved: 0, skipped: 0, errors: vec![], flagged_no_artist: 0,
+            rekordbox_updated: 0, serato_updated: 0, backup_path: None,
+        });
     }
 
-    // 2. Backup before any modifications
+    // 2. Backup
     let affected_paths: Vec<String> = preview.moves.iter().map(|m| m.current_path.clone()).collect();
-    match backup_cadence_snapshot(&home, "file_consolidation", &affected_paths) {
-        Ok(p) => result.backup_path = Some(p),
-        Err(e) => result.errors.push(ConsolidationError {
-            path: None,
-            source: None,
-            error: format!("Snapshot warning: {}", e),
-        }),
-    }
-
+    let backup_path = backup_cadence_snapshot(&home, "file_consolidation", &affected_paths).ok();
     if request.source == "serato" {
         let _ = backup_serato(&home);
     }
 
-    // 3. Move files
-    // old_path → new_path mapping for DB updates
-    let mut path_map: Vec<(String, String)> = Vec::new();
+    // 3. Emit progress + execute file moves
     let total_moves = preview.moves.len();
     let emit_throttle = (total_moves / 50).max(1);
+    // Emit initial progress
+    let _ = app.emit("organize-progress", ScanProgress {
+        phase: format!("Moving file 1 of {}", total_moves),
+        progress: 5.0,
+    });
 
-    for (idx, m) in preview.moves.iter().enumerate() {
-        if idx % emit_throttle == 0 || idx == total_moves - 1 {
-            let pct = if total_moves > 0 { (idx as f32 / total_moves as f32) * 90.0 + 5.0 } else { 50.0 };
-            let _ = app.emit("organize-progress", ScanProgress {
-                phase: format!("Moving file {} of {}", idx + 1, total_moves),
-                progress: pct,
-            });
-        }
-        let track_key = m.track_id.to_string();
+    let (path_map, mut result) = core::consolidation_commands::execute_file_moves(
+        &preview, &request.conflict_resolutions, &preview.dest_root,
+    );
+    result.backup_path = backup_path;
 
-        // Handle conflicts
-        let final_dest = if m.has_conflict {
-            let resolution = request
-                .conflict_resolutions
-                .get(&track_key)
-                .map(|s| s.as_str())
-                .unwrap_or("rename");
-
-            match resolution {
-                "skip" => {
-                    result.skipped += 1;
-                    continue;
-                }
-                "overwrite" => m.dest_path.clone(),
-                _ => {
-                    // "rename" — add (2), (3), etc.
-                    let p = std::path::Path::new(&m.dest_path);
-                    let stem = p
-                        .file_stem()
-                        .and_then(|s| s.to_str())
-                        .unwrap_or("track");
-                    let ext = p
-                        .extension()
-                        .and_then(|e| e.to_str())
-                        .unwrap_or("");
-                    let parent = p.parent().unwrap_or(std::path::Path::new(&dest_root));
-                    let mut n = 2u32;
-                    let mut candidate = format!(
-                        "{}/{} ({}).{}",
-                        parent.display(),
-                        stem,
-                        n,
-                        ext
-                    );
-                    while std::path::Path::new(&candidate).exists() && n < 10000 {
-                        n += 1;
-                        candidate = format!(
-                            "{}/{} ({}).{}",
-                            parent.display(),
-                            stem,
-                            n,
-                            ext
-                        );
-                    }
-                    if n >= 10000 {
-                        result.errors.push(ConsolidationError {
-                            path: Some(m.current_path.clone()),
-                            source: None,
-                            error: "Too many filename conflicts (10000+)".to_string(),
-                        });
-                        continue;
-                    }
-                    candidate
-                }
-            }
-        } else {
-            m.dest_path.clone()
-        };
-
-        // Validate source and destination paths before any file operations
-        if let Err(e) = validate_file_path(&m.current_path) {
-            result.errors.push(ConsolidationError {
-                path: Some(m.current_path.clone()),
-                source: None,
-                error: format!("Source path rejected: {}", e),
-            });
-            continue;
-        }
-        let dest_root_slash = if dest_root.ends_with('/') { dest_root.clone() } else { format!("{}/", dest_root) };
-        if !final_dest.starts_with(&dest_root_slash) {
-            result.errors.push(ConsolidationError {
-                path: Some(m.current_path.clone()),
-                source: None,
-                error: format!("Destination outside organized folder: {}", final_dest),
-            });
-            continue;
-        }
-
-        // Ensure destination directory exists
-        if let Some(parent) = std::path::Path::new(&final_dest).parent() {
-            if let Err(e) = std::fs::create_dir_all(parent) {
-                result.errors.push(ConsolidationError {
-                    path: Some(m.current_path.clone()),
-                    source: None,
-                    error: format!("mkdir: {}", e),
-                });
-                continue;
-            }
-        }
-
-        // Move (rename) the file — try rename first, fall back to copy+delete
-        let move_ok = if std::fs::rename(&m.current_path, &final_dest).is_ok() {
-            true
-        } else {
-            // Cross-device: copy then remove original
-            match std::fs::copy(&m.current_path, &final_dest) {
-                Ok(bytes_copied) => {
-                    // Verify copy integrity before deleting original
-                    let src_size = std::fs::metadata(&m.current_path).map(|m| m.len()).unwrap_or(0);
-                    if bytes_copied != src_size {
-                        result.errors.push(ConsolidationError {
-                            path: Some(m.current_path.clone()),
-                            source: None,
-                            error: format!("copy size mismatch: copied {} vs source {}", bytes_copied, src_size),
-                        });
-                        let _ = std::fs::remove_file(&final_dest);
-                        false
-                    } else {
-                        let _ = std::fs::remove_file(&m.current_path);
-                        true
-                    }
-                }
-                Err(e) => {
-                    result.errors.push(ConsolidationError {
-                        path: Some(m.current_path.clone()),
-                        source: None,
-                        error: format!("move: {}", e),
-                    });
-                    false
-                }
-            }
-        };
-
-        if move_ok {
-            result.moved += 1;
-            if m.flagged_no_artist {
-                result.flagged_no_artist += 1;
-            }
-            path_map.push((m.current_path.clone(), final_dest));
-        }
-    }
-
-    // 4. Update Serato paths if source is serato
+    // 4. Update library databases
     let _ = app.emit("organize-progress", ScanProgress {
         phase: "Updating library database…".to_string(),
         progress: 95.0,
@@ -6965,8 +6615,6 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
     if request.source == "serato" && !path_map.is_empty() {
         result.serato_updated = update_serato_paths(&home, &path_map);
     }
-
-    // 5. Update Rekordbox paths directly in master.db via bundled sqlcipher
     if request.source == "rekordbox" && !path_map.is_empty() {
         let master_db = format!("{}/master.db", rb_dir(&home));
         if std::path::Path::new(&master_db).exists() {
@@ -6987,29 +6635,23 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
                             }
                             Ok(())
                         }) {
-                            Ok(()) => {
-                                result.rekordbox_updated = path_map.len();
-                            }
-                            Err(e) => {
-                                result.errors.push(ConsolidationError {
-                                    path: None, source: Some("rekordbox".into()),
-                                    error: format!("path update failed: {}", e),
-                                });
-                            }
+                            Ok(()) => result.rekordbox_updated = path_map.len(),
+                            Err(e) => result.errors.push(ConsolidationError {
+                                path: None, source: Some("rekordbox".into()),
+                                error: format!("path update failed: {}", e),
+                            }),
                         }
                     }
-                    Err(e) => {
-                        result.errors.push(ConsolidationError {
-                            path: None, source: Some("rekordbox".into()),
-                            error: format!("Cannot open master.db: {}", e),
-                        });
-                    }
+                    Err(e) => result.errors.push(ConsolidationError {
+                        path: None, source: Some("rekordbox".into()),
+                        error: format!("Cannot open master.db: {}", e),
+                    }),
                 }
             }
         }
     }
 
-    clear_rb_cache(); // Invalidate after consolidation
+    clear_rb_cache();
     Ok(result)
 }
 

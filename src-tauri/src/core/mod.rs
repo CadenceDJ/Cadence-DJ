@@ -3,6 +3,7 @@ pub mod acoustid;
 pub mod anlz;
 pub mod backup;
 pub mod config;
+pub mod consolidation_commands;
 pub mod db;
 pub mod enrichment;
 pub mod fingerprint;

@@ -1,0 +1,344 @@
+//! File consolidation commands — extracted from lib.rs for decomposition.
+//!
+//! Contains types and preview/execute logic for the Organize/Consolidate feature.
+//! Tauri command registration and State/AppHandle handling remain in lib.rs.
+
+use std::collections::{HashMap, HashSet};
+use super::config::{serato_dir, validate_file_path};
+use super::utils::{sanitize_filename, location_label};
+
+// ── Types ───────────────────────────────────────────────────────
+
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+pub struct ConsolidationMoveItem {
+    pub track_id: usize,
+    pub title: String,
+    pub artist: String,
+    pub current_path: String,
+    pub dest_path: String,
+    pub artist_folder: String,
+    pub flagged_no_artist: bool,
+    pub filename: String,
+    pub current_location: String,
+    pub has_conflict: bool,
+    pub source: String,
+}
+
+#[derive(serde::Serialize, Clone)]
+pub struct ConsolidationPreview {
+    pub moves: Vec<ConsolidationMoveItem>,
+    pub total: usize,
+    pub flagged_count: usize,
+    pub conflict_count: usize,
+    pub already_organized: usize,
+    pub missing: usize,
+    pub dest_root: String,
+    pub source: String,
+    #[serde(skip)]
+    pub cached_at: std::time::Instant,
+}
+
+#[derive(serde::Serialize)]
+pub struct ConsolidationPreviewSummary {
+    pub total: usize,
+    pub flagged_count: usize,
+    pub conflict_count: usize,
+    pub already_organized: usize,
+    pub missing: usize,
+    pub dest_root: String,
+    pub source: String,
+}
+
+#[derive(serde::Serialize)]
+pub struct ConsolidationPreviewPage {
+    pub rows: Vec<ConsolidationMoveItem>,
+    pub total: usize,
+    pub offset: usize,
+}
+
+#[derive(serde::Serialize)]
+pub struct ConsolidationResult {
+    pub moved: usize,
+    pub skipped: usize,
+    pub errors: Vec<ConsolidationError>,
+    pub flagged_no_artist: usize,
+    pub rekordbox_updated: usize,
+    pub serato_updated: usize,
+    pub backup_path: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+pub struct ConsolidationError {
+    pub path: Option<String>,
+    pub source: Option<String>,
+    pub error: String,
+}
+
+#[derive(serde::Deserialize)]
+pub struct ConsolidationExecuteRequest {
+    pub source: String,
+    pub conflict_resolutions: HashMap<String, String>,
+}
+
+// ── Preview ────────────────────────────────────────────────────
+
+/// Build consolidation preview — compute all moves without executing them.
+pub fn consolidation_preview_sync(source: String) -> Result<ConsolidationPreview, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dest_root = format!("{}/Music/Cadence/Organized", home);
+
+    struct TrackInfo {
+        title: String,
+        artist: String,
+        file_path: String,
+    }
+    let mut all_tracks: Vec<TrackInfo> = Vec::new();
+
+    if source == "rekordbox" {
+        if let Some(data) = crate::get_rekordbox_data(&home) {
+            for t in data.tracks {
+                if !t.file_path.is_empty() {
+                    all_tracks.push(TrackInfo {
+                        title: t.name,
+                        artist: t.artist,
+                        file_path: t.file_path,
+                    });
+                }
+            }
+        }
+    } else {
+        let db_path = format!("{}/database V2", serato_dir(&home));
+        let track_map = crate::core::serato::parse_serato_main_db(&db_path);
+        for (fp, t) in track_map {
+            all_tracks.push(TrackInfo {
+                title: t.title,
+                artist: t.artist,
+                file_path: fp,
+            });
+        }
+    }
+
+    let mut moves: Vec<ConsolidationMoveItem> = Vec::new();
+    let mut flagged_count = 0usize;
+    let mut conflict_count = 0usize;
+    let mut already_organized = 0usize;
+    let mut missing = 0usize;
+    let mut dest_set: HashSet<String> = HashSet::new();
+
+    for (idx, t) in all_tracks.iter().enumerate() {
+        if t.file_path.starts_with(&dest_root) {
+            already_organized += 1;
+            continue;
+        }
+        if !std::path::Path::new(&t.file_path).exists() {
+            missing += 1;
+            continue;
+        }
+
+        let artist_raw = t.artist.trim();
+        let no_artist = artist_raw.is_empty();
+        let artist_folder = if no_artist {
+            "Unknown Artist".to_string()
+        } else {
+            sanitize_filename(artist_raw)
+        };
+        if no_artist {
+            flagged_count += 1;
+        }
+
+        let filename = std::path::Path::new(&t.file_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("track")
+            .to_string();
+
+        let dest_path = format!("{}/{}/{}", dest_root, artist_folder, filename);
+        let has_conflict = std::path::Path::new(&dest_path).exists() || dest_set.contains(&dest_path);
+        if has_conflict {
+            conflict_count += 1;
+        }
+        dest_set.insert(dest_path.clone());
+
+        let current_location = location_label(&t.file_path);
+
+        moves.push(ConsolidationMoveItem {
+            track_id: idx,
+            title: if t.title.is_empty() { filename.clone() } else { t.title.clone() },
+            artist: if no_artist { "Unknown Artist".to_string() } else { t.artist.clone() },
+            current_path: t.file_path.clone(),
+            dest_path,
+            artist_folder,
+            flagged_no_artist: no_artist,
+            filename,
+            current_location,
+            has_conflict,
+            source: source.clone(),
+        });
+    }
+
+    let total = moves.len();
+
+    Ok(ConsolidationPreview {
+        moves,
+        total,
+        flagged_count,
+        conflict_count,
+        already_organized,
+        missing,
+        dest_root,
+        source,
+        cached_at: std::time::Instant::now(),
+    })
+}
+
+/// Get a paginated slice of preview moves.
+pub fn consolidation_preview_page_inner(
+    preview: &ConsolidationPreview,
+    offset: usize,
+    limit: usize,
+) -> ConsolidationPreviewPage {
+    let end = (offset + limit).min(preview.moves.len());
+    let rows = if offset < preview.moves.len() {
+        preview.moves[offset..end].to_vec()
+    } else {
+        vec![]
+    };
+    ConsolidationPreviewPage {
+        rows,
+        total: preview.moves.len(),
+        offset,
+    }
+}
+
+// ── Execute ────────────────────────────────────────────────────
+
+/// Execute file moves for a consolidation. Returns (path_map, result).
+/// The caller is responsible for DB path updates (rb/serato) and cache clearing.
+pub fn execute_file_moves(
+    preview: &ConsolidationPreview,
+    conflict_resolutions: &HashMap<String, String>,
+    dest_root: &str,
+) -> (Vec<(String, String)>, ConsolidationResult) {
+    let mut result = ConsolidationResult {
+        moved: 0,
+        skipped: 0,
+        errors: vec![],
+        flagged_no_artist: 0,
+        rekordbox_updated: 0,
+        serato_updated: 0,
+        backup_path: None,
+    };
+
+    let mut path_map: Vec<(String, String)> = Vec::new();
+
+    for m in &preview.moves {
+        let track_key = m.track_id.to_string();
+
+        let final_dest = if m.has_conflict {
+            let resolution = conflict_resolutions
+                .get(&track_key)
+                .map(|s| s.as_str())
+                .unwrap_or("rename");
+
+            match resolution {
+                "skip" => {
+                    result.skipped += 1;
+                    continue;
+                }
+                "overwrite" => m.dest_path.clone(),
+                _ => {
+                    let p = std::path::Path::new(&m.dest_path);
+                    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("track");
+                    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("");
+                    let parent = p.parent().unwrap_or(std::path::Path::new(dest_root));
+                    let mut n = 2u32;
+                    let mut candidate = format!("{}/{} ({}).{}", parent.display(), stem, n, ext);
+                    while std::path::Path::new(&candidate).exists() && n < 10000 {
+                        n += 1;
+                        candidate = format!("{}/{} ({}).{}", parent.display(), stem, n, ext);
+                    }
+                    if n >= 10000 {
+                        result.errors.push(ConsolidationError {
+                            path: Some(m.current_path.clone()),
+                            source: None,
+                            error: "Too many filename conflicts (10000+)".to_string(),
+                        });
+                        continue;
+                    }
+                    candidate
+                }
+            }
+        } else {
+            m.dest_path.clone()
+        };
+
+        if let Err(e) = validate_file_path(&m.current_path) {
+            result.errors.push(ConsolidationError {
+                path: Some(m.current_path.clone()),
+                source: None,
+                error: format!("Source path rejected: {}", e),
+            });
+            continue;
+        }
+        let dest_root_slash = if dest_root.ends_with('/') { dest_root.to_string() } else { format!("{}/", dest_root) };
+        if !final_dest.starts_with(&dest_root_slash) {
+            result.errors.push(ConsolidationError {
+                path: Some(m.current_path.clone()),
+                source: None,
+                error: format!("Destination outside organized folder: {}", final_dest),
+            });
+            continue;
+        }
+
+        if let Some(parent) = std::path::Path::new(&final_dest).parent() {
+            if let Err(e) = std::fs::create_dir_all(parent) {
+                result.errors.push(ConsolidationError {
+                    path: Some(m.current_path.clone()),
+                    source: None,
+                    error: format!("mkdir: {}", e),
+                });
+                continue;
+            }
+        }
+
+        let move_ok = if std::fs::rename(&m.current_path, &final_dest).is_ok() {
+            true
+        } else {
+            match std::fs::copy(&m.current_path, &final_dest) {
+                Ok(bytes_copied) => {
+                    let src_size = std::fs::metadata(&m.current_path).map(|m| m.len()).unwrap_or(0);
+                    if bytes_copied != src_size {
+                        result.errors.push(ConsolidationError {
+                            path: Some(m.current_path.clone()),
+                            source: None,
+                            error: format!("copy size mismatch: copied {} vs source {}", bytes_copied, src_size),
+                        });
+                        let _ = std::fs::remove_file(&final_dest);
+                        false
+                    } else {
+                        let _ = std::fs::remove_file(&m.current_path);
+                        true
+                    }
+                }
+                Err(e) => {
+                    result.errors.push(ConsolidationError {
+                        path: Some(m.current_path.clone()),
+                        source: None,
+                        error: format!("move: {}", e),
+                    });
+                    false
+                }
+            }
+        };
+
+        if move_ok {
+            result.moved += 1;
+            if m.flagged_no_artist {
+                result.flagged_no_artist += 1;
+            }
+            path_map.push((m.current_path.clone(), final_dest));
+        }
+    }
+
+    (path_map, result)
+}

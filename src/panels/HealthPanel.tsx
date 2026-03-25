@@ -3,14 +3,12 @@ import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
-import { analyzeTrack, applyEnrichment, delay, primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks } from "../lib/enrichment";
-import type { AnalysisResult, DiffField } from "../lib/enrichment";
+import BatchEnrichUI from "../components/BatchEnrichUI";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -442,238 +440,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     });
   }, []);
 
-  // ── Batch enrichment state machine ──────────────────────────
-  type EnrichPhase = "idle" | "enriching" | "reviewing" | "applying" | "done";
-  interface EnrichTrackResult {
-    track: HealthTrack;
-    analysis: AnalysisResult | null;
-    error: string | null;
-    fieldFlags: Record<string, boolean>;
-    applied: boolean;
-    skipped: boolean;
-  }
-  const [enrichPhase, setEnrichPhase] = useState<EnrichPhase>("idle");
-  const [enrichResults, setEnrichResults] = useState<EnrichTrackResult[]>([]);
-  const [enrichIndex, setEnrichIndex] = useState(0);
-  const [enrichTotal, setEnrichTotal] = useState(0);
-  const [enrichCurrentTrack, setEnrichCurrentTrack] = useState<string>("");
-  const [enrichStatus, setEnrichStatus] = useState<string>("");
-  const enrichCancelRef = useRef(false);
-  const enrichUnlistenRef = useRef<(() => void) | null>(null);
-
-  const FIELD_LABELS: Record<string, string> = {
-    title: "Title", artist: "Artist", album: "Album", genre: "Genre",
-    year: "Year", label: "Label", bpm: "BPM", key: "Key",
-  };
-
-  const startBatchEnrich = useCallback(async () => {
-    const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
-    if (selectedTracks.length === 0) return;
-
-    enrichCancelRef.current = false;
-    setEnrichPhase("enriching");
-    setEnrichResults([]);
-    setEnrichIndex(0);
-    setEnrichTotal(selectedTracks.length);
-
-    // Prime library cache once before batch
-    await primeLibraryCache();
-
-    try {
-      // Try backend batch_enrich_tracks first (handles AcoustID for zero-tag tracks)
-      // Look up full existing metadata from library cache (HealthTrack only has 5 fields)
-      const libraryTracks = await getLibraryTracks();
-      const normP = (p: string) => p.replace(/\\/g, "/").toLowerCase();
-      const libByPath = new Map(libraryTracks.map(lt => [normP(lt.file_path), lt]));
-
-      const batchInputs = selectedTracks.map(t => {
-        const lib = libByPath.get(normP(t.filePath));
-        return {
-          title: t.cleanedTitle || t.title.trim(),
-          artist: t.artist.trim(),
-          filePath: t.filePath,
-          source: t.source,
-          existing: {
-            title: t.title || null,
-            artist: t.artist || null,
-            bpm: t.bpm || null,
-            key: t.key || null,
-            genre: t.genre || null,
-            label: (lib?.label as string) || null,
-            year: (lib?.year as string) || null,
-            album: (lib?.album as string) || null,
-            isrc: (lib?.isrc as string) || null,
-          },
-        };
-      });
-
-      setEnrichCurrentTrack(`Batch enriching ${selectedTracks.length} tracks…`);
-      setEnrichStatus("");
-
-      // Subscribe to per-track progress events from backend
-      const unlisten = await listen<{ current: number; total: number; track_title: string; status: string }>(
-        "batch-enrich-progress",
-        (event) => {
-          setEnrichIndex(event.payload.current);
-          setEnrichTotal(event.payload.total);
-          setEnrichCurrentTrack(event.payload.track_title);
-          setEnrichStatus(event.payload.status);
-        },
-      );
-      enrichUnlistenRef.current = unlisten;
-
-      try {
-        const { results: batchResults, error: batchError } = await batchEnrichTracks(batchInputs);
-
-        if (!batchError && batchResults.length === selectedTracks.length) {
-          // Backend batch succeeded — map results to UI shape
-          const results: EnrichTrackResult[] = selectedTracks.map((t, i) => {
-            const { analysis, error } = batchResults[i];
-            const fieldFlags: Record<string, boolean> = {};
-            if (analysis) {
-              analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
-            }
-            return { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
-          });
-          setEnrichIndex(selectedTracks.length);
-          setEnrichStatus("");
-          setEnrichResults(results);
-          setEnrichPhase("reviewing");
-          return;
-        }
-      } finally {
-        unlisten();
-        enrichUnlistenRef.current = null;
-      }
-
-      // Fallback: per-track API enrichment (Tier 1 text search via website API)
-      const results: EnrichTrackResult[] = [];
-      for (let i = 0; i < selectedTracks.length; i++) {
-        if (enrichCancelRef.current) break;
-        const t = selectedTracks[i];
-        setEnrichIndex(i + 1);
-        setEnrichCurrentTrack(t.cleanedTitle || t.title || t.filePath.split("/").pop() || "Unknown");
-
-        const title = t.cleanedTitle || t.title.trim();
-        const artist = t.artist.trim();
-        const { analysis, error } = await analyzeTrack(title, artist, t.filePath);
-
-        const fieldFlags: Record<string, boolean> = {};
-        if (analysis) {
-          analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
-        }
-
-        results.push({ track: t, analysis, error, fieldFlags, applied: false, skipped: false });
-
-        if (i < selectedTracks.length - 1) await delay(500);
-      }
-
-      setEnrichResults(results);
-      setEnrichPhase("reviewing");
-    } catch (err) {
-      // Error recovery: transition to safe state so user isn't stuck in "enriching" forever
-      toast.error("Enrichment failed", err instanceof Error ? err.message : String(err));
-      if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
-      setEnrichPhase("idle");
-      setEnrichStatus("");
-    } finally {
-      clearLibraryCache();
-    }
-  }, [tracks, selectedPaths, toast]);
-
-  const handleEnrichFieldToggle = useCallback((resultIdx: number, field: string, checked: boolean) => {
-    setEnrichResults(prev => {
-      const next = [...prev];
-      next[resultIdx] = { ...next[resultIdx], fieldFlags: { ...next[resultIdx].fieldFlags, [field]: checked } };
-      return next;
-    });
-  }, []);
-
-  const handleEnrichApplySingle = useCallback(async (resultIdx: number) => {
-    const item = enrichResults[resultIdx];
-    if (!item?.analysis?.track_file_path) return;
-
-    const payload: Record<string, string | number> = {};
-    item.analysis.diff.forEach(d => {
-      if (item.fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
-    });
-    if (!Object.keys(payload).length) return;
-
-    const { error } = await applyEnrichment(
-      item.analysis.track_file_path,
-      payload,
-      item.analysis.track_source,
-    );
-
-    setEnrichResults(prev => {
-      const next = [...prev];
-      next[resultIdx] = { ...next[resultIdx], applied: !error, error: error ?? null };
-      return next;
-    });
-
-    if (!error) {
-      toast.success("Tags updated", item.track.cleanedTitle || item.track.title);
-    } else {
-      toast.error("Failed to update", error);
-    }
-  }, [enrichResults, toast]);
-
-  const handleEnrichSkipSingle = useCallback((resultIdx: number) => {
-    setEnrichResults(prev => {
-      const next = [...prev];
-      next[resultIdx] = { ...next[resultIdx], skipped: true };
-      return next;
-    });
-  }, []);
-
-  const handleEnrichApplyAll = useCallback(async () => {
-    setEnrichPhase("applying");
-    for (let i = 0; i < enrichResults.length; i++) {
-      const item = enrichResults[i];
-      if (item.applied || item.skipped || !item.analysis?.track_file_path) continue;
-      const hasChanged = item.analysis.diff.some(d => d.changed && item.fieldFlags[d.field]);
-      if (!hasChanged) continue;
-
-      const payload: Record<string, string | number> = {};
-      item.analysis.diff.forEach(d => {
-        if (item.fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
-      });
-      if (!Object.keys(payload).length) continue;
-
-      const { error } = await applyEnrichment(
-        item.analysis.track_file_path,
-        payload,
-        item.analysis.track_source,
-      );
-
-      setEnrichResults(prev => {
-        const next = [...prev];
-        next[i] = { ...next[i], applied: !error, error: error ?? null };
-        return next;
-      });
-
-      if (i < enrichResults.length - 1) await delay(200);
-    }
-    setEnrichPhase("done");
-  }, [enrichResults]);
-
-  const handleEnrichDismiss = useCallback(() => {
-    enrichCancelRef.current = true;
-    if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
-    setEnrichPhase("idle");
-    setEnrichResults([]);
-    setEnrichIndex(0);
-    setEnrichTotal(0);
-    setEnrichStatus("");
-  }, []);
-
-  const enrichSummary = useMemo(() => {
-    const applied = enrichResults.filter(r => r.applied).length;
-    const skipped = enrichResults.filter(r => r.skipped).length;
-    const noMatch = enrichResults.filter(r => !r.analysis?.best_match && !r.error).length;
-    const errored = enrichResults.filter(r => r.error && !r.applied).length;
-    return { applied, skipped, noMatch, errored };
-  }, [enrichResults]);
+  // Batch enrichment is now in <BatchEnrichUI /> component
 
   // ── Batch actions for multi-select drilldowns ───────────────
 
@@ -1300,16 +1067,11 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
               {/* Missing Tags actions */}
               {isMissingTags && (
-                <>
-                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
-                    if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
-                  }}>
-                    Edit Tags ({selectedPaths.size})
-                  </button>
-                  <button className="hp-drill-btn hp-drill-btn-enrich" onClick={startBatchEnrich} disabled={enrichPhase !== "idle"}>
-                    ✦ Enrich Selected ({selectedPaths.size})
-                  </button>
-                </>
+                <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
+                  if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
+                }}>
+                  Edit Tags ({selectedPaths.size})
+                </button>
               )}
 
               {/* Low Quality actions */}
@@ -1366,123 +1128,11 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             </div>
           )}
 
-          {/* ── Batch enrichment inline UI ── */}
-          {enrichPhase === "enriching" && (
-            <div className="hp-enrich-progress">
-              <div className="hp-enrich-progress-bar">
-                <div className="hp-enrich-progress-fill" style={{ width: `${enrichTotal > 0 ? (enrichIndex / enrichTotal) * 100 : 0}%` }} />
-              </div>
-              <div className="hp-enrich-progress-text">
-                {enrichStatus === "analyzing" ? "Analyzing" : enrichStatus === "matched" ? "Matched" : enrichStatus === "no_match" ? "No match" : enrichStatus === "error" ? "Error" : "Processing"}{" "}
-                {enrichIndex} of {enrichTotal}
-                <span className="hp-enrich-progress-track">{enrichCurrentTrack}</span>
-                {enrichStatus && enrichStatus !== "analyzing" && (
-                  <span className={`hp-enrich-progress-status hp-enrich-status-${enrichStatus}`}>
-                    {enrichStatus === "matched" ? "✓" : enrichStatus === "no_match" ? "—" : enrichStatus === "error" ? "✗" : ""}
-                  </span>
-                )}
-              </div>
-              <button className="hp-drill-btn hp-drill-btn-secondary hp-enrich-cancel-btn" onClick={handleEnrichDismiss}>
-                Cancel
-              </button>
-            </div>
+          {/* ── Batch enrichment (extracted component) ── */}
+          {isMissingTags && selectedPaths.size > 0 && (
+            <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast} />
           )}
 
-          {(enrichPhase === "reviewing" || enrichPhase === "applying" || enrichPhase === "done") && (
-            <div className="hp-enrich-review">
-              <div className="hp-enrich-review-header">
-                <span className="hp-enrich-review-title">
-                  {enrichPhase === "done" ? "Enrichment Complete" : enrichPhase === "applying" ? "Applying changes…" : "Review Suggestions"}
-                </span>
-                {enrichPhase === "reviewing" && enrichResults.some(r => r.analysis?.best_match && !r.applied && !r.skipped) && (
-                  <button className="hp-drill-btn hp-drill-btn-enrich" onClick={handleEnrichApplyAll}>
-                    Apply All Remaining
-                  </button>
-                )}
-                <button className="hp-drill-btn hp-drill-btn-secondary" onClick={handleEnrichDismiss}>
-                  {enrichPhase === "done" ? "Dismiss" : "Cancel"}
-                </button>
-              </div>
-
-              {enrichPhase === "done" && (
-                <div className="hp-enrich-summary">
-                  {enrichSummary.applied > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-applied">Applied {enrichSummary.applied}</span>}
-                  {enrichSummary.skipped > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-skipped">Skipped {enrichSummary.skipped}</span>}
-                  {enrichSummary.noMatch > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-nomatch">No match {enrichSummary.noMatch}</span>}
-                  {enrichSummary.errored > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-error">Errors {enrichSummary.errored}</span>}
-                </div>
-              )}
-
-              <div className="hp-enrich-cards">
-                {enrichResults.map((r, idx) => {
-                  const changedFields = r.analysis?.diff.filter(d => d.changed) ?? [];
-                  const trackName = r.track.cleanedTitle || r.track.title || r.track.filePath.split("/").pop() || "Unknown";
-                  const isActionable = !r.applied && !r.skipped && changedFields.length > 0;
-                  return (
-                    <div key={r.track.filePath} className={`hp-enrich-card${r.applied ? " hp-enrich-card-applied" : ""}${r.skipped ? " hp-enrich-card-skipped" : ""}`}>
-                      <div className="hp-enrich-card-head">
-                        <span className="hp-enrich-card-name" title={trackName}>{trackName}</span>
-                        <span className="hp-enrich-card-artist">{r.track.artist}</span>
-                        {r.analysis?.best_match && (
-                          <span className={`hp-enrich-card-score ${r.analysis.best_score >= 80 ? "high" : r.analysis.best_score >= 50 ? "mid" : "low"}`}>
-                            {r.analysis.best_score}%
-                          </span>
-                        )}
-                        {r.applied && <span className="hp-enrich-card-badge hp-enrich-badge-applied">Applied</span>}
-                        {r.skipped && <span className="hp-enrich-card-badge hp-enrich-badge-skipped">Skipped</span>}
-                      </div>
-
-                      {/* Derivative warning — north star: preserve DJ derivative identity */}
-                      {changedFields.some(d => (d as DiffField).is_derivative_match) && !r.applied && (
-                        <div className="hp-enrich-card-derivative">
-                          ⚠ Possible edit/remix/derivative — suggestions are reference only. Review carefully before applying.
-                        </div>
-                      )}
-
-                      {r.error && !r.applied && (
-                        <div className="hp-enrich-card-error">{r.error}</div>
-                      )}
-
-                      {!r.analysis?.best_match && !r.error && (
-                        <div className="hp-enrich-card-nomatch">No match found</div>
-                      )}
-
-                      {changedFields.length > 0 && (
-                        <div className="hp-enrich-card-fields">
-                          {changedFields.map(d => (
-                            <div key={d.field} className="hp-enrich-field-row">
-                              {isActionable && (
-                                <label className="hp-enrich-field-check">
-                                  <input type="checkbox" checked={!!r.fieldFlags[d.field]}
-                                    onChange={e => handleEnrichFieldToggle(idx, d.field, e.target.checked)} />
-                                </label>
-                              )}
-                              <span className="hp-enrich-field-name">{FIELD_LABELS[d.field] || d.field}</span>
-                              <span className="hp-enrich-field-current">{d.current !== null ? String(d.current) : <em>empty</em>}</span>
-                              <span className="hp-enrich-field-arrow">→</span>
-                              <span className="hp-enrich-field-suggested">{String(d.suggested)}</span>
-                              <span className="hp-enrich-field-confidence">{d.confidence}%</span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {isActionable && enrichPhase === "reviewing" && (
-                        <div className="hp-enrich-card-actions">
-                          <button className="hp-drill-btn hp-drill-btn-primary hp-enrich-card-apply" onClick={() => handleEnrichApplySingle(idx)}>
-                            Apply
-                          </button>
-                          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => handleEnrichSkipSingle(idx)}>
-                            Skip
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
 
           <div className="hp-drill-list-header">
             {hasMultiSelect && (

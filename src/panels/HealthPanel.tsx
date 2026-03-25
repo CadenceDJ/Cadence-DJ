@@ -598,22 +598,31 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         "batch_resolve_sync_conflicts", { items }
       );
 
-      // Remove resolved tracks from UI
-      const resolvedSet = new Set(selectedTracks.map(t => t.filePath));
-      setTracks(prev => prev.filter(t => !resolvedSet.has(t.filePath)));
-      setSyncDetails(prev => {
-        const next = new Map(prev);
-        for (const t of selectedTracks) {
-          next.delete(t.filePath.replace(/\\/g, "/").toLowerCase());
-        }
-        return next;
-      });
-      setSelectedPaths(new Set());
-
-      if (result.errors.length > 0) {
-        toast.info(`Resolved ${result.resolved} conflict${result.resolved !== 1 ? "s" : ""} with ${result.errors.length} warning${result.errors.length !== 1 ? "s" : ""}`, result.errors[0]);
-      } else {
+      if (result.resolved > 0 && result.errors.length === 0) {
+        // All resolved successfully — safe to remove from UI
+        const resolvedSet = new Set(selectedTracks.map(t => t.filePath));
+        setTracks(prev => prev.filter(t => !resolvedSet.has(t.filePath)));
+        setSyncDetails(prev => {
+          const next = new Map(prev);
+          for (const t of selectedTracks) {
+            next.delete(t.filePath.replace(/\\/g, "/").toLowerCase());
+          }
+          return next;
+        });
+        setSelectedPaths(new Set());
         toast.success(`Resolved ${result.resolved} conflict${result.resolved !== 1 ? "s" : ""} using ${useSource === "rekordbox" ? "Rekordbox" : "Serato"} values`);
+      } else if (result.resolved > 0 && result.errors.length > 0) {
+        // Partial success — keep all in UI so user can see what failed
+        toast.info(
+          `Resolved ${result.resolved} but ${result.errors.length} failed`,
+          `${result.errors[0]}. Conflicts kept in list — re-check before dismissing.`,
+        );
+      } else {
+        // Nothing resolved — show clear error, keep everything in UI
+        toast.error(
+          "Could not resolve conflicts",
+          result.errors.length > 0 ? result.errors[0] : `Target "${useSource === "rekordbox" ? "Serato" : "Rekordbox"}" did not accept the write.`,
+        );
       }
     } catch (e) {
       toast.error("Batch resolve failed", e instanceof Error ? e.message : String(e));
@@ -690,12 +699,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       const result = await invoke<{ ok: boolean; errors: string[] }>(
         "resolve_sync_conflict", { filePath, field, useValue, target }
       );
-      if (result.errors.length > 0) {
-        toast.info( "Resolved with notes", result.errors.join(", "));
-      } else {
-        toast.success( "Conflict resolved");
+      if (!result.ok || result.errors.length > 0) {
+        // Write didn't fully succeed — keep conflict visible
+        toast.error("Could not resolve conflict", result.errors.length > 0 ? result.errors[0] : `Target "${target}" did not accept the write.`);
+        return;
       }
-      // Remove the resolved conflict from the detail map
+      toast.success("Conflict resolved");
+      // Only remove from UI on confirmed success
       setSyncDetails(prev => {
         const next = new Map(prev);
         const key = filePath.replace(/\\/g, "/").toLowerCase();
@@ -704,7 +714,6 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           const remaining = detail.conflicts.filter(c => c.field !== field);
           if (remaining.length === 0) {
             next.delete(key);
-            // Also remove from the track list
             setTracks(prev => prev.filter(t => t.filePath.replace(/\\/g, "/").toLowerCase() !== key));
           } else {
             next.set(key, { ...detail, conflicts: remaining });
@@ -1048,53 +1057,58 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 </button>
               )}
 
-              {/* Low Quality actions */}
-              {activeView === "health-quality" && (
+              {/* Batch repair actions — gated by healthFix entitlement */}
+              <UpgradeGate feature="healthFix" plan="pro" mode="inline">
                 <>
-                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
-                    Flag Selected ({selectedPaths.size})
-                  </button>
-                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
-                    {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
-                  </button>
-                </>
-              )}
+                  {/* Low Quality actions */}
+                  {activeView === "health-quality" && (
+                    <>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
+                        Flag Selected ({selectedPaths.size})
+                      </button>
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
+                        {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                      </button>
+                    </>
+                  )}
 
-              {/* Stale Tracks actions */}
-              {activeView === "health-orphans" && (
-                <>
-                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
-                    Keep ({selectedPaths.size})
-                  </button>
-                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
-                    {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
-                  </button>
-                </>
-              )}
+                  {/* Stale Tracks actions */}
+                  {activeView === "health-orphans" && (
+                    <>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
+                        Keep ({selectedPaths.size})
+                      </button>
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
+                        {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                      </button>
+                    </>
+                  )}
 
-              {/* Missing Files actions */}
-              {activeView === "health-missing-files" && (
-                <>
-                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating}>
-                    {batchRelocating ? "Relocating…" : `Relocate Selected (${selectedPaths.size})`}
-                  </button>
-                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
-                    {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
-                  </button>
-                </>
-              )}
+                  {/* Missing Files actions */}
+                  {activeView === "health-missing-files" && (
+                    <>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating}>
+                        {batchRelocating ? "Relocating…" : `Relocate Selected (${selectedPaths.size})`}
+                      </button>
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
+                        {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                      </button>
+                    </>
+                  )}
 
-              {/* Sync Conflicts actions */}
-              {activeView === "health-metadata" && (
-                <>
-                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => handleBatchResolveConflicts("rekordbox")} disabled={batchResolving}>
-                    {batchResolving ? "Resolving…" : `Use Rekordbox (${selectedPaths.size})`}
-                  </button>
-                  <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => handleBatchResolveConflicts("serato")} disabled={batchResolving}>
-                    {batchResolving ? "Resolving…" : `Use Serato (${selectedPaths.size})`}
-                  </button>
+                  {/* Sync Conflicts actions */}
+                  {activeView === "health-metadata" && (
+                    <>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => handleBatchResolveConflicts("rekordbox")} disabled={batchResolving}>
+                        {batchResolving ? "Resolving…" : `Use Rekordbox (${selectedPaths.size})`}
+                      </button>
+                      <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => handleBatchResolveConflicts("serato")} disabled={batchResolving}>
+                        {batchResolving ? "Resolving…" : `Use Serato (${selectedPaths.size})`}
+                      </button>
+                    </>
+                  )}
                 </>
-              )}
+              </UpgradeGate>
 
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setSelectedPaths(new Set())}>
                 Clear
@@ -1104,7 +1118,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
           {/* ── Batch enrichment (extracted component) ── */}
           {isMissingTags && selectedPaths.size > 0 && (
-            <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast} />
+            <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
+              <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast} />
+            </UpgradeGate>
           )}
 
 

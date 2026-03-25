@@ -355,7 +355,9 @@ export async function batchEnrichTracks(
     }));
 
     const fields = ["title", "artist", "bpm", "key", "genre", "label", "year", "album"];
-    const providers = ["apple", "spotify", "musicbrainz", "beatport", "tidal", "deezer", "soundcloud"];
+    // Only providers that have real batch search implementations in the backend.
+    // Others (apple, spotify, tidal, deezer, soundcloud) are single-track via website API only.
+    const providers = ["musicbrainz", "beatport"];
 
     const batchResults = await invoke<BatchTrackResult[]>("batch_enrich_tracks", {
       tracks: inputs,

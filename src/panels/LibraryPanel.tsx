@@ -74,11 +74,18 @@ const ALL_COLUMNS: ColumnDef[] = [
   { id: "composer",    label: "Composer",      group: "Meta",     init: 110, min: 50,  defaultVisible: false, sortable: true },
   { id: "isrc",        label: "ISRC",          group: "Meta",     init: 100, min: 60,  defaultVisible: false, sortable: true },
 
+  // ── Track numbering ──
+  { id: "trackNumber", label: "#",             group: "Track",    init: 36,  min: 28,  defaultVisible: false, sortable: true, align: "right" },
+
+  // ── Analysis ──
+  { id: "analyzed",    label: "Analyzed",      group: "DJ",       init: 64,  min: 48,  defaultVisible: false, sortable: true, align: "center" },
+
   // ── File info ──
   { id: "fileType",    label: "Type",          group: "File",     init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "center" },
   { id: "fileName",    label: "File Name",     group: "File",     init: 180, min: 80,  flex: true, defaultVisible: false, sortable: true },
   { id: "filePath",    label: "Location",      group: "File",     init: 220, min: 80,  flex: true, defaultVisible: false, sortable: true },
   { id: "fileSize",    label: "Size",          group: "File",     init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
+  { id: "dateModified",label: "Modified",      group: "File",     init: 90,  min: 68,  defaultVisible: false, sortable: true },
 ];
 
 // Column groups for the right-click picker menu
@@ -120,8 +127,13 @@ interface Track {
   // Meta
   comment?: string; label?: string; remixer?: string; year?: string;
   grouping?: string; composer?: string; isrc?: string;
+  // Track numbering
+  trackNumber?: number | null;
+  // Analysis
+  analyzed?: "yes" | "partial" | "no";
   // File
   fileType?: string; fileName?: string; filePath?: string; fileSize?: string;
+  dateModified?: string;
   file_path?: string;
   // Internal
   warn?: boolean; seed: number;
@@ -503,9 +515,12 @@ function renderCell(colId: string, t: Track): React.ReactNode {
     case "composer":   return <span className="lp-meta">{t.composer ?? "—"}</span>;
     case "isrc":       return <span className="lp-mono">{t.isrc ?? "—"}</span>;
     case "fileType":   return <span className="lp-dim">{t.fileType ?? "—"}</span>;
+    case "trackNumber": return <span className="lp-mono">{t.trackNumber ?? "—"}</span>;
+    case "analyzed":   return <span className={`lp-analyzed lp-analyzed-${t.analyzed ?? "no"}`}>{t.analyzed === "yes" ? "✓" : t.analyzed === "partial" ? "◐" : "—"}</span>;
     case "fileName":   return <span className="lp-meta">{t.fileName ?? (t.file_path ? pathBasename(t.file_path) : "—")}</span>;
     case "filePath":   return <span className="lp-filepath">{t.filePath ?? t.file_path ?? "—"}</span>;
     case "fileSize":   return <span className="lp-mono">{t.fileSize ?? "—"}</span>;
+    case "dateModified": return <span className="lp-dim">{t.dateModified ? t.dateModified.slice(0, 10) : "—"}</span>;
     default:           return <span className="lp-dim">—</span>;
   }
 }
@@ -534,7 +549,7 @@ function GridBadge({ status }: { status?: string }) {
 }
 
 // ── Sort logic ────────────────────────────────────────────────
-const NUMERIC_COLS = new Set(["bpm", "bitrate", "sampleRate", "energy", "danceability", "valence", "playCount", "rating", "cueCount", "loopCount", "loudness", "fileSize", "year", "channels"]);
+const NUMERIC_COLS = new Set(["bpm", "bitrate", "sampleRate", "energy", "danceability", "valence", "playCount", "rating", "cueCount", "loopCount", "loudness", "fileSize", "year", "channels", "trackNumber"]);
 
 function compareByCol(a: Track, b: Track, col: string, dir: SortDir): number {
   let av: string | number = (a as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
@@ -1078,8 +1093,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       remixer: t.remixer,
       year: t.year,
       comment: t.comment,
+      trackNumber: (t as unknown as Record<string, unknown>).track_number as number | null ?? null,
+      analyzed: (t.cue_count ?? 0) > 0 || (t.grid_status && t.grid_status !== "none") || t.energy != null
+        ? ((t.grid_status === "partial") ? "partial" : "yes")
+        : "no",
       fileType: t.file_path?.split(".").pop()?.toUpperCase(),
       fileSize: t.file_size ? `${(t.file_size / 1048576).toFixed(1)} MB` : undefined,
+      dateModified: (t as unknown as Record<string, unknown>).date_modified as string ?? undefined,
       warn: t.bitrate != null && t.bitrate > 0 && t.bitrate < 256,
       seed: i,
       file_path: t.file_path,

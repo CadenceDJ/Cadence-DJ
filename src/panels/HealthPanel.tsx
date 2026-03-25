@@ -1119,7 +1119,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           {/* ── Batch enrichment (extracted component) ── */}
           {isMissingTags && selectedPaths.size > 0 && (
             <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
-              <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast} />
+              <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast}
+                onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined} />
             </UpgradeGate>
           )}
 

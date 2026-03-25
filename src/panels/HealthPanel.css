@@ -2406,6 +2406,28 @@
   font-style: italic;
   padding: 4px 0;
 }
+.hp-enrich-nomatch-hint {
+  font-size: 9px;
+  color: var(--text-4, rgba(255,255,255,0.3));
+  font-style: normal;
+  margin-top: 2px;
+}
+.hp-enrich-nomatch-link {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  color: #6656B2;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+.hp-enrich-nomatch-link:hover {
+  color: #C47AAC;
+  text-decoration: underline;
+}
 
 /* Fields table */
 .hp-enrich-card-fields {

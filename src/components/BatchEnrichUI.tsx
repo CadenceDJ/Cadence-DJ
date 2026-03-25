@@ -37,7 +37,8 @@ interface Props {
   tracks: HealthTrack[];
   selectedPaths: Set<string>;
   toast: { success: (t: string, d?: string) => void; error: (t: string, d?: string) => void; info: (t: string, d?: string) => void };
-  onDismiss?: () => void; // called when user dismisses enrichment
+  onDismiss?: () => void;
+  onSearchInStores?: (track: { title: string; artist: string; filePath: string }) => void;
 }
 
 // ── Constants ─────────────────────────────────────────────────
@@ -49,7 +50,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 // ── Component ─────────────────────────────────────────────────
 
-export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss }: Props) {
+export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss, onSearchInStores }: Props) {
   const [enrichPhase, setEnrichPhase] = useState<EnrichPhase>("idle");
   const [enrichResults, setEnrichResults] = useState<EnrichTrackResult[]>([]);
   const [enrichIndex, setEnrichIndex] = useState(0);
@@ -337,7 +338,19 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss 
               )}
 
               {!r.analysis?.best_match && !r.error && (
-                <div className="hp-enrich-card-nomatch">No match found</div>
+                <div className="hp-enrich-card-nomatch">
+                  No match found
+                  <div className="hp-enrich-nomatch-hint">This track may need manual tagging.</div>
+                  {onSearchInStores && (
+                    <button className="hp-enrich-nomatch-link" onClick={() => onSearchInStores({
+                      title: r.track.cleanedTitle || r.track.title,
+                      artist: r.track.artist,
+                      filePath: r.track.filePath,
+                    })}>
+                      Search in Music Stores →
+                    </button>
+                  )}
+                </div>
               )}
 
               {changedFields.length > 0 && (

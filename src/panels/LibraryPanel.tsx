@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo, useId, startTransition, Fragment } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, startTransition, Fragment } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
@@ -284,129 +284,135 @@ function Stars({ count }: { count: number }) {
   );
 }
 
-// ── Waveform renderer — continuous 3-band layered, smooth, rekordbox-style ──
+// ── Waveform renderer — canvas-based dense vertical bars, pro DJ style ──
 function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
   seed: number; data?: WaveformData | null;
   zoom?: number; zoomCenter?: number;
 }) {
-  const gradId = useId().replace(/:/g, "");
-  // Build a smooth SVG area path from amplitude array (top half, mirrored to bottom)
-  const buildAreaPath = (amps: number[], visibleN: number, mirror: boolean, scale: number) => {
-    if (visibleN === 0) return "";
-    const w = 100 / visibleN;
-    const mid = 1; // vertical center in viewBox 0..2
-    let d = `M0,${mid}`;
-    for (let i = 0; i < visibleN; i++) {
-      const a = (amps[i] ?? 0) * scale;
-      const x = (i + 0.5) * w;
-      const y = mirror ? mid + a * 0.65 : mid - a * 0.92;
-      d += ` L${x.toFixed(3)},${y.toFixed(4)}`;
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const rect = container.getBoundingClientRect();
+    const w = Math.round(rect.width);
+    const h = Math.round(rect.height);
+    if (w === 0 || h === 0) return;
+
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const midY = h * 0.48; // center line slightly above true center for visual weight
+    const topH = midY;     // space above center
+
+    // Get the data to draw (real data or seed-based placeholder)
+    let bass: number[], mid: number[], high: number[];
+    if (data && data.bass.length > 0) {
+      const n = data.bass.length;
+      const visibleFrac = 1 / zoom;
+      const halfVisible = visibleFrac / 2;
+      const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
+      const startFrac = center - halfVisible;
+      const endFrac = center + halfVisible;
+      const startIdx = Math.floor(startFrac * n);
+      const endIdx = Math.min(n, Math.ceil(endFrac * n));
+      bass = data.bass.slice(startIdx, endIdx);
+      mid = data.mid.slice(startIdx, endIdx);
+      high = data.high.slice(startIdx, endIdx);
+    } else {
+      // Seed-based placeholder
+      const rand = prng(seed);
+      const numPts = 600;
+      const gen = (base: number, ps: number, as2: number) =>
+        Array.from({ length: numPts }, (_, i) => {
+          const r = rand();
+          return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numPts) * Math.PI * (ps + r * 2)) * as2));
+        });
+      bass = gen(0.3, 1.5, 0.4);
+      mid = gen(0.2, 3.0, 0.3);
+      high = gen(0.1, 5.0, 0.25);
     }
-    d += ` L100,${mid} Z`;
-    return d;
-  };
 
-  // Smooth an amplitude array (3-tap moving average for natural flow)
-  const smooth3 = (arr: number[]) => arr.map((v, i) => {
-    const p = i > 0 ? arr[i - 1] : v;
-    const n = i < arr.length - 1 ? arr[i + 1] : v;
-    return p * 0.2 + v * 0.6 + n * 0.2;
-  });
+    const numBars = bass.length;
+    if (numBars === 0) return;
 
-  if (data && data.bass.length > 0) {
-    const n = data.bass.length;
-    const visibleFrac = 1 / zoom;
-    const halfVisible = visibleFrac / 2;
-    const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
-    const startFrac = center - halfVisible;
-    const endFrac = center + halfVisible;
-    const startIdx = Math.floor(startFrac * n);
-    const endIdx = Math.min(n, Math.ceil(endFrac * n));
-    const visibleN = endIdx - startIdx;
+    // Bar width: tight density for pro look
+    const barW = Math.max(1, (w / numBars) - 0.5);
 
-    // Slice visible portion and smooth for continuity
-    const bassSl = smooth3(data.bass.slice(startIdx, endIdx));
-    const midSl = smooth3(data.mid.slice(startIdx, endIdx));
-    const highSl = smooth3(data.high.slice(startIdx, endIdx));
-    // Combined amplitude for outer envelope
-    const combined = bassSl.map((b, i) => Math.min(1, b + (midSl[i] ?? 0) * 0.7 + (highSl[i] ?? 0) * 0.4));
+    for (let i = 0; i < numBars; i++) {
+      const x = (i / numBars) * w;
+      const b = bass[i] ?? 0;
+      const m = mid[i] ?? 0;
+      const hi = high[i] ?? 0;
+      const total = Math.min(1, b + m * 0.7 + hi * 0.4);
 
-    return (
-      <svg viewBox="0 0 100 2" preserveAspectRatio="none"
-        style={{ width: "100%", height: "100%", display: "block" }} aria-hidden>
-        <defs>
-          <linearGradient id={`${gradId}-bass`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.9"/>
-            <stop offset="50%" stopColor="#2563eb" stopOpacity="0.7"/>
-            <stop offset="100%" stopColor="#1e40af" stopOpacity="0.4"/>
-          </linearGradient>
-          <linearGradient id={`${gradId}-mid`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.85"/>
-            <stop offset="50%" stopColor="#06b6d4" stopOpacity="0.6"/>
-            <stop offset="100%" stopColor="#0891b2" stopOpacity="0.3"/>
-          </linearGradient>
-          <linearGradient id={`${gradId}-high`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#e0e7ff" stopOpacity="0.9"/>
-            <stop offset="50%" stopColor="#a5b4fc" stopOpacity="0.65"/>
-            <stop offset="100%" stopColor="#818cf8" stopOpacity="0.35"/>
-          </linearGradient>
-          <linearGradient id={`${gradId}-bass-m`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#2563eb" stopOpacity="0.3"/>
-            <stop offset="100%" stopColor="#1e40af" stopOpacity="0.08"/>
-          </linearGradient>
-          <linearGradient id={`${gradId}-mid-m`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#06b6d4" stopOpacity="0.25"/>
-            <stop offset="100%" stopColor="#0891b2" stopOpacity="0.06"/>
-          </linearGradient>
-          <linearGradient id={`${gradId}-high-m`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#a5b4fc" stopOpacity="0.3"/>
-            <stop offset="100%" stopColor="#818cf8" stopOpacity="0.06"/>
-          </linearGradient>
-        </defs>
-        {/* Top half — layered: bass (back) → mids → highs (front) */}
-        <path d={buildAreaPath(combined, visibleN, false, 1)} fill={`url(#${gradId}-bass)`} />
-        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, false, 0.85)} fill={`url(#${gradId}-mid)`} />
-        <path d={buildAreaPath(highSl, visibleN, false, 0.6)} fill={`url(#${gradId}-high)`} />
-        {/* Bottom mirror — dimmer, shorter */}
-        <path d={buildAreaPath(combined, visibleN, true, 0.8)} fill={`url(#${gradId}-bass-m)`} />
-        <path d={buildAreaPath(midSl.map((m, i) => m + (highSl[i] ?? 0) * 0.5), visibleN, true, 0.65)} fill={`url(#${gradId}-mid-m)`} />
-        <path d={buildAreaPath(highSl, visibleN, true, 0.45)} fill={`url(#${gradId}-high-m)`} />
-        {/* Center line — subtle horizontal axis */}
-        <line x1="0" y1="1" x2="100" y2="1" stroke="rgba(255,255,255,0.06)" strokeWidth="0.008" />
-      </svg>
-    );
-  }
+      // Top half — stacked bands: bass (bottom), mid (middle), high (top)
+      const bassH = b * topH * 0.92;
+      const midH = m * topH * 0.7;
+      const highH = hi * topH * 0.5;
+      const totalH = Math.min(topH * 0.95, bassH + midH * 0.5 + highH * 0.3);
 
-  // Seed-based fallback waveform (smooth continuous)
-  const numPts = 600;
-  const rand = prng(seed);
-  const gen = (base: number, ps: number, as2: number) =>
-    Array.from({ length: numPts }, (_, i) => {
-      const r = rand();
-      return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numPts) * Math.PI * (ps + r * 2)) * as2));
+      // Draw top bar — color blended from frequency content
+      // Bass-heavy = blue, mid-heavy = cyan/green, high-heavy = white/purple
+      const bassRatio = b / (b + m + hi + 0.001);
+      const midRatio = m / (b + m + hi + 0.001);
+      const highRatio = hi / (b + m + hi + 0.001);
+
+      const r = Math.round(60 + highRatio * 160 + midRatio * 30);
+      const g = Math.round(80 + midRatio * 140 + highRatio * 60);
+      const bCh = Math.round(180 + bassRatio * 70 - highRatio * 40);
+      const alpha = 0.55 + total * 0.4;
+
+      // Top bar
+      ctx.fillStyle = `rgba(${r},${g},${bCh},${alpha.toFixed(2)})`;
+      ctx.fillRect(x, midY - totalH, barW, totalH);
+
+      // Bright highlight line at the top of each bar for definition
+      if (totalH > 2) {
+        ctx.fillStyle = `rgba(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, bCh + 40)},${(alpha * 0.6).toFixed(2)})`;
+        ctx.fillRect(x, midY - totalH, barW, Math.min(1.5, totalH * 0.15));
+      }
+
+      // Bottom mirror — shorter, dimmer
+      const mirrorH = totalH * 0.45;
+      ctx.fillStyle = `rgba(${r},${g},${bCh},${(alpha * 0.25).toFixed(2)})`;
+      ctx.fillRect(x, midY + 1, barW, mirrorH);
+    }
+
+    // Center line
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    ctx.fillRect(0, midY, w, 1);
+
+  }, [data, zoom, zoomCenter, seed]);
+
+  // Re-render on resize
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const ro = new ResizeObserver(() => {
+      // Trigger re-render by updating a dummy state — the main effect handles drawing
+      const canvas = canvasRef.current;
+      if (canvas) canvas.width = canvas.width; // force invalidation
     });
-  const bass = smooth3(gen(0.3, 1.5, 0.4));
-  const mid = smooth3(gen(0.2, 3.0, 0.3));
-  const high = smooth3(gen(0.1, 5.0, 0.25));
-  const combined = bass.map((b, i) => Math.min(1, b + mid[i] * 0.7 + high[i] * 0.4));
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, []);
 
   return (
-    <svg viewBox="0 0 100 2" preserveAspectRatio="none"
-      style={{ width: "100%", height: "100%", display: "block" }} aria-hidden>
-      <defs>
-        <linearGradient id="wf-fb" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#6366f1" stopOpacity="0.7"/>
-          <stop offset="100%" stopColor="#4f46e5" stopOpacity="0.25"/>
-        </linearGradient>
-        <linearGradient id="wf-fb-m" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="#4f46e5" stopOpacity="0.2"/>
-          <stop offset="100%" stopColor="#4338ca" stopOpacity="0.05"/>
-        </linearGradient>
-      </defs>
-      <path d={buildAreaPath(combined, numPts, false, 1)} fill="url(#wf-fb)" />
-      <path d={buildAreaPath(combined, numPts, true, 0.7)} fill="url(#wf-fb-m)" />
-      <line x1="0" y1="1" x2="100" y2="1" stroke="rgba(255,255,255,0.04)" strokeWidth="0.008" />
-    </svg>
+    <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>
+      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, display: "block" }} />
+    </div>
   );
 }
 

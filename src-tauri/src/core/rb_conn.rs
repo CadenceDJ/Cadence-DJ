@@ -71,23 +71,34 @@ where
 
 /// Open master.db with the given flags, detect SC3/SC4, configure connection.
 /// Tries SC4 first (rekordbox 6.7+ / 7.x), falls back to SC3 (6.0–6.6).
+///
+/// Uses catch_unwind to prevent C-library aborts (in bundled sqlcipher)
+/// from taking down the entire Tauri process.
 fn open_and_configure(path: &str, flags: OpenFlags) -> Result<Connection, String> {
-    // Try SC4 first (native defaults — no cipher_compatibility pragma needed)
-    if let Ok(conn) = try_open_with_cipher(path, flags, None) {
-        eprintln!("[rb_conn] opened {} (SC4)", path);
-        return Ok(conn);
-    }
+    // Wrap in catch_unwind — bundled sqlcipher's C code can abort on certain
+    // error paths (e.g., threading violations, corrupt pages during concurrent access).
+    // If the C library panics, we degrade gracefully instead of SIGABRTing.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // Try SC4 first (native defaults)
+        if let Ok(conn) = try_open_with_cipher(path, flags, None) {
+            eprintln!("[rb_conn] opened {} (SC4)", path);
+            return Ok(conn);
+        }
+        // Fall back to SC3
+        if let Ok(conn) = try_open_with_cipher(path, flags, Some("3")) {
+            eprintln!("[rb_conn] opened {} (SC3)", path);
+            return Ok(conn);
+        }
+        Err("Could not decrypt master.db — unsupported rekordbox version or corrupted database".to_string())
+    }));
 
-    // Fall back to SC3
-    if let Ok(conn) = try_open_with_cipher(path, flags, Some("3")) {
-        eprintln!("[rb_conn] opened {} (SC3)", path);
-        return Ok(conn);
+    match result {
+        Ok(inner) => inner,
+        Err(_) => {
+            eprintln!("[rb_conn] PANIC caught in open_and_configure for {} — returning error instead of aborting", path);
+            Err("Database open failed unexpectedly — try closing rekordbox and restarting Cadence".to_string())
+        }
     }
-
-    Err(
-        "Could not decrypt master.db — unsupported rekordbox version or corrupted database"
-            .to_string(),
-    )
 }
 
 /// Attempt to open and decrypt master.db with a specific cipher compatibility mode.

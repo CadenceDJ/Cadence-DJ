@@ -4241,21 +4241,20 @@ fn relocate_track(old_path: String, new_path: String) -> Result<serde_json::Valu
 /// Check if sqlcipher is available for rekordbox DB access.
 /// Bundled sqlcipher is always available — no external CLI needed.
 /// Preserves `available` and `rekordboxFound` keys for frontend compatibility.
+///
+/// NOTE: This no longer attempts to open master.db for verification.
+/// The preload path (detect_libraries / list_library_tracks) already validates
+/// the DB connection. Opening it again here caused SIGABRT when the diagnostic
+/// call raced with the preload's cached connection lifecycle.
 #[tauri::command]
 fn check_sqlcipher_status() -> serde_json::Value {
     let home = std::env::var("HOME").unwrap_or_default();
     let master_path = format!("{}/master.db", rb_dir(&home));
     let rb_found = std::path::Path::new(&master_path).exists();
-    let can_open = if rb_found {
-        open_rb_master_db_readonly(&master_path).is_ok()
-    } else {
-        false
-    };
     serde_json::json!({
         "available": true,
         "bundled": true,
         "rekordboxFound": rb_found,
-        "canOpen": can_open,
     })
 }
 

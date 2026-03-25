@@ -1412,18 +1412,100 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     setDeck(null);
   }, []);
 
-  // Keyboard shortcuts: Cmd+A select all, Space play/pause
+  // Keyboard shortcuts: arrows, Cmd+A, Space, Enter, Home/End, Page
   const filteredRef = useRef(filtered);
   filteredRef.current = filtered;
   const togglePlayRef = useRef(togglePlay);
   togglePlayRef.current = togglePlay;
+  const selectedIdxRef = useRef(selectedIdx);
+  selectedIdxRef.current = selectedIdx;
+  const loadTrackRef = useRef(loadTrackIntoDeck);
+  loadTrackRef.current = loadTrackIntoDeck;
+
+  // Scroll a track index into view within the virtual list
+  const scrollToIdx = useCallback((idx: number) => {
+    const el = listRef.current;
+    if (!el) return;
+    const top = idx * rowH;
+    const bottom = top + rowH;
+    if (top < el.scrollTop) {
+      el.scrollTop = top;
+    } else if (bottom > el.scrollTop + el.clientHeight) {
+      el.scrollTop = bottom - el.clientHeight;
+    }
+  }, [rowH]);
+
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Only handle keyboard shortcuts when a library view is active
       if (!activeView.startsWith("library")) return;
       const meta = e.metaKey || e.ctrlKey;
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+      const len = filteredRef.current.length;
+      if (len === 0) return;
+      const cur = selectedIdxRef.current ?? -1;
+      const pageSize = Math.max(1, Math.floor((listRef.current?.clientHeight ?? 400) / rowH) - 1);
+
+      // Arrow navigation
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        const next = Math.min(cur + 1, len - 1);
+        if (e.shiftKey && cur >= 0) {
+          setSelectedIdxs(prev => { const n = new Set(prev); n.add(next); return n; });
+        } else {
+          setSelectedIdxs(new Set([next]));
+        }
+        setSelectedIdx(next);
+        scrollToIdx(next);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        const next = Math.max(cur <= 0 ? 0 : cur - 1, 0);
+        if (e.shiftKey && cur >= 0) {
+          setSelectedIdxs(prev => { const n = new Set(prev); n.add(next); return n; });
+        } else {
+          setSelectedIdxs(new Set([next]));
+        }
+        setSelectedIdx(next);
+        scrollToIdx(next);
+        return;
+      }
+      if (e.key === "Home") {
+        e.preventDefault();
+        setSelectedIdx(0); setSelectedIdxs(new Set([0]));
+        scrollToIdx(0);
+        return;
+      }
+      if (e.key === "End") {
+        e.preventDefault();
+        const last = len - 1;
+        setSelectedIdx(last); setSelectedIdxs(new Set([last]));
+        scrollToIdx(last);
+        return;
+      }
+      if (e.key === "PageDown") {
+        e.preventDefault();
+        const next = Math.min(cur + pageSize, len - 1);
+        setSelectedIdx(next); setSelectedIdxs(new Set([next]));
+        scrollToIdx(next);
+        return;
+      }
+      if (e.key === "PageUp") {
+        e.preventDefault();
+        const next = Math.max(cur - pageSize, 0);
+        setSelectedIdx(next); setSelectedIdxs(new Set([next]));
+        scrollToIdx(next);
+        return;
+      }
+      // Enter: load selected track into deck
+      if (e.key === "Enter" && !meta && cur >= 0 && cur < len) {
+        e.preventDefault();
+        loadTrackRef.current(filteredRef.current[cur]);
+        return;
+      }
+      // Cmd+A: select all
       if (meta && e.key === "a") {
         e.preventDefault();
         const all = new Set(filteredRef.current.map((_, i) => i));
@@ -1431,6 +1513,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         setSelectedIdxs(all);
         return;
       }
+      // Space: play/pause
       if (e.key === " " && !meta) {
         e.preventDefault();
         togglePlayRef.current();
@@ -1438,7 +1521,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [activeView]);
+  }, [activeView, rowH, scrollToIdx]);
 
   // Deck resize — drag the bar between deck and column headers
   const handleDeckResizeStart = useCallback((e: React.MouseEvent) => {

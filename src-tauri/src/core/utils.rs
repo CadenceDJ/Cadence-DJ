@@ -538,4 +538,30 @@ mod tests {
         assert_eq!(clean_track_title("Perfect Title"), "Perfect Title");
         assert_eq!(clean_track_title("Blue Monday (Re-Drum)"), "Blue Monday (Re-Drum)");
     }
+
+    #[test]
+    fn test_spec_examples() {
+        // All examples from METADATA-RECOVERY-SPEC.md §2.1
+        assert_eq!(clean_track_title("A1 Blue Monday (Re-Drum)"), "Blue Monday (Re-Drum)");
+        assert_eq!(clean_track_title("01_midnight_city_extended"), "Midnight City Extended");
+        assert_eq!(clean_track_title("04 - Opus (Club Mix)"), "Opus (Club Mix)");
+        assert_eq!(clean_track_title("STROBE (INTRO EDIT)"), "Strobe (Intro Edit)");
+    }
+
+    #[test]
+    fn test_protected_markers_survive() {
+        // Version markers must survive cleaning
+        let markers = vec![
+            "remix", "edit", "bootleg", "VIP", "instrumental",
+            "acapella", "extended mix", "club mix", "radio edit",
+            "re-drum", "redrum", "flip", "dub", "mashup", "rework",
+        ];
+        for marker in markers {
+            let input = format!("03 - Some Track ({})", marker);
+            let cleaned = clean_track_title(&input);
+            let lower = cleaned.to_lowercase();
+            assert!(lower.contains(&marker.to_lowercase()),
+                "Marker '{}' was stripped from '{}' → '{}'", marker, input, cleaned);
+        }
+    }
 }

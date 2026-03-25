@@ -2827,7 +2827,13 @@ async fn batch_enrich_tracks(
         let artist_weak = track.artist.trim().is_empty();
         let needs_fingerprint = title_weak || artist_weak;
 
-        let mut search_title = track.title.clone();
+        // Clean title before search — strip numbering junk, normalize case
+        let cleaned_title = core::utils::clean_track_title(&track.title);
+        let mut search_title = if cleaned_title.is_empty() {
+            track.title.clone() // Cleaning emptied it — keep original for fingerprint path
+        } else {
+            cleaned_title
+        };
         let mut search_artist = track.artist.clone();
         let mut acoustid_is_derivative = false;
         let mut acoustid_derivative_reason = String::new();

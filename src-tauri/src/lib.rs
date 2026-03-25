@@ -3018,17 +3018,19 @@ fn try_load_waveform_from_anlz_file(path: &str, track_label: &str) -> Option<Wav
         // fresh FFT analysis produces a dramatically better 3-band waveform.
         // Data: 99.4% of tracks with EXT files have PWV5. The 0.6% with only
         // DAT files get better results from FFT than from PWAV's 400 data points.
+        // Only accept PWV5 — the high-res color waveform (2 bytes/entry: height + color).
+        //
+        // PWV4 is NOT the same format: it uses 6 bytes/entry (1200 entries = 7200 bytes)
+        // with a different RGB encoding. Parsing it as PWV5 (2 bytes/entry) produces
+        // a jittery, noisy waveform with wrong values. Since every EXT file that has
+        // PWV4 also has PWV5, PWV4 is never needed as a waveform source.
+        //
+        // PWV3/PWAV are monochrome and too low-res — FFT is visually superior.
         let priority_and_wf = match tag {
             b"PWV5" if hdr_len <= total_len => {
                 let wv_data = &data[offset + hdr_len..offset + total_len];
                 parse_pwv5_to_waveform(wv_data).map(|wf| (4u8, wf))
             }
-            b"PWV4" if hdr_len <= total_len => {
-                let wv_data = &data[offset + hdr_len..offset + total_len];
-                parse_pwv5_to_waveform(wv_data).map(|wf| (3u8, wf))
-            }
-            // PWV3/PWAV intentionally skipped — too low quality for Cadence's
-            // 3-band waveform renderer. FFT fallback is visually superior.
             _ => None,
         };
 
@@ -3041,14 +3043,8 @@ fn try_load_waveform_from_anlz_file(path: &str, track_label: &str) -> Option<Wav
         offset += total_len;
     }
 
-    if let Some((prio, wf)) = best_wf {
-        let source = match prio {
-            4 => "PWV5",
-            3 => "PWV4",
-            2 => "PWV3",
-            1 => "PWAV",
-            _ => "unknown",
-        };
+    if let Some((_prio, wf)) = best_wf {
+        let source = "PWV5"; // only PWV5 is accepted now
         eprintln!(
             "[anlz-wf] reused {} waveform ({} points, {:.1}s) for: {}",
             source,

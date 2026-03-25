@@ -446,6 +446,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   const [batchRemoving, setBatchRemoving] = useState(false);
   const [batchRelocating, setBatchRelocating] = useState(false);
+  const [relocatePreview, setRelocatePreview] = useState<{ relocations: [string, string][]; commonPrefix: string; newFolder: string; shortPrefix: boolean } | null>(null);
 
   const handleBatchRemove = useCallback(async (target: "rekordbox" | "serato" | "both") => {
     if (selectedPaths.size === 0) return;
@@ -493,15 +494,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     }
   }, [selectedPaths, activeView, toast]);
 
+  // Step 1: pick folder + compute preview
   const handleBatchRelocate = useCallback(async () => {
     if (selectedPaths.size === 0) return;
-    setBatchRelocating(true);
     try {
-      // Pick a new folder
       const newFolder = await invoke<string | null>("pick_directory");
-      if (!newFolder) { setBatchRelocating(false); return; }
+      if (!newFolder) return;
 
-      // Detect common prefix from selected missing-file paths
       const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
       const oldPaths = selectedTracks.map(t => t.filePath);
 
@@ -516,37 +515,48 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           } else break;
         }
       }
-      // Ensure commonPrefix is a directory (remove trailing partial match)
       if (commonPrefix && !commonPrefix.endsWith("/")) {
         commonPrefix = commonPrefix.substring(0, commonPrefix.lastIndexOf("/") + 1);
       }
 
-      // Build relocations: old_path → newFolder + relative_path
       const relocations: [string, string][] = oldPaths.map(old => {
         const relative = commonPrefix ? old.substring(commonPrefix.length) : old.split("/").pop() || old;
         const newPath = `${newFolder.replace(/\/$/, "")}/${relative}`;
         return [old, newPath];
       });
 
+      const prefixSegments = commonPrefix.split("/").filter(Boolean).length;
+      setRelocatePreview({ relocations, commonPrefix, newFolder, shortPrefix: prefixSegments < 3 });
+    } catch (e) {
+      toast.error("Failed to prepare relocate", e instanceof Error ? e.message : String(e));
+    }
+  }, [selectedPaths, tracks, toast]);
+
+  // Step 2: execute after user confirms preview
+  const executeRelocate = useCallback(async () => {
+    if (!relocatePreview) return;
+    setBatchRelocating(true);
+    try {
       const result = await invoke<{ rbUpdated: number; srUpdated: number; errors: string[] }>(
-        "batch_relocate_tracks", { relocations }
+        "batch_relocate_tracks", { relocations: relocatePreview.relocations }
       );
 
-      // Remove successfully relocated tracks from UI
-      const relocated = new Set(oldPaths);
+      const relocated = new Set(relocatePreview.relocations.map(([old]) => old));
       setTracks(prev => prev.filter(t => !relocated.has(t.filePath)));
       setSelectedPaths(new Set());
 
       if (result.errors.length > 0) {
         toast.info(`Relocated with ${result.errors.length} warning${result.errors.length !== 1 ? "s" : ""}`, result.errors[0]);
       } else {
-        toast.success(`Relocated ${relocations.length} track${relocations.length !== 1 ? "s" : ""}`);
+        toast.success(`Relocated ${relocatePreview.relocations.length} track${relocatePreview.relocations.length !== 1 ? "s" : ""}`);
       }
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
     } catch (e) {
       toast.error("Batch relocate failed", e instanceof Error ? e.message : String(e));
     }
     setBatchRelocating(false);
-  }, [selectedPaths, tracks, toast]);
+    setRelocatePreview(null);
+  }, [relocatePreview, activeView, toast]);
 
   // Sync Conflicts detailed data (both rb and sr values) — declared here so batch handler can reference it
   interface SyncConflictDetail {
@@ -1198,6 +1208,48 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           onFlagTrack={handleFlagTrack}
           onRemoveTrack={canRemove ? (t) => handleRemoveTrack(t) : undefined}
         />
+      )}
+
+      {/* ── Batch relocate preview ── */}
+      {relocatePreview && (
+        <div className="hp-relocate-overlay" onClick={() => setRelocatePreview(null)}>
+          <div className="hp-relocate-preview" onClick={e => e.stopPropagation()}>
+            <div className="hp-relocate-preview-title">
+              Relocate {relocatePreview.relocations.length} track{relocatePreview.relocations.length !== 1 ? "s" : ""}
+            </div>
+            <div className="hp-relocate-preview-meta">
+              <span>To: <strong>{relocatePreview.newFolder}</strong></span>
+              {relocatePreview.commonPrefix && (
+                <span>Common prefix: <code>{relocatePreview.commonPrefix}</code></span>
+              )}
+            </div>
+            {relocatePreview.shortPrefix && (
+              <div className="hp-relocate-preview-warn">
+                ⚠ Short common prefix — paths come from scattered locations. Verify the mapping below is correct.
+              </div>
+            )}
+            <div className="hp-relocate-preview-list">
+              {relocatePreview.relocations.slice(0, 50).map(([old, newP], i) => (
+                <div key={i} className="hp-relocate-preview-row">
+                  <span className="hp-relocate-old" title={old}>{old.split("/").slice(-2).join("/")}</span>
+                  <span className="hp-relocate-arrow">→</span>
+                  <span className="hp-relocate-new" title={newP}>{newP.split("/").slice(-2).join("/")}</span>
+                </div>
+              ))}
+              {relocatePreview.relocations.length > 50 && (
+                <div className="hp-relocate-preview-more">…and {relocatePreview.relocations.length - 50} more</div>
+              )}
+            </div>
+            <div className="hp-relocate-preview-actions">
+              <button className="hp-drill-btn hp-drill-btn-primary" onClick={executeRelocate} disabled={batchRelocating}>
+                {batchRelocating ? "Relocating…" : "Confirm Relocate"}
+              </button>
+              <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setRelocatePreview(null)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Per-library remove menu */}

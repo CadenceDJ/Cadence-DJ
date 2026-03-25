@@ -2429,6 +2429,61 @@
   text-decoration: underline;
 }
 
+/* ── Batch relocate preview ── */
+.hp-relocate-overlay {
+  position: fixed; inset: 0; z-index: 9998;
+  background: rgba(0,0,0,0.5);
+  display: flex; align-items: center; justify-content: center;
+}
+.hp-relocate-preview {
+  background: rgba(20,20,30,0.97);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px;
+  padding: 20px 24px;
+  width: 520px; max-width: 90vw;
+  max-height: 70vh; display: flex; flex-direction: column;
+}
+.hp-relocate-preview-title {
+  font-size: 15px; font-weight: 700; margin-bottom: 8px;
+}
+.hp-relocate-preview-meta {
+  font-size: 11px; color: var(--text-3); display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px;
+}
+.hp-relocate-preview-meta code {
+  font-size: 10px; opacity: 0.7;
+}
+.hp-relocate-preview-warn {
+  font-size: 11px; color: #E8A93E;
+  background: rgba(232,169,62,0.08);
+  border: 1px solid rgba(232,169,62,0.2);
+  border-radius: 4px; padding: 6px 10px; margin-bottom: 8px;
+}
+.hp-relocate-preview-list {
+  flex: 1; overflow-y: auto; max-height: 300px;
+  display: flex; flex-direction: column; gap: 2px;
+  margin-bottom: 12px;
+}
+.hp-relocate-preview-row {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 10px; padding: 3px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.03);
+}
+.hp-relocate-old { color: var(--text-3); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-relocate-arrow { color: var(--text-4); flex-shrink: 0; }
+.hp-relocate-new { color: var(--text-1); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hp-relocate-preview-more { font-size: 10px; color: var(--text-4); padding: 4px 0; }
+.hp-relocate-preview-actions {
+  display: flex; gap: 8px; justify-content: flex-end;
+}
+[data-theme="light"] .hp-relocate-preview {
+  background: rgba(255,255,255,0.97);
+  border-color: rgba(0,0,0,0.1);
+}
+[data-theme="light"] .hp-relocate-overlay {
+  background: rgba(0,0,0,0.3);
+}
+
 /* Fields table */
 .hp-enrich-card-fields {
   display: flex;

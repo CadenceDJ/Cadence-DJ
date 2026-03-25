@@ -322,10 +322,9 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    // Layout: 65% top (main waveform), 35% bottom (mirror)
-    const midY = Math.round(h * 0.62);
-    const topH = midY - 2;        // usable space above center (leave 2px margin)
-    const botH = h - midY - 2;    // usable space below center
+    // Layout: symmetrical — waveform grows from center, mirror below
+    const midY = Math.round(h * 0.5);
+    const topH = midY - 1;        // usable space above center
 
     // Get the data to draw (real data or seed-based placeholder)
     let bass: number[], mid: number[], high: number[];
@@ -358,9 +357,10 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     const numBars = bass.length;
     if (numBars === 0) return;
 
-    // Bar geometry
+    // rekordbox-style: pixel-dense, one blended color per bar, symmetrical mirror
+    // Each bar is 1px wide at full density, with 0.5px gap for definition
     const step = w / numBars;
-    const barW = Math.max(1, step - (step > 3 ? 1 : 0.5));
+    const barW = Math.max(1, step * 0.85); // 85% fill, 15% gap — tight but defined
 
     for (let i = 0; i < numBars; i++) {
       const x = i * step;
@@ -368,51 +368,36 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       const m = mid[i] ?? 0;
       const hi = high[i] ?? 0;
 
-      // Combined amplitude drives the total bar height — clamped to available space
-      const total = Math.min(1, b + m * 0.6 + hi * 0.35);
-      const barH = total * topH;
+      // Amplitude — combined energy determines bar height
+      const amp = Math.min(1, b + m * 0.65 + hi * 0.35);
+      const barH = amp * topH * 0.95;
+      if (barH < 0.5) continue;
 
-      // Split the bar into 3 colored segments proportional to band energy
+      // Color blend — rekordbox style: frequency determines hue
+      // Bass-dominant = deep blue, mid-dominant = cyan/green, high-dominant = white/lavender
       const sum = b + m + hi + 0.001;
-      const bassF = b / sum;
-      const midF = m / sum;
-      const highF = hi / sum;
+      const bF = b / sum;   // bass fraction
+      const mF = m / sum;   // mid fraction
+      const hF = hi / sum;  // high fraction
 
-      const bH = barH * bassF;
-      const mH = barH * midF;
-      const hH = barH * highF;
+      // RGB blend: bass→blue(30,80,220) mid→cyan(0,210,210) high→lavender(200,190,255)
+      const r = Math.round(30 * bF + 0 * mF + 200 * hF);
+      const g = Math.round(80 * bF + 210 * mF + 190 * hF);
+      const bl = Math.round(220 * bF + 210 * mF + 255 * hF);
 
-      // Draw from center upward: bass (bottom/center), mid, high (top)
-      let y = midY;
+      // Top bar — grows upward from center
+      ctx.fillStyle = `rgb(${r},${g},${bl})`;
+      ctx.fillRect(x, midY - barH, barW, barH);
 
-      // Bass — blue
-      if (bH > 0.3) {
-        ctx.fillStyle = `rgba(37,99,235,${(0.75 + b * 0.25).toFixed(2)})`;
-        ctx.fillRect(x, y - bH, barW, bH);
-        y -= bH;
-      }
-      // Mid — cyan
-      if (mH > 0.3) {
-        ctx.fillStyle = `rgba(6,182,212,${(0.7 + m * 0.25).toFixed(2)})`;
-        ctx.fillRect(x, y - mH, barW, mH);
-        y -= mH;
-      }
-      // High — light indigo
-      if (hH > 0.3) {
-        ctx.fillStyle = `rgba(165,180,252,${(0.65 + hi * 0.3).toFixed(2)})`;
-        ctx.fillRect(x, y - hH, barW, hH);
-      }
-
-      // Mirror — single color, proportional to total
-      const mirrorH = total * botH * 0.85;
-      if (mirrorH > 0.3) {
-        ctx.fillStyle = `rgba(37,99,235,${(0.12 + total * 0.12).toFixed(2)})`;
-        ctx.fillRect(x, midY + 1, barW, mirrorH);
-      }
+      // Bottom mirror — same shape, dimmer
+      const mirrorH = barH * 0.75;
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(x, midY + 1, barW, mirrorH);
+      ctx.globalAlpha = 1;
     }
 
-    // Center line
-    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    // Center line — very subtle
+    ctx.fillStyle = "rgba(255,255,255,0.04)";
     ctx.fillRect(0, midY, w, 1);
 
   }, [data, zoom, zoomCenter, seed, canvasSize]);

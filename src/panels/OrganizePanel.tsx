@@ -49,7 +49,6 @@ interface OrgResult {
   rekordbox_updated: number;
   serato_updated:    number;
   backup_path?:      string;
-  xml_export_path?:  string;
 }
 interface Props {
   onUnknownArtistsFlagged: (count: number) => void;

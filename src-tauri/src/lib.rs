@@ -6792,7 +6792,6 @@ struct ConsolidationResult {
     rekordbox_updated: usize,
     serato_updated: usize,
     backup_path: Option<String>,
-    xml_export_path: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -6991,7 +6990,6 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         rekordbox_updated: 0,
         serato_updated: 0,
         backup_path: None,
-        xml_export_path: None,
     };
 
     // 1. Get the cached preview (already computed by consolidation_preview)

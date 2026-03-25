@@ -3,6 +3,7 @@ import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
@@ -456,7 +457,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [enrichIndex, setEnrichIndex] = useState(0);
   const [enrichTotal, setEnrichTotal] = useState(0);
   const [enrichCurrentTrack, setEnrichCurrentTrack] = useState<string>("");
+  const [enrichStatus, setEnrichStatus] = useState<string>("");
   const enrichCancelRef = useRef(false);
+  const enrichUnlistenRef = useRef<(() => void) | null>(null);
 
   const FIELD_LABELS: Record<string, string> = {
     title: "Title", artist: "Artist", album: "Album", genre: "Genre",
@@ -493,23 +496,42 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       }));
 
       setEnrichCurrentTrack(`Batch enriching ${selectedTracks.length} tracks…`);
+      setEnrichStatus("");
 
-      const { results: batchResults, error: batchError } = await batchEnrichTracks(batchInputs);
+      // Subscribe to per-track progress events from backend
+      const unlisten = await listen<{ current: number; total: number; track_title: string; status: string }>(
+        "batch-enrich-progress",
+        (event) => {
+          setEnrichIndex(event.payload.current);
+          setEnrichTotal(event.payload.total);
+          setEnrichCurrentTrack(event.payload.track_title);
+          setEnrichStatus(event.payload.status);
+        },
+      );
+      enrichUnlistenRef.current = unlisten;
 
-      if (!batchError && batchResults.length === selectedTracks.length) {
-        // Backend batch succeeded — map results to UI shape
-        const results: EnrichTrackResult[] = selectedTracks.map((t, i) => {
-          const { analysis, error } = batchResults[i];
-          const fieldFlags: Record<string, boolean> = {};
-          if (analysis) {
-            analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
-          }
-          return { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
-        });
-        setEnrichIndex(selectedTracks.length);
-        setEnrichResults(results);
-        setEnrichPhase("reviewing");
-        return;
+      try {
+        const { results: batchResults, error: batchError } = await batchEnrichTracks(batchInputs);
+
+        if (!batchError && batchResults.length === selectedTracks.length) {
+          // Backend batch succeeded — map results to UI shape
+          const results: EnrichTrackResult[] = selectedTracks.map((t, i) => {
+            const { analysis, error } = batchResults[i];
+            const fieldFlags: Record<string, boolean> = {};
+            if (analysis) {
+              analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
+            }
+            return { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
+          });
+          setEnrichIndex(selectedTracks.length);
+          setEnrichStatus("");
+          setEnrichResults(results);
+          setEnrichPhase("reviewing");
+          return;
+        }
+      } finally {
+        unlisten();
+        enrichUnlistenRef.current = null;
       }
 
       // Fallback: per-track API enrichment (Tier 1 text search via website API)
@@ -619,10 +641,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   const handleEnrichDismiss = useCallback(() => {
     enrichCancelRef.current = true;
+    if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
     setEnrichPhase("idle");
     setEnrichResults([]);
     setEnrichIndex(0);
     setEnrichTotal(0);
+    setEnrichStatus("");
   }, []);
 
   const enrichSummary = useMemo(() => {
@@ -1312,10 +1336,17 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           {enrichPhase === "enriching" && (
             <div className="hp-enrich-progress">
               <div className="hp-enrich-progress-bar">
-                <div className="hp-enrich-progress-fill" style={{ width: `${(enrichIndex / enrichTotal) * 100}%` }} />
+                <div className="hp-enrich-progress-fill" style={{ width: `${enrichTotal > 0 ? (enrichIndex / enrichTotal) * 100 : 0}%` }} />
               </div>
               <div className="hp-enrich-progress-text">
-                Analyzing {enrichIndex} of {enrichTotal}… <span className="hp-enrich-progress-track">{enrichCurrentTrack}</span>
+                {enrichStatus === "analyzing" ? "Analyzing" : enrichStatus === "matched" ? "Matched" : enrichStatus === "no_match" ? "No match" : enrichStatus === "error" ? "Error" : "Processing"}{" "}
+                {enrichIndex} of {enrichTotal}
+                <span className="hp-enrich-progress-track">{enrichCurrentTrack}</span>
+                {enrichStatus && enrichStatus !== "analyzing" && (
+                  <span className={`hp-enrich-progress-status hp-enrich-status-${enrichStatus}`}>
+                    {enrichStatus === "matched" ? "✓" : enrichStatus === "no_match" ? "—" : enrichStatus === "error" ? "✗" : ""}
+                  </span>
+                )}
               </div>
               <button className="hp-drill-btn hp-drill-btn-secondary hp-enrich-cancel-btn" onClick={handleEnrichDismiss}>
                 Cancel

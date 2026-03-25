@@ -3934,8 +3934,18 @@ fn beatport_results_to_match(results: &serde_json::Value, title: &str, artist: &
 /// lookup first. If a match is found, uses the matched title+artist as the search
 /// query for provider searches. Derivative detection applies — remixes/edits get
 /// confidence-capped and the original identity is preserved.
+/// Progress event emitted per-track during batch enrichment.
+#[derive(serde::Serialize, Clone)]
+struct BatchEnrichProgress {
+    current: usize,
+    total: usize,
+    track_title: String,
+    status: String, // "analyzing" | "matched" | "no_match" | "error"
+}
+
 #[tauri::command]
 async fn batch_enrich_tracks(
+    app: tauri::AppHandle,
     tracks: Vec<BatchTrackInput>,
     providers: Vec<String>,
     fields: Vec<String>,
@@ -3952,6 +3962,23 @@ async fn batch_enrich_tracks(
 
     for (idx, track) in tracks.iter().enumerate() {
         let mut matches: Vec<ProviderMatch> = Vec::new();
+
+        // Emit "analyzing" progress event
+        let display_title = if track.title.trim().is_empty() {
+            std::path::Path::new(&track.file_path)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("Unknown")
+                .to_string()
+        } else {
+            track.title.clone()
+        };
+        let _ = app.emit("batch-enrich-progress", BatchEnrichProgress {
+            current: idx + 1,
+            total,
+            track_title: display_title.clone(),
+            status: "analyzing".into(),
+        });
 
         // Determine effective title+artist for provider searches.
         // If the track has weak/empty title or artist, try AcoustID first.
@@ -4070,6 +4097,11 @@ async fn batch_enrich_tracks(
             &track.file_path, &track.existing, &matches, &fields, &fill_mode,
         );
 
+        // Determine status for progress event
+        let status = if best_score >= 0.7 { "matched" }
+            else if best_score > 0.0 { "no_match" }
+            else { "no_match" };
+
         results.push(BatchTrackResult {
             file_path: track.file_path.clone(),
             title: track.title.clone(),
@@ -4077,6 +4109,14 @@ async fn batch_enrich_tracks(
             suggestions,
             provider_matches: matches,
             best_score,
+        });
+
+        // Emit completion progress event for this track
+        let _ = app.emit("batch-enrich-progress", BatchEnrichProgress {
+            current: idx + 1,
+            total,
+            track_title: display_title,
+            status: status.into(),
         });
     }
 

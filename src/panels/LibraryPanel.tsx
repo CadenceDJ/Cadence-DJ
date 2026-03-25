@@ -1,6 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo, useId, startTransition, Fragment } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
@@ -1366,15 +1365,30 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       audio.addEventListener("error", () => {
         const code = audio.error?.code;
         const msg = audio.error?.message || "unknown error";
-        if (import.meta.env.DEV) console.error(`[deck] audio load error (code ${code}): ${msg}`, filePath);
+        console.error(`[deck] audio load error (code ${code}): ${msg}`, filePath);
         if (deckRequestRef.current === reqId) {
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         }
       });
-      // Stream audio directly via Tauri asset protocol — no base64 roundtrip
-      audio.src = convertFileSrc(filePath);
-      if (import.meta.env.DEV) console.log("[deck] asset URL set, loading audio");
-      audio.load();
+      // Load audio bytes via Rust command, create blob URL for reliable playback
+      invoke<number[]>("get_audio_data", { filePath })
+        .then(bytes => {
+          if (deckRequestRef.current !== reqId) return; // stale
+          // Detect MIME type from file extension
+          const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
+          const mime = ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", wav: "audio/wav", aiff: "audio/aiff", ogg: "audio/ogg", opus: "audio/opus" } as Record<string, string>)[ext] || "audio/mpeg";
+          const blob = new Blob([new Uint8Array(bytes)], { type: mime });
+          const blobUrl = URL.createObjectURL(blob);
+          audio.src = blobUrl;
+          if (import.meta.env.DEV) console.log("[deck] blob URL created, loading audio", { ext, mime, size: bytes.length });
+          audio.load();
+        })
+        .catch(err => {
+          console.error("[deck] get_audio_data failed:", err);
+          if (deckRequestRef.current === reqId) {
+            setDeck(prev => prev ? { ...prev, loading: false } : prev);
+          }
+        });
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }
@@ -1384,6 +1398,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const audio = audioRef.current;
     const d = deckRef.current;
     if (!d || !audio) return;
+    if (import.meta.env.DEV) console.log("[deck] togglePlay:", { paused: audio.paused, readyState: audio.readyState, duration: audio.duration });
     if (!audio.paused) {
       // Currently playing — pause
       audio.pause();

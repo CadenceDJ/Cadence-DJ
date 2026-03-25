@@ -3172,8 +3172,17 @@ fn get_anlz_data(file_path: String) -> Option<AnlzData> {
 // WaveformData, analyze_waveform_sync, and waveform cache functions
 // have been extracted to core::waveform module.
 
-// get_audio_data removed — frontend now uses Tauri asset protocol (convertFileSrc)
-// for streaming audio directly without base64 encoding the entire file.
+/// Read audio file bytes for playback. Returns raw bytes as Vec<u8>
+/// (serialized as Uint8Array to JS). The frontend creates a Blob URL from this.
+#[tauri::command]
+async fn get_audio_data(file_path: String) -> Result<Vec<u8>, String> {
+    validate_file_path(&file_path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::read(&file_path).map_err(|e| format!("Cannot read audio file: {}", e))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {}", e))?
+}
 
 #[tauri::command]
 async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
@@ -6957,7 +6966,7 @@ pub fn run() {
             set_entitlement_token,
             reset_entitlement_state,
             get_verified_plan,
-            // get_audio_data removed — using asset protocol
+            get_audio_data,
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};

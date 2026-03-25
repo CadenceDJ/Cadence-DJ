@@ -3213,45 +3213,150 @@ async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
 // analyze_waveform_sync has been extracted to core::waveform module.
 
 // ─────────────────────────────────────────────────────────────
-//  KEYCHAIN — secure credential storage via OS keychain
+//  CREDENTIAL STORE — single keychain entry for all providers
 // ─────────────────────────────────────────────────────────────
+//
+// All provider credentials (Beatport, Discogs, etc.) are stored as
+// a single JSON object under one keychain entry. This means ONE macOS
+// keychain prompt total, not per-provider.
 
 const KEYCHAIN_SERVICE: &str = "com.cadencedj.app";
+const CREDENTIALS_KEY: &str = "credentials";
+
+/// In-memory credential cache — loaded once from keychain per session.
+/// Global singleton avoids passing through Tauri State on every provider call.
+static CRED_CACHE: std::sync::LazyLock<Mutex<Option<serde_json::Value>>> =
+    std::sync::LazyLock::new(|| Mutex::new(None));
+
+/// Read the full credential bundle from keychain (or memory cache).
+fn credentials_read() -> serde_json::Value {
+    let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(ref cached) = *guard {
+        return cached.clone();
+    }
+    // First access this session — read from keychain
+    let creds = (|| -> Option<serde_json::Value> {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY).ok()?;
+        let json_str = entry.get_password().ok()?;
+        serde_json::from_str(&json_str).ok()
+    })().unwrap_or_else(|| serde_json::json!({}));
+    *guard = Some(creds.clone());
+    creds
+}
+
+/// Write the full credential bundle to keychain + update memory cache.
+fn credentials_write(creds: &serde_json::Value) -> Result<(), String> {
+    let json_str = serde_json::to_string(creds)
+        .map_err(|e| format!("credential serialize: {e}"))?;
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY)
+        .map_err(|e| format!("keychain init: {e}"))?;
+    entry.set_password(&json_str)
+        .map_err(|e| format!("keychain write: {e}"))?;
+    let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    *guard = Some(creds.clone());
+    Ok(())
+}
+
+/// Get a provider's credential value. Returns None if not set.
+fn credential_get(provider: &str, field: &str) -> Option<String> {
+    let creds = credentials_read();
+    creds.get(provider)?.get(field)?.as_str().map(|s| s.to_string())
+}
+
+/// Set a provider's credential value (merges into existing bundle).
+fn credential_set(provider: &str, field: &str, value: &str) -> Result<(), String> {
+    let mut creds = credentials_read();
+    let provider_obj = creds.as_object_mut()
+        .ok_or("credentials not an object")?
+        .entry(provider)
+        .or_insert_with(|| serde_json::json!({}));
+    provider_obj.as_object_mut()
+        .ok_or("provider entry not an object")?
+        .insert(field.to_string(), serde_json::Value::String(value.to_string()));
+    credentials_write(&creds)
+}
+
+/// Set a provider's entire credential object (replaces provider section).
+fn credential_set_provider(provider: &str, data: &serde_json::Value) -> Result<(), String> {
+    let mut creds = credentials_read();
+    creds.as_object_mut()
+        .ok_or("credentials not an object")?
+        .insert(provider.to_string(), data.clone());
+    credentials_write(&creds)
+}
+
+/// Remove a provider's credentials entirely.
+fn credential_remove_provider(provider: &str) -> Result<(), String> {
+    let mut creds = credentials_read();
+    if let Some(obj) = creds.as_object_mut() {
+        obj.remove(provider);
+    }
+    credentials_write(&creds)
+}
+
+/// Check if a provider has any credentials stored.
+fn credential_has(provider: &str) -> bool {
+    let creds = credentials_read();
+    creds.get(provider).and_then(|v| v.as_object()).map(|o| !o.is_empty()).unwrap_or(false)
+}
+
+/// Migrate old per-provider keychain entries into the consolidated store.
+/// Called once at startup. Removes old entries after migration.
+fn credentials_migrate_legacy() {
+    let legacy_keys = [
+        ("beatport_token", "beatport"),
+        ("discogs_key", "discogs"),
+        ("discogs_secret", "discogs"),
+    ];
+    let mut migrated_any = false;
+    for (old_key, provider) in &legacy_keys {
+        if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, old_key) {
+            if let Ok(val) = entry.get_password() {
+                if *old_key == "beatport_token" {
+                    // Beatport token is stored as JSON with access_token + refresh_token
+                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
+                        let _ = credential_set_provider(provider, &parsed);
+                    } else {
+                        let _ = credential_set(provider, "access_token", &val);
+                    }
+                } else if *old_key == "discogs_key" {
+                    let _ = credential_set(provider, "key", &val);
+                } else if *old_key == "discogs_secret" {
+                    let _ = credential_set(provider, "secret", &val);
+                }
+                // Remove legacy entry
+                let _ = entry.delete_credential();
+                migrated_any = true;
+                eprintln!("[credentials] migrated legacy keychain entry: {}", old_key);
+            }
+        }
+    }
+    if migrated_any {
+        eprintln!("[credentials] legacy migration complete");
+    }
+}
+
+// ── Generic keychain commands (used by frontend for auth tokens) ──
 
 #[tauri::command]
 async fn keychain_store(key: String, value: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-            .map_err(|e| format!("keychain init error: {e}"))?;
-        entry.set_password(&value)
-            .map_err(|e| format!("keychain store error: {e}"))
-    }).await.map_err(|e| format!("keychain task error: {e}"))?
+        credential_set(&key, "value", &value)
+    }).await.map_err(|e| format!("task error: {e}"))?
 }
 
 #[tauri::command]
 async fn keychain_load(key: String) -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-            .map_err(|e| format!("keychain init error: {e}"))?;
-        match entry.get_password() {
-            Ok(val) => Ok(Some(val)),
-            Err(keyring::Error::NoEntry) => Ok(None),
-            Err(e) => Err(format!("keychain load error: {e}")),
-        }
-    }).await.map_err(|e| format!("keychain task error: {e}"))?
+        Ok(credential_get(&key, "value"))
+    }).await.map_err(|e| format!("task error: {e}"))?
 }
 
 #[tauri::command]
 async fn keychain_delete(key: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, &key)
-            .map_err(|e| format!("keychain init error: {e}"))?;
-        match entry.delete_credential() {
-            Ok(()) => Ok(()),
-            Err(keyring::Error::NoEntry) => Ok(()), // already gone
-            Err(e) => Err(format!("keychain delete error: {e}")),
-        }
-    }).await.map_err(|e| format!("keychain task error: {e}"))?
+        credential_remove_provider(&key)
+    }).await.map_err(|e| format!("task error: {e}"))?
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -3297,20 +3402,10 @@ async fn beatport_get_client_id(client: &reqwest::Client) -> Result<String, Stri
 /// Get a valid Beatport access token, refreshing if expired.
 /// Returns the access_token string.
 async fn beatport_get_token(client: &reqwest::Client) -> Result<String, String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
-        .map_err(|e| format!("keychain error: {e}"))?;
-
-    let stored = match entry.get_password() {
-        Ok(val) => val,
-        Err(keyring::Error::NoEntry) => return Err("beatport_not_connected".into()),
-        Err(e) => return Err(format!("keychain error: {e}")),
-    };
-
-    let parsed: serde_json::Value = serde_json::from_str(&stored)
-        .map_err(|_| "beatport_not_connected".to_string())?;
-
-    let access_token = parsed["access_token"].as_str().unwrap_or("").to_string();
-    let refresh_token = parsed["refresh_token"].as_str().unwrap_or("");
+    let access_token = credential_get("beatport", "access_token")
+        .unwrap_or_default();
+    let refresh_token = credential_get("beatport", "refresh_token")
+        .unwrap_or_default();
 
     if access_token.is_empty() {
         return Err("beatport_not_connected".into());
@@ -3337,7 +3432,7 @@ async fn beatport_get_token(client: &reqwest::Client) -> Result<String, String> 
     let client_id = beatport_get_client_id(client).await?;
     let params = [
         ("grant_type", "refresh_token"),
-        ("refresh_token", refresh_token),
+        ("refresh_token", &refresh_token),
         ("client_id", &client_id),
     ];
 
@@ -3354,10 +3449,9 @@ async fn beatport_get_token(client: &reqwest::Client) -> Result<String, String> 
     let new_token: serde_json::Value = resp.json().await
         .map_err(|e| format!("Beatport refresh parse: {e}"))?;
 
-    // Store updated token in keychain
-    let new_json = serde_json::to_string(&new_token)
-        .map_err(|e| format!("serialize: {e}"))?;
-    let _ = entry.set_password(&new_json);
+    // Store refreshed token via consolidated credential store
+    credential_set_provider("beatport", &new_token)
+        .map_err(|e| format!("store refreshed token: {e}"))?;
 
     eprintln!("[beatport] token refreshed successfully");
     Ok(new_token["access_token"].as_str().unwrap_or("").to_string())
@@ -3443,15 +3537,11 @@ async fn beatport_login(username: String, password: String) -> Result<serde_json
     let token_data: serde_json::Value = token_resp.json().await
         .map_err(|e| format!("Token parse: {e}"))?;
 
-    // Store in keychain
-    let token_json = serde_json::to_string(&token_data)
-        .map_err(|e| format!("serialize: {e}"))?;
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
-        .map_err(|e| format!("keychain: {e}"))?;
-    entry.set_password(&token_json)
-        .map_err(|e| format!("keychain store: {e}"))?;
+    // Store via consolidated credential store
+    credential_set_provider("beatport", &token_data)
+        .map_err(|e| format!("store token: {e}"))?;
 
-    eprintln!("[beatport] login successful, token stored in keychain");
+    eprintln!("[beatport] login successful, token stored");
     Ok(serde_json::json!({
         "success": true,
         "username": username,
@@ -3459,16 +3549,10 @@ async fn beatport_login(username: String, password: String) -> Result<serde_json
     }))
 }
 
-/// Disconnect Beatport — remove token from keychain.
+/// Disconnect Beatport — remove credentials from store.
 #[tauri::command]
 async fn beatport_disconnect() -> Result<(), String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
-        .map_err(|e| format!("keychain: {e}"))?;
-    match entry.delete_credential() {
-        Ok(()) => Ok(()),
-        Err(keyring::Error::NoEntry) => Ok(()),
-        Err(e) => Err(format!("keychain delete: {e}")),
-    }
+    credential_remove_provider("beatport")
 }
 
 /// Search Beatport API v4 for tracks. Token is read from keychain with auto-refresh.
@@ -3562,12 +3646,10 @@ async fn beatport_search(query: String, limit: Option<u32>) -> Result<serde_json
     Ok(serde_json::json!({ "results": results }))
 }
 
-/// Check if Beatport token exists in keychain.
+/// Check if Beatport credentials exist in store.
 #[tauri::command]
 async fn beatport_status() -> Result<serde_json::Value, String> {
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
-        .map_err(|e| format!("keychain error: {e}"))?;
-    let connected = matches!(entry.get_password(), Ok(_));
+    let connected = credential_has("beatport");
     Ok(serde_json::json!({ "connected": connected }))
 }
 
@@ -7351,6 +7433,9 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            // ── Migrate legacy per-provider keychain entries ──
+            credentials_migrate_legacy();
+
             // ── Main window ─────────────────────────────────────
             // NOTE: Window starts at tauri.conf.json defaults (1120×770, centered).
             // The frontend (App.tsx / Onboarding.tsx) applies the correct geometry

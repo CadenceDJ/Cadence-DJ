@@ -434,7 +434,31 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             </div>
           )}
 
-          {/* CTA */}
+          {/* Trust summary + CTA */}
+          <div className="org-trust-summary">
+            <div className="org-trust-line">
+              <CheckCircle /><span>
+                {summary.total.toLocaleString()} files will move to <code>~/Music/Cadence/Organized Collection/</code>
+              </span>
+            </div>
+            <div className="org-trust-line">
+              <CheckCircle /><span>
+                Your {source === "rekordbox" ? "rekordbox" : "Serato"} database will be updated — no re-linking needed
+              </span>
+            </div>
+            <div className="org-trust-line">
+              <CheckCircle /><span>
+                A full backup is created before any files move
+              </span>
+            </div>
+            {summary.already_organized > 0 && (
+              <div className="org-trust-line org-trust-dim">
+                <span style={{ marginLeft: 19 }}>
+                  {summary.already_organized.toLocaleString()} file{summary.already_organized !== 1 ? "s" : ""} already in place — will be skipped
+                </span>
+              </div>
+            )}
+          </div>
           <div className="org-cta-row">
             <UpgradeGate feature="fileConsolidation" plan="max">
               <button
@@ -475,7 +499,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             <circle cx="26" cy="26" r="22" stroke="var(--green)" strokeWidth="2"/>
             <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
-          <div className="org-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Done</div>
+          <div className="org-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Your library is organized</div>
           <div className="org-done-stats">
             <div className="org-done-stat"><span style={{color:"var(--green)"}}>{result.moved.toLocaleString()}</span><span>files moved</span></div>
             {result.skipped > 0 && <div className="org-done-stat"><span style={{color:"var(--text-3)"}}>{result.skipped}</span><span>skipped</span></div>}

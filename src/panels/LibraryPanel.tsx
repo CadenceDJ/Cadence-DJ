@@ -1274,6 +1274,16 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     });
   }, [searchFiltered, sortCol, sortDir]);
 
+  // Track Info follows focused row when open (Quick Look pattern)
+  useEffect(() => {
+    if (infoTrack && selectedIdx !== null && filtered[selectedIdx]) {
+      const t = filtered[selectedIdx];
+      if (t.file_path !== infoTrack.file_path) {
+        setInfoTrack(t);
+      }
+    }
+  }, [selectedIdx, filtered, infoTrack]);
+
   const rowH = prefs.trackDensity === "compact" ? 28 : prefs.trackDensity === "spacious" ? 48 : 36;
 
   // Virtual scrolling — only render visible rows + buffer
@@ -1428,6 +1438,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   anchorRef.current = selectionAnchor;
   const loadTrackRef = useRef(loadTrackIntoDeck);
   loadTrackRef.current = loadTrackIntoDeck;
+  const infoTrackRef = useRef(infoTrack);
+  infoTrackRef.current = infoTrack;
 
   // Scroll a track index into view within the virtual list
   const scrollToIdx = useCallback((idx: number) => {
@@ -1448,6 +1460,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       const meta = e.metaKey || e.ctrlKey;
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
+
+      // Escape: close info panel if open
+      if (e.key === "Escape" && infoTrackRef.current) {
+        setInfoTrack(null);
+        return;
+      }
 
       const len = filteredRef.current.length;
       if (len === 0) return;
@@ -1523,6 +1541,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       if (e.key === "Enter" && !meta && cur >= 0 && cur < len) {
         e.preventDefault();
         loadTrackRef.current(filteredRef.current[cur]);
+        return;
+      }
+      // i: toggle Track Info panel for focused track (macOS Quick Look pattern)
+      if (e.key === "i" && !meta && !e.shiftKey && cur >= 0 && cur < len) {
+        e.preventDefault();
+        const track = filteredRef.current[cur];
+        setInfoTrack(prev => prev?.file_path === track.file_path ? null : track);
         return;
       }
       // Cmd+A: select all

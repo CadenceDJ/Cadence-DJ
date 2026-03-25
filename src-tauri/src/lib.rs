@@ -3300,40 +3300,76 @@ fn credential_has(provider: &str) -> bool {
     creds.get(provider).and_then(|v| v.as_object()).map(|o| !o.is_empty()).unwrap_or(false)
 }
 
-/// Migrate old per-provider keychain entries into the consolidated store.
-/// Called once at startup. Removes old entries after migration.
-fn credentials_migrate_legacy() {
-    let legacy_keys = [
-        ("beatport_token", "beatport"),
-        ("discogs_key", "discogs"),
-        ("discogs_secret", "discogs"),
-    ];
-    let mut migrated_any = false;
-    for (old_key, provider) in &legacy_keys {
-        if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, old_key) {
-            if let Ok(val) = entry.get_password() {
-                if *old_key == "beatport_token" {
-                    // Beatport token is stored as JSON with access_token + refresh_token
-                    if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
-                        let _ = credential_set_provider(provider, &parsed);
-                    } else {
-                        let _ = credential_set(provider, "access_token", &val);
+/// Initialize the credential cache eagerly and migrate any legacy entries.
+/// Called once at startup. This ensures the keychain is accessed exactly ONCE,
+/// warming the cache so no further keychain prompts occur during the session.
+fn credentials_init_and_migrate() {
+    // Eagerly load the consolidated credential bundle (triggers one keychain prompt max)
+    let mut creds = {
+        let entry = match keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY) {
+            Ok(e) => e,
+            Err(_) => {
+                // Keychain not available — initialize empty cache
+                let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                *guard = Some(serde_json::json!({}));
+                return;
+            }
+        };
+        match entry.get_password() {
+            Ok(json_str) => {
+                serde_json::from_str::<serde_json::Value>(&json_str)
+                    .unwrap_or_else(|_| serde_json::json!({}))
+            }
+            Err(_) => serde_json::json!({}),
+        }
+    };
+
+    // Warm the cache immediately so no other code path hits the keychain
+    {
+        let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
+        *guard = Some(creds.clone());
+    }
+
+    // Only attempt legacy migration if the consolidated store is empty
+    // (avoids extra keychain prompts for legacy keys that don't exist)
+    if creds.as_object().map(|o| o.is_empty()).unwrap_or(true) {
+        let legacy_keys: &[(&str, &str)] = &[
+            ("beatport_token", "beatport"),
+            ("discogs_key", "discogs"),
+            ("discogs_secret", "discogs"),
+        ];
+        let mut migrated_any = false;
+        for (old_key, provider) in legacy_keys {
+            if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, old_key) {
+                if let Ok(val) = entry.get_password() {
+                    let obj = creds.as_object_mut().unwrap();
+                    if *old_key == "beatport_token" {
+                        if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
+                            obj.insert(provider.to_string(), parsed);
+                        } else {
+                            obj.insert(provider.to_string(), serde_json::json!({"access_token": val}));
+                        }
+                    } else if *old_key == "discogs_key" {
+                        let prov = obj.entry(provider.to_string()).or_insert_with(|| serde_json::json!({}));
+                        prov.as_object_mut().unwrap().insert("key".into(), serde_json::Value::String(val));
+                    } else if *old_key == "discogs_secret" {
+                        let prov = obj.entry(provider.to_string()).or_insert_with(|| serde_json::json!({}));
+                        prov.as_object_mut().unwrap().insert("secret".into(), serde_json::Value::String(val));
                     }
-                } else if *old_key == "discogs_key" {
-                    let _ = credential_set(provider, "key", &val);
-                } else if *old_key == "discogs_secret" {
-                    let _ = credential_set(provider, "secret", &val);
+                    let _ = entry.delete_credential();
+                    migrated_any = true;
+                    eprintln!("[credentials] migrated legacy entry: {}", old_key);
                 }
-                // Remove legacy entry
-                let _ = entry.delete_credential();
-                migrated_any = true;
-                eprintln!("[credentials] migrated legacy keychain entry: {}", old_key);
             }
         }
+        if migrated_any {
+            // Write the consolidated bundle and update cache
+            let _ = credentials_write(&creds);
+            eprintln!("[credentials] legacy migration complete");
+        }
     }
-    if migrated_any {
-        eprintln!("[credentials] legacy migration complete");
-    }
+
+    eprintln!("[credentials] initialized ({} providers)", creds.as_object().map(|o| o.len()).unwrap_or(0));
 }
 
 // ── Generic keychain commands (used by frontend for auth tokens) ──
@@ -7433,8 +7469,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            // ── Migrate legacy per-provider keychain entries ──
-            credentials_migrate_legacy();
+            // ── Initialize credential store (one keychain read, warms cache) ──
+            credentials_init_and_migrate();
 
             // ── Main window ─────────────────────────────────────
             // NOTE: Window starts at tauri.conf.json defaults (1120×770, centered).

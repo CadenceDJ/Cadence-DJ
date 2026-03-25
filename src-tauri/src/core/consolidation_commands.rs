@@ -83,9 +83,10 @@ pub struct ConsolidationExecuteRequest {
 // ── Preview ────────────────────────────────────────────────────
 
 /// Build consolidation preview — compute all moves without executing them.
-pub fn consolidation_preview_sync(source: String) -> Result<ConsolidationPreview, String> {
+/// If `destination` is Some, uses it as the root folder; otherwise defaults to ~/Music/Cadence/Organized.
+pub fn consolidation_preview_sync(source: String, destination: Option<String>) -> Result<ConsolidationPreview, String> {
     let home = std::env::var("HOME").unwrap_or_default();
-    let dest_root = format!("{}/Music/Cadence/Organized", home);
+    let dest_root = destination.unwrap_or_else(|| format!("{}/Music/Cadence/Organized", home));
 
     struct TrackInfo {
         title: String,

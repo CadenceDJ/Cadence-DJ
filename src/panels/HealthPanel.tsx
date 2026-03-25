@@ -3,12 +3,12 @@ import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
 import BatchEnrichUI from "../components/BatchEnrichUI";
+import HealthContextMenu from "../components/HealthContextMenu";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -636,36 +636,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   // ── Right-click context menu for Health drilldown rows ──────
   const [drillCtx, setDrillCtx] = useState<{ x: number; y: number; track: HealthTrack } | null>(null);
-  const [ctxPos, setCtxPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
-  const ctxMenuRef = useRef<HTMLDivElement>(null);
 
   const handleDrillContextMenu = useCallback((track: HealthTrack, e: React.MouseEvent) => {
     setDrillCtx({ x: e.clientX, y: e.clientY, track });
   }, []);
-
-  // Close context menu on outside click or Escape
-  useEffect(() => {
-    if (!drillCtx) return;
-    const close = () => setDrillCtx(null);
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setDrillCtx(null); };
-    document.addEventListener("click", close);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); };
-  }, [drillCtx]);
-
-  // Clamp context menu to viewport bounds after render
-  useEffect(() => {
-    if (!drillCtx) return;
-    setCtxPos({ top: drillCtx.y, left: drillCtx.x });
-    // Wait one frame for the menu to render, then clamp
-    requestAnimationFrame(() => {
-      if (!ctxMenuRef.current) return;
-      const rect = ctxMenuRef.current.getBoundingClientRect();
-      const clampedLeft = Math.min(drillCtx.x, window.innerWidth - rect.width - 8);
-      const clampedTop = Math.min(drillCtx.y, window.innerHeight - rect.height - 8);
-      setCtxPos({ top: Math.max(8, clampedTop), left: Math.max(8, clampedLeft) });
-    });
-  }, [drillCtx]);
 
   // Track removal from drilldown — available for missing-files, quality, orphans
   const canRemove = ["health-missing-files", "health-quality", "health-orphans"].includes(activeView);
@@ -1164,86 +1138,21 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
       {/* ── Health drilldown right-click context menu ── */}
       {drillCtx && (
-        <div ref={ctxMenuRef} className="hp-ctx-menu" style={{ top: ctxPos.top, left: ctxPos.left }} onClick={e => e.stopPropagation()}>
-          <div className="hp-ctx-header">
-            {drillCtx.track.cleanedTitle || drillCtx.track.title || "(untitled)"}
-            {drillCtx.track.artist && <span className="hp-ctx-artist"> — {drillCtx.track.artist}</span>}
-          </div>
-          <div className="hp-ctx-divider" />
-
-          {/* Universal actions */}
-          <button className="hp-ctx-item" onClick={() => {
-            const path = drillCtx.track.filePath;
-            if (path) revealItemInDir(path).catch(() => {});
-            setDrillCtx(null);
-          }}>
-            Reveal in Finder
-          </button>
-          <button className="hp-ctx-item" onClick={() => {
-            const t = drillCtx.track;
-            const line = `${t.artist || ""} - ${t.title || ""}`.trim().replace(/^- /, "");
-            navigator.clipboard.writeText(line).catch(() => {});
-            setDrillCtx(null);
-          }}>
-            Copy Artist — Title
-          </button>
-          {onEditTrackTags && (
-            <button className="hp-ctx-item" onClick={() => {
-              onEditTrackTags([drillCtx.track.filePath]);
-              setDrillCtx(null);
-            }}>
-              Edit Tags
-            </button>
-          )}
-
-          {/* View-specific actions */}
-          {canEnrich && onEnrichTrack && (
-            <>
-              <div className="hp-ctx-divider" />
-              <button className="hp-ctx-item" onClick={() => {
-                handleEnrichTrack(drillCtx.track);
-                setDrillCtx(null);
-              }}>
-                ✦ Identify in Stores
-              </button>
-            </>
-          )}
-          {activeView === "health-missing-files" && (
-            <>
-              <div className="hp-ctx-divider" />
-              <button className="hp-ctx-item" onClick={() => {
-                handleRelocateTrack(drillCtx.track);
-                setDrillCtx(null);
-              }}>
-                Relocate File…
-              </button>
-            </>
-          )}
-          {(activeView === "health-quality" || activeView === "health-orphans") && (
-            <>
-              <div className="hp-ctx-divider" />
-              <button className="hp-ctx-item" onClick={() => {
-                handleFlagTrack(drillCtx.track);
-                setDrillCtx(null);
-              }}>
-                {flaggedPaths.has(drillCtx.track.filePath) ? "Unflag" : activeView === "health-orphans" ? "Keep (dismiss)" : "Flag for Replacement"}
-              </button>
-            </>
-          )}
-
-          {/* Destructive — always last */}
-          {canRemove && (
-            <>
-              <div className="hp-ctx-divider" />
-              <button className="hp-ctx-item hp-ctx-danger" onClick={() => {
-                handleRemoveTrack(drillCtx.track);
-                setDrillCtx(null);
-              }}>
-                Remove from Library
-              </button>
-            </>
-          )}
-        </div>
+        <HealthContextMenu
+          track={drillCtx.track}
+          x={drillCtx.x}
+          y={drillCtx.y}
+          activeView={activeView}
+          canEnrich={canEnrich}
+          canRemove={canRemove}
+          flaggedPaths={flaggedPaths}
+          onClose={() => setDrillCtx(null)}
+          onEditTags={onEditTrackTags}
+          onEnrichTrack={canEnrich ? handleEnrichTrack : undefined}
+          onRelocateTrack={handleRelocateTrack}
+          onFlagTrack={handleFlagTrack}
+          onRemoveTrack={canRemove ? (t) => handleRemoveTrack(t) : undefined}
+        />
       )}
 
       {/* Per-library remove menu */}

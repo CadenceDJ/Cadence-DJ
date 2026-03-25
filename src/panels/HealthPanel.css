@@ -2113,4 +2113,394 @@
   border-color: rgba(239,68,68,0.10);
 }
 
+/* ── Batch Enrichment ───────────────────────────────────────── */
+.hp-drill-btn-enrich {
+  background: linear-gradient(135deg, rgba(232,169,62,0.15), rgba(102,86,178,0.15));
+  color: #E8A93E;
+  border: 1px solid rgba(232,169,62,0.25);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.hp-drill-btn-enrich:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(232,169,62,0.25), rgba(102,86,178,0.25));
+  border-color: rgba(232,169,62,0.4);
+}
+.hp-drill-btn-enrich:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.hp-drill-btn-danger {
+  background: rgba(239,68,68,0.12);
+  border-color: rgba(239,68,68,0.3);
+  color: #ef4444;
+}
+.hp-drill-btn-danger:hover:not(:disabled) {
+  background: rgba(239,68,68,0.2);
+  border-color: rgba(239,68,68,0.5);
+}
+.hp-drill-btn-danger:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.hp-drill-btn-resolve-sr {
+  background: rgba(196,122,172,0.12);
+  border-color: rgba(196,122,172,0.3);
+  color: #C47AAC;
+}
+.hp-drill-btn-resolve-sr:hover:not(:disabled) {
+  background: rgba(196,122,172,0.2);
+  border-color: rgba(196,122,172,0.5);
+}
+.hp-drill-btn-resolve-sr:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
 
+/* ── Health drilldown right-click context menu ── */
+.hp-ctx-menu {
+  position: fixed;
+  z-index: 9999;
+  min-width: 200px;
+  max-width: 300px;
+  background: rgba(20, 20, 30, 0.96);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  padding: 4px 0;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  font-size: 12px;
+}
+.hp-ctx-header {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-1, rgba(255,255,255,0.9));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hp-ctx-artist {
+  font-weight: 400;
+  color: var(--text-3, rgba(255,255,255,0.45));
+}
+.hp-ctx-divider {
+  height: 1px;
+  background: rgba(255,255,255,0.06);
+  margin: 3px 0;
+}
+.hp-ctx-item {
+  display: block;
+  width: 100%;
+  padding: 5px 12px;
+  background: none;
+  border: none;
+  color: var(--text-2, rgba(255,255,255,0.7));
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hp-ctx-item:hover {
+  background: rgba(255,255,255,0.06);
+  color: var(--text-1, rgba(255,255,255,0.9));
+}
+.hp-ctx-danger {
+  color: #ef4444;
+}
+.hp-ctx-danger:hover {
+  background: rgba(239,68,68,0.1);
+  color: #ef4444;
+}
+[data-theme="light"] .hp-ctx-menu {
+  background: rgba(255,255,255,0.96);
+  border-color: rgba(0,0,0,0.1);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+}
+[data-theme="light"] .hp-ctx-header {
+  color: rgba(0,0,0,0.85);
+}
+[data-theme="light"] .hp-ctx-artist {
+  color: rgba(0,0,0,0.45);
+}
+[data-theme="light"] .hp-ctx-divider {
+  background: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .hp-ctx-item {
+  color: rgba(0,0,0,0.7);
+}
+[data-theme="light"] .hp-ctx-item:hover {
+  background: rgba(0,0,0,0.04);
+  color: rgba(0,0,0,0.85);
+}
+
+/* Progress bar */
+.hp-enrich-progress {
+  padding: 12px 20px;
+  background: rgba(232,169,62,0.04);
+  border-bottom: 1px solid rgba(232,169,62,0.1);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hp-enrich-progress-bar {
+  flex: 1;
+  height: 4px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.hp-enrich-progress-fill {
+  height: 100%;
+  background: linear-gradient(135deg, #E8A93E, #D85C74);
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+.hp-enrich-progress-text {
+  font-size: 11px;
+  color: var(--text-2);
+  white-space: nowrap;
+  min-width: 0;
+}
+.hp-enrich-progress-track {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.hp-enrich-cancel-btn {
+  flex-shrink: 0;
+}
+
+/* Review panel */
+.hp-enrich-review {
+  padding: 12px 20px;
+  background: rgba(102,86,178,0.03);
+  border-bottom: 1px solid rgba(102,86,178,0.1);
+}
+.hp-enrich-review-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.hp-enrich-review-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-1);
+  margin-right: auto;
+}
+
+/* Summary stats */
+.hp-enrich-summary {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.hp-enrich-summary-stat {
+  padding: 3px 8px;
+  border-radius: 4px;
+}
+.hp-enrich-stat-applied { background: rgba(74,222,128,0.1); color: #4ade80; }
+.hp-enrich-stat-skipped { background: rgba(255,255,255,0.05); color: var(--text-3); }
+.hp-enrich-stat-nomatch { background: rgba(232,169,62,0.1); color: #E8A93E; }
+.hp-enrich-stat-error   { background: rgba(239,68,68,0.1); color: #ef4444; }
+
+/* Card list */
+.hp-enrich-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.hp-enrich-card {
+  background: rgba(255,255,255,0.02);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 8px;
+  padding: 10px 12px;
+  transition: opacity 0.2s ease;
+}
+.hp-enrich-card-applied {
+  opacity: 0.5;
+  border-color: rgba(74,222,128,0.15);
+}
+.hp-enrich-card-skipped {
+  opacity: 0.35;
+}
+
+/* Card head */
+.hp-enrich-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.hp-enrich-card-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 200px;
+}
+.hp-enrich-card-artist {
+  font-size: 11px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 150px;
+}
+.hp-enrich-card-score {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: auto;
+}
+.hp-enrich-card-score.high { background: rgba(74,222,128,0.12); color: #4ade80; }
+.hp-enrich-card-score.mid  { background: rgba(232,169,62,0.12); color: #E8A93E; }
+.hp-enrich-card-score.low  { background: rgba(239,68,68,0.12); color: #ef4444; }
+
+.hp-enrich-card-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  margin-left: auto;
+}
+.hp-enrich-badge-applied { background: rgba(74,222,128,0.12); color: #4ade80; }
+.hp-enrich-badge-skipped { background: rgba(255,255,255,0.06); color: var(--text-3); }
+
+.hp-enrich-card-derivative {
+  font-size: 10px;
+  color: #E8A93E;
+  background: rgba(232, 169, 62, 0.08);
+  border: 1px solid rgba(232, 169, 62, 0.2);
+  border-radius: 4px;
+  padding: 5px 8px;
+  margin: 4px 0;
+  line-height: 1.4;
+}
+.hp-enrich-card-error {
+  font-size: 10px;
+  color: #ef4444;
+  padding: 4px 0;
+}
+.hp-enrich-card-nomatch {
+  font-size: 10px;
+  color: var(--text-3);
+  font-style: italic;
+  padding: 4px 0;
+}
+
+/* Fields table */
+.hp-enrich-card-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.hp-enrich-field-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  padding: 2px 0;
+}
+.hp-enrich-field-check {
+  flex-shrink: 0;
+}
+.hp-enrich-field-check input[type="checkbox"] {
+  width: 13px;
+  height: 13px;
+  cursor: pointer;
+}
+.hp-enrich-field-name {
+  width: 50px;
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-weight: 600;
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+.hp-enrich-field-current {
+  color: var(--text-3);
+  min-width: 60px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-enrich-field-current em {
+  color: var(--text-4, rgba(255,255,255,0.2));
+  font-style: italic;
+}
+.hp-enrich-field-arrow {
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.hp-enrich-field-suggested {
+  color: #E8A93E;
+  font-weight: 600;
+  min-width: 60px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hp-enrich-field-confidence {
+  color: var(--text-3);
+  font-size: 10px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+/* Card actions */
+.hp-enrich-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+.hp-enrich-card-apply {
+  font-size: 11px !important;
+  padding: 4px 10px !important;
+}
+
+/* Light theme overrides */
+[data-theme="light"] .hp-drill-btn-enrich {
+  background: linear-gradient(135deg, rgba(232,169,62,0.08), rgba(102,86,178,0.08));
+  border-color: rgba(232,169,62,0.2);
+}
+[data-theme="light"] .hp-enrich-progress {
+  background: rgba(232,169,62,0.03);
+}
+[data-theme="light"] .hp-enrich-review {
+  background: rgba(102,86,178,0.02);
+}
+[data-theme="light"] .hp-enrich-card {
+  background: rgba(0,0,0,0.02);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .hp-enrich-field-current em {
+  color: rgba(0,0,0,0.25);
+}
+[data-theme="light"] .hp-enrich-card-derivative {
+  background: rgba(232, 169, 62, 0.06);
+  border-color: rgba(232, 169, 62, 0.25);
+}
+[data-theme="light"] .hp-drill-btn-danger {
+  background: rgba(239,68,68,0.08);
+  border-color: rgba(239,68,68,0.25);
+}
+[data-theme="light"] .hp-drill-btn-resolve-sr {
+  background: rgba(196,122,172,0.08);
+  border-color: rgba(196,122,172,0.25);
+}

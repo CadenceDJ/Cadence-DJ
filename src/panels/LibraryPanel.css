@@ -17,6 +17,45 @@
   overflow: hidden;
 }
 
+/* Health → Library return bar */
+.lp-health-return-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px;
+  background: rgba(102, 86, 178, 0.08);
+  border-bottom: 1px solid rgba(102, 86, 178, 0.15);
+  flex-shrink: 0;
+}
+.lp-health-return-btn {
+  background: rgba(102, 86, 178, 0.15);
+  border: 1px solid rgba(102, 86, 178, 0.3);
+  color: #6656B2;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.lp-health-return-btn:hover {
+  background: rgba(102, 86, 178, 0.25);
+}
+.lp-health-return-hint {
+  font-size: 10px;
+  color: var(--text-3, rgba(255,255,255,0.45));
+}
+[data-theme="light"] .lp-health-return-bar {
+  background: rgba(102, 86, 178, 0.05);
+  border-bottom-color: rgba(102, 86, 178, 0.12);
+}
+[data-theme="light"] .lp-health-return-btn {
+  background: rgba(102, 86, 178, 0.1);
+  border-color: rgba(102, 86, 178, 0.2);
+}
+[data-theme="light"] .lp-health-return-hint {
+  color: rgba(0,0,0,0.4);
+}
+
 /* ── Deck container — resizable ───────────────────────── */
 .lp-deck-container {
   flex-shrink: 0; overflow: hidden;
@@ -288,6 +327,14 @@
 .lp-sort-arrow-idle { opacity: 0; transition: opacity 0.15s; }
 .lp-header-sortable:hover .lp-sort-arrow-idle { opacity: 1; }
 .lp-sort-arrow-active { color: var(--accent-pink); }
+.lp-sort-indicator { display: inline-flex; align-items: center; gap: 1px; margin-left: 2px; }
+.lp-sort-level {
+  font-size: 8px;
+  font-weight: 700;
+  color: var(--accent-pink);
+  opacity: 0.7;
+  line-height: 1;
+}
 
 /* ── Track rows ────────────────────────────────────────── */
 .lp-list {

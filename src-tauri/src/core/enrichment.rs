@@ -241,6 +241,8 @@ pub struct BatchTrackInput {
 /// Current tag values for a track (all optional — empty = missing).
 #[derive(serde::Deserialize, Clone, Debug, Default)]
 pub struct BatchExistingTags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
     pub bpm: Option<String>,
     pub key: Option<String>,
     pub genre: Option<String>,
@@ -382,7 +384,9 @@ pub fn score_match(
 }
 
 /// Merge provider results into enrichment suggestions for a single track.
-/// Provider priority: beatport > musicbrainz > discogs for each field.
+/// Provider priority: beatport > musicbrainz > discogs > acoustid for each field.
+/// AcoustID is lowest priority for metadata fields but is the primary source for
+/// title/artist recovery on zero-tag tracks.
 pub fn merge_provider_results(
     file_path: &str,
     existing: &BatchExistingTags,
@@ -391,7 +395,10 @@ pub fn merge_provider_results(
     fill_mode: &str, // "empty_only" or "overwrite"
 ) -> Vec<EnrichmentSuggestion> {
     // Field → (value, provider, confidence) — pick best per field
+    // AcoustID is last-resort for metadata fields, but primary for title/artist identity
     let field_priority: &[(&str, &[&str])] = &[
+        ("title",  &["beatport", "musicbrainz", "acoustid"]),
+        ("artist", &["beatport", "musicbrainz", "acoustid"]),
         ("bpm",   &["beatport"]),
         ("key",   &["beatport"]),
         ("genre", &["beatport", "discogs"]),
@@ -408,6 +415,8 @@ pub fn merge_provider_results(
 
         // Check if existing value is present
         let current = match field {
+            "title" => existing.title.clone(),
+            "artist" => existing.artist.clone(),
             "bpm" => existing.bpm.clone(),
             "key" => existing.key.clone(),
             "genre" => existing.genre.clone(),
@@ -422,18 +431,26 @@ pub fn merge_provider_results(
         // Skip if field has a value and we're in empty_only mode
         if fill_mode == "empty_only" && !current_str.is_empty() { continue; }
 
+        // For title/artist, lower the threshold to 0.5 — AcoustID-identified tracks
+        // may have capped confidence due to derivative detection, but the identity
+        // match is still valuable as a candidate suggestion.
+        let min_score = if field == "title" || field == "artist" { 0.5 } else { 0.7 };
+
         // Find best provider value for this field
         for &prov in providers {
-            if let Some(m) = matches.iter().find(|m| m.provider == prov && m.score >= 0.7) {
+            if let Some(m) = matches.iter().find(|m| m.provider == prov && m.score >= min_score) {
                 if let Some(val) = m.fields.get(field) {
                     if !val.is_empty() && val != &current_str {
+                        // Mark as derivative if the AcoustID provider flagged it
+                        // (score <= 0.4 from acoustid = derivative confidence cap applied)
+                        let is_derivative = prov == "acoustid" && m.score <= 0.4;
                         suggestions.push(EnrichmentSuggestion {
                             field: field.to_string(),
                             current_value: current_str.clone(),
                             suggested_value: val.clone(),
                             source_provider: prov.to_string(),
                             confidence: m.score,
-                            is_derivative_match: false,
+                            is_derivative_match: is_derivative,
                         });
                         break; // Got a value from highest-priority provider
                     }

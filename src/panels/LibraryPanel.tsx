@@ -183,6 +183,8 @@ interface Props {
   onPlaylistsChanged?: () => void;
   pendingEditPaths?: string[] | null;
   onPendingEditConsumed?: () => void;
+  healthReturnView?: string | null;
+  onReturnToHealth?: () => void;
 }
 
 
@@ -532,17 +534,27 @@ function GridBadge({ status }: { status?: string }) {
 }
 
 // ── Sort logic ────────────────────────────────────────────────
-function sortTracks(tracks: Track[], col: string, dir: SortDir): Track[] {
+const NUMERIC_COLS = new Set(["bpm", "bitrate", "sampleRate", "energy", "danceability", "valence", "playCount", "rating", "cueCount", "loopCount", "loudness", "fileSize", "year", "channels"]);
+
+function compareByCol(a: Track, b: Track, col: string, dir: SortDir): number {
+  let av: string | number = (a as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
+  let bv: string | number = (b as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
+  if (NUMERIC_COLS.has(col)) {
+    av = parseFloat(av as string) || 0; bv = parseFloat(bv as string) || 0;
+  }
+  const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+  return dir === "asc" ? cmp : -cmp;
+}
+
+function sortTracks(tracks: Track[], col: string, dir: SortDir, extraKeys?: { col: string; dir: SortDir }[]): Track[] {
   return [...tracks].sort((a, b) => {
-    let av: string | number = (a as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
-    let bv: string | number = (b as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
-    if (col === "bpm" || col === "bitrate" || col === "sampleRate" || col === "energy"
-        || col === "danceability" || col === "valence" || col === "playCount"
-        || col === "rating" || col === "cueCount" || col === "loopCount" || col === "loudness") {
-      av = parseFloat(av) || 0; bv = parseFloat(bv) || 0;
+    const primary = compareByCol(a, b, col, dir);
+    if (primary !== 0 || !extraKeys?.length) return primary;
+    for (const k of extraKeys) {
+      const cmp = compareByCol(a, b, k.col, k.dir);
+      if (cmp !== 0) return cmp;
     }
-    const cmp = av < bv ? -1 : av > bv ? 1 : 0;
-    return dir === "asc" ? cmp : -cmp;
+    return 0;
   });
 }
 
@@ -614,19 +626,24 @@ function ColumnPicker({ x, y, visible, onToggle, onClose, onReset }: {
 }
 
 // ── Sort arrow (module-scope — pure presentational) ──────────
-function SortArrow({ col, sortCol, sortDir }: { col: string; sortCol: string; sortDir: SortDir }) {
+function SortArrow({ col, sortKeys }: { col: string; sortKeys: { col: string; dir: SortDir }[] }) {
   const def = COL_MAP.get(col);
   if (!def?.sortable) return null;
-  if (sortCol !== col) return (
+  const keyIdx = sortKeys.findIndex(k => k.col === col);
+  if (keyIdx < 0) return (
     <svg className="lp-sort-arrow lp-sort-arrow-idle" width="8" height="8" viewBox="0 0 8 8" fill="none">
       <path d="M4 1v6M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity=".35"/>
     </svg>);
+  const dir = sortKeys[keyIdx].dir;
   return (
-    <svg className="lp-sort-arrow lp-sort-arrow-active" width="8" height="8" viewBox="0 0 8 8" fill="none">
-      {sortDir === "asc"
-        ? <path d="M4 7V1M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
-        : <path d="M4 1v6M1.5 4.5L4 7L6.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>}
-    </svg>);
+    <span className="lp-sort-indicator">
+      {sortKeys.length > 1 && <span className="lp-sort-level">{keyIdx + 1}</span>}
+      <svg className="lp-sort-arrow lp-sort-arrow-active" width="8" height="8" viewBox="0 0 8 8" fill="none">
+        {dir === "asc"
+          ? <path d="M4 7V1M1.5 3.5L4 1L6.5 3.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>
+          : <path d="M4 1v6M1.5 4.5L4 7L6.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/>}
+      </svg>
+    </span>);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -730,10 +747,19 @@ function BatchEditModal({ tracks, initVals, ratingInit, saving, onSave, onClose 
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged, pendingEditPaths, onPendingEditConsumed }: Props) {
+export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged, pendingEditPaths, onPendingEditConsumed, healthReturnView, onReturnToHealth }: Props) {
   const toast = useToast();
-  const [sortCol,     setSortCol]     = useState<string>("title");
-  const [sortDir,     setSortDir]     = useState<SortDir>("asc");
+  // Multi-column sort — up to 3 levels. First entry is primary sort.
+  const [sortKeys, setSortKeys] = useState<{ col: string; dir: SortDir }[]>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      if (raw) { const s = JSON.parse(raw); if (s.sortKeys?.length) return s.sortKeys; }
+    } catch {}
+    return [{ col: "title", dir: "asc" }];
+  });
+  // Compat shims for code that reads sortCol/sortDir
+  const sortCol = sortKeys[0]?.col ?? "title";
+  const sortDir = sortKeys[0]?.dir ?? "asc";
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);     // keyboard cursor / focus
   const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null); // Shift-range anchor
   const [selectedIdxs, setSelectedIdxs] = useState<Set<number>>(new Set());
@@ -1293,8 +1319,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // Splitting filter/sort avoids O(n log n) re-sort when only search text changes
   // with identical results, and avoids O(n) re-filter when only sort params change.
   const filtered = useMemo(() =>
-    sortTracks(searchFiltered, sortCol, sortDir),
-    [searchFiltered, sortCol, sortDir],
+    sortTracks(searchFiltered, sortCol, sortDir, sortKeys.slice(1)),
+    [searchFiltered, sortKeys],
   );
 
   // Clear selection when the filtered list changes (sort, search, or source change)
@@ -1304,7 +1330,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       setSelectionAnchor(null);
       setSelectedIdxs(new Set());
     });
-  }, [searchFiltered, sortCol, sortDir]);
+  }, [searchFiltered, sortKeys]);
 
   // Track Info follows focused row when open (Quick Look pattern)
   useEffect(() => {
@@ -1704,13 +1730,41 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     if (data) { try { loadTrackIntoDeck(JSON.parse(data)); } catch (e) { console.error("[deck] drop parse failed:", e); } }
   }, [loadTrackIntoDeck]);
 
-  const handleHeaderClick = (col: string) => {
+  const handleHeaderClick = (col: string, e?: React.MouseEvent) => {
     if (dragJustFinished.current) return; // guard: don't sort after drag
     const def = COL_MAP.get(col);
     if (!def?.sortable) return;
-    if (sortCol === col) setSortDir(d => d === "asc" ? "desc" : "asc");
-    else { setSortCol(col); setSortDir("asc"); }
+
+    setSortKeys(prev => {
+      if (e?.shiftKey) {
+        // Shift+click: add/toggle secondary sort (max 3 levels)
+        const existingIdx = prev.findIndex(k => k.col === col);
+        if (existingIdx >= 0) {
+          // Toggle direction of existing key
+          const next = [...prev];
+          next[existingIdx] = { ...next[existingIdx], dir: next[existingIdx].dir === "asc" ? "desc" : "asc" };
+          return next;
+        }
+        if (prev.length >= 3) return prev; // Max 3 sort levels
+        return [...prev, { col, dir: "asc" }];
+      }
+      // Normal click: replace all with single primary sort
+      if (prev.length === 1 && prev[0].col === col) {
+        return [{ col, dir: prev[0].dir === "asc" ? "desc" : "asc" }];
+      }
+      return [{ col, dir: "asc" }];
+    });
   };
+
+  // Persist sortKeys to localStorage
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const prefs = raw ? JSON.parse(raw) : {};
+      prefs.sortKeys = sortKeys;
+      localStorage.setItem("cadence_prefs", JSON.stringify(prefs));
+    } catch {}
+  }, [sortKeys]);
 
   // Deck computed values
   const deckProgress = deck?.waveform ? Math.min(1, deck.currentTime / deck.waveform.duration_secs) : 0;
@@ -1835,6 +1889,16 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // ═══════════════════════════════════════════════════════════════
   return (
     <div className="lp-root">
+
+      {/* ── Health return banner ── */}
+      {healthReturnView && onReturnToHealth && (
+        <div className="lp-health-return-bar">
+          <button className="lp-health-return-btn" onClick={onReturnToHealth}>
+            ← Back to Health
+          </button>
+          <span className="lp-health-return-hint">Editing tags from Health drilldown</span>
+        </div>
+      )}
 
       {/* ══ DECK — resizable beatgrid / waveform viewer ══ */}
       <div className="lp-deck-container" style={{ height: deckHeight > 0 ? deckHeight : 0, overflow: "hidden" }}>
@@ -2056,17 +2120,17 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           onContextMenu={e => { e.preventDefault(); setColPickerPos({ x: e.clientX, y: e.clientY }); }}>
           {activeCols.map(col => (
             <div key={col.id}
-              className={`lp-header-cell ${col.sortable ? "lp-header-sortable" : ""} ${sortCol === col.id ? "lp-header-sorted" : ""}${dragCol === col.id ? " lp-header-dragging" : ""}${dropTarget === col.id ? " lp-header-drop-target" : ""}`}
+              className={`lp-header-cell ${col.sortable ? "lp-header-sortable" : ""} ${sortKeys.some(k => k.col === col.id) ? "lp-header-sorted" : ""}${dragCol === col.id ? " lp-header-dragging" : ""}${dropTarget === col.id ? " lp-header-drop-target" : ""}`}
               style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}
-              onClick={() => handleHeaderClick(col.id)}
-              title={col.id === "status" || col.id === "artwork" ? undefined : `Sort by ${col.label} · Right-click to manage columns`}
+              onClick={(e) => handleHeaderClick(col.id, e)}
+              title={col.id === "status" || col.id === "artwork" ? undefined : `Sort by ${col.label} · Shift+click for secondary sort · Right-click to manage columns`}
               draggable={col.id !== "status"}
               onDragStart={e => handleColDragStart(e, col.id)}
               onDragOver={e => handleColDragOver(e, col.id)}
               onDrop={e => handleColDrop(e, col.id)}
               onDragEnd={handleColDragEnd}>
               {col.id === "status" ? <StatusLegend/> : col.label}
-              {col.sortable && <SortArrow col={col.id} sortCol={sortCol} sortDir={sortDir}/>}
+              {col.sortable && <SortArrow col={col.id} sortKeys={sortKeys}/>}
               {col.id !== "status" && (
                 <div className="lp-resize-handle"
                   onClick={e => e.stopPropagation()}
@@ -2166,7 +2230,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         <div className="lp-statusbar-spacer"/>
         <span className="lp-statusbar-cols">{activeCols.length - 2} columns</span>
         <div className="lp-statusbar-divider"/>
-        <span>{sortCol} {sortDir === "asc" ? "↑" : "↓"}</span>
+        <span>{sortKeys.map(k => `${k.col} ${k.dir === "asc" ? "↑" : "↓"}`).join(" · ")}</span>
         {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
         {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
         <div className="lp-statusbar-divider"/>

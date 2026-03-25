@@ -1,0 +1,384 @@
+/**
+ * Shared enrichment utilities — analyze track metadata via API,
+ * apply changes via Tauri commands.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { API_BASE } from "../config";
+import { getAccessToken } from "../auth/authClient";
+
+// ── Types ─────────────────────────────────────────────────────
+
+export interface DiffField {
+  field: string;
+  current: string | number | null;
+  suggested: string | number | null;
+  changed: boolean;
+  confidence: number;
+  apply: boolean;
+  is_derivative_match?: boolean;
+}
+
+export interface TrackResult {
+  source: string; title: string; artist: string; album: string; genre: string;
+  year: number | null; duration_ms: number | null; artwork_url: string;
+  store_url: string; preview_url: string; track_number: number | null;
+  isrc: string | null; label: string | null; bpm: number | null; key: string | null;
+  popularity: number | null; spotify_id?: string;
+  energy?: number; danceability?: number; valence?: number; _score?: number;
+}
+
+export interface AnalysisResult {
+  track_id: number;
+  track_title: string;
+  track_artist: string;
+  track_file_path?: string;
+  track_source?: string;
+  best_match: TrackResult | null;
+  best_score: number;
+  diff: DiffField[];
+  service_counts: Record<string, number>;
+  top_results: TrackResult[];
+}
+
+interface LibraryTrack {
+  title: string; artist: string; file_path: string; source: string;
+  [key: string]: unknown;
+}
+
+// ── Helpers ───────────────────────────────────────────────────
+
+async function authHeaders(extra?: Record<string, string>): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { ...extra };
+  const token = await getAccessToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  return headers;
+}
+
+const normPath = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+
+// ── Library cache (batch-primed) ─────────────────────────────
+
+let _libraryCache: LibraryTrack[] | null = null;
+
+/** Pre-fetch library tracks once. Call before a batch loop to avoid N invocations. */
+export async function primeLibraryCache(): Promise<void> {
+  try {
+    _libraryCache = await invoke<LibraryTrack[]>("list_library_tracks");
+  } catch {
+    _libraryCache = null;
+  }
+}
+
+/** Clear cached library data after batch completes. */
+export function clearLibraryCache(): void {
+  _libraryCache = null;
+}
+
+async function getLibraryTracks(): Promise<LibraryTrack[]> {
+  if (_libraryCache) return _libraryCache;
+  // Fallback for single-track callers (StoresPanel) — fetch once and cache
+  try {
+    _libraryCache = await invoke<LibraryTrack[]>("list_library_tracks");
+    return _libraryCache;
+  } catch {
+    return [];
+  }
+}
+
+// ── Analyze ───────────────────────────────────────────────────
+
+export async function analyzeTrack(
+  title: string,
+  artist: string,
+  filePath?: string,
+): Promise<{ analysis: AnalysisResult | null; error: string | null }> {
+  try {
+    // Build currentMetadata from library if possible
+    let currentMetadata: Record<string, string | number | null> = {};
+    let resolvedPath = filePath;
+    let trackSource: string | undefined;
+
+    try {
+      const allTracks = await getLibraryTracks();
+      const match = filePath
+        ? allTracks.find(t => normPath(t.file_path) === normPath(filePath))
+          || allTracks.find(t => t.title.toLowerCase() === title.toLowerCase() && t.artist.toLowerCase() === artist.toLowerCase())
+        : allTracks.find(t =>
+            t.title.toLowerCase() === title.toLowerCase() &&
+            t.artist.toLowerCase() === artist.toLowerCase()
+          );
+      if (match) {
+        resolvedPath = match.file_path;
+        trackSource = match.source;
+        currentMetadata = {
+          title: match.title, artist: match.artist,
+          album: (match.album as string) ?? null,
+          genre: (match.genre as string) ?? null,
+          year: (match.year as number) ?? null,
+          bpm: (match.bpm as string) ?? null,
+          key: (match.key as string) ?? null,
+          label: (match.label as string) ?? null,
+        };
+      }
+    } catch { /* library lookup is best-effort */ }
+
+    // Audio fingerprinting fallback for empty title/artist
+    let effectiveTitle = title;
+    let effectiveArtist = artist;
+    if ((!effectiveTitle || !effectiveArtist) && resolvedPath) {
+      try {
+        const acoustid = await invoke<{
+          mbid: string | null; matched_title: string | null; matched_artist: string | null;
+          matched_duration_secs: number | null; confidence: number;
+          cached: boolean; is_derivative: boolean; derivative_reason: string;
+        }>("lookup_acoustid", { filePath: resolvedPath });
+        if (!effectiveTitle && acoustid.matched_title) effectiveTitle = acoustid.matched_title;
+        if (!effectiveArtist && acoustid.matched_artist) effectiveArtist = acoustid.matched_artist;
+      } catch {
+        // fingerprint is best-effort
+      }
+    }
+
+    if (!effectiveTitle || !effectiveArtist) {
+      return { analysis: null, error: "Cannot identify track — title and artist are both missing." };
+    }
+
+    const hdrs = await authHeaders({ "Content-Type": "application/json" });
+    const res = await fetch(`${API_BASE}/metadata/analyze`, {
+      method: "POST",
+      headers: hdrs,
+      body: JSON.stringify({ title: effectiveTitle, artist: effectiveArtist, currentMetadata }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      return { analysis: null, error: errData.error || `HTTP ${res.status}` };
+    }
+    const data: AnalysisResult = await res.json();
+    if ("error" in (data as unknown as Record<string, unknown>)) {
+      return { analysis: null, error: (data as unknown as Record<string, unknown>).error as string };
+    }
+    if (resolvedPath) data.track_file_path = resolvedPath;
+    if (trackSource) data.track_source = trackSource;
+    return { analysis: data, error: null };
+  } catch {
+    return { analysis: null, error: "Could not reach Cadence servers." };
+  }
+}
+
+// ── Apply ─────────────────────────────────────────────────────
+
+export interface ApplyResult {
+  file: boolean;
+  rekordbox?: boolean | string;
+  serato?: boolean | string;
+}
+
+export async function applyEnrichment(
+  filePath: string,
+  fields: Record<string, string | number>,
+  source?: string,
+): Promise<{ result: ApplyResult | null; error: string | null }> {
+  try {
+    const tagEdits: Record<string, string> = {};
+    for (const [k, v] of Object.entries(fields)) {
+      tagEdits[k] = String(v);
+    }
+
+    const res = await invoke<{ succeeded: number; failed: string[]; errors: string[] }>(
+      "batch_write_tags", { request: { file_paths: [filePath], ...tagEdits } }
+    );
+
+    if (res.succeeded > 0) {
+      const result: ApplyResult = { file: true };
+      const publishRequest = { file_paths: [filePath], ...tagEdits };
+
+      if (source === "serato" || source === "both") {
+        try {
+          const sr = await invoke<{ updated: number; errors: string[] }>(
+            "publish_tags_to_serato", { request: publishRequest }
+          );
+          result.serato = sr.errors.length > 0 ? sr.errors[0] : true;
+        } catch (e) {
+          result.serato = e instanceof Error ? e.message : String(e);
+        }
+      }
+
+      if (source === "rekordbox" || source === "both") {
+        try {
+          const rb = await invoke<{ updated: number; errors: string[] }>(
+            "publish_tags_to_rekordbox", { request: publishRequest }
+          );
+          result.rekordbox = rb.errors.length > 0 ? rb.errors[0] : true;
+        } catch (e) {
+          result.rekordbox = e instanceof Error ? e.message : String(e);
+        }
+      }
+
+      return { result, error: null };
+    } else if (res.errors.length > 0) {
+      return { result: null, error: `Tag write failed: ${res.errors[0]}` };
+    } else if (res.failed.length > 0) {
+      return { result: null, error: `Failed to write tags to: ${res.failed[0]}` };
+    }
+    return { result: null, error: "Unknown write failure" };
+  } catch (err) {
+    return { result: null, error: err instanceof Error ? err.message : "Failed to write tags." };
+  }
+}
+
+// ── Batch Enrichment (Tier 2 — backend-driven) ──────────────
+
+/** Mirrors Rust BatchExistingTags */
+interface BatchExistingTags {
+  title?: string | null;
+  artist?: string | null;
+  bpm?: string | null;
+  key?: string | null;
+  genre?: string | null;
+  label?: string | null;
+  year?: string | null;
+  album?: string | null;
+  isrc?: string | null;
+}
+
+/** Mirrors Rust BatchTrackInput */
+interface BatchTrackInput {
+  title: string;
+  artist: string;
+  file_path: string;
+  existing: BatchExistingTags;
+}
+
+/** Mirrors Rust EnrichmentSuggestion */
+interface BackendSuggestion {
+  field: string;
+  current_value: string;
+  suggested_value: string;
+  source_provider: string;
+  confidence: number;
+  is_derivative_match: boolean;
+}
+
+/** Mirrors Rust BatchTrackResult */
+interface BatchTrackResult {
+  file_path: string;
+  title: string;
+  artist: string;
+  suggestions: BackendSuggestion[];
+  provider_matches: { provider: string; matched_title: string; matched_artist: string; score: number; fields: Record<string, string> }[];
+  best_score: number;
+}
+
+/** Convert backend BatchTrackResult → frontend AnalysisResult shape */
+function batchResultToAnalysis(r: BatchTrackResult, source?: string): AnalysisResult {
+  const diff: DiffField[] = r.suggestions.map(s => ({
+    field: s.field,
+    current: s.current_value || null,
+    suggested: s.suggested_value || null,
+    changed: s.current_value !== s.suggested_value && !!s.suggested_value,
+    confidence: Math.round(s.confidence * 100),
+    apply: s.confidence >= 0.5 && !s.is_derivative_match,
+    is_derivative_match: s.is_derivative_match,
+  }));
+
+  const bestMatch = r.provider_matches.length > 0 ? r.provider_matches[0] : null;
+
+  return {
+    track_id: 0,
+    track_title: r.title,
+    track_artist: r.artist,
+    track_file_path: r.file_path,
+    track_source: source,
+    best_match: bestMatch ? {
+      source: bestMatch.provider,
+      title: bestMatch.matched_title,
+      artist: bestMatch.matched_artist,
+      album: bestMatch.fields.album ?? "",
+      genre: bestMatch.fields.genre ?? "",
+      year: bestMatch.fields.year ? parseInt(bestMatch.fields.year) : null,
+      duration_ms: null,
+      artwork_url: "",
+      store_url: "",
+      preview_url: "",
+      track_number: null,
+      isrc: bestMatch.fields.isrc ?? null,
+      label: bestMatch.fields.label ?? null,
+      bpm: bestMatch.fields.bpm ? parseFloat(bestMatch.fields.bpm) : null,
+      key: bestMatch.fields.key ?? null,
+      popularity: null,
+    } : null,
+    best_score: Math.round(r.best_score * 100),
+    diff,
+    service_counts: Object.fromEntries(r.provider_matches.map(m => [m.provider, 1])),
+    top_results: [],
+  };
+}
+
+export interface BatchTrackInput_FE {
+  title: string;
+  artist: string;
+  filePath: string;
+  source?: string;
+  existing?: Record<string, string | number | null>;
+}
+
+/**
+ * Batch-enrich tracks via the backend `batch_enrich_tracks` command.
+ * Handles AcoustID fingerprinting for zero-tag tracks internally.
+ */
+export async function batchEnrichTracks(
+  tracks: BatchTrackInput_FE[],
+): Promise<{ results: { analysis: AnalysisResult | null; error: string | null }[]; error: string | null }> {
+  try {
+    const inputs: BatchTrackInput[] = tracks.map(t => ({
+      title: t.title,
+      artist: t.artist,
+      file_path: t.filePath,
+      existing: {
+        title: t.existing?.title != null ? String(t.existing.title) : (t.title || null),
+        artist: t.existing?.artist != null ? String(t.existing.artist) : (t.artist || null),
+        bpm: t.existing?.bpm != null ? String(t.existing.bpm) : null,
+        key: t.existing?.key != null ? String(t.existing.key) : null,
+        genre: t.existing?.genre != null ? String(t.existing.genre) : null,
+        label: t.existing?.label != null ? String(t.existing.label) : null,
+        year: t.existing?.year != null ? String(t.existing.year) : null,
+        album: t.existing?.album != null ? String(t.existing.album) : null,
+        isrc: t.existing?.isrc != null ? String(t.existing.isrc) : null,
+      },
+    }));
+
+    const fields = ["title", "artist", "bpm", "key", "genre", "label", "year", "album"];
+    const providers = ["apple", "spotify", "musicbrainz", "beatport", "tidal", "deezer", "soundcloud"];
+
+    const batchResults = await invoke<BatchTrackResult[]>("batch_enrich_tracks", {
+      tracks: inputs,
+      providers,
+      fields,
+      fillMode: "empty_only",
+    });
+
+    // Build a source lookup from library cache
+    const libraryTracks = await getLibraryTracks();
+    const sourceByPath: Record<string, string> = {};
+    for (const lt of libraryTracks) {
+      sourceByPath[normPath(lt.file_path)] = lt.source;
+    }
+
+    const results = batchResults.map((r) => {
+      const source = tracks.find(t => normPath(t.filePath) === normPath(r.file_path))?.source
+        ?? sourceByPath[normPath(r.file_path)];
+      if (r.suggestions.length === 0 && r.provider_matches.length === 0) {
+        return { analysis: null as AnalysisResult | null, error: null as string | null };
+      }
+      return { analysis: batchResultToAnalysis(r, source), error: null as string | null };
+    });
+
+    return { results, error: null };
+  } catch (err) {
+    return { results: [], error: err instanceof Error ? err.message : "Batch enrichment failed." };
+  }
+}
+
+// ── Delay utility for throttling ──────────────────────────────
+
+export const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));

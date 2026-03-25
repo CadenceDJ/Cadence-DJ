@@ -3,10 +3,13 @@ import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
+import { analyzeTrack, applyEnrichment, delay, primeLibraryCache, clearLibraryCache, batchEnrichTracks } from "../lib/enrichment";
+import type { AnalysisResult, DiffField } from "../lib/enrichment";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -235,7 +238,7 @@ function clearDrilldownCache() {
 const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
 const OVERSCAN = 20; // extra rows above/below viewport
 
-function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect }: {
+function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -248,6 +251,7 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
   onResolveConflict?: (filePath: string, field: string, useValue: string, target: string) => void;
   selectedPaths?: Set<string>;
   onToggleSelect?: (filePath: string) => void;
+  onRowContextMenu?: (track: HealthTrack, e: React.MouseEvent) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -275,7 +279,8 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
       <div style={{ height: totalH, position: "relative" }}>
         <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
           {filtered.slice(startIdx, endIdx).map((t, i) => (
-            <div key={`${t.filePath}-${startIdx + i}`} className={`hp-drill-row${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}`} style={{ height: ROW_H }}>
+            <div key={`${t.filePath}-${startIdx + i}`} className={`hp-drill-row${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}`} style={{ height: ROW_H }}
+              onContextMenu={onRowContextMenu ? (e) => { e.preventDefault(); onRowContextMenu(t, e); } : undefined}>
               {onToggleSelect && (
                 <span className="hp-drill-col hp-drill-col-check">
                   <input type="checkbox" checked={selectedPaths?.has(t.filePath) ?? false} onChange={() => onToggleSelect(t.filePath)} />
@@ -417,9 +422,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
 
-  // Multi-select for batch tag editing (missing-tags drilldown)
+  // Multi-select for batch operations (missing-tags, quality, orphans, missing-files)
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const isMissingTags = activeView === "health-missing-tags";
+  const hasMultiSelect = ["health-missing-tags", "health-quality", "health-orphans", "health-missing-files", "health-metadata"].includes(activeView);
   const toggleSelectPath = useCallback((fp: string) => {
     setSelectedPaths(prev => {
       const next = new Set(prev);
@@ -435,7 +441,300 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     });
   }, []);
 
-  // Sync Conflicts detailed data (both rb and sr values)
+  // ── Batch enrichment state machine ──────────────────────────
+  type EnrichPhase = "idle" | "enriching" | "reviewing" | "applying" | "done";
+  interface EnrichTrackResult {
+    track: HealthTrack;
+    analysis: AnalysisResult | null;
+    error: string | null;
+    fieldFlags: Record<string, boolean>;
+    applied: boolean;
+    skipped: boolean;
+  }
+  const [enrichPhase, setEnrichPhase] = useState<EnrichPhase>("idle");
+  const [enrichResults, setEnrichResults] = useState<EnrichTrackResult[]>([]);
+  const [enrichIndex, setEnrichIndex] = useState(0);
+  const [enrichTotal, setEnrichTotal] = useState(0);
+  const [enrichCurrentTrack, setEnrichCurrentTrack] = useState<string>("");
+  const enrichCancelRef = useRef(false);
+
+  const FIELD_LABELS: Record<string, string> = {
+    title: "Title", artist: "Artist", album: "Album", genre: "Genre",
+    year: "Year", label: "Label", bpm: "BPM", key: "Key",
+  };
+
+  const startBatchEnrich = useCallback(async () => {
+    const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
+    if (selectedTracks.length === 0) return;
+
+    enrichCancelRef.current = false;
+    setEnrichPhase("enriching");
+    setEnrichResults([]);
+    setEnrichIndex(0);
+    setEnrichTotal(selectedTracks.length);
+
+    // Prime library cache once before batch
+    await primeLibraryCache();
+
+    try {
+      // Try backend batch_enrich_tracks first (handles AcoustID for zero-tag tracks)
+      const batchInputs = selectedTracks.map(t => ({
+        title: t.cleanedTitle || t.title.trim(),
+        artist: t.artist.trim(),
+        filePath: t.filePath,
+        source: t.source,
+        existing: {
+          title: t.title || null,
+          artist: t.artist || null,
+          bpm: t.bpm || null,
+          key: t.key || null,
+          genre: t.genre || null,
+        },
+      }));
+
+      setEnrichCurrentTrack(`Batch enriching ${selectedTracks.length} tracks…`);
+
+      const { results: batchResults, error: batchError } = await batchEnrichTracks(batchInputs);
+
+      if (!batchError && batchResults.length === selectedTracks.length) {
+        // Backend batch succeeded — map results to UI shape
+        const results: EnrichTrackResult[] = selectedTracks.map((t, i) => {
+          const { analysis, error } = batchResults[i];
+          const fieldFlags: Record<string, boolean> = {};
+          if (analysis) {
+            analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
+          }
+          return { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
+        });
+        setEnrichIndex(selectedTracks.length);
+        setEnrichResults(results);
+        setEnrichPhase("reviewing");
+        return;
+      }
+
+      // Fallback: per-track API enrichment (Tier 1 text search via website API)
+      const results: EnrichTrackResult[] = [];
+      for (let i = 0; i < selectedTracks.length; i++) {
+        if (enrichCancelRef.current) break;
+        const t = selectedTracks[i];
+        setEnrichIndex(i + 1);
+        setEnrichCurrentTrack(t.cleanedTitle || t.title || t.filePath.split("/").pop() || "Unknown");
+
+        const title = t.cleanedTitle || t.title.trim();
+        const artist = t.artist.trim();
+        const { analysis, error } = await analyzeTrack(title, artist, t.filePath);
+
+        const fieldFlags: Record<string, boolean> = {};
+        if (analysis) {
+          analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
+        }
+
+        results.push({ track: t, analysis, error, fieldFlags, applied: false, skipped: false });
+
+        if (i < selectedTracks.length - 1) await delay(500);
+      }
+
+      setEnrichResults(results);
+      setEnrichPhase("reviewing");
+    } finally {
+      clearLibraryCache();
+    }
+  }, [tracks, selectedPaths]);
+
+  const handleEnrichFieldToggle = useCallback((resultIdx: number, field: string, checked: boolean) => {
+    setEnrichResults(prev => {
+      const next = [...prev];
+      next[resultIdx] = { ...next[resultIdx], fieldFlags: { ...next[resultIdx].fieldFlags, [field]: checked } };
+      return next;
+    });
+  }, []);
+
+  const handleEnrichApplySingle = useCallback(async (resultIdx: number) => {
+    const item = enrichResults[resultIdx];
+    if (!item?.analysis?.track_file_path) return;
+
+    const payload: Record<string, string | number> = {};
+    item.analysis.diff.forEach(d => {
+      if (item.fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
+    });
+    if (!Object.keys(payload).length) return;
+
+    const { error } = await applyEnrichment(
+      item.analysis.track_file_path,
+      payload,
+      item.analysis.track_source,
+    );
+
+    setEnrichResults(prev => {
+      const next = [...prev];
+      next[resultIdx] = { ...next[resultIdx], applied: !error, error: error ?? null };
+      return next;
+    });
+
+    if (!error) {
+      toast.success("Tags updated", item.track.cleanedTitle || item.track.title);
+    } else {
+      toast.error("Failed to update", error);
+    }
+  }, [enrichResults, toast]);
+
+  const handleEnrichSkipSingle = useCallback((resultIdx: number) => {
+    setEnrichResults(prev => {
+      const next = [...prev];
+      next[resultIdx] = { ...next[resultIdx], skipped: true };
+      return next;
+    });
+  }, []);
+
+  const handleEnrichApplyAll = useCallback(async () => {
+    setEnrichPhase("applying");
+    for (let i = 0; i < enrichResults.length; i++) {
+      const item = enrichResults[i];
+      if (item.applied || item.skipped || !item.analysis?.track_file_path) continue;
+      const hasChanged = item.analysis.diff.some(d => d.changed && item.fieldFlags[d.field]);
+      if (!hasChanged) continue;
+
+      const payload: Record<string, string | number> = {};
+      item.analysis.diff.forEach(d => {
+        if (item.fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
+      });
+      if (!Object.keys(payload).length) continue;
+
+      const { error } = await applyEnrichment(
+        item.analysis.track_file_path,
+        payload,
+        item.analysis.track_source,
+      );
+
+      setEnrichResults(prev => {
+        const next = [...prev];
+        next[i] = { ...next[i], applied: !error, error: error ?? null };
+        return next;
+      });
+
+      if (i < enrichResults.length - 1) await delay(200);
+    }
+    setEnrichPhase("done");
+  }, [enrichResults]);
+
+  const handleEnrichDismiss = useCallback(() => {
+    enrichCancelRef.current = true;
+    setEnrichPhase("idle");
+    setEnrichResults([]);
+    setEnrichIndex(0);
+    setEnrichTotal(0);
+  }, []);
+
+  const enrichSummary = useMemo(() => {
+    const applied = enrichResults.filter(r => r.applied).length;
+    const skipped = enrichResults.filter(r => r.skipped).length;
+    const noMatch = enrichResults.filter(r => !r.analysis?.best_match && !r.error).length;
+    const errored = enrichResults.filter(r => r.error && !r.applied).length;
+    return { applied, skipped, noMatch, errored };
+  }, [enrichResults]);
+
+  // ── Batch actions for multi-select drilldowns ───────────────
+
+  const [batchRemoving, setBatchRemoving] = useState(false);
+  const [batchRelocating, setBatchRelocating] = useState(false);
+
+  const handleBatchRemove = useCallback(async (target: "rekordbox" | "serato" | "both") => {
+    if (selectedPaths.size === 0) return;
+    setBatchRemoving(true);
+    const paths = [...selectedPaths];
+    try {
+      if (target === "rekordbox" || target === "both") {
+        await invoke("remove_rekordbox_track_refs", { paths });
+      }
+      if (target === "serato" || target === "both") {
+        await invoke("remove_serato_track_refs", { paths });
+      }
+      // Remove from UI
+      const removedSet = new Set(paths);
+      setTracks(prev => prev.filter(t => !removedSet.has(t.filePath)));
+      setSelectedPaths(new Set());
+      for (const p of paths) {
+        invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+      }
+      toast.success(`Removed ${paths.length} track${paths.length !== 1 ? "s" : ""}`);
+    } catch (e) {
+      toast.error("Batch remove failed", e instanceof Error ? e.message : String(e));
+    }
+    setBatchRemoving(false);
+  }, [selectedPaths, toast]);
+
+  const handleBatchFlag = useCallback(async () => {
+    if (selectedPaths.size === 0) return;
+    const paths = [...selectedPaths];
+    try {
+      await invoke("batch_flag_tracks", { paths, flagValue: true });
+      setFlaggedPaths(prev => {
+        const next = new Set(prev);
+        for (const p of paths) next.add(p);
+        return next;
+      });
+      toast.success(`Flagged ${paths.length} track${paths.length !== 1 ? "s" : ""} for replacement`);
+    } catch (e) {
+      toast.error("Batch flag failed", e instanceof Error ? e.message : String(e));
+    }
+  }, [selectedPaths, toast]);
+
+  const handleBatchRelocate = useCallback(async () => {
+    if (selectedPaths.size === 0) return;
+    setBatchRelocating(true);
+    try {
+      // Pick a new folder
+      const newFolder = await invoke<string | null>("pick_directory");
+      if (!newFolder) { setBatchRelocating(false); return; }
+
+      // Detect common prefix from selected missing-file paths
+      const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
+      const oldPaths = selectedTracks.map(t => t.filePath);
+
+      // Find common directory prefix
+      const parts = oldPaths.map(p => p.split("/"));
+      let commonPrefix = "";
+      if (parts.length > 0) {
+        const first = parts[0];
+        for (let i = 0; i < first.length; i++) {
+          if (parts.every(pp => pp[i] === first[i])) {
+            commonPrefix += first[i] + "/";
+          } else break;
+        }
+      }
+      // Ensure commonPrefix is a directory (remove trailing partial match)
+      if (commonPrefix && !commonPrefix.endsWith("/")) {
+        commonPrefix = commonPrefix.substring(0, commonPrefix.lastIndexOf("/") + 1);
+      }
+
+      // Build relocations: old_path → newFolder + relative_path
+      const relocations: [string, string][] = oldPaths.map(old => {
+        const relative = commonPrefix ? old.substring(commonPrefix.length) : old.split("/").pop() || old;
+        const newPath = `${newFolder.replace(/\/$/, "")}/${relative}`;
+        return [old, newPath];
+      });
+
+      const result = await invoke<{ rbUpdated: number; srUpdated: number; errors: string[] }>(
+        "batch_relocate_tracks", { relocations }
+      );
+
+      // Remove successfully relocated tracks from UI
+      const relocated = new Set(oldPaths);
+      setTracks(prev => prev.filter(t => !relocated.has(t.filePath)));
+      setSelectedPaths(new Set());
+
+      if (result.errors.length > 0) {
+        toast.info(`Relocated with ${result.errors.length} warning${result.errors.length !== 1 ? "s" : ""}`, result.errors[0]);
+      } else {
+        toast.success(`Relocated ${relocations.length} track${relocations.length !== 1 ? "s" : ""}`);
+      }
+    } catch (e) {
+      toast.error("Batch relocate failed", e instanceof Error ? e.message : String(e));
+    }
+    setBatchRelocating(false);
+  }, [selectedPaths, tracks, toast]);
+
+  // Sync Conflicts detailed data (both rb and sr values) — declared here so batch handler can reference it
   interface SyncConflictDetail {
     file_path: string;
     title: string;
@@ -458,6 +757,61 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       .catch(() => {}); // best-effort
   }, [activeView]);
 
+  const [batchResolving, setBatchResolving] = useState(false);
+
+  const handleBatchResolveConflicts = useCallback(async (useSource: "rekordbox" | "serato") => {
+    if (selectedPaths.size === 0) return;
+    setBatchResolving(true);
+    try {
+      // Build resolution items from syncDetails for all selected tracks
+      const items: { file_path: string; field: string; use_value: string; target: string }[] = [];
+      const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
+
+      for (const t of selectedTracks) {
+        const key = t.filePath.replace(/\\/g, "/").toLowerCase();
+        const detail = syncDetails.get(key);
+        if (!detail) continue;
+        for (const c of detail.conflicts) {
+          const useValue = useSource === "rekordbox" ? c.rb_value : c.sr_value;
+          // Write the chosen value to the OTHER db
+          const target = useSource === "rekordbox" ? "serato" : "rekordbox";
+          items.push({ file_path: t.filePath, field: c.field, use_value: useValue, target });
+        }
+      }
+
+      if (items.length === 0) {
+        toast.info("No conflicts found for selected tracks");
+        setBatchResolving(false);
+        return;
+      }
+
+      const result = await invoke<{ resolved: number; errors: string[] }>(
+        "batch_resolve_sync_conflicts", { items }
+      );
+
+      // Remove resolved tracks from UI
+      const resolvedSet = new Set(selectedTracks.map(t => t.filePath));
+      setTracks(prev => prev.filter(t => !resolvedSet.has(t.filePath)));
+      setSyncDetails(prev => {
+        const next = new Map(prev);
+        for (const t of selectedTracks) {
+          next.delete(t.filePath.replace(/\\/g, "/").toLowerCase());
+        }
+        return next;
+      });
+      setSelectedPaths(new Set());
+
+      if (result.errors.length > 0) {
+        toast.info(`Resolved ${result.resolved} conflict${result.resolved !== 1 ? "s" : ""} with ${result.errors.length} warning${result.errors.length !== 1 ? "s" : ""}`, result.errors[0]);
+      } else {
+        toast.success(`Resolved ${result.resolved} conflict${result.resolved !== 1 ? "s" : ""} using ${useSource === "rekordbox" ? "Rekordbox" : "Serato"} values`);
+      }
+    } catch (e) {
+      toast.error("Batch resolve failed", e instanceof Error ? e.message : String(e));
+    }
+    setBatchResolving(false);
+  }, [selectedPaths, tracks, syncDetails, toast]);
+
   // Flag for replacement (Low Quality only)
   const [flaggedPaths, setFlaggedPaths] = useState<Set<string>>(new Set());
   const handleFlagTrack = useCallback(async (track: HealthTrack) => {
@@ -470,6 +824,23 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       });
     } catch {} // best-effort
   }, []);
+
+  // ── Right-click context menu for Health drilldown rows ──────
+  const [drillCtx, setDrillCtx] = useState<{ x: number; y: number; track: HealthTrack } | null>(null);
+
+  const handleDrillContextMenu = useCallback((track: HealthTrack, e: React.MouseEvent) => {
+    setDrillCtx({ x: e.clientX, y: e.clientY, track });
+  }, []);
+
+  // Close context menu on outside click or Escape
+  useEffect(() => {
+    if (!drillCtx) return;
+    const close = () => setDrillCtx(null);
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setDrillCtx(null); };
+    document.addEventListener("click", close);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); };
+  }, [drillCtx]);
 
   // Track removal from drilldown — available for missing-files, quality, orphans
   const canRemove = ["health-missing-files", "health-quality", "health-orphans"].includes(activeView);
@@ -864,22 +1235,192 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-list">
-          {/* Batch action toolbar for missing-tags multi-select */}
-          {isMissingTags && selectedPaths.size > 0 && (
+          {/* Batch action toolbar for multi-select drilldowns */}
+          {hasMultiSelect && selectedPaths.size > 0 && (
             <div className="hp-drill-batch-bar">
               <span className="hp-drill-batch-count">{selectedPaths.size} selected</span>
-              <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
-                if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
-              }}>
-                Edit Tags ({selectedPaths.size})
-              </button>
+
+              {/* Missing Tags actions */}
+              {isMissingTags && (
+                <>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
+                    if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
+                  }}>
+                    Edit Tags ({selectedPaths.size})
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-enrich" onClick={startBatchEnrich} disabled={enrichPhase !== "idle"}>
+                    ✦ Enrich Selected ({selectedPaths.size})
+                  </button>
+                </>
+              )}
+
+              {/* Low Quality actions */}
+              {activeView === "health-quality" && (
+                <>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
+                    Flag Selected ({selectedPaths.size})
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
+                    {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                  </button>
+                </>
+              )}
+
+              {/* Stale Tracks actions */}
+              {activeView === "health-orphans" && (
+                <>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
+                    Keep ({selectedPaths.size})
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
+                    {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                  </button>
+                </>
+              )}
+
+              {/* Missing Files actions */}
+              {activeView === "health-missing-files" && (
+                <>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating}>
+                    {batchRelocating ? "Relocating…" : `Relocate Selected (${selectedPaths.size})`}
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
+                    {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                  </button>
+                </>
+              )}
+
+              {/* Sync Conflicts actions */}
+              {activeView === "health-metadata" && (
+                <>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => handleBatchResolveConflicts("rekordbox")} disabled={batchResolving}>
+                    {batchResolving ? "Resolving…" : `Use Rekordbox (${selectedPaths.size})`}
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => handleBatchResolveConflicts("serato")} disabled={batchResolving}>
+                    {batchResolving ? "Resolving…" : `Use Serato (${selectedPaths.size})`}
+                  </button>
+                </>
+              )}
+
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setSelectedPaths(new Set())}>
                 Clear
               </button>
             </div>
           )}
+
+          {/* ── Batch enrichment inline UI ── */}
+          {enrichPhase === "enriching" && (
+            <div className="hp-enrich-progress">
+              <div className="hp-enrich-progress-bar">
+                <div className="hp-enrich-progress-fill" style={{ width: `${(enrichIndex / enrichTotal) * 100}%` }} />
+              </div>
+              <div className="hp-enrich-progress-text">
+                Analyzing {enrichIndex} of {enrichTotal}… <span className="hp-enrich-progress-track">{enrichCurrentTrack}</span>
+              </div>
+              <button className="hp-drill-btn hp-drill-btn-secondary hp-enrich-cancel-btn" onClick={handleEnrichDismiss}>
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {(enrichPhase === "reviewing" || enrichPhase === "applying" || enrichPhase === "done") && (
+            <div className="hp-enrich-review">
+              <div className="hp-enrich-review-header">
+                <span className="hp-enrich-review-title">
+                  {enrichPhase === "done" ? "Enrichment Complete" : enrichPhase === "applying" ? "Applying changes…" : "Review Suggestions"}
+                </span>
+                {enrichPhase === "reviewing" && enrichResults.some(r => r.analysis?.best_match && !r.applied && !r.skipped) && (
+                  <button className="hp-drill-btn hp-drill-btn-enrich" onClick={handleEnrichApplyAll}>
+                    Apply All Remaining
+                  </button>
+                )}
+                <button className="hp-drill-btn hp-drill-btn-secondary" onClick={handleEnrichDismiss}>
+                  {enrichPhase === "done" ? "Dismiss" : "Cancel"}
+                </button>
+              </div>
+
+              {enrichPhase === "done" && (
+                <div className="hp-enrich-summary">
+                  {enrichSummary.applied > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-applied">Applied {enrichSummary.applied}</span>}
+                  {enrichSummary.skipped > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-skipped">Skipped {enrichSummary.skipped}</span>}
+                  {enrichSummary.noMatch > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-nomatch">No match {enrichSummary.noMatch}</span>}
+                  {enrichSummary.errored > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-error">Errors {enrichSummary.errored}</span>}
+                </div>
+              )}
+
+              <div className="hp-enrich-cards">
+                {enrichResults.map((r, idx) => {
+                  const changedFields = r.analysis?.diff.filter(d => d.changed) ?? [];
+                  const trackName = r.track.cleanedTitle || r.track.title || r.track.filePath.split("/").pop() || "Unknown";
+                  const isActionable = !r.applied && !r.skipped && changedFields.length > 0;
+                  return (
+                    <div key={r.track.filePath} className={`hp-enrich-card${r.applied ? " hp-enrich-card-applied" : ""}${r.skipped ? " hp-enrich-card-skipped" : ""}`}>
+                      <div className="hp-enrich-card-head">
+                        <span className="hp-enrich-card-name" title={trackName}>{trackName}</span>
+                        <span className="hp-enrich-card-artist">{r.track.artist}</span>
+                        {r.analysis?.best_match && (
+                          <span className={`hp-enrich-card-score ${r.analysis.best_score >= 80 ? "high" : r.analysis.best_score >= 50 ? "mid" : "low"}`}>
+                            {r.analysis.best_score}%
+                          </span>
+                        )}
+                        {r.applied && <span className="hp-enrich-card-badge hp-enrich-badge-applied">Applied</span>}
+                        {r.skipped && <span className="hp-enrich-card-badge hp-enrich-badge-skipped">Skipped</span>}
+                      </div>
+
+                      {/* Derivative warning — north star: preserve DJ derivative identity */}
+                      {changedFields.some(d => (d as DiffField).is_derivative_match) && !r.applied && (
+                        <div className="hp-enrich-card-derivative">
+                          ⚠ Possible edit/remix/derivative — suggestions are reference only. Review carefully before applying.
+                        </div>
+                      )}
+
+                      {r.error && !r.applied && (
+                        <div className="hp-enrich-card-error">{r.error}</div>
+                      )}
+
+                      {!r.analysis?.best_match && !r.error && (
+                        <div className="hp-enrich-card-nomatch">No match found</div>
+                      )}
+
+                      {changedFields.length > 0 && (
+                        <div className="hp-enrich-card-fields">
+                          {changedFields.map(d => (
+                            <div key={d.field} className="hp-enrich-field-row">
+                              {isActionable && (
+                                <label className="hp-enrich-field-check">
+                                  <input type="checkbox" checked={!!r.fieldFlags[d.field]}
+                                    onChange={e => handleEnrichFieldToggle(idx, d.field, e.target.checked)} />
+                                </label>
+                              )}
+                              <span className="hp-enrich-field-name">{FIELD_LABELS[d.field] || d.field}</span>
+                              <span className="hp-enrich-field-current">{d.current !== null ? String(d.current) : <em>empty</em>}</span>
+                              <span className="hp-enrich-field-arrow">→</span>
+                              <span className="hp-enrich-field-suggested">{String(d.suggested)}</span>
+                              <span className="hp-enrich-field-confidence">{d.confidence}%</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {isActionable && enrichPhase === "reviewing" && (
+                        <div className="hp-enrich-card-actions">
+                          <button className="hp-drill-btn hp-drill-btn-primary hp-enrich-card-apply" onClick={() => handleEnrichApplySingle(idx)}>
+                            Apply
+                          </button>
+                          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => handleEnrichSkipSingle(idx)}>
+                            Skip
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className="hp-drill-list-header">
-            {isMissingTags && (
+            {hasMultiSelect && (
               <span className="hp-drill-col hp-drill-col-check">
                 <input type="checkbox"
                   checked={filtered.length > 0 && filtered.every(t => selectedPaths.has(t.filePath))}
@@ -902,7 +1443,91 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={isMissingTags ? selectedPaths : undefined} onToggleSelect={isMissingTags ? toggleSelectPath : undefined} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} />
+        </div>
+      )}
+
+      {/* ── Health drilldown right-click context menu ── */}
+      {drillCtx && (
+        <div className="hp-ctx-menu" style={{ top: drillCtx.y, left: drillCtx.x }} onClick={e => e.stopPropagation()}>
+          <div className="hp-ctx-header">
+            {drillCtx.track.cleanedTitle || drillCtx.track.title || "(untitled)"}
+            {drillCtx.track.artist && <span className="hp-ctx-artist"> — {drillCtx.track.artist}</span>}
+          </div>
+          <div className="hp-ctx-divider" />
+
+          {/* Universal actions */}
+          <button className="hp-ctx-item" onClick={() => {
+            const path = drillCtx.track.filePath;
+            if (path) revealItemInDir(path).catch(() => {});
+            setDrillCtx(null);
+          }}>
+            Reveal in Finder
+          </button>
+          <button className="hp-ctx-item" onClick={() => {
+            const t = drillCtx.track;
+            const line = `${t.artist || ""} - ${t.title || ""}`.trim().replace(/^- /, "");
+            navigator.clipboard.writeText(line).catch(() => {});
+            setDrillCtx(null);
+          }}>
+            Copy Artist — Title
+          </button>
+          {onEditTrackTags && (
+            <button className="hp-ctx-item" onClick={() => {
+              onEditTrackTags([drillCtx.track.filePath]);
+              setDrillCtx(null);
+            }}>
+              Edit Tags
+            </button>
+          )}
+
+          {/* View-specific actions */}
+          {canEnrich && onEnrichTrack && (
+            <>
+              <div className="hp-ctx-divider" />
+              <button className="hp-ctx-item" onClick={() => {
+                handleEnrichTrack(drillCtx.track);
+                setDrillCtx(null);
+              }}>
+                ✦ Identify in Stores
+              </button>
+            </>
+          )}
+          {activeView === "health-missing-files" && (
+            <>
+              <div className="hp-ctx-divider" />
+              <button className="hp-ctx-item" onClick={() => {
+                handleRelocateTrack(drillCtx.track);
+                setDrillCtx(null);
+              }}>
+                Relocate File…
+              </button>
+            </>
+          )}
+          {(activeView === "health-quality" || activeView === "health-orphans") && (
+            <>
+              <div className="hp-ctx-divider" />
+              <button className="hp-ctx-item" onClick={() => {
+                handleFlagTrack(drillCtx.track);
+                setDrillCtx(null);
+              }}>
+                {flaggedPaths.has(drillCtx.track.filePath) ? "Unflag" : activeView === "health-orphans" ? "Keep (dismiss)" : "Flag for Replacement"}
+              </button>
+            </>
+          )}
+
+          {/* Destructive — always last */}
+          {canRemove && (
+            <>
+              <div className="hp-ctx-divider" />
+              <button className="hp-ctx-item hp-ctx-danger" onClick={() => {
+                handleRemoveTrack(drillCtx.track);
+                setDrillCtx(null);
+              }}>
+                Remove from Library
+              </button>
+            </>
+          )}
         </div>
       )}
 

@@ -177,9 +177,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [feedbackInitCat, setFeedbackInitCat] = useState<"bug" | undefined>(undefined);
   const [pendingEditPaths, setPendingEditPaths] = useState<string[] | null>(null);
   const [pendingEnrichTrack, setPendingEnrichTrack] = useState<{ title: string; artist: string; filePath: string } | null>(null);
+  // Health → Library round-trip: remember which Health view to return to
+  const [healthReturnView, setHealthReturnView] = useState<ActiveView | null>(null);
   const isOffline = useOffline();
   // Clear feedback pre-fill when navigating away
   useEffect(() => { if (view !== "feedback") setFeedbackInitCat(undefined); }, [view]);
+  // Clear health return view when user manually navigates away from library/stores
+  useEffect(() => {
+    if (healthReturnView && !view.startsWith("library-") && view !== "stores") {
+      setHealthReturnView(null);
+    }
+  }, [view, healthReturnView]);
 
   const [settingsTheme, setSettingsTheme] = useState<"dark" | "light" | "auto">(prefs.theme ?? "auto");
   const [settingsSource, setSettingsSource] = useState(prefs.importSource);
@@ -1391,6 +1399,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               onPlaylistsChanged={refreshCadencePlaylists}
               pendingEditPaths={pendingEditPaths}
               onPendingEditConsumed={() => setPendingEditPaths(null)}
+              healthReturnView={healthReturnView}
+              onReturnToHealth={() => {
+                if (healthReturnView) { setView(healthReturnView); setHealthReturnView(null); }
+              }}
             />
           </div>
         ) : view === "library-health" ? (
@@ -1414,10 +1426,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               topTracks={topTracks}
               onEditTrackTags={(paths) => {
                 setPendingEditPaths(paths);
+                setHealthReturnView(view);
                 setView("library-all");
               }}
               onEnrichTrack={(track) => {
                 setPendingEnrichTrack(track);
+                setHealthReturnView(view);
                 setView("stores");
               }}
             />
@@ -1441,6 +1455,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               prefillArtist={pendingEnrichTrack?.artist}
               prefillFilePath={pendingEnrichTrack?.filePath}
               onPrefillConsumed={() => setPendingEnrichTrack(null)}
+              healthReturnView={healthReturnView}
+              onReturnToHealth={() => {
+                if (healthReturnView) { setView(healthReturnView); setHealthReturnView(null); }
+              }}
             />}
 
             {/* Prep */}

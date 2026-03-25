@@ -748,11 +748,13 @@ function BeatportSection({ connected, query, loading, results, searchError, onRe
 }
 
 // ── Main component ────────────────────────────────────────────
-export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePath, onPrefillConsumed }: {
+export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePath, onPrefillConsumed, healthReturnView, onReturnToHealth }: {
   prefillTitle?: string;
   prefillArtist?: string;
   prefillFilePath?: string;
   onPrefillConsumed?: () => void;
+  healthReturnView?: string | null;
+  onReturnToHealth?: () => void;
 } = {}) {
   // Auto-switch to analyze tab when pre-fill data arrives from Health bridge
   const [tab,        setTab]       = useState(prefillTitle ? "analyze" : "beatport");
@@ -1005,6 +1007,16 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
 
   return (
     <div className="stores-panel">
+
+      {/* Health return banner */}
+      {healthReturnView && onReturnToHealth && (
+        <div className="stores-health-return-bar">
+          <button className="stores-health-return-btn" onClick={onReturnToHealth}>
+            ← Back to Health
+          </button>
+          <span className="stores-health-return-hint">Enriching from Health drilldown</span>
+        </div>
+      )}
 
       {/* Header */}
       <div className="stores-header">

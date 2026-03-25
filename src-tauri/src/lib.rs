@@ -3228,30 +3228,72 @@ const CREDENTIALS_KEY: &str = "credentials";
 static CRED_CACHE: std::sync::LazyLock<Mutex<Option<serde_json::Value>>> =
     std::sync::LazyLock::new(|| Mutex::new(None));
 
-/// Read the full credential bundle from keychain (or memory cache).
+/// Path for file-based credential storage (dev builds only).
+/// Dev binaries are unsigned so macOS Keychain prompts on every launch.
+/// File store avoids this while preserving identical API surface.
+fn credentials_file_path() -> std::path::PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let dir = format!("{}/Library/Application Support/Cadence", home);
+    let _ = std::fs::create_dir_all(&dir);
+    std::path::PathBuf::from(dir).join(".credentials.json")
+}
+
+/// True if running a debug/dev build (unsigned binary → keychain prompts).
+fn is_dev_build() -> bool {
+    cfg!(debug_assertions)
+}
+
+/// Read credentials from file-based store (dev builds).
+fn credentials_read_file() -> serde_json::Value {
+    let path = credentials_file_path();
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+/// Write credentials to file-based store (dev builds).
+fn credentials_write_file(creds: &serde_json::Value) -> Result<(), String> {
+    let path = credentials_file_path();
+    let json_str = serde_json::to_string_pretty(creds)
+        .map_err(|e| format!("credential serialize: {e}"))?;
+    std::fs::write(&path, json_str)
+        .map_err(|e| format!("credential file write: {e}"))?;
+    Ok(())
+}
+
+/// Read the full credential bundle from keychain/file (or memory cache).
 fn credentials_read() -> serde_json::Value {
     let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(ref cached) = *guard {
         return cached.clone();
     }
-    // First access this session — read from keychain
-    let creds = (|| -> Option<serde_json::Value> {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY).ok()?;
-        let json_str = entry.get_password().ok()?;
-        serde_json::from_str(&json_str).ok()
-    })().unwrap_or_else(|| serde_json::json!({}));
+    // First access this session — read from backing store
+    let creds = if is_dev_build() {
+        credentials_read_file()
+    } else {
+        (|| -> Option<serde_json::Value> {
+            let entry = keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY).ok()?;
+            let json_str = entry.get_password().ok()?;
+            serde_json::from_str(&json_str).ok()
+        })().unwrap_or_else(|| serde_json::json!({}))
+    };
     *guard = Some(creds.clone());
     creds
 }
 
-/// Write the full credential bundle to keychain + update memory cache.
+/// Write the full credential bundle to keychain/file + update memory cache.
 fn credentials_write(creds: &serde_json::Value) -> Result<(), String> {
-    let json_str = serde_json::to_string(creds)
-        .map_err(|e| format!("credential serialize: {e}"))?;
-    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY)
-        .map_err(|e| format!("keychain init: {e}"))?;
-    entry.set_password(&json_str)
-        .map_err(|e| format!("keychain write: {e}"))?;
+    if is_dev_build() {
+        credentials_write_file(creds)?;
+    } else {
+        let json_str = serde_json::to_string(creds)
+            .map_err(|e| format!("credential serialize: {e}"))?;
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY)
+            .map_err(|e| format!("keychain init: {e}"))?;
+        entry.set_password(&json_str)
+            .map_err(|e| format!("keychain write: {e}"))?;
+    }
     let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
     *guard = Some(creds.clone());
     Ok(())
@@ -3301,11 +3343,18 @@ fn credential_has(provider: &str) -> bool {
 }
 
 /// Initialize the credential cache eagerly and migrate any legacy entries.
-/// Called once at startup. This ensures the keychain is accessed exactly ONCE,
-/// warming the cache so no further keychain prompts occur during the session.
+/// Called once at startup. This ensures the backing store is accessed exactly ONCE,
+/// warming the cache so no further keychain/file prompts occur during the session.
+///
+/// Dev builds use file-based storage (no keychain prompts).
+/// Release builds use macOS Keychain (signed binary = no repeated prompts).
 fn credentials_init_and_migrate() {
-    // Eagerly load the consolidated credential bundle (triggers one keychain prompt max)
-    let mut creds = {
+    let mut creds = if is_dev_build() {
+        // Dev build: read from file, no keychain interaction at all
+        eprintln!("[credentials] dev mode — using file-based store (no keychain prompts)");
+        credentials_read_file()
+    } else {
+        // Release build: read from keychain (one prompt max for signed binary)
         let entry = match keyring::Entry::new(KEYCHAIN_SERVICE, CREDENTIALS_KEY) {
             Ok(e) => e,
             Err(_) => {
@@ -3324,15 +3373,15 @@ fn credentials_init_and_migrate() {
         }
     };
 
-    // Warm the cache immediately so no other code path hits the keychain
+    // Warm the cache immediately so no other code path hits the backing store
     {
         let mut guard = CRED_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         *guard = Some(creds.clone());
     }
 
-    // Only attempt legacy migration if the consolidated store is empty
-    // (avoids extra keychain prompts for legacy keys that don't exist)
-    if creds.as_object().map(|o| o.is_empty()).unwrap_or(true) {
+    // Only attempt legacy migration on release builds with empty consolidated store
+    // Dev builds don't have legacy keychain entries worth migrating
+    if !is_dev_build() && creds.as_object().map(|o| o.is_empty()).unwrap_or(true) {
         let legacy_keys: &[(&str, &str)] = &[
             ("beatport_token", "beatport"),
             ("discogs_key", "discogs"),
@@ -3363,13 +3412,14 @@ fn credentials_init_and_migrate() {
             }
         }
         if migrated_any {
-            // Write the consolidated bundle and update cache
             let _ = credentials_write(&creds);
             eprintln!("[credentials] legacy migration complete");
         }
     }
 
-    eprintln!("[credentials] initialized ({} providers)", creds.as_object().map(|o| o.len()).unwrap_or(0));
+    eprintln!("[credentials] initialized ({} providers, store={})",
+        creds.as_object().map(|o| o.len()).unwrap_or(0),
+        if is_dev_build() { "file" } else { "keychain" });
 }
 
 // ── Generic keychain commands (used by frontend for auth tokens) ──
@@ -3879,6 +3929,11 @@ fn beatport_results_to_match(results: &serde_json::Value, title: &str, artist: &
 
 /// Batch enrich tracks: search multiple providers, score matches, emit suggestions.
 /// Rate-limited: ~300ms between Beatport calls, ~1100ms between MusicBrainz/Discogs.
+///
+/// Tier 2: For tracks with missing/weak title+artist, attempts AcoustID fingerprint
+/// lookup first. If a match is found, uses the matched title+artist as the search
+/// query for provider searches. Derivative detection applies — remixes/edits get
+/// confidence-capped and the original identity is preserved.
 #[tauri::command]
 async fn batch_enrich_tracks(
     tracks: Vec<BatchTrackInput>,
@@ -3890,43 +3945,123 @@ async fn batch_enrich_tracks(
     let use_beatport = providers.iter().any(|p| p == "beatport") && credential_has("beatport");
     let use_mb = providers.iter().any(|p| p == "musicbrainz");
     let use_discogs = providers.iter().any(|p| p == "discogs") && credential_has("discogs");
+    let has_acoustid_key = core::acoustid::resolve_api_key().is_some();
 
     let mut results = Vec::with_capacity(tracks.len());
     let total = tracks.len();
 
     for (idx, track) in tracks.iter().enumerate() {
-        let query = format!("{} {}", track.artist, track.title);
         let mut matches: Vec<ProviderMatch> = Vec::new();
 
-        eprintln!("[enrich] {}/{} — {} - {}", idx + 1, total, track.artist, track.title);
+        // Determine effective title+artist for provider searches.
+        // If the track has weak/empty title or artist, try AcoustID first.
+        let title_weak = is_effectively_empty_title(track.title.trim());
+        let artist_weak = track.artist.trim().is_empty();
+        let needs_fingerprint = title_weak || artist_weak;
 
-        // 1. Beatport (highest priority for DJ metadata)
-        if use_beatport {
-            match beatport_search(query.clone(), Some(5)).await {
-                Ok(bp_results) => {
-                    if let Some(pm) = beatport_results_to_match(&bp_results, &track.title, &track.artist) {
-                        matches.push(pm);
+        let mut search_title = track.title.clone();
+        let mut search_artist = track.artist.clone();
+        let mut acoustid_is_derivative = false;
+        let mut acoustid_derivative_reason = String::new();
+
+        if needs_fingerprint && has_acoustid_key {
+            eprintln!("[enrich] {}/{} — weak metadata, trying AcoustID for: {}", idx + 1, total, track.file_path);
+            match lookup_acoustid(track.file_path.clone()).await {
+                Ok(aid_result) => {
+                    if aid_result.confidence >= 0.5 {
+                        // Use AcoustID match as search anchor
+                        if let Some(ref t) = aid_result.matched_title {
+                            if title_weak && !t.is_empty() {
+                                search_title = t.clone();
+                            }
+                        }
+                        if let Some(ref a) = aid_result.matched_artist {
+                            if artist_weak && !a.is_empty() {
+                                search_artist = a.clone();
+                            }
+                        }
+                        acoustid_is_derivative = aid_result.is_derivative;
+                        acoustid_derivative_reason = aid_result.derivative_reason.clone();
+
+                        // Add AcoustID as a provider match so suggestions include it
+                        let mut aid_fields = std::collections::HashMap::new();
+                        if let Some(ref t) = aid_result.matched_title {
+                            aid_fields.insert("title".to_string(), t.clone());
+                        }
+                        if let Some(ref a) = aid_result.matched_artist {
+                            aid_fields.insert("artist".to_string(), a.clone());
+                        }
+
+                        matches.push(ProviderMatch {
+                            provider: "acoustid".to_string(),
+                            matched_title: aid_result.matched_title.unwrap_or_default(),
+                            matched_artist: aid_result.matched_artist.unwrap_or_default(),
+                            score: aid_result.confidence,
+                            fields: aid_fields,
+                        });
+
+                        eprintln!("[enrich]   AcoustID hit: {} - {} (conf={:.2}{})",
+                            search_title, search_artist, aid_result.confidence,
+                            if aid_result.is_derivative { ", DERIVATIVE" } else { "" });
+                    } else if aid_result.confidence > 0.0 {
+                        eprintln!("[enrich]   AcoustID low confidence ({:.2}), skipping", aid_result.confidence);
+                    } else {
+                        eprintln!("[enrich]   AcoustID no match");
                     }
                 }
-                Err(e) => eprintln!("[enrich] beatport error: {}", e),
+                Err(e) => eprintln!("[enrich]   AcoustID error: {}", e),
             }
-            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
         }
 
-        // 2. MusicBrainz (identity + ISRC + release info)
-        if use_mb {
-            if let Some(pm) = musicbrainz_search(&client, &track.title, &track.artist).await {
-                matches.push(pm);
+        let query = format!("{} {}", search_artist, search_title);
+        let has_usable_query = !is_effectively_empty_title(search_title.trim())
+            || !search_artist.trim().is_empty();
+
+        eprintln!("[enrich] {}/{} — {} - {}{}", idx + 1, total, search_artist, search_title,
+            if needs_fingerprint { " (fingerprint-assisted)" } else { "" });
+
+        // Only run provider searches if we have a usable query
+        if has_usable_query {
+            // 1. Beatport (highest priority for DJ metadata)
+            if use_beatport {
+                match beatport_search(query.clone(), Some(5)).await {
+                    Ok(bp_results) => {
+                        if let Some(pm) = beatport_results_to_match(&bp_results, &search_title, &search_artist) {
+                            matches.push(pm);
+                        }
+                    }
+                    Err(e) => eprintln!("[enrich] beatport error: {}", e),
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(350)).await;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+
+            // 2. MusicBrainz (identity + ISRC + release info)
+            if use_mb {
+                if let Some(pm) = musicbrainz_search(&client, &search_title, &search_artist).await {
+                    matches.push(pm);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+            }
+
+            // 3. Discogs (genre depth + label + year)
+            if use_discogs {
+                if let Some(pm) = discogs_search(&client, &search_title, &search_artist).await {
+                    matches.push(pm);
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+            }
         }
 
-        // 3. Discogs (genre depth + label + year)
-        if use_discogs {
-            if let Some(pm) = discogs_search(&client, &track.title, &track.artist).await {
-                matches.push(pm);
+        // If AcoustID flagged derivative, cap all provider match scores too.
+        // North star: "preserve DJ derivative identity" — derivative tracks should
+        // surface suggestions as low-confidence candidates, not high-confidence rewrites.
+        if acoustid_is_derivative {
+            for m in &mut matches {
+                if m.provider != "acoustid" {
+                    m.score = m.score.min(0.5);
+                }
             }
-            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+            eprintln!("[enrich]   derivative detected ({}), provider scores capped", acoustid_derivative_reason);
         }
 
         // Merge and generate suggestions
@@ -4892,53 +5027,158 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
     let mut errors: Vec<String> = Vec::new();
 
     if target == "rekordbox" || target == "both" {
-        // Write value to rekordbox master.db
         let master_db = format!("{}/master.db", rb_dir(&home));
         if std::path::Path::new(&master_db).exists() {
-            let col = match field.as_str() {
-                    "title" => "Title",
-                    "artist" => return Err("Artist update requires FK lookup — use batch edit instead".into()),
-                    "bpm" => "BPM",
-                    "key" => return Err("Key update requires FK lookup — use batch edit instead".into()),
-                    _ => return Err(format!("Unknown field: {}", field)),
-                };
-                match open_rb_master_db_readwrite(&master_db) {
-                    Ok(conn) => {
-                        let sql = format!(
-                            "UPDATE djmdContent SET {} = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                            col
-                        );
-                        let result = if col == "BPM" {
-                            let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
-                            conn.execute(&sql, rusqlite::params![bpm_100, file_path])
-                        } else {
-                            conn.execute(&sql, rusqlite::params![use_value, file_path])
-                        };
-                        if let Err(e) = result {
-                            errors.push(format!("rb: {}", e));
-                        }
+            match open_rb_master_db_readwrite(&master_db) {
+                Ok(conn) => {
+                    if let Err(e) = resolve_sync_field_rb(&conn, &file_path, &field, &use_value) {
+                        errors.push(format!("rb: {}", e));
                     }
-                    Err(e) => errors.push(format!("rb: {}", e)),
                 }
+                Err(e) => errors.push(format!("rb open: {}", e)),
+            }
         }
     }
 
     if target == "serato" || target == "both" {
-        // Write value to Serato database V2
-        let serato_db = format!("{}/database V2", serato_dir(&home));
-        if std::path::Path::new(&serato_db).exists() {
-            // Serato field-level binary rewrite is complex. For full control, use Edit Tags.
-            // Direct title/BPM updates could be added here in the future.
-            errors.push("Serato field-level sync: use Edit Tags for full control".into());
-        }
+        // Serato field-level binary rewrite is not yet implemented.
+        // File tags are the primary source for Serato — use batch_write_tags for full control.
+        errors.push("Serato field-level sync: write file tags instead (Serato reads from tags on next scan)".into());
     }
 
-    // Clear caches
     clear_rb_cache();
     clear_health_track_cache();
 
     Ok(serde_json::json!({
         "ok": errors.is_empty(),
+        "errors": errors,
+    }))
+}
+
+/// Inner helper: resolve a single field for a single track in rekordbox master.db.
+/// Handles both direct-value fields (title, bpm) and FK-backed fields (artist, key, genre).
+fn resolve_sync_field_rb(
+    conn: &rusqlite::Connection,
+    file_path: &str,
+    field: &str,
+    use_value: &str,
+) -> Result<(), String> {
+    match field {
+        // Direct-value fields
+        "title" => {
+            conn.execute(
+                "UPDATE djmdContent SET Title = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                rusqlite::params![use_value, file_path],
+            ).map_err(|e| e.to_string())?;
+        }
+        "bpm" => {
+            let bpm_100: f64 = use_value.parse::<f64>().unwrap_or(0.0) * 100.0;
+            conn.execute(
+                "UPDATE djmdContent SET BPM = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                rusqlite::params![bpm_100, file_path],
+            ).map_err(|e| e.to_string())?;
+        }
+        // FK-backed fields — ensure lookup row exists, then update via subquery
+        "artist" => {
+            if !use_value.is_empty() {
+                ensure_rb_lookup_param(conn, "djmdArtist", "Name", use_value)?;
+                conn.execute(
+                    "UPDATE djmdContent SET ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?1 LIMIT 1), ArtistID) WHERE FolderPath = ?2 COLLATE NOCASE",
+                    rusqlite::params![use_value, file_path],
+                ).map_err(|e| e.to_string())?;
+            }
+        }
+        "key" => {
+            if !use_value.is_empty() {
+                ensure_rb_lookup_param(conn, "djmdKey", "ScaleName", use_value)?;
+                conn.execute(
+                    "UPDATE djmdContent SET KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = ?1 LIMIT 1), KeyID) WHERE FolderPath = ?2 COLLATE NOCASE",
+                    rusqlite::params![use_value, file_path],
+                ).map_err(|e| e.to_string())?;
+            }
+        }
+        "genre" => {
+            if !use_value.is_empty() {
+                ensure_rb_lookup_param(conn, "djmdGenre", "Name", use_value)?;
+                conn.execute(
+                    "UPDATE djmdContent SET GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = ?1 LIMIT 1), GenreID) WHERE FolderPath = ?2 COLLATE NOCASE",
+                    rusqlite::params![use_value, file_path],
+                ).map_err(|e| e.to_string())?;
+            }
+        }
+        _ => return Err(format!("Unknown field: {}", field)),
+    }
+    Ok(())
+}
+
+/// Batch resolve sync conflicts: apply chosen values for multiple tracks/fields
+/// in a single transaction. Each item specifies which track, which field, which
+/// value to use, and which target library to write to.
+#[derive(serde::Deserialize, Clone, Debug)]
+struct SyncConflictResolution {
+    file_path: String,
+    field: String,
+    use_value: String,
+    target: String, // "rekordbox" | "serato" | "both"
+}
+
+#[tauri::command]
+fn batch_resolve_sync_conflicts(items: Vec<SyncConflictResolution>) -> Result<serde_json::Value, String> {
+    if items.is_empty() {
+        return Ok(serde_json::json!({ "resolved": 0, "errors": [] }));
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut resolved = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+
+    // Collect rb-targeted items
+    let rb_items: Vec<&SyncConflictResolution> = items.iter()
+        .filter(|i| i.target == "rekordbox" || i.target == "both")
+        .collect();
+
+    // Process rekordbox in a single connection + transaction
+    if !rb_items.is_empty() {
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if std::path::Path::new(&master_db).exists() {
+            match open_rb_master_db_readwrite(&master_db) {
+                Ok(conn) => {
+                    conn.execute("BEGIN", []).ok();
+                    let mut any_error = false;
+                    for item in &rb_items {
+                        match resolve_sync_field_rb(&conn, &item.file_path, &item.field, &item.use_value) {
+                            Ok(()) => resolved += 1,
+                            Err(e) => {
+                                errors.push(format!("{} {}: {}", item.file_path, item.field, e));
+                                any_error = true;
+                            }
+                        }
+                    }
+                    if any_error {
+                        conn.execute("ROLLBACK", []).ok();
+                        resolved = 0;
+                    } else {
+                        conn.execute("COMMIT", []).ok();
+                    }
+                }
+                Err(e) => errors.push(format!("rb open: {}", e)),
+            }
+        }
+    }
+
+    // Serato field-level writes not yet supported
+    let serato_items: Vec<&SyncConflictResolution> = items.iter()
+        .filter(|i| i.target == "serato" || i.target == "both")
+        .collect();
+    if !serato_items.is_empty() {
+        errors.push("Serato field-level sync: write file tags instead (Serato reads from tags on next scan)".into());
+    }
+
+    clear_rb_cache();
+    clear_health_track_cache();
+
+    Ok(serde_json::json!({
+        "resolved": resolved,
         "errors": errors,
     }))
 }
@@ -4977,6 +5217,122 @@ fn clear_health_track_by_path(file_path: String) -> Result<(), String> {
         [&file_path],
     ).ok(); // best-effort
     Ok(())
+}
+
+/// Batch set the "flagged for replacement" state on multiple health tracks.
+/// Replaces N individual `toggle_health_track_flag` calls with a single transaction.
+#[tauri::command]
+fn batch_flag_tracks(paths: Vec<String>, flag_value: bool) -> Result<serde_json::Value, String> {
+    let db_path = analysis_db_path();
+    if !db_path.exists() { return Err("No analysis data".into()); }
+    let conn = rusqlite::Connection::open(&db_path)
+        .map_err(|e| format!("open analysis db: {}", e))?;
+
+    let flag_int: i64 = if flag_value { 1 } else { 0 };
+    let mut updated = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+
+    conn.execute("BEGIN", []).ok();
+    for p in &paths {
+        match conn.execute(
+            "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
+            rusqlite::params![flag_int, p],
+        ) {
+            Ok(n) => updated += n,
+            Err(e) => errors.push(format!("{}: {}", p, e)),
+        }
+    }
+    conn.execute("COMMIT", []).ok();
+
+    Ok(serde_json::json!({
+        "updated": updated,
+        "flagValue": flag_value,
+        "errors": errors,
+    }))
+}
+
+/// Batch relocate tracks: update file paths in rekordbox DB + Serato DB.
+/// Single transaction for rb, single pass for Serato. Backup-first.
+/// Each entry is [old_path, new_path].
+#[tauri::command]
+fn batch_relocate_tracks(relocations: Vec<(String, String)>) -> Result<serde_json::Value, String> {
+    if relocations.is_empty() {
+        return Ok(serde_json::json!({ "rbUpdated": 0, "srUpdated": 0, "errors": [] }));
+    }
+
+    // Validate all new paths exist before modifying anything
+    for (_, new_path) in &relocations {
+        if !std::path::Path::new(new_path).exists() {
+            return Err(format!("New path does not exist: {}", new_path));
+        }
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_updated = 0usize;
+    let mut sr_updated = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+
+    // 1. Update rekordbox master.db in a single transaction
+    let master_db = format!("{}/master.db", rb_dir(&home));
+    if std::path::Path::new(&master_db).exists() {
+        if let Err(e) = backup_rekordbox(&home) {
+            errors.push(format!("rb backup warning: {}", e));
+        }
+        match open_rb_master_db_readwrite(&master_db) {
+            Ok(conn) => {
+                conn.execute("BEGIN", []).ok();
+                let mut any_error = false;
+                for (old_path, new_path) in &relocations {
+                    match conn.execute(
+                        "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                        rusqlite::params![new_path, old_path],
+                    ) {
+                        Ok(n) => rb_updated += n,
+                        Err(e) => {
+                            errors.push(format!("rb {}: {}", old_path, e));
+                            any_error = true;
+                        }
+                    }
+                }
+                if any_error {
+                    conn.execute("ROLLBACK", []).ok();
+                    rb_updated = 0;
+                } else {
+                    conn.execute("COMMIT", []).ok();
+                }
+            }
+            Err(e) => errors.push(format!("rb open: {}", e)),
+        }
+    }
+
+    // 2. Update Serato database V2 (batch path map)
+    let path_map: Vec<(String, String)> = relocations.iter()
+        .map(|(old, new)| (old.clone(), new.clone()))
+        .collect();
+    sr_updated = update_serato_paths(&home, &path_map);
+
+    // 3. Clear health cache for all relocated tracks
+    let db_path = analysis_db_path();
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        conn.execute("BEGIN", []).ok();
+        for (old_path, _) in &relocations {
+            conn.execute(
+                "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
+                [old_path],
+            ).ok();
+        }
+        conn.execute("COMMIT", []).ok();
+    }
+
+    // 4. Clear caches
+    clear_rb_cache();
+    clear_health_track_cache();
+
+    Ok(serde_json::json!({
+        "rbUpdated": rb_updated,
+        "srUpdated": sr_updated,
+        "errors": errors,
+    }))
 }
 
 /// Relocate a track: update its file path in rekordbox DB + Serato DB.
@@ -5291,6 +5647,8 @@ fn apply_enrichment(
     }
 
     // 2. Publish to rekordbox DB (if requested — bundled sqlcipher, backup-first)
+    //    Writes ALL enriched fields including FK-backed ones (genre, key, label,
+    //    artist, album, remixer) — mirrors publish_tags_to_rekordbox logic.
     if targets.rekordbox_db {
         let home = std::env::var("HOME").unwrap_or_default();
         let master_db = format!("{}/master.db", rb_dir(&home));
@@ -5300,28 +5658,100 @@ fn apply_enrichment(
             }
             match open_rb_master_db_readwrite(&master_db) {
                 Ok(conn) => {
+                    // FK lookup inserts — ensure lookup entries exist before referencing
+                    if let Some(v) = fields.get("artist") {
+                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v); }
+                    }
+                    if let Some(v) = fields.get("album") {
+                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdAlbum", "Name", v); }
+                    }
+                    if let Some(v) = fields.get("genre") {
+                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdGenre", "Name", v); }
+                    }
+                    if let Some(v) = fields.get("key") {
+                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", v); }
+                    }
+                    if let Some(v) = fields.get("label") {
+                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdLabel", "Name", v); }
+                    }
+                    if let Some(v) = fields.get("remixer") {
+                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v); }
+                    }
+
                     // Build parameterized UPDATE with dynamic SET clause
                     let mut set_parts: Vec<String> = Vec::new();
                     let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
                     let mut idx = 1usize;
 
+                    // Direct-value fields
                     if let Some(v) = fields.get("title") {
                         set_parts.push(format!("Title = ?{}", idx));
-                        params.push(Box::new(v.clone()));
-                        idx += 1;
+                        params.push(Box::new(v.clone())); idx += 1;
                     }
                     if let Some(v) = fields.get("bpm") {
                         let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
                         set_parts.push(format!("BPM = ?{}", idx));
-                        params.push(Box::new(bpm_val));
-                        idx += 1;
+                        params.push(Box::new(bpm_val)); idx += 1;
                     }
                     if let Some(v) = fields.get("comment") {
                         set_parts.push(format!("Commnt = ?{}", idx));
-                        params.push(Box::new(v.clone()));
-                        idx += 1;
+                        params.push(Box::new(v.clone())); idx += 1;
                     }
+                    if let Some(v) = fields.get("year") {
+                        let yr: i64 = v.parse::<i64>().unwrap_or(0);
+                        set_parts.push(format!("ReleaseYear = ?{}", idx));
+                        params.push(Box::new(yr)); idx += 1;
+                    }
+
+                    // FK-backed fields — subquery with parameterized name lookup
+                    if let Some(v) = fields.get("artist") {
+                        if v.is_empty() { set_parts.push("ArtistID = ''".to_string()); }
+                        else {
+                            set_parts.push(format!("ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?{} LIMIT 1), ArtistID)", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                    }
+                    if let Some(v) = fields.get("album") {
+                        if v.is_empty() { set_parts.push("AlbumID = ''".to_string()); }
+                        else {
+                            set_parts.push(format!("AlbumID = COALESCE((SELECT ID FROM djmdAlbum WHERE Name = ?{} LIMIT 1), AlbumID)", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                    }
+                    if let Some(v) = fields.get("genre") {
+                        if v.is_empty() { set_parts.push("GenreID = ''".to_string()); }
+                        else {
+                            set_parts.push(format!("GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = ?{} LIMIT 1), GenreID)", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                    }
+                    if let Some(v) = fields.get("key") {
+                        if v.is_empty() { set_parts.push("KeyID = ''".to_string()); }
+                        else {
+                            set_parts.push(format!("KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = ?{} LIMIT 1), KeyID)", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                    }
+                    if let Some(v) = fields.get("label") {
+                        if v.is_empty() { set_parts.push("LabelID = ''".to_string()); }
+                        else {
+                            set_parts.push(format!("LabelID = COALESCE((SELECT ID FROM djmdLabel WHERE Name = ?{} LIMIT 1), LabelID)", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                    }
+                    if let Some(v) = fields.get("remixer") {
+                        if v.is_empty() { set_parts.push("RemixerID = ''".to_string()); }
+                        else {
+                            set_parts.push(format!("RemixerID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?{} LIMIT 1), RemixerID)", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                    }
+
                     if !set_parts.is_empty() {
+                        // Bump updated_at
+                        set_parts.push(format!("updated_at = ?{}", idx));
+                        params.push(Box::new(rb_datetime_now())); idx += 1;
+
                         let sql = format!(
                             "UPDATE djmdContent SET {} WHERE FolderPath = ?{} COLLATE NOCASE",
                             set_parts.join(", "), idx
@@ -7558,6 +7988,14 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
 /// Percent-encode a file path for a file:// URL (spaces → %20, etc.)
 // percent_encode_path has been extracted to core::utils module.
 
+/// Dev-only: evaluate arbitrary JS in the webview. Gated behind debug_assertions.
+#[cfg(debug_assertions)]
+#[tauri::command]
+async fn dev_eval_js(window: tauri::WebviewWindow, js: String) -> Result<String, String> {
+    window.eval(&js).map_err(|e| e.to_string())?;
+    Ok("executed".to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -7617,10 +8055,13 @@ pub fn run() {
             apply_enrichment,
             get_anlz_data,
             relocate_track,
+            batch_relocate_tracks,
             clear_health_track_by_path,
             toggle_health_track_flag,
+            batch_flag_tracks,
             get_sync_conflicts_detailed,
             resolve_sync_conflict,
+            batch_resolve_sync_conflicts,
             set_quality_threshold,
             set_active_library_filter,
             get_low_quality_tracks,
@@ -7667,6 +8108,8 @@ pub fn run() {
             beatport_search,
             beatport_status,
             batch_enrich_tracks,
+            #[cfg(debug_assertions)]
+            dev_eval_js,
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -7751,13 +8194,16 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 use cocoa::appkit::{NSApp, NSApplication, NSWindow, NSWindowCollectionBehavior};
-                use cocoa::base::{id, nil, YES};
+                use cocoa::base::{id, nil};
                 use cocoa::foundation::NSString;
                 unsafe {
                     // Ensure app is a regular GUI app (not accessory) — required when starting hidden
                     NSApp().setActivationPolicy_(cocoa::appkit::NSApplicationActivationPolicy::NSApplicationActivationPolicyRegular);
-                    // Activate app (bring to front) — needed because window starts hidden
-                    NSApp().activateIgnoringOtherApps_(YES);
+                    // NOTE: We intentionally do NOT call activateIgnoringOtherApps_ here.
+                    // That steals keyboard/mouse focus from whatever the user is doing.
+                    // The app will appear in the dock and be clickable; the frontend
+                    // calls activate_app explicitly when the user interacts with it.
+                    // For desktop-automation, activate_app can be invoked on demand.
 
                     let ns_window = match window.ns_window() {
                         Ok(w) => w as id,
@@ -7785,11 +8231,12 @@ pub fn run() {
 
             // Safety-net: show window after a delay in case React hasn't loaded yet.
             // If React already called show(), this is a harmless no-op.
+            // NOTE: We only call show() — not set_focus() — to avoid stealing
+            // keyboard/mouse focus from the user's current workflow.
             let win_clone = window.clone();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
                 let _ = win_clone.show();
-                let _ = win_clone.set_focus();
             });
 
             // ── Tray panel window (system overlay, right screen edge) ──

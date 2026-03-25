@@ -8,6 +8,19 @@
   display: flex; flex-direction: column; height: 100%;
   overflow: hidden; padding: 24px 28px 0;
 }
+.stores-health-return-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 0 10px; margin-bottom: 4px;
+}
+.stores-health-return-btn {
+  background: rgba(102,86,178,0.15); border: 1px solid rgba(102,86,178,0.3);
+  color: #6656B2; font-size: 11px; font-weight: 600;
+  padding: 3px 10px; border-radius: 4px; cursor: pointer;
+}
+.stores-health-return-btn:hover { background: rgba(102,86,178,0.25); }
+.stores-health-return-hint { font-size: 10px; color: var(--text-3, rgba(255,255,255,0.45)); }
+[data-theme="light"] .stores-health-return-btn { background: rgba(102,86,178,0.1); border-color: rgba(102,86,178,0.2); }
+[data-theme="light"] .stores-health-return-hint { color: rgba(0,0,0,0.4); }
 
 /* ── Header ────────────────────────────────────────────── */
 .stores-header {

@@ -2406,13 +2406,15 @@ fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
         let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
         let data = cache.as_ref()?;
         let norm_fp = file_path.replace('\\', "/").to_lowercase();
-        let found = data.tracks.iter()
-            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp);
-        if found.is_none() {
-            eprintln!("[anlz-wf] track not in RB cache (Serato-only or path mismatch): {}", file_path);
-            return None;
-        }
-        let ap = found.unwrap().analysis_path.clone();
+        let found = match data.tracks.iter()
+            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp) {
+            Some(t) => t,
+            None => {
+                eprintln!("[anlz-wf] track not in RB cache (Serato-only or path mismatch): {}", file_path);
+                return None;
+            }
+        };
+        let ap = found.analysis_path.clone();
         if ap.is_empty() {
             eprintln!("[anlz-wf] track has no AnalysisDataPath in RB: {}", file_path);
             return None;
@@ -2855,7 +2857,7 @@ fn credentials_init_and_migrate() {
         for (old_key, provider) in legacy_keys {
             if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, old_key) {
                 if let Ok(val) = entry.get_password() {
-                    let obj = creds.as_object_mut().unwrap();
+                    if let Some(obj) = creds.as_object_mut() {
                     if *old_key == "beatport_token" {
                         if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
                             obj.insert(provider.to_string(), parsed);
@@ -2864,11 +2866,12 @@ fn credentials_init_and_migrate() {
                         }
                     } else if *old_key == "discogs_key" {
                         let prov = obj.entry(provider.to_string()).or_insert_with(|| serde_json::json!({}));
-                        prov.as_object_mut().unwrap().insert("key".into(), serde_json::Value::String(val));
+                        if let Some(pobj) = prov.as_object_mut() { pobj.insert("key".into(), serde_json::Value::String(val)); }
                     } else if *old_key == "discogs_secret" {
                         let prov = obj.entry(provider.to_string()).or_insert_with(|| serde_json::json!({}));
-                        prov.as_object_mut().unwrap().insert("secret".into(), serde_json::Value::String(val));
+                        if let Some(pobj) = prov.as_object_mut() { pobj.insert("secret".into(), serde_json::Value::String(val)); }
                     }
+                    } // end if let Some(obj)
                     let _ = entry.delete_credential();
                     migrated_any = true;
                     eprintln!("[credentials] migrated legacy entry: {}", old_key);
@@ -3139,10 +3142,10 @@ async fn beatport_search(query: String, limit: Option<u32>) -> Result<serde_json
     let mut results = Vec::new();
     if let Some(tracks) = body.get("tracks") {
         // Beatport returns tracks as object with numeric string keys
-        let track_entries: Vec<&serde_json::Value> = if tracks.is_object() {
-            tracks.as_object().unwrap().values().collect()
-        } else if tracks.is_array() {
-            tracks.as_array().unwrap().iter().collect()
+        let track_entries: Vec<&serde_json::Value> = if let Some(obj) = tracks.as_object() {
+            obj.values().collect()
+        } else if let Some(arr) = tracks.as_array() {
+            arr.iter().collect()
         } else {
             vec![]
         };

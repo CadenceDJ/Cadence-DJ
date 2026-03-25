@@ -339,13 +339,7 @@ pub fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     }
 
     let duration_secs = entry_count as f32 / 150.0;
-    Some(WaveformData {
-        bass,
-        mid,
-        high,
-        duration_secs,
-        source: "anlz".into(),
-    })
+    Some(WaveformData::v1(bass, mid, high, duration_secs, "anlz"))
 }
 
 /// Parse PWV3 waveform data (1 byte per entry: height only, no color info).
@@ -382,7 +376,7 @@ pub fn parse_pwv3_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     }
 
     let duration_secs = wv_data.len() as f32 / 150.0;
-    Some(WaveformData { bass, mid, high, duration_secs, source: "anlz".into() })
+    Some(WaveformData::v1(bass, mid, high, duration_secs, "anlz"))
 }
 
 /// Parse PWAV basic waveform data (found in DAT files).

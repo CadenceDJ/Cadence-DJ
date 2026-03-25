@@ -9,6 +9,7 @@ pub mod duplicate_commands;
 pub mod enrichment;
 pub mod fingerprint;
 pub mod health_commands;
+pub mod playlist_commands;
 pub mod rb_conn;
 pub mod rekordbox;
 pub mod serato;

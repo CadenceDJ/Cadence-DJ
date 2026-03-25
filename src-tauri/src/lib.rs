@@ -1618,7 +1618,7 @@ pub struct LibraryTrack {
     pub file_size: Option<i64>,
 }
 
-fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
+pub(crate) fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
     let mut tracks: Vec<LibraryTrack> = Vec::new();
 
     // ── rekordbox (XML export — master.db is encrypted) ──
@@ -2314,238 +2314,77 @@ fn export_playlist(
 //  CADENCE PLAYLISTS — user-created playlists stored locally
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-struct SmartRule {
-    field: String,    // "bpm", "key", "genre", "source", "artist", "rating", "title"
-    op: String,       // "eq", "contains", "gte", "lte", "range"
-    value: String,    // single value or "min-max" for range
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-struct CadencePlaylist {
-    id: String,
-    name: String,
-    tracks: Vec<String>,           // normalized file paths (static playlists)
-    created_at: String,
-    #[serde(default)]
-    smart_rules: Vec<SmartRule>,   // empty = static playlist, non-empty = smart playlist
-    #[serde(default = "default_match_all")]
-    match_mode: String,            // "all" or "any"
-}
-
-fn default_match_all() -> String { "all".to_string() }
-
-#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
-struct CadencePlaylistStore {
-    playlists: Vec<CadencePlaylist>,
-}
-
-fn cadence_playlists_path() -> std::path::PathBuf {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let dir = std::path::PathBuf::from(format!(
-        "{}/Library/Application Support/Cadence",
-        home
-    ));
-    let _ = std::fs::create_dir_all(&dir);
-    dir.join("playlists.json")
-}
-
-fn load_cadence_playlists() -> CadencePlaylistStore {
-    let path = cadence_playlists_path();
-    match std::fs::read_to_string(&path) {
-        Ok(data) => serde_json::from_str(&data).unwrap_or_default(),
-        Err(_) => CadencePlaylistStore::default(),
-    }
-}
-
-fn save_cadence_playlists(store: &CadencePlaylistStore) -> Result<(), String> {
-    let path = cadence_playlists_path();
-    let json = serde_json::to_string_pretty(store)
-        .map_err(|e| format!("Failed to serialize playlists: {e}"))?;
-    let tmp = format!("{}.tmp", path.display());
-    std::fs::write(&tmp, &json)
-        .map_err(|e| format!("Failed to write playlists: {e}"))?;
-    std::fs::rename(&tmp, &path)
-        .map_err(|e| format!("Failed to save playlists: {e}"))?;
-    Ok(())
-}
+// Playlist types and CRUD — extracted to core::playlist_commands
+use core::playlist_commands::{SmartRule, CadencePlaylist};
 
 #[tauri::command]
 fn list_cadence_playlists() -> Vec<CadencePlaylist> {
-    load_cadence_playlists().playlists
+    core::playlist_commands::list_cadence_playlists_inner()
 }
 
 #[tauri::command]
 fn create_cadence_playlist(name: String, entitlements: State<'_, EntitlementState>) -> Result<CadencePlaylist, String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    let id = format!("cd:{}", chrono::Utc::now().timestamp_millis());
-    let pl = CadencePlaylist {
-        id: id.clone(),
-        name,
-        tracks: vec![],
-        created_at: chrono::Utc::now().to_rfc3339(),
-        smart_rules: vec![],
-        match_mode: "all".to_string(),
-    };
-    store.playlists.push(pl.clone());
-    save_cadence_playlists(&store)?;
-    Ok(pl)
+    core::playlist_commands::create_cadence_playlist_inner(name)
 }
 
 #[tauri::command]
 fn rename_cadence_playlist(playlist_id: String, new_name: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
-        .ok_or("Playlist not found")?;
-    pl.name = new_name;
-    save_cadence_playlists(&store)
+    core::playlist_commands::rename_cadence_playlist_inner(&playlist_id, new_name)
 }
 
 #[tauri::command]
 fn delete_cadence_playlist(playlist_id: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    store.playlists.retain(|p| p.id != playlist_id);
-    save_cadence_playlists(&store)
+    core::playlist_commands::delete_cadence_playlist_inner(&playlist_id)
 }
 
 #[tauri::command]
 fn add_tracks_to_cadence_playlist(playlist_id: String, file_paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<usize, String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
-        .ok_or("Playlist not found")?;
-    let mut added = 0usize;
-    for fp in &file_paths {
-        let norm = normalize_path(fp);
-        if !pl.tracks.contains(&norm) {
-            pl.tracks.push(norm);
-            added += 1;
-        }
-    }
-    save_cadence_playlists(&store)?;
-    Ok(added)
+    core::playlist_commands::add_tracks_to_cadence_playlist_inner(&playlist_id, &file_paths)
 }
 
 #[tauri::command]
 fn remove_tracks_from_cadence_playlist(playlist_id: String, file_paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<usize, String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
-        .ok_or("Playlist not found")?;
-    let norms: Vec<String> = file_paths.iter().map(|fp| normalize_path(fp)).collect();
-    let before = pl.tracks.len();
-    pl.tracks.retain(|t| !norms.contains(t));
-    let removed = before - pl.tracks.len();
-    save_cadence_playlists(&store)?;
-    Ok(removed)
+    core::playlist_commands::remove_tracks_from_cadence_playlist_inner(&playlist_id, &file_paths)
 }
 
 #[tauri::command]
 fn create_smart_playlist(name: String, rules: Vec<SmartRule>, match_mode: String, entitlements: State<'_, EntitlementState>) -> Result<CadencePlaylist, String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    let id = format!("cd:smart:{}", chrono::Utc::now().timestamp_millis());
-    let pl = CadencePlaylist {
-        id: id.clone(),
-        name,
-        tracks: vec![],
-        created_at: chrono::Utc::now().to_rfc3339(),
-        smart_rules: rules,
-        match_mode,
-    };
-    store.playlists.push(pl.clone());
-    save_cadence_playlists(&store)?;
-    Ok(pl)
+    core::playlist_commands::create_smart_playlist_inner(name, rules, match_mode)
 }
 
 #[tauri::command]
 fn update_smart_playlist_rules(playlist_id: String, rules: Vec<SmartRule>, match_mode: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
     require_plan(&entitlements, "pro")?;
-    let mut store = load_cadence_playlists();
-    let pl = store.playlists.iter_mut().find(|p| p.id == playlist_id)
-        .ok_or("Playlist not found")?;
-    pl.smart_rules = rules;
-    pl.match_mode = match_mode;
-    save_cadence_playlists(&store)
+    core::playlist_commands::update_smart_playlist_rules_inner(&playlist_id, rules, match_mode)
 }
 
-/// Evaluate smart playlist rules against the full library and return matching file paths.
 #[tauri::command]
 fn evaluate_smart_playlist(playlist_id: String) -> Result<Vec<String>, String> {
-    let store = load_cadence_playlists();
+    let store = core::playlist_commands::load_cadence_playlists();
     let pl = store.playlists.iter().find(|p| p.id == playlist_id)
         .ok_or("Playlist not found")?;
     if pl.smart_rules.is_empty() {
-        return Ok(pl.tracks.clone()); // Static playlist — just return tracks
+        return Ok(pl.tracks.clone());
     }
-
     let home = std::env::var("HOME").unwrap_or_default();
     let tracks = list_library_tracks_inner(&home);
     let match_all = pl.match_mode != "any";
-
     let matched: Vec<String> = tracks.iter()
         .filter(|t| {
             let results: Vec<bool> = pl.smart_rules.iter()
-                .map(|rule| evaluate_rule(rule, t))
+                .map(|rule| core::playlist_commands::evaluate_rule(rule, t))
                 .collect();
-            if match_all { results.iter().all(|r| *r) }
-            else { results.iter().any(|r| *r) }
+            if match_all { results.iter().all(|r| *r) } else { results.iter().any(|r| *r) }
         })
         .map(|t| t.file_path.clone())
         .collect();
-
     Ok(matched)
-}
-
-fn evaluate_rule(rule: &SmartRule, track: &LibraryTrack) -> bool {
-    let field_val = match rule.field.as_str() {
-        "bpm" => track.bpm.clone(),
-        "key" => track.key.clone(),
-        "genre" => track.genre.clone(),
-        "source" => track.source.clone(),
-        "artist" => track.artist.clone(),
-        "title" => track.title.clone(),
-        "rating" => track.rating.map(|r| r.to_string()).unwrap_or_default(),
-        "album" => track.album.clone().unwrap_or_default(),
-        "label" => track.label.clone().unwrap_or_default(),
-        "year" => track.year.clone().unwrap_or_default(),
-        _ => String::new(),
-    };
-
-    match rule.op.as_str() {
-        "eq" => field_val.to_lowercase() == rule.value.to_lowercase(),
-        "contains" => field_val.to_lowercase().contains(&rule.value.to_lowercase()),
-        "gte" => {
-            let v: f64 = parse_bpm_or_num(&field_val);
-            let r: f64 = parse_bpm_or_num(&rule.value);
-            v >= r
-        }
-        "lte" => {
-            let v: f64 = parse_bpm_or_num(&field_val);
-            let r: f64 = parse_bpm_or_num(&rule.value);
-            v <= r
-        }
-        "range" => {
-            // value format: "min-max"
-            let parts: Vec<&str> = rule.value.split('-').collect();
-            if parts.len() == 2 {
-                let v: f64 = parse_bpm_or_num(&field_val);
-                let lo: f64 = parse_bpm_or_num(parts[0]);
-                let hi: f64 = parse_bpm_or_num(parts[1]);
-                v >= lo && v <= hi
-            } else {
-                false
-            }
-        }
-        _ => false,
-    }
-}
-
-fn parse_bpm_or_num(s: &str) -> f64 {
-    s.trim().parse::<f64>().unwrap_or(0.0)
 }
 
 // ─────────────────────────────────────────────────────────────

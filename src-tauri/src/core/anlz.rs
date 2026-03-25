@@ -514,6 +514,199 @@ pub fn load_serato_autotags(file_path: &str) -> Option<(f64, String)> {
     None
 }
 
+/// Read Serato cue points and loops from audio file GEOB "Serato Markers2" tag.
+///
+/// Serato Markers2 format:
+/// - GEOB description: "Serato Markers2"
+/// - Payload: 2-byte version header, then base64-encoded marker entries
+/// - Each entry starts with a type name (null-terminated ASCII), then entry data
+///
+/// Entry types:
+/// - "COLOR": 4 bytes (padding + 3 RGB bytes) — track color, not a cue
+/// - "CUE":   13 bytes — index(1), position_ms(4), padding(1), color(3 RGB), padding(2), label(null-term)
+/// - "LOOP":  21 bytes — index(1), start_ms(4), end_ms(4), padding(5), color(3 RGB), locked(1), label(null-term)
+/// - "BPMLOCK": 1 byte — BPM lock flag, not relevant for cues
+pub fn load_serato_cues(file_path: &str) -> Option<Vec<AnlzCuePoint>> {
+    use lofty::prelude::*;
+    let tagged = lofty::read_from_path(file_path).ok()?;
+    let tag = tagged.primary_tag()?;
+
+    for item in tag.items() {
+        if let lofty::tag::ItemValue::Binary(data) = item.value() {
+            let desc_needle = b"Serato Markers2";
+            if let Some(pos) = data
+                .windows(desc_needle.len())
+                .position(|w| w == desc_needle)
+            {
+                // Find the null terminator after the description to get payload start
+                let payload_start = data[pos..]
+                    .iter()
+                    .position(|&b| b == 0)
+                    .map(|p| pos + p + 1)?;
+                let payload = &data[payload_start..];
+                if payload.len() < 2 {
+                    return None;
+                }
+
+                // Skip 2-byte version header
+                let encoded = &payload[2..];
+
+                // Serato Markers2 payload is base64-encoded with newlines
+                // Decode the base64 payload
+                let clean: Vec<u8> = encoded.iter().copied().filter(|&b| b != b'\n' && b != b'\r').collect();
+                let decoded = match base64_decode(&clean) {
+                    Some(d) => d,
+                    None => continue,
+                };
+
+                let mut cues = Vec::new();
+                let mut off = 0;
+
+                while off < decoded.len() {
+                    // Read entry type name (null-terminated ASCII)
+                    let type_end = decoded[off..].iter().position(|&b| b == 0);
+                    let type_end = match type_end {
+                        Some(e) => off + e,
+                        None => break,
+                    };
+                    let entry_type = std::str::from_utf8(&decoded[off..type_end]).unwrap_or("");
+                    off = type_end + 1; // skip null terminator
+
+                    // Read entry data length (4 bytes big-endian)
+                    if off + 4 > decoded.len() {
+                        break;
+                    }
+                    let entry_len = u32::from_be_bytes(
+                        decoded[off..off + 4].try_into().unwrap_or([0; 4])
+                    ) as usize;
+                    off += 4;
+
+                    if off + entry_len > decoded.len() {
+                        break;
+                    }
+                    let entry_data = &decoded[off..off + entry_len];
+                    off += entry_len;
+
+                    match entry_type {
+                        "CUE" => {
+                            // CUE entry: index(1), position_ms(4), pad(1), color(3 RGB), pad(2), label...
+                            if entry_data.len() < 13 {
+                                continue;
+                            }
+                            let index = entry_data[0] as i32;
+                            let position_ms = u32::from_be_bytes(
+                                entry_data[1..5].try_into().unwrap_or([0; 4])
+                            );
+                            let r = entry_data[6];
+                            let g = entry_data[7];
+                            let b = entry_data[8];
+                            // Label starts at offset 11 (after 2 padding bytes), null-terminated
+                            let label = if entry_data.len() > 11 {
+                                let label_bytes = &entry_data[11..];
+                                let end = label_bytes.iter().position(|&c| c == 0).unwrap_or(label_bytes.len());
+                                String::from_utf8_lossy(&label_bytes[..end]).to_string()
+                            } else {
+                                String::new()
+                            };
+
+                            let color = if r > 0 || g > 0 || b > 0 {
+                                format!("#{:02x}{:02x}{:02x}", r, g, b)
+                            } else {
+                                String::new()
+                            };
+
+                            cues.push(AnlzCuePoint {
+                                hot_cue: index,
+                                time_ms: position_ms,
+                                loop_end_ms: 0,
+                                kind: "cue".into(),
+                                color,
+                                label,
+                            });
+                        }
+                        "LOOP" => {
+                            // LOOP entry: index(1), start_ms(4), end_ms(4), pad(5), color(3 RGB), locked(1), label...
+                            if entry_data.len() < 21 {
+                                continue;
+                            }
+                            let index = entry_data[0] as i32;
+                            let start_ms = u32::from_be_bytes(
+                                entry_data[1..5].try_into().unwrap_or([0; 4])
+                            );
+                            let end_ms = u32::from_be_bytes(
+                                entry_data[5..9].try_into().unwrap_or([0; 4])
+                            );
+                            let r = entry_data[14];
+                            let g = entry_data[15];
+                            let b = entry_data[16];
+                            // Label starts at offset 18 (after locked byte), null-terminated
+                            let label = if entry_data.len() > 18 {
+                                let label_bytes = &entry_data[18..];
+                                let end = label_bytes.iter().position(|&c| c == 0).unwrap_or(label_bytes.len());
+                                String::from_utf8_lossy(&label_bytes[..end]).to_string()
+                            } else {
+                                String::new()
+                            };
+
+                            let color = if r > 0 || g > 0 || b > 0 {
+                                format!("#{:02x}{:02x}{:02x}", r, g, b)
+                            } else {
+                                String::new()
+                            };
+
+                            cues.push(AnlzCuePoint {
+                                hot_cue: index,
+                                time_ms: start_ms,
+                                loop_end_ms: end_ms,
+                                kind: "loop".into(),
+                                color,
+                                label,
+                            });
+                        }
+                        _ => {
+                            // COLOR, BPMLOCK, etc. — not cue/loop data, skip
+                        }
+                    }
+                }
+
+                if !cues.is_empty() {
+                    // Sort by hot_cue index for consistent ordering
+                    cues.sort_by_key(|c| c.hot_cue);
+                    return Some(cues);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Minimal base64 decoder (standard alphabet, no padding required).
+fn base64_decode(input: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u32 = 0;
+
+    for &byte in input {
+        let val = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => continue, // padding
+            _ => continue,    // skip whitespace/unknown
+        };
+        buf = (buf << 6) | val as u32;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((buf >> bits) as u8);
+            buf &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -844,5 +1037,100 @@ mod tests {
         }
         eprintln!("[anlz-quality] Validated {} PWV5 waveforms — all passed", validated);
         assert!(validated > 0, "Should have validated at least 1 waveform");
+    }
+
+    /// Find Serato audio files for testing cue point parsing.
+    fn find_serato_files() -> Vec<String> {
+        let home = std::env::var("HOME").unwrap_or_default();
+        // Serato stores its database in ~/Music/_Serato_/
+        // Tracks are wherever the user keeps music — look at common locations
+        let search_dirs = vec![
+            format!("{}/Music", home),
+        ];
+        let mut files = Vec::new();
+        for dir in search_dirs {
+            for entry in walkdir::WalkDir::new(&dir)
+                .max_depth(4)
+                .into_iter()
+                .filter_map(|e| e.ok())
+            {
+                let path = entry.path();
+                if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+                    match ext.to_lowercase().as_str() {
+                        "mp3" | "flac" | "m4a" | "aiff" | "wav" => {
+                            files.push(path.to_string_lossy().to_string());
+                        }
+                        _ => {}
+                    }
+                }
+                if files.len() >= 20 {
+                    break;
+                }
+            }
+            if files.len() >= 20 {
+                break;
+            }
+        }
+        files
+    }
+
+    #[test]
+    fn test_serato_cue_parsing() {
+        let files = find_serato_files();
+        if files.is_empty() {
+            eprintln!("[skip] No audio files found in ~/Music for Serato cue test");
+            return;
+        }
+
+        let mut with_cues = 0;
+        let mut with_beats = 0;
+        let mut total_cues = 0;
+        let mut total_loops = 0;
+        let mut has_colors = false;
+        let mut has_labels = false;
+
+        for file_path in &files {
+            if let Some(cues) = load_serato_cues(file_path) {
+                with_cues += 1;
+                for cue in &cues {
+                    if cue.kind == "loop" { total_loops += 1; } else { total_cues += 1; }
+                    if !cue.color.is_empty() { has_colors = true; }
+                    if !cue.label.is_empty() { has_labels = true; }
+                    // Validate position is reasonable (0 to 30 minutes)
+                    assert!(cue.time_ms < 1_800_000, "Cue position seems unreasonable: {}ms", cue.time_ms);
+                    if cue.kind == "loop" {
+                        assert!(cue.loop_end_ms > cue.time_ms, "Loop end should be after start");
+                    }
+                }
+                eprintln!(
+                    "[serato] {} cues from: {}",
+                    cues.len(),
+                    std::path::Path::new(file_path).file_name().and_then(|n| n.to_str()).unwrap_or(file_path)
+                );
+            }
+            if let Some(beats) = load_serato_beats(file_path) {
+                if !beats.is_empty() {
+                    with_beats += 1;
+                }
+            }
+        }
+
+        eprintln!(
+            "[serato] Scanned {} files: {} with cues ({} cues + {} loops), {} with beats, has_colors={}, has_labels={}",
+            files.len(), with_cues, total_cues, total_loops, with_beats, has_colors, has_labels
+        );
+        // It's valid to have no Serato-tagged files — the test just validates the parser doesn't crash
+    }
+
+    #[test]
+    fn test_base64_decode() {
+        // Basic base64 decode validation
+        let encoded = b"SGVsbG8gV29ybGQ=";
+        let decoded = super::base64_decode(encoded).unwrap();
+        assert_eq!(std::str::from_utf8(&decoded).unwrap(), "Hello World");
+
+        let encoded2 = b"AAAA";
+        let decoded2 = super::base64_decode(encoded2).unwrap();
+        assert_eq!(decoded2, vec![0, 0, 0]);
     }
 }

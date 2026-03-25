@@ -45,7 +45,7 @@ use core::anlz::{
     read_anlz_sections, parse_pcob_cues, parse_pco2_cues,
     parse_pqtz_beats, parse_pqt2_beats,
     parse_pwv5_to_waveform,
-    load_serato_beats,
+    load_serato_beats, load_serato_cues,
 };
 
 // Re-export backup functions from the new module
@@ -3158,8 +3158,9 @@ fn get_anlz_data(file_path: String) -> Option<AnlzData> {
     }
     // 2. Fall back to Serato GEOB tags in the audio file
     let beats = load_serato_beats(&file_path).unwrap_or_default();
-    if !beats.is_empty() {
-        return Some(AnlzData { cues: vec![], beats, has_waveform: false });
+    let cues = load_serato_cues(&file_path).unwrap_or_default();
+    if !beats.is_empty() || !cues.is_empty() {
+        return Some(AnlzData { cues, beats, has_waveform: false });
     }
     None
 }

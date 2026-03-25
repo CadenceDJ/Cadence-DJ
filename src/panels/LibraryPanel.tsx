@@ -2122,7 +2122,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           {/* ── Primary actions (most common first) ── */}
           {!isMulti && (
             <button className="lp-ctx-item" onClick={() => { loadTrackIntoDeck(ctxMenu.track); setCtxMenu(null); }}>
-              Load in Deck
+              Load in Deck<span className="lp-ctx-shortcut">↵</span>
             </button>
           )}
           <button className="lp-ctx-item" onClick={() => {
@@ -2133,7 +2133,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           </button>
           {!isMulti && (
             <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
-              Track Info
+              Track Info<span className="lp-ctx-shortcut">I</span>
             </button>
           )}
 
@@ -2149,12 +2149,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             </button>
           )}
           <button className="lp-ctx-item" onClick={() => {
-            const t = ctxMenu.track;
-            const text = `${t.artist || ""} - ${t.title || ""}`.trim().replace(/^- /, "");
-            navigator.clipboard.writeText(text).catch(() => {});
+            const tracks = isMulti ? getSelectedTracks() : [ctxMenu.track];
+            const lines = tracks.map(t => `${t.artist || ""} - ${t.title || ""}`.trim().replace(/^- /, ""));
+            navigator.clipboard.writeText(lines.join("\n")).catch(() => {});
             setCtxMenu(null);
           }}>
-            Copy Artist — Title
+            Copy Artist — Title{isMulti ? ` (${count})` : ""}
           </button>
 
           {/* ── Playlist actions ── */}

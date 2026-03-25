@@ -74,7 +74,7 @@ export function clearLibraryCache(): void {
   _libraryCache = null;
 }
 
-async function getLibraryTracks(): Promise<LibraryTrack[]> {
+export async function getLibraryTracks(): Promise<LibraryTrack[]> {
   if (_libraryCache) return _libraryCache;
   // Fallback for single-track callers (StoresPanel) — fetch once and cache
   try {

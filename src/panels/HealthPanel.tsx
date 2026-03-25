@@ -9,7 +9,7 @@ import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, Bu
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
-import { analyzeTrack, applyEnrichment, delay, primeLibraryCache, clearLibraryCache, batchEnrichTracks } from "../lib/enrichment";
+import { analyzeTrack, applyEnrichment, delay, primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks } from "../lib/enrichment";
 import type { AnalysisResult, DiffField } from "../lib/enrichment";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
@@ -481,19 +481,31 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
     try {
       // Try backend batch_enrich_tracks first (handles AcoustID for zero-tag tracks)
-      const batchInputs = selectedTracks.map(t => ({
-        title: t.cleanedTitle || t.title.trim(),
-        artist: t.artist.trim(),
-        filePath: t.filePath,
-        source: t.source,
-        existing: {
-          title: t.title || null,
-          artist: t.artist || null,
-          bpm: t.bpm || null,
-          key: t.key || null,
-          genre: t.genre || null,
-        },
-      }));
+      // Look up full existing metadata from library cache (HealthTrack only has 5 fields)
+      const libraryTracks = await getLibraryTracks();
+      const normP = (p: string) => p.replace(/\\/g, "/").toLowerCase();
+      const libByPath = new Map(libraryTracks.map(lt => [normP(lt.file_path), lt]));
+
+      const batchInputs = selectedTracks.map(t => {
+        const lib = libByPath.get(normP(t.filePath));
+        return {
+          title: t.cleanedTitle || t.title.trim(),
+          artist: t.artist.trim(),
+          filePath: t.filePath,
+          source: t.source,
+          existing: {
+            title: t.title || null,
+            artist: t.artist || null,
+            bpm: t.bpm || null,
+            key: t.key || null,
+            genre: t.genre || null,
+            label: (lib?.label as string) || null,
+            year: (lib?.year as string) || null,
+            album: (lib?.album as string) || null,
+            isrc: (lib?.isrc as string) || null,
+          },
+        };
+      });
 
       setEnrichCurrentTrack(`Batch enriching ${selectedTracks.length} tracks…`);
       setEnrichStatus("");
@@ -558,10 +570,16 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
       setEnrichResults(results);
       setEnrichPhase("reviewing");
+    } catch (err) {
+      // Error recovery: transition to safe state so user isn't stuck in "enriching" forever
+      toast.error("Enrichment failed", err instanceof Error ? err.message : String(err));
+      if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
+      setEnrichPhase("idle");
+      setEnrichStatus("");
     } finally {
       clearLibraryCache();
     }
-  }, [tracks, selectedPaths]);
+  }, [tracks, selectedPaths, toast]);
 
   const handleEnrichFieldToggle = useCallback((resultIdx: number, field: string, checked: boolean) => {
     setEnrichResults(prev => {

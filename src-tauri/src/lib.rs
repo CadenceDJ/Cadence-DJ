@@ -3252,6 +3252,18 @@ async fn musicbrainz_search(client: &reqwest::Client, title: &str, artist: &str)
                 if let Some(album) = rel.get("title").and_then(|t| t.as_str()) {
                     fields.insert("album".into(), album.to_string());
                 }
+                // Label: releases[].label-info[].label.name
+                if let Some(label_info) = rel.get("label-info").and_then(|li| li.as_array()) {
+                    if let Some(label_name) = label_info.first()
+                        .and_then(|li| li.get("label"))
+                        .and_then(|l| l.get("name"))
+                        .and_then(|n| n.as_str())
+                    {
+                        if !label_name.is_empty() {
+                            fields.insert("label".into(), label_name.to_string());
+                        }
+                    }
+                }
             }
         }
         // ISRC
@@ -4449,6 +4461,33 @@ fn apply_enrichment(
         return Ok(result);
     }
 
+    // 0. Capture current tag values for audit trail (before any writes)
+    let old_values: HashMap<String, String> = {
+        use lofty::prelude::*;
+        let mut ov = HashMap::new();
+        if let Ok(tagged) = lofty::read_from_path(&file_path) {
+            if let Some(tag) = tagged.primary_tag() {
+                for field_name in fields.keys() {
+                    let val: Option<String> = match field_name.as_str() {
+                        "title" => tag.title().map(|s| s.to_string()),
+                        "artist" => tag.artist().map(|s| s.to_string()),
+                        "album" => tag.album().map(|s| s.to_string()),
+                        "genre" => tag.genre().map(|s| s.to_string()),
+                        "comment" => tag.comment().map(|s| s.to_string()),
+                        "year" => tag.year().map(|y| y.to_string()),
+                        "bpm" => tag.get_string(&lofty::tag::ItemKey::Bpm).map(|s| s.to_string()),
+                        "key" => tag.get_string(&lofty::tag::ItemKey::InitialKey).map(|s| s.to_string()),
+                        "label" => tag.get_string(&lofty::tag::ItemKey::Label).map(|s| s.to_string()),
+                        "remixer" => tag.get_string(&lofty::tag::ItemKey::Remixer).map(|s| s.to_string()),
+                        _ => None,
+                    };
+                    ov.insert(field_name.clone(), val.unwrap_or_default());
+                }
+            }
+        }
+        ov
+    };
+
     // 1. Write to file tags via lofty (if requested — preserves Serato GEOB data)
     if targets.file_tags {
         let batch = BatchTagEdit {
@@ -4610,10 +4649,11 @@ fn apply_enrichment(
         }
     }
 
-    // 4. Log to immutable audit trail
+    // 4. Log to immutable audit trail (with captured old values)
     for (field, new_value) in &fields {
+        let old_val = old_values.get(field).map(|s| s.as_str()).unwrap_or("");
         core::enrichment::log_applied_enrichment(
-            &file_path, field, "", new_value, &source_provider,
+            &file_path, field, old_val, new_value, &source_provider,
         );
     }
 

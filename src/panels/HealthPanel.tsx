@@ -235,7 +235,7 @@ function clearDrilldownCache() {
 const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
 const OVERSCAN = 20; // extra rows above/below viewport
 
-function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, flaggedPaths, syncDetails, onResolveConflict }: {
+function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -246,6 +246,8 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
   flaggedPaths?: Set<string>;
   syncDetails?: Map<string, { file_path: string; conflicts: { field: string; rb_value: string; sr_value: string }[] }>;
   onResolveConflict?: (filePath: string, field: string, useValue: string, target: string) => void;
+  selectedPaths?: Set<string>;
+  onToggleSelect?: (filePath: string) => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -273,7 +275,12 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
       <div style={{ height: totalH, position: "relative" }}>
         <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
           {filtered.slice(startIdx, endIdx).map((t, i) => (
-            <div key={`${t.filePath}-${startIdx + i}`} className="hp-drill-row" style={{ height: ROW_H }}>
+            <div key={`${t.filePath}-${startIdx + i}`} className={`hp-drill-row${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}`} style={{ height: ROW_H }}>
+              {onToggleSelect && (
+                <span className="hp-drill-col hp-drill-col-check">
+                  <input type="checkbox" checked={selectedPaths?.has(t.filePath) ?? false} onChange={() => onToggleSelect(t.filePath)} />
+                </span>
+              )}
               <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>
                 {t.cleanedTitle ? (
                   <><span className="hp-drill-cleaned-title">{t.cleanedTitle}</span><span className="hp-drill-raw-title">{t.title}</span></>
@@ -409,6 +416,24 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [sortAsc, setSortAsc] = useState(true);
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
+
+  // Multi-select for batch tag editing (missing-tags drilldown)
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const isMissingTags = activeView === "health-missing-tags";
+  const toggleSelectPath = useCallback((fp: string) => {
+    setSelectedPaths(prev => {
+      const next = new Set(prev);
+      if (next.has(fp)) next.delete(fp); else next.add(fp);
+      return next;
+    });
+  }, []);
+  const toggleSelectAll = useCallback((filteredTracks: HealthTrack[]) => {
+    setSelectedPaths(prev => {
+      const allPaths = filteredTracks.map(t => t.filePath);
+      const allSelected = allPaths.every(p => prev.has(p));
+      return allSelected ? new Set() : new Set(allPaths);
+    });
+  }, []);
 
   // Sync Conflicts detailed data (both rb and sr values)
   interface SyncConflictDetail {
@@ -839,7 +864,29 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-list">
+          {/* Batch action toolbar for missing-tags multi-select */}
+          {isMissingTags && selectedPaths.size > 0 && (
+            <div className="hp-drill-batch-bar">
+              <span className="hp-drill-batch-count">{selectedPaths.size} selected</span>
+              <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
+                if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
+              }}>
+                Edit Tags ({selectedPaths.size})
+              </button>
+              <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setSelectedPaths(new Set())}>
+                Clear
+              </button>
+            </div>
+          )}
           <div className="hp-drill-list-header">
+            {isMissingTags && (
+              <span className="hp-drill-col hp-drill-col-check">
+                <input type="checkbox"
+                  checked={filtered.length > 0 && filtered.every(t => selectedPaths.has(t.filePath))}
+                  onChange={() => toggleSelectAll(filtered)}
+                />
+              </span>
+            )}
             <span className="hp-drill-col hp-drill-col-title hp-drill-sortable" onClick={() => handleSort("title")}>
               Title {sortCol === "title" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
@@ -855,7 +902,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={isMissingTags ? selectedPaths : undefined} onToggleSelect={isMissingTags ? toggleSelectPath : undefined} />
         </div>
       )}
 

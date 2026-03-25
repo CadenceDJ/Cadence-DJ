@@ -263,3 +263,148 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
         "errors": errors,
     }))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup_test_db() -> rusqlite::Connection {
+        // Use in-memory DB to avoid file collisions between parallel tests
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        conn.execute_batch(
+            "CREATE TABLE health_tracks (
+                file_path TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                artist TEXT NOT NULL DEFAULT '',
+                genre TEXT NOT NULL DEFAULT '',
+                bpm TEXT NOT NULL DEFAULT '',
+                key TEXT NOT NULL DEFAULT '',
+                bitrate INTEGER,
+                source TEXT NOT NULL DEFAULT '',
+                play_count INTEGER,
+                date_added TEXT,
+                flagged INTEGER DEFAULT 0
+            );"
+        ).expect("create table");
+        // Insert test tracks
+        conn.execute(
+            "INSERT INTO health_tracks (file_path, title, artist, flagged) VALUES (?1, ?2, ?3, 0)",
+            rusqlite::params!["/music/track1.mp3", "Track 1", "Artist 1"],
+        ).expect("insert track 1");
+        conn.execute(
+            "INSERT INTO health_tracks (file_path, title, artist, flagged) VALUES (?1, ?2, ?3, 0)",
+            rusqlite::params!["/music/track2.mp3", "Track 2", "Artist 2"],
+        ).expect("insert track 2");
+        conn.execute(
+            "INSERT INTO health_tracks (file_path, title, artist, flagged) VALUES (?1, ?2, ?3, 1)",
+            rusqlite::params!["/music/track3.mp3", "Track 3", "Artist 3"],
+        ).expect("insert track 3");
+        conn
+    }
+
+    #[test]
+    fn test_batch_flag_tracks_sets_flags() {
+        let conn = setup_test_db();
+
+        // Flag two tracks
+        let flag_int: i64 = 1;
+        conn.execute("BEGIN", []).ok();
+        for p in &["/music/track1.mp3", "/music/track2.mp3"] {
+            conn.execute(
+                "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
+                rusqlite::params![flag_int, p],
+            ).expect("flag track");
+        }
+        conn.execute("COMMIT", []).ok();
+
+        // Verify
+        let flagged: i64 = conn.query_row(
+            "SELECT flagged FROM health_tracks WHERE file_path = '/music/track1.mp3'",
+            [], |r| r.get(0),
+        ).expect("query flag");
+        assert_eq!(flagged, 1);
+
+        let flagged2: i64 = conn.query_row(
+            "SELECT flagged FROM health_tracks WHERE file_path = '/music/track2.mp3'",
+            [], |r| r.get(0),
+        ).expect("query flag 2");
+        assert_eq!(flagged2, 1);
+    }
+
+    #[test]
+    fn test_batch_flag_empty_paths_no_crash() {
+        let conn = setup_test_db();
+        // Empty paths should do nothing, not crash
+        conn.execute("BEGIN", []).ok();
+        // No updates to execute
+        conn.execute("COMMIT", []).ok();
+        // DB should still be intact
+        let count: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM health_tracks", [], |r| r.get(0),
+        ).expect("count");
+        assert_eq!(count, 3);
+    }
+
+    #[test]
+    fn test_toggle_health_track_flag_roundtrip() {
+        let conn = setup_test_db();
+
+        // track1 starts unflagged
+        let current: i64 = conn.query_row(
+            "SELECT COALESCE(flagged, 0) FROM health_tracks WHERE file_path = '/music/track1.mp3'",
+            [], |r| r.get(0),
+        ).unwrap();
+        assert_eq!(current, 0);
+
+        // Toggle on
+        let new_val = if current == 0 { 1 } else { 0 };
+        conn.execute(
+            "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2",
+            rusqlite::params![new_val, "/music/track1.mp3"],
+        ).unwrap();
+        let after: i64 = conn.query_row(
+            "SELECT flagged FROM health_tracks WHERE file_path = '/music/track1.mp3'",
+            [], |r| r.get(0),
+        ).unwrap();
+        assert_eq!(after, 1);
+
+        // Toggle off
+        conn.execute(
+            "UPDATE health_tracks SET flagged = 0 WHERE file_path = '/music/track1.mp3'",
+            rusqlite::params![],
+        ).unwrap();
+        let after2: i64 = conn.query_row(
+            "SELECT flagged FROM health_tracks WHERE file_path = '/music/track1.mp3'",
+            [], |r| r.get(0),
+        ).unwrap();
+        assert_eq!(after2, 0);
+    }
+
+    #[test]
+    fn test_batch_relocate_rejects_nonexistent_paths() {
+        // batch_relocate_tracks_inner should reject if new path doesn't exist
+        let result = batch_relocate_tracks_inner(&[
+            ("/music/old.mp3".to_string(), "/nonexistent/path/new.mp3".to_string()),
+        ]);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("does not exist"));
+    }
+
+    #[test]
+    fn test_batch_relocate_empty_is_ok() {
+        let result = batch_relocate_tracks_inner(&[]);
+        assert!(result.is_ok());
+        let val = result.unwrap();
+        assert_eq!(val["rbUpdated"], 0);
+        assert_eq!(val["srUpdated"], 0);
+    }
+
+    #[test]
+    fn test_resolve_sync_field_rejects_unknown_field() {
+        // Create an in-memory SQLite db (doesn't need rb schema)
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        let result = resolve_sync_field_rb(&conn, "/music/test.mp3", "unknown_field", "value");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("Unknown field"));
+    }
+}

@@ -6824,3 +6824,65 @@ pub fn run() {
             }
         });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_ensure_rb_lookup_param_rejects_invalid_table() {
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        let result = ensure_rb_lookup_param(&conn, "evil_table", "Name", "test");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("not in allowlist"));
+    }
+
+    #[test]
+    fn test_ensure_rb_lookup_param_rejects_invalid_column() {
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        let result = ensure_rb_lookup_param(&conn, "djmdArtist", "evil_col", "test");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("not in allowlist"));
+    }
+
+    #[test]
+    fn test_ensure_rb_lookup_param_accepts_valid_pairs() {
+        // These should not error on the allowlist check (they'll error on missing table, which is fine)
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        let valid_pairs = vec![
+            ("djmdArtist", "Name"),
+            ("djmdAlbum", "Name"),
+            ("djmdGenre", "Name"),
+            ("djmdKey", "ScaleName"),
+            ("djmdLabel", "Name"),
+        ];
+        for (table, col) in valid_pairs {
+            let result = ensure_rb_lookup_param(&conn, table, col, "test_value");
+            // Should pass allowlist but fail on missing table — that's expected
+            if let Err(e) = &result {
+                assert!(!e.contains("not in allowlist"), "Valid pair ({}, {}) was rejected by allowlist", table, col);
+            }
+        }
+    }
+
+    #[test]
+    fn test_ensure_rb_lookup_param_skips_empty_name() {
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        let result = ensure_rb_lookup_param(&conn, "djmdArtist", "Name", "");
+        assert!(result.is_ok(), "Empty name should short-circuit to Ok");
+    }
+
+    #[test]
+    fn test_is_effectively_empty_title() {
+        assert!(is_effectively_empty_title(""));
+        assert!(is_effectively_empty_title("01"));
+        assert!(is_effectively_empty_title("Track 1"));
+        assert!(is_effectively_empty_title("Track_01"));
+        assert!(is_effectively_empty_title("Audio Track 03"));
+        assert!(is_effectively_empty_title("untitled"));
+        assert!(is_effectively_empty_title("A")); // single letter
+        assert!(!is_effectively_empty_title("Strobe"));
+        assert!(!is_effectively_empty_title("Midnight City"));
+        assert!(!is_effectively_empty_title("Track Title Here"));
+    }
+}

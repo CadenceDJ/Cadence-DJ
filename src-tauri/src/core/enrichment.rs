@@ -226,6 +226,233 @@ pub fn load_audit_trail(file_path: &str) -> Vec<AppliedEnrichment> {
     .unwrap_or_default()
 }
 
+// ── Batch Enrichment Types ────────────────────────────────────
+
+/// A single track to be enriched in a batch operation.
+#[derive(serde::Deserialize, Clone, Debug)]
+pub struct BatchTrackInput {
+    pub title: String,
+    pub artist: String,
+    pub file_path: String,
+    /// Existing tag values — used to detect what's missing and avoid bad overwrites
+    pub existing: BatchExistingTags,
+}
+
+/// Current tag values for a track (all optional — empty = missing).
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+pub struct BatchExistingTags {
+    pub bpm: Option<String>,
+    pub key: Option<String>,
+    pub genre: Option<String>,
+    pub label: Option<String>,
+    pub year: Option<String>,
+    pub album: Option<String>,
+    pub isrc: Option<String>,
+}
+
+/// A matched provider result for a single track.
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct ProviderMatch {
+    pub provider: String,
+    pub matched_title: String,
+    pub matched_artist: String,
+    pub score: f64,
+    pub fields: std::collections::HashMap<String, String>,
+}
+
+/// Merged enrichment result for a single track across all providers.
+#[derive(serde::Serialize, Clone, Debug)]
+pub struct BatchTrackResult {
+    pub file_path: String,
+    pub title: String,
+    pub artist: String,
+    pub suggestions: Vec<EnrichmentSuggestion>,
+    pub provider_matches: Vec<ProviderMatch>,
+    pub best_score: f64,
+}
+
+// ── Match Scoring ─────────────────────────────────────────────
+
+/// Normalize a string for fuzzy matching: lowercase, trim, collapse whitespace.
+pub fn normalize_for_match(s: &str) -> String {
+    s.to_lowercase()
+        .trim()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Strip parenthetical remix/edit info for base title matching.
+/// "Dirty Cash (Money Talks)" → "dirty cash"
+/// "Track Name (Extended Mix)" → "track name"
+pub fn strip_remix_info(title: &str) -> String {
+    let normalized = normalize_for_match(title);
+    // Remove content in parentheses/brackets at the end
+    let re = regex::Regex::new(r"\s*[\(\[\{].*?[\)\]\}]\s*$").unwrap();
+    re.replace_all(&normalized, "").trim().to_string()
+}
+
+/// Jaro-Winkler similarity between two strings (0.0 = no match, 1.0 = identical).
+pub fn jaro_winkler(a: &str, b: &str) -> f64 {
+    if a == b { return 1.0; }
+    if a.is_empty() || b.is_empty() { return 0.0; }
+
+    let a_chars: Vec<char> = a.chars().collect();
+    let b_chars: Vec<char> = b.chars().collect();
+    let match_dist = (a_chars.len().max(b_chars.len()) / 2).saturating_sub(1);
+
+    let mut a_matched = vec![false; a_chars.len()];
+    let mut b_matched = vec![false; b_chars.len()];
+    let mut matches = 0.0f64;
+    let mut transpositions = 0.0f64;
+
+    for (i, &ac) in a_chars.iter().enumerate() {
+        let lo = i.saturating_sub(match_dist);
+        let hi = (i + match_dist + 1).min(b_chars.len());
+        for j in lo..hi {
+            if b_matched[j] || b_chars[j] != ac { continue; }
+            a_matched[i] = true;
+            b_matched[j] = true;
+            matches += 1.0;
+            break;
+        }
+    }
+
+    if matches == 0.0 { return 0.0; }
+
+    let mut k = 0;
+    for i in 0..a_chars.len() {
+        if !a_matched[i] { continue; }
+        while !b_matched[k] { k += 1; }
+        if a_chars[i] != b_chars[k] { transpositions += 1.0; }
+        k += 1;
+    }
+
+    let jaro = (matches / a_chars.len() as f64
+        + matches / b_chars.len() as f64
+        + (matches - transpositions / 2.0) / matches) / 3.0;
+
+    // Winkler boost for common prefix (up to 4 chars)
+    let prefix_len = a_chars.iter().zip(b_chars.iter())
+        .take(4)
+        .take_while(|(a, b)| a == b)
+        .count() as f64;
+
+    jaro + prefix_len * 0.1 * (1.0 - jaro)
+}
+
+/// Score a provider match against the original track.
+pub fn score_match(
+    orig_title: &str, orig_artist: &str,
+    match_title: &str, match_artist: &str,
+    orig_duration_ms: Option<u64>, match_duration_ms: Option<u64>,
+) -> f64 {
+    let title_norm_a = strip_remix_info(orig_title);
+    let title_norm_b = strip_remix_info(match_title);
+    let artist_a = normalize_for_match(orig_artist);
+    let artist_b = normalize_for_match(match_artist);
+
+    let title_score = jaro_winkler(&title_norm_a, &title_norm_b);
+    // Also check full title (with remix info) for remix-specific matches
+    let full_title_score = jaro_winkler(
+        &normalize_for_match(orig_title),
+        &normalize_for_match(match_title),
+    );
+    let best_title = title_score.max(full_title_score);
+
+    let artist_score = jaro_winkler(&artist_a, &artist_b);
+    // Check if artist appears as substring (handles "feat." variations)
+    let artist_contains = if artist_a.len() >= 3 && artist_b.contains(&artist_a) { 0.9 }
+        else if artist_b.len() >= 3 && artist_a.contains(&artist_b) { 0.85 }
+        else { 0.0 };
+    let best_artist = artist_score.max(artist_contains);
+
+    // Duration tolerance: ±15 seconds boosts confidence
+    let duration_bonus = match (orig_duration_ms, match_duration_ms) {
+        (Some(a), Some(b)) if a > 0 && b > 0 => {
+            let diff = (a as f64 - b as f64).abs() / 1000.0;
+            if diff < 5.0 { 0.1 } else if diff < 15.0 { 0.05 } else { -0.1 }
+        }
+        _ => 0.0,
+    };
+
+    // Weighted: title matters more than artist for DJ tracks
+    let base = best_title * 0.55 + best_artist * 0.35 + 0.1;
+    (base + duration_bonus).clamp(0.0, 1.0)
+}
+
+/// Merge provider results into enrichment suggestions for a single track.
+/// Provider priority: beatport > musicbrainz > discogs for each field.
+pub fn merge_provider_results(
+    file_path: &str,
+    existing: &BatchExistingTags,
+    matches: &[ProviderMatch],
+    requested_fields: &[String],
+    fill_mode: &str, // "empty_only" or "overwrite"
+) -> Vec<EnrichmentSuggestion> {
+    // Field → (value, provider, confidence) — pick best per field
+    let field_priority: &[(&str, &[&str])] = &[
+        ("bpm",   &["beatport"]),
+        ("key",   &["beatport"]),
+        ("genre", &["beatport", "discogs"]),
+        ("label", &["beatport", "discogs", "musicbrainz"]),
+        ("year",  &["musicbrainz", "beatport", "discogs"]),
+        ("album", &["musicbrainz", "beatport", "discogs"]),
+        ("isrc",  &["beatport", "musicbrainz"]),
+    ];
+
+    let mut suggestions = Vec::new();
+
+    for &(field, providers) in field_priority {
+        if !requested_fields.iter().any(|f| f == field) { continue; }
+
+        // Check if existing value is present
+        let current = match field {
+            "bpm" => existing.bpm.clone(),
+            "key" => existing.key.clone(),
+            "genre" => existing.genre.clone(),
+            "label" => existing.label.clone(),
+            "year" => existing.year.clone(),
+            "album" => existing.album.clone(),
+            "isrc" => existing.isrc.clone(),
+            _ => None,
+        };
+        let current_str = current.unwrap_or_default();
+
+        // Skip if field has a value and we're in empty_only mode
+        if fill_mode == "empty_only" && !current_str.is_empty() { continue; }
+
+        // Find best provider value for this field
+        for &prov in providers {
+            if let Some(m) = matches.iter().find(|m| m.provider == prov && m.score >= 0.7) {
+                if let Some(val) = m.fields.get(field) {
+                    if !val.is_empty() && val != &current_str {
+                        suggestions.push(EnrichmentSuggestion {
+                            field: field.to_string(),
+                            current_value: current_str.clone(),
+                            suggested_value: val.clone(),
+                            source_provider: prov.to_string(),
+                            confidence: m.score,
+                            is_derivative_match: false,
+                        });
+                        break; // Got a value from highest-priority provider
+                    }
+                }
+            }
+        }
+    }
+
+    // Store suggestions in DB
+    for s in &suggestions {
+        store_suggestion(
+            file_path, &s.field, &s.current_value, &s.suggested_value,
+            &s.source_provider, s.confidence, s.is_derivative_match,
+        );
+    }
+
+    suggestions
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

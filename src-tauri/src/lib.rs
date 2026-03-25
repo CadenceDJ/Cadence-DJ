@@ -3689,6 +3689,266 @@ async fn beatport_status() -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({ "connected": connected }))
 }
 
+// ─────────────────────────────────────────────────────────────
+//  BATCH ENRICHMENT — multi-provider tag lookup pipeline
+// ─────────────────────────────────────────────────────────────
+
+use core::enrichment::{
+    BatchTrackInput, BatchTrackResult, ProviderMatch,
+    score_match, merge_provider_results, normalize_for_match,
+};
+
+/// Search MusicBrainz for a track by title + artist. Returns best match fields.
+async fn musicbrainz_search(client: &reqwest::Client, title: &str, artist: &str) -> Option<ProviderMatch> {
+    let query = format!("recording:\"{}\" AND artist:\"{}\"", title.replace('"', ""), artist.replace('"', ""));
+    let url = format!(
+        "https://musicbrainz.org/ws/2/recording/?query={}&fmt=json&limit=5",
+        urlencoding::encode(&query)
+    );
+
+    let resp = client.get(&url)
+        .header("User-Agent", "Cadence/1.0 (nadim@cadencedj.com)")
+        .send().await.ok()?;
+
+    if !resp.status().is_success() { return None; }
+    let body: serde_json::Value = resp.json().await.ok()?;
+    let recordings = body.get("recordings")?.as_array()?;
+
+    // Score each result and pick best
+    let mut best: Option<(f64, ProviderMatch)> = None;
+    for rec in recordings.iter().take(5) {
+        let m_title = rec.get("title")?.as_str().unwrap_or("");
+        let m_artists: Vec<&str> = rec.get("artist-credit")
+            .and_then(|ac| ac.as_array())
+            .map(|arr| arr.iter().filter_map(|a| a.get("name").and_then(|n| n.as_str())).collect())
+            .unwrap_or_default();
+        let m_artist = m_artists.join(", ");
+        let m_duration = rec.get("length").and_then(|l| l.as_u64());
+
+        let sc = score_match(title, artist, m_title, &m_artist, None, m_duration);
+        if sc < 0.7 { continue; }
+
+        let mut fields = std::collections::HashMap::new();
+        // Get release info for year, label, album
+        if let Some(releases) = rec.get("releases").and_then(|r| r.as_array()) {
+            if let Some(rel) = releases.first() {
+                if let Some(date) = rel.get("date").and_then(|d| d.as_str()) {
+                    if date.len() >= 4 { fields.insert("year".into(), date[..4].to_string()); }
+                }
+                if let Some(album) = rel.get("title").and_then(|t| t.as_str()) {
+                    fields.insert("album".into(), album.to_string());
+                }
+            }
+        }
+        // ISRC
+        if let Some(isrcs) = rec.get("isrcs").and_then(|i| i.as_array()) {
+            if let Some(isrc) = isrcs.first().and_then(|i| i.as_str()) {
+                fields.insert("isrc".into(), isrc.to_string());
+            }
+        }
+
+        let pm = ProviderMatch {
+            provider: "musicbrainz".into(),
+            matched_title: m_title.to_string(),
+            matched_artist: m_artist,
+            score: sc,
+            fields,
+        };
+        if best.as_ref().map(|(s, _)| sc > *s).unwrap_or(true) {
+            best = Some((sc, pm));
+        }
+    }
+    best.map(|(_, pm)| pm)
+}
+
+/// Search Discogs for a track by title + artist. Returns genre/style/label/year.
+async fn discogs_search(client: &reqwest::Client, title: &str, artist: &str) -> Option<ProviderMatch> {
+    let key = credential_get("discogs", "key")?;
+    let secret = credential_get("discogs", "secret")?;
+
+    let query = format!("{} {}", artist, title);
+    let url = format!(
+        "https://api.discogs.com/database/search?q={}&type=release&per_page=5&key={}&secret={}",
+        urlencoding::encode(&query), urlencoding::encode(&key), urlencoding::encode(&secret)
+    );
+
+    let resp = client.get(&url)
+        .header("User-Agent", "Cadence/1.0")
+        .send().await.ok()?;
+
+    if !resp.status().is_success() { return None; }
+    let body: serde_json::Value = resp.json().await.ok()?;
+    let results = body.get("results")?.as_array()?;
+
+    for r in results.iter().take(5) {
+        let r_title = r.get("title").and_then(|t| t.as_str()).unwrap_or("");
+        // Discogs title format: "Artist - Title"
+        let parts: Vec<&str> = r_title.splitn(2, " - ").collect();
+        let (m_artist, m_title) = if parts.len() == 2 {
+            (parts[0], parts[1])
+        } else {
+            ("", r_title)
+        };
+
+        let sc = score_match(title, artist, m_title, m_artist, None, None);
+        if sc < 0.65 { continue; } // Lower threshold — Discogs titles are less precise
+
+        let mut fields = std::collections::HashMap::new();
+        if let Some(genres) = r.get("genre").and_then(|g| g.as_array()) {
+            let genre_str: Vec<&str> = genres.iter().filter_map(|g| g.as_str()).collect();
+            if !genre_str.is_empty() { fields.insert("genre".into(), genre_str.join(", ")); }
+        }
+        if let Some(styles) = r.get("style").and_then(|s| s.as_array()) {
+            let style_str: Vec<&str> = styles.iter().filter_map(|s| s.as_str()).collect();
+            if !style_str.is_empty() && !fields.contains_key("genre") {
+                fields.insert("genre".into(), style_str.join(", "));
+            }
+        }
+        if let Some(labels) = r.get("label").and_then(|l| l.as_array()) {
+            if let Some(label) = labels.first().and_then(|l| l.as_str()) {
+                fields.insert("label".into(), label.to_string());
+            }
+        }
+        if let Some(year) = r.get("year").and_then(|y| y.as_str()) {
+            if !year.is_empty() && year != "0" { fields.insert("year".into(), year.to_string()); }
+        }
+        if let Some(country) = r.get("country").and_then(|c| c.as_str()) {
+            fields.insert("country".into(), country.to_string());
+        }
+
+        return Some(ProviderMatch {
+            provider: "discogs".into(),
+            matched_title: m_title.to_string(),
+            matched_artist: m_artist.to_string(),
+            score: sc,
+            fields,
+        });
+    }
+    None
+}
+
+/// Parse Beatport search results into ProviderMatch format.
+fn beatport_results_to_match(results: &serde_json::Value, title: &str, artist: &str) -> Option<ProviderMatch> {
+    let results_arr = results.get("results")?.as_array()?;
+
+    let mut best: Option<(f64, ProviderMatch)> = None;
+    for r in results_arr.iter().take(5) {
+        let m_title = r.get("title").and_then(|t| t.as_str()).unwrap_or("");
+        let m_artist = r.get("artist").and_then(|a| a.as_str()).unwrap_or("");
+        let m_duration = r.get("duration_ms").and_then(|d| d.as_u64());
+
+        let sc = score_match(title, artist, m_title, m_artist, None, m_duration);
+        if sc < 0.7 { continue; }
+
+        let mut fields = std::collections::HashMap::new();
+        if let Some(bpm) = r.get("bpm").and_then(|b| b.as_f64()) {
+            if bpm > 0.0 { fields.insert("bpm".into(), format!("{:.1}", bpm)); }
+        }
+        if let Some(key) = r.get("key").and_then(|k| k.as_str()) {
+            if !key.is_empty() { fields.insert("key".into(), key.to_string()); }
+        }
+        if let Some(genre) = r.get("genre").and_then(|g| g.as_str()) {
+            if !genre.is_empty() { fields.insert("genre".into(), genre.to_string()); }
+        }
+        if let Some(label) = r.get("label").and_then(|l| l.as_str()) {
+            if !label.is_empty() { fields.insert("label".into(), label.to_string()); }
+        }
+        if let Some(year) = r.get("year").and_then(|y| y.as_u64()) {
+            if year > 0 { fields.insert("year".into(), year.to_string()); }
+        }
+        if let Some(album) = r.get("album").and_then(|a| a.as_str()) {
+            if !album.is_empty() { fields.insert("album".into(), album.to_string()); }
+        }
+        if let Some(isrc) = r.get("isrc").and_then(|i| i.as_str()) {
+            if !isrc.is_empty() { fields.insert("isrc".into(), isrc.to_string()); }
+        }
+
+        let pm = ProviderMatch {
+            provider: "beatport".into(),
+            matched_title: m_title.to_string(),
+            matched_artist: m_artist.to_string(),
+            score: sc,
+            fields,
+        };
+        if best.as_ref().map(|(s, _)| sc > *s).unwrap_or(true) {
+            best = Some((sc, pm));
+        }
+    }
+    best.map(|(_, pm)| pm)
+}
+
+/// Batch enrich tracks: search multiple providers, score matches, emit suggestions.
+/// Rate-limited: ~300ms between Beatport calls, ~1100ms between MusicBrainz/Discogs.
+#[tauri::command]
+async fn batch_enrich_tracks(
+    tracks: Vec<BatchTrackInput>,
+    providers: Vec<String>,
+    fields: Vec<String>,
+    fill_mode: String,
+) -> Result<Vec<BatchTrackResult>, String> {
+    let client = reqwest::Client::new();
+    let use_beatport = providers.iter().any(|p| p == "beatport") && credential_has("beatport");
+    let use_mb = providers.iter().any(|p| p == "musicbrainz");
+    let use_discogs = providers.iter().any(|p| p == "discogs") && credential_has("discogs");
+
+    let mut results = Vec::with_capacity(tracks.len());
+    let total = tracks.len();
+
+    for (idx, track) in tracks.iter().enumerate() {
+        let query = format!("{} {}", track.artist, track.title);
+        let mut matches: Vec<ProviderMatch> = Vec::new();
+
+        eprintln!("[enrich] {}/{} — {} - {}", idx + 1, total, track.artist, track.title);
+
+        // 1. Beatport (highest priority for DJ metadata)
+        if use_beatport {
+            match beatport_search(query.clone(), Some(5)).await {
+                Ok(bp_results) => {
+                    if let Some(pm) = beatport_results_to_match(&bp_results, &track.title, &track.artist) {
+                        matches.push(pm);
+                    }
+                }
+                Err(e) => eprintln!("[enrich] beatport error: {}", e),
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        }
+
+        // 2. MusicBrainz (identity + ISRC + release info)
+        if use_mb {
+            if let Some(pm) = musicbrainz_search(&client, &track.title, &track.artist).await {
+                matches.push(pm);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        }
+
+        // 3. Discogs (genre depth + label + year)
+        if use_discogs {
+            if let Some(pm) = discogs_search(&client, &track.title, &track.artist).await {
+                matches.push(pm);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+        }
+
+        // Merge and generate suggestions
+        let best_score = matches.iter().map(|m| m.score).fold(0.0f64, f64::max);
+        let suggestions = merge_provider_results(
+            &track.file_path, &track.existing, &matches, &fields, &fill_mode,
+        );
+
+        results.push(BatchTrackResult {
+            file_path: track.file_path.clone(),
+            title: track.title.clone(),
+            artist: track.artist.clone(),
+            suggestions,
+            provider_matches: matches,
+            best_score,
+        });
+    }
+
+    eprintln!("[enrich] batch complete: {} tracks processed", results.len());
+    Ok(results)
+}
+
 /// Shared state for dev-mode auth callback polling.
 /// The dev server stores the deep-link URL here, and the frontend polls for it.
 struct AuthCallbackState(Arc<Mutex<Option<String>>>);
@@ -7406,6 +7666,7 @@ pub fn run() {
             beatport_disconnect,
             beatport_search,
             beatport_status,
+            batch_enrich_tracks,
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};

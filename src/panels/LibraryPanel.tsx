@@ -1362,6 +1362,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       audioEndedRef.current = onEnded;
       audioRef.current = audio;
       audio.preload = "auto";
+      // Error handler — surface load failures instead of silent nothing
+      audio.addEventListener("error", () => {
+        const code = audio.error?.code;
+        const msg = audio.error?.message || "unknown error";
+        if (import.meta.env.DEV) console.error(`[deck] audio load error (code ${code}): ${msg}`, filePath);
+        if (deckRequestRef.current === reqId) {
+          setDeck(prev => prev ? { ...prev, loading: false } : prev);
+        }
+      });
       // Stream audio directly via Tauri asset protocol — no base64 roundtrip
       audio.src = convertFileSrc(filePath);
       if (import.meta.env.DEV) console.log("[deck] asset URL set, loading audio");
@@ -1372,27 +1381,33 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   }, []); // stable identity — guard uses deckRef
 
   const togglePlay = useCallback(() => {
-    if (!deck || !audioRef.current) return;
     const audio = audioRef.current;
-    if (deck.playing) {
+    const d = deckRef.current;
+    if (!d || !audio) return;
+    if (!audio.paused) {
+      // Currently playing — pause
       audio.pause();
       setDeck(prev => prev ? { ...prev, playing: false } : prev);
     } else {
+      // Currently paused — play
       const markPlaying = () => setDeck(prev => prev ? { ...prev, playing: true } : prev);
       if (audio.readyState >= 2) {
         audio.play().then(markPlaying).catch(err => {
           if (import.meta.env.DEV) console.error("[deck] play failed:", err);
         });
       } else {
-        // Audio not ready yet — wait for it
-        if (import.meta.env.DEV) console.warn("[deck] audio not ready, readyState:", audio.readyState);
+        // Audio not ready yet — wait for canplay then auto-play
+        if (import.meta.env.DEV) console.warn("[deck] audio not ready, readyState:", audio.readyState, "— waiting for canplay");
         audio.addEventListener("canplay", () => {
-          audio.play().then(markPlaying).catch(e => console.error("[deck] play on canplay failed:", e));
+          audio.play().then(markPlaying).catch(e => {
+            if (import.meta.env.DEV) console.error("[deck] play on canplay failed:", e);
+          });
         }, { once: true });
-        audio.load();
+        // Retry load in case it stalled
+        if (audio.readyState === 0) audio.load();
       }
     }
-  }, [deck]);
+  }, []);
 
   const handleWaveformClick = useCallback((e: React.MouseEvent) => {
     if (!deck?.waveform || !audioRef.current || !waveClickRef.current) return;
@@ -1409,13 +1424,27 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     setDeck(prev => prev ? { ...prev, currentTime: audioRef.current!.currentTime } : prev);
   }, [deck, waveZoom]);
 
+  // Max zoom: don't zoom in tighter than 16 bars visible.
+  // 16 bars = 64 beats. At BPM b, that's 64 * (60/b) seconds.
+  // Max zoom = duration / (64 * 60/bpm). Falls back to 16x if no BPM.
+  const maxZoom = useMemo(() => {
+    const d = deckRef.current;
+    const dur = d?.waveform?.duration_secs ?? 0;
+    const bpm = d ? parseFloat(d.track.bpm) || 0 : 0;
+    if (dur <= 0) return 16;
+    if (bpm <= 0) return Math.min(16, dur / 10); // fallback: min 10s visible
+    const sixteenBarsSec = 64 * (60 / bpm);
+    return Math.max(1, Math.min(32, dur / sixteenBarsSec));
+  }, [deck?.waveform, deck?.track.bpm]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const handleWaveformWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();
     setWaveZoom(prev => {
       const delta = e.deltaY < 0 ? 1.25 : 0.8; // scroll up = zoom in
-      return Math.max(1, Math.min(32, prev * delta));
+      // Clamp: 1x (full track) to maxZoom (16-bar minimum view)
+      return Math.max(1, Math.min(maxZoom, prev * delta));
     });
-  }, []);
+  }, [maxZoom]);
 
   const ejectDeck = useCallback(() => {
     if (audioRef.current) {

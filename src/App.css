@@ -54,6 +54,7 @@ html {
 .screen-transition {
   position: fixed; inset: 0;
   border-radius: 12px; overflow: hidden;
+  background: var(--bg-base, #07070d); /* prevent desktop flash-through on transparent window */
   animation: screenFadeIn 0.5s ease both;
 }
 @keyframes screenFadeIn {

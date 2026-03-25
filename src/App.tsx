@@ -292,9 +292,10 @@ function AppInner() {
     } else {
       _hasBooted = true;
     }
-    // Keep splash mounted briefly as backdrop while next screen fades in,
-    // preventing the desktop from flashing through the transparent window.
-    setTimeout(() => setShowSplash(false), 300);
+    // Keep splash mounted as solid dark backdrop while next screen fades in.
+    // Must exceed screenFadeIn duration (500ms) to prevent desktop flash-through
+    // on the transparent Tauri window.
+    setTimeout(() => setShowSplash(false), 600);
   }, [onboarded]);
 
   // ── Permissions: Allow ────────────────────────────────

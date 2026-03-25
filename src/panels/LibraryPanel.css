@@ -297,6 +297,15 @@
   border-bottom-color: rgba(216,92,116,0.08);
   box-shadow: inset 3px 0 0 var(--accent-pink);
 }
+/* Keyboard focus anchor — subtle ring shows where arrow keys will act */
+.lp-row-focused {
+  outline: 1px solid rgba(216,92,116,0.25);
+  outline-offset: -1px;
+  z-index: 1;
+}
+.lp-row-focused.lp-row-selected {
+  outline-color: rgba(216,92,116,0.4);
+}
 .lp-row-deck {
   background: rgba(0,212,255,0.04) !important;
   border-bottom-color: rgba(0,212,255,0.08);
@@ -1054,6 +1063,9 @@
 [data-theme="light"] .lp-row-selected {
   background: rgba(216,92,116,0.06) !important;
   border-bottom-color: rgba(216,92,116,0.08);
+}
+[data-theme="light"] .lp-row-focused {
+  outline-color: rgba(216,92,116,0.3);
 }
 
 /* Cells */

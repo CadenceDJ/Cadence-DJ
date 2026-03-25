@@ -527,8 +527,10 @@ function ColumnPicker({ x, y, visible, onToggle, onClose, onReset }: {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } };
     const tid = setTimeout(() => document.addEventListener("mousedown", h), 10);
-    return () => { clearTimeout(tid); document.removeEventListener("mousedown", h); };
+    document.addEventListener("keydown", k, true);
+    return () => { clearTimeout(tid); document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k, true); };
   }, [onClose]);
 
   // Clamp position to viewport — measure actual menu size after render
@@ -1952,9 +1954,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             {visibleRows.map((t, vi) => {
               const i = startIdx + vi;
               const isSelected = selectedIdxs.has(i) || selectedIdx === i;
+              const isFocused = selectedIdx === i;
               return (
                 <div key={t.seed ?? i}
-                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${deck?.track?.file_path && deck.track.file_path === t.file_path ? "lp-row-deck" : ""}`}
+                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${isFocused ? "lp-row-focused" : ""} ${deck?.track?.file_path && deck.track.file_path === t.file_path ? "lp-row-deck" : ""}`}
                   style={{ height: rowH, display: "grid", gridTemplateColumns: gridTemplate }}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey) {

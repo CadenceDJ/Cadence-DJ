@@ -164,6 +164,9 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
 export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const [stage,       setStage]       = useState<Stage>("pick");
   const [source,      setSource]      = useState<LibrarySource>("rekordbox");
+  const DEFAULT_DEST = "~/Music/Cadence/Organized Collection";
+  const [destination, setDestination] = useState<string>(DEFAULT_DEST);
+  const isCustomDest = destination !== DEFAULT_DEST;
   const [summary,     setSummary]     = useState<PreviewSummary | null>(null);
   const [rows,        setRows]        = useState<MoveItem[]>([]);
   const [result,      setResult]      = useState<OrgResult | null>(null);
@@ -224,7 +227,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   async function handleScan() {
     setStage("loading"); setErrMsg(null); setProgress(0);
     try {
-      const data = await invoke<PreviewSummary>("consolidation_preview", { source });
+      const data = await invoke<PreviewSummary>("consolidation_preview", { source, destination: isCustomDest ? destination : undefined });
       setSummary(data);
       setRows([]);
       setResolutions({});
@@ -261,7 +264,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
     try {
       const data = await invoke<OrgResult>("consolidation_execute", {
-        request: { source, conflict_resolutions: conflictMap },
+        request: { source, conflict_resolutions: conflictMap, destination: isCustomDest ? destination : undefined },
       });
       unlisten();
       unlistenRef.current = null;
@@ -297,9 +300,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           <div className="org-subtitle">Consolidate scattered tracks into one clean library folder</div>
         </div>
         {(stage === "ready" || stage === "conflicts") && (
-          <div className="org-dest-pill">
+          <div className="org-dest-pill" title={destination}>
             <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1 3 Q1 1.5 2.5 1.5 L4.5 1.5 L5.5 3 L10 3 Q10.5 3 10.5 3.8 L10.5 8.8 Q10.5 9.5 10 9.5 L1.5 9.5 Q1 9.5 1 8.8 Z" stroke="currentColor" strokeWidth="1.1" fill="none" strokeLinejoin="round"/></svg>
-            ~/Music/Cadence/Organized Collection/
+            {destination.replace(/^\/Users\/[^/]+/, "~")}/
           </div>
         )}
       </div>
@@ -368,6 +371,27 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             <div className="org-check"><CheckCircle /><span>Library database updated — no re-linking in {source === "rekordbox" ? "rekordbox" : "Serato"}</span></div>
             <div className="org-check"><CheckCircle /><span>Preview every move before anything happens</span></div>
             <div className="org-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Missing artist → "Unknown Artist" folder, flagged in Health</span></div>
+          </div>
+
+          {/* Destination folder chooser */}
+          <div className="org-dest-chooser">
+            <div className="org-dest-chooser-label">Destination folder</div>
+            <div className="org-dest-chooser-row">
+              <div className="org-dest-chooser-path" title={destination}>
+                {destination.replace(/^\/Users\/[^/]+/, "~")}
+              </div>
+              <button className="org-ghost-btn org-dest-chooser-btn" onClick={async () => {
+                const folder = await invoke<string | null>("pick_directory");
+                if (folder) setDestination(folder.replace(/\/$/, ""));
+              }}>
+                Change…
+              </button>
+              {isCustomDest && (
+                <button className="org-ghost-btn org-dest-chooser-btn" onClick={() => setDestination(DEFAULT_DEST)}>
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
 
           <button className="org-primary-btn" onClick={handleScan}>

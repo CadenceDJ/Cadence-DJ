@@ -1403,7 +1403,7 @@ fn get_low_quality_tracks() -> Vec<HealthTrack> {
 ///   - "Track N" / "Track_N" / "Audio Track N" patterns
 ///   - "Untitled", "Unknown", "Unknown Title", "No Title"
 ///   - single-letter titles ("A", "B") which are often vinyl side markers
-fn is_effectively_empty_title(title: &str) -> bool {
+pub(crate) fn is_effectively_empty_title(title: &str) -> bool {
     if title.is_empty() {
         return true;
     }
@@ -2781,14 +2781,8 @@ fn beatport_results_to_match(results: &serde_json::Value, title: &str, artist: &
 /// lookup first. If a match is found, uses the matched title+artist as the search
 /// query for provider searches. Derivative detection applies — remixes/edits get
 /// confidence-capped and the original identity is preserved.
-/// Progress event emitted per-track during batch enrichment.
-#[derive(serde::Serialize, Clone)]
-struct BatchEnrichProgress {
-    current: usize,
-    total: usize,
-    track_title: String,
-    status: String, // "analyzing" | "matched" | "no_match" | "error"
-}
+// BatchEnrichProgress type extracted to core::enrichment_commands
+use core::enrichment_commands::BatchEnrichProgress;
 
 #[tauri::command]
 async fn batch_enrich_tracks(
@@ -3796,21 +3790,16 @@ async fn lookup_acoustid(file_path: String) -> Result<AcoustIdLookupResult, Stri
 //  ENRICHMENT — suggestions, apply, audit trail
 // ─────────────────────────────────────────────────────────────
 
-#[derive(serde::Serialize)]
-struct EnrichmentSuggestionResult {
-    suggestions: Vec<core::enrichment::EnrichmentSuggestion>,
-}
+// Enrichment command types — extracted to core::enrichment_commands
 
-/// Get cached enrichment suggestions for a track.
 #[tauri::command]
-fn get_enrichment_suggestions(file_path: String) -> EnrichmentSuggestionResult {
-    EnrichmentSuggestionResult {
+fn get_enrichment_suggestions(file_path: String) -> core::enrichment_commands::EnrichmentSuggestionResult {
+    core::enrichment_commands::EnrichmentSuggestionResult {
         suggestions: core::enrichment::load_suggestions(&file_path),
     }
 }
 
 /// Apply enrichment: write to file tags + optionally rekordbox DB + Serato DB.
-/// Logs every change to the immutable audit trail.
 #[tauri::command]
 fn apply_enrichment(
     file_path: String,
@@ -3820,226 +3809,10 @@ fn apply_enrichment(
     entitlements: State<'_, EntitlementState>,
 ) -> Result<core::enrichment::ApplyResult, String> {
     require_plan(&entitlements, "pro")?;
-
-    let mut result = core::enrichment::ApplyResult {
-        file_tags_updated: false,
-        rekordbox_updated: false,
-        serato_updated: false,
-        errors: vec![],
-    };
-
-    if fields.is_empty() {
-        return Ok(result);
-    }
-
-    // 0. Capture current tag values for audit trail (before any writes)
-    let old_values: HashMap<String, String> = {
-        use lofty::prelude::*;
-        let mut ov = HashMap::new();
-        if let Ok(tagged) = lofty::read_from_path(&file_path) {
-            if let Some(tag) = tagged.primary_tag() {
-                for field_name in fields.keys() {
-                    let val: Option<String> = match field_name.as_str() {
-                        "title" => tag.title().map(|s| s.to_string()),
-                        "artist" => tag.artist().map(|s| s.to_string()),
-                        "album" => tag.album().map(|s| s.to_string()),
-                        "genre" => tag.genre().map(|s| s.to_string()),
-                        "comment" => tag.comment().map(|s| s.to_string()),
-                        "year" => tag.year().map(|y| y.to_string()),
-                        "bpm" => tag.get_string(&lofty::tag::ItemKey::Bpm).map(|s| s.to_string()),
-                        "key" => tag.get_string(&lofty::tag::ItemKey::InitialKey).map(|s| s.to_string()),
-                        "label" => tag.get_string(&lofty::tag::ItemKey::Label).map(|s| s.to_string()),
-                        "remixer" => tag.get_string(&lofty::tag::ItemKey::Remixer).map(|s| s.to_string()),
-                        _ => None,
-                    };
-                    ov.insert(field_name.clone(), val.unwrap_or_default());
-                }
-            }
-        }
-        ov
-    };
-
-    // 1. Write to file tags via lofty (if requested — preserves Serato GEOB data)
-    if targets.file_tags {
-        let batch = BatchTagEdit {
-            file_paths: vec![file_path.clone()],
-            title: fields.get("title").cloned(),
-            artist: fields.get("artist").cloned(),
-            album: fields.get("album").cloned(),
-            genre: fields.get("genre").cloned(),
-            year: fields.get("year").cloned(),
-            bpm: fields.get("bpm").cloned(),
-            key: fields.get("key").cloned(),
-            comment: fields.get("comment").cloned(),
-            label: fields.get("label").cloned(),
-            remixer: fields.get("remixer").cloned(),
-            rating: None,
-        };
-        match batch_write_tags_inner(batch) {
-            Ok(r) => {
-                result.file_tags_updated = r.succeeded > 0;
-                result.errors.extend(r.errors);
-            }
-            Err(e) => result.errors.push(format!("File tags: {}", e)),
-        }
-    }
-
-    // 2. Publish to rekordbox DB (if requested — bundled sqlcipher, backup-first)
-    //    Writes ALL enriched fields including FK-backed ones (genre, key, label,
-    //    artist, album, remixer) — mirrors publish_tags_to_rekordbox logic.
-    if targets.rekordbox_db {
-        let home = std::env::var("HOME").unwrap_or_default();
-        let master_db = format!("{}/master.db", rb_dir(&home));
-        if std::path::Path::new(&master_db).exists() {
-            if let Err(e) = backup_rekordbox(&home) {
-                result.errors.push(format!("rb backup: {}", e));
-            }
-            match open_rb_master_db_readwrite(&master_db) {
-                Ok(conn) => {
-                    // FK lookup inserts — ensure lookup entries exist before referencing
-                    if let Some(v) = fields.get("artist") {
-                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("album") {
-                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdAlbum", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("genre") {
-                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdGenre", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("key") {
-                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", v); }
-                    }
-                    if let Some(v) = fields.get("label") {
-                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdLabel", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("remixer") {
-                        if !v.is_empty() { let _ = ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v); }
-                    }
-
-                    // Build parameterized UPDATE with dynamic SET clause
-                    let mut set_parts: Vec<String> = Vec::new();
-                    let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-                    let mut idx = 1usize;
-
-                    // Direct-value fields
-                    if let Some(v) = fields.get("title") {
-                        set_parts.push(format!("Title = ?{}", idx));
-                        params.push(Box::new(v.clone())); idx += 1;
-                    }
-                    if let Some(v) = fields.get("bpm") {
-                        let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
-                        set_parts.push(format!("BPM = ?{}", idx));
-                        params.push(Box::new(bpm_val)); idx += 1;
-                    }
-                    if let Some(v) = fields.get("comment") {
-                        set_parts.push(format!("Commnt = ?{}", idx));
-                        params.push(Box::new(v.clone())); idx += 1;
-                    }
-                    if let Some(v) = fields.get("year") {
-                        let yr: i64 = v.parse::<i64>().unwrap_or(0);
-                        set_parts.push(format!("ReleaseYear = ?{}", idx));
-                        params.push(Box::new(yr)); idx += 1;
-                    }
-
-                    // FK-backed fields — subquery with parameterized name lookup
-                    if let Some(v) = fields.get("artist") {
-                        if v.is_empty() { set_parts.push("ArtistID = ''".to_string()); }
-                        else {
-                            set_parts.push(format!("ArtistID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?{} LIMIT 1), ArtistID)", idx));
-                            params.push(Box::new(v.clone())); idx += 1;
-                        }
-                    }
-                    if let Some(v) = fields.get("album") {
-                        if v.is_empty() { set_parts.push("AlbumID = ''".to_string()); }
-                        else {
-                            set_parts.push(format!("AlbumID = COALESCE((SELECT ID FROM djmdAlbum WHERE Name = ?{} LIMIT 1), AlbumID)", idx));
-                            params.push(Box::new(v.clone())); idx += 1;
-                        }
-                    }
-                    if let Some(v) = fields.get("genre") {
-                        if v.is_empty() { set_parts.push("GenreID = ''".to_string()); }
-                        else {
-                            set_parts.push(format!("GenreID = COALESCE((SELECT ID FROM djmdGenre WHERE Name = ?{} LIMIT 1), GenreID)", idx));
-                            params.push(Box::new(v.clone())); idx += 1;
-                        }
-                    }
-                    if let Some(v) = fields.get("key") {
-                        if v.is_empty() { set_parts.push("KeyID = ''".to_string()); }
-                        else {
-                            set_parts.push(format!("KeyID = COALESCE((SELECT ID FROM djmdKey WHERE ScaleName = ?{} LIMIT 1), KeyID)", idx));
-                            params.push(Box::new(v.clone())); idx += 1;
-                        }
-                    }
-                    if let Some(v) = fields.get("label") {
-                        if v.is_empty() { set_parts.push("LabelID = ''".to_string()); }
-                        else {
-                            set_parts.push(format!("LabelID = COALESCE((SELECT ID FROM djmdLabel WHERE Name = ?{} LIMIT 1), LabelID)", idx));
-                            params.push(Box::new(v.clone())); idx += 1;
-                        }
-                    }
-                    if let Some(v) = fields.get("remixer") {
-                        if v.is_empty() { set_parts.push("RemixerID = ''".to_string()); }
-                        else {
-                            set_parts.push(format!("RemixerID = COALESCE((SELECT ID FROM djmdArtist WHERE Name = ?{} LIMIT 1), RemixerID)", idx));
-                            params.push(Box::new(v.clone())); idx += 1;
-                        }
-                    }
-
-                    if !set_parts.is_empty() {
-                        // Bump updated_at
-                        set_parts.push(format!("updated_at = ?{}", idx));
-                        params.push(Box::new(rb_datetime_now())); idx += 1;
-
-                        let sql = format!(
-                            "UPDATE djmdContent SET {} WHERE FolderPath = ?{} COLLATE NOCASE",
-                            set_parts.join(", "), idx
-                        );
-                        params.push(Box::new(file_path.clone()));
-                        let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-                        match conn.execute(&sql, param_refs.as_slice()) {
-                            Ok(_) => result.rekordbox_updated = true,
-                            Err(e) => result.errors.push(format!("Rekordbox: {}", e)),
-                        }
-                    }
-                }
-                Err(e) => result.errors.push(format!("Rekordbox open: {}", e)),
-            }
-        }
-    }
-
-    // 3. Serato DB update — file tags (step 1) are the primary source for Serato
-    // Serato reads tags from the audio file on next library scan, so writing file
-    // tags is sufficient. Direct binary otrk rewrite is a follow-up optimization.
-    if targets.serato_db {
-        // Serato picks up changes from file tags on next scan.
-        // If file_tags was also requested, Serato will see the update.
-        if targets.file_tags && result.file_tags_updated {
-            result.serato_updated = true;
-        } else {
-            result.errors.push("Serato update requires file tags to be written first".into());
-        }
-    }
-
-    // 4. Log to immutable audit trail (with captured old values)
-    for (field, new_value) in &fields {
-        let old_val = old_values.get(field).map(|s| s.as_str()).unwrap_or("");
-        core::enrichment::log_applied_enrichment(
-            &file_path, field, old_val, new_value, &source_provider,
-        );
-    }
-
-    // 5. Clear suggestions (they've been applied)
-    core::enrichment::clear_suggestions(&file_path);
-
-    // 6. Clear caches
-    clear_rb_cache();
-    clear_health_track_cache();
-
-    Ok(result)
+    core::enrichment_commands::apply_enrichment_inner(&file_path, &fields, &targets, &source_provider)
 }
 
-// check_derivative_signals lives in core::acoustid — used directly by lookup_acoustid via apply_derivative_cap.
-
+// check_derivative_signals lives in core::acoustid.
 
 /// Rekordbox master.db decryption key — must be provided via env var.
 /// Debug builds use the well-known public key; release builds require explicit env var.
@@ -4335,7 +4108,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
 // ─────────────────────────────────────────────────────────────
 
 #[derive(serde::Deserialize)]
-struct BatchTagEdit {
+pub(crate) struct BatchTagEdit {
     file_paths: Vec<String>,
     title: Option<String>,
     artist: Option<String>,
@@ -4351,7 +4124,7 @@ struct BatchTagEdit {
 }
 
 #[derive(serde::Serialize)]
-struct BatchTagResult {
+pub(crate) struct BatchTagResult {
     succeeded: usize,
     failed: Vec<String>,
     errors: Vec<String>,
@@ -4365,7 +4138,7 @@ fn batch_write_tags(request: BatchTagEdit, entitlements: State<'_, EntitlementSt
 
 /// Inner implementation of batch tag writing (no entitlement check).
 /// Used by both the Tauri command and the enrichment apply pipeline.
-fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagResult, String> {
+pub(crate) fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagResult, String> {
     use lofty::prelude::*;
     use lofty::config::WriteOptions;
 
@@ -4931,7 +4704,7 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_
 }
 
 /// Generate a Rekordbox-compatible datetime string (e.g. "2025-07-03 18:04:32.951 +00:00")
-fn rb_datetime_now() -> String {
+pub(crate) fn rb_datetime_now() -> String {
     chrono::Utc::now().format("%Y-%m-%d %H:%M:%S%.3f +00:00").to_string()
 }
 

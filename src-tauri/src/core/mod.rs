@@ -10,6 +10,7 @@ pub mod db;
 pub mod discogs;
 pub mod duplicate_commands;
 pub mod enrichment;
+pub mod enrichment_commands;
 pub mod fingerprint;
 pub mod health_commands;
 pub mod musicbrainz;

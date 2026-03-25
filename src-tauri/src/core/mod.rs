@@ -2,6 +2,7 @@ pub mod analyzer;
 pub mod acoustid;
 pub mod anlz;
 pub mod backup;
+pub mod backup_commands;
 pub mod config;
 pub mod consolidation_commands;
 pub mod db;

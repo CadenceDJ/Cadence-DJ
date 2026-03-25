@@ -354,50 +354,73 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       high = gen(0.1, 5.0, 0.25);
     }
 
-    const numBars = bass.length;
-    if (numBars === 0) return;
+    const numPts = bass.length;
+    if (numPts === 0) return;
 
-    // rekordbox-style: pixel-dense, one blended color per bar, symmetrical mirror
-    // Each bar is 1px wide at full density, with 0.5px gap for definition
-    const step = w / numBars;
-    const barW = Math.max(1, step * 0.85); // 85% fill, 15% gap — tight but defined
+    // Smooth 3-tap filter for natural wavy curves
+    const smooth = (arr: number[]) => arr.map((v, i) => {
+      const p = i > 0 ? arr[i - 1] : v;
+      const n = i < arr.length - 1 ? arr[i + 1] : v;
+      return p * 0.25 + v * 0.5 + n * 0.25;
+    });
 
-    for (let i = 0; i < numBars; i++) {
-      const x = i * step;
-      const b = bass[i] ?? 0;
-      const m = mid[i] ?? 0;
-      const hi = high[i] ?? 0;
+    const sB = smooth(bass);
+    const sM = smooth(mid);
+    const sH = smooth(high);
 
-      // Amplitude — combined energy determines bar height
-      const amp = Math.min(1, b + m * 0.65 + hi * 0.35);
-      const barH = amp * topH * 0.95;
-      if (barH < 0.5) continue;
+    // Combined envelope for the overall waveform shape
+    const envelope = sB.map((b, i) => Math.min(1, b + (sM[i] ?? 0) * 0.65 + (sH[i] ?? 0) * 0.4));
 
-      // Color blend — rekordbox style: frequency determines hue
-      // Bass-dominant = deep blue, mid-dominant = cyan/green, high-dominant = white/lavender
+    // Build smooth path points (x, amplitude)
+    const points: { x: number; amp: number; r: number; g: number; bl: number }[] = [];
+    for (let i = 0; i < numPts; i++) {
+      const x = (i / numPts) * w;
+      const b = sB[i] ?? 0;
+      const m = sM[i] ?? 0;
+      const hi = sH[i] ?? 0;
+      const amp = envelope[i] ?? 0;
+
+      // Frequency-blended color per point
       const sum = b + m + hi + 0.001;
-      const bF = b / sum;   // bass fraction
-      const mF = m / sum;   // mid fraction
-      const hF = hi / sum;  // high fraction
+      const bF = b / sum, mF = m / sum, hF = hi / sum;
+      // bass→blue(40,90,230) mid→cyan(20,200,220) high→lavender(180,170,255)
+      const r = Math.round(40 * bF + 20 * mF + 180 * hF);
+      const g = Math.round(90 * bF + 200 * mF + 170 * hF);
+      const bl = Math.round(230 * bF + 220 * mF + 255 * hF);
 
-      // RGB blend: bass→blue(30,80,220) mid→cyan(0,210,210) high→lavender(200,190,255)
-      const r = Math.round(30 * bF + 0 * mF + 200 * hF);
-      const g = Math.round(80 * bF + 210 * mF + 190 * hF);
-      const bl = Math.round(220 * bF + 210 * mF + 255 * hF);
-
-      // Top bar — grows upward from center
-      ctx.fillStyle = `rgb(${r},${g},${bl})`;
-      ctx.fillRect(x, midY - barH, barW, barH);
-
-      // Bottom mirror — same shape, dimmer
-      const mirrorH = barH * 0.75;
-      ctx.globalAlpha = 0.25;
-      ctx.fillRect(x, midY + 1, barW, mirrorH);
-      ctx.globalAlpha = 1;
+      points.push({ x, amp, r, g, bl });
     }
 
-    // Center line — very subtle
-    ctx.fillStyle = "rgba(255,255,255,0.04)";
+    // Draw filled waveform as vertical slices with smooth amplitude
+    const sliceW = Math.max(1, w / numPts + 0.5);
+    for (const p of points) {
+      const barH = p.amp * topH * 0.92;
+      if (barH < 0.3) continue;
+
+      // Top — grows upward from center
+      ctx.fillStyle = `rgba(${p.r},${p.g},${p.bl},0.85)`;
+      ctx.fillRect(p.x, midY - barH, sliceW, barH);
+
+      // Bottom mirror — symmetrical, dimmer
+      ctx.fillStyle = `rgba(${p.r},${p.g},${p.bl},0.22)`;
+      ctx.fillRect(p.x, midY + 1, sliceW, barH * 0.85);
+    }
+
+    // Bright edge line along the top of the waveform for definition
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    for (let i = 0; i < numPts; i++) {
+      const x = (i / numPts) * w;
+      const amp = envelope[i] ?? 0;
+      ctx.lineTo(x, midY - amp * topH * 0.92);
+    }
+    ctx.lineTo(w, midY);
+    ctx.strokeStyle = "rgba(255,255,255,0.15)";
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+
+    // Center line
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
     ctx.fillRect(0, midY, w, 1);
 
   }, [data, zoom, zoomCenter, seed, canvasSize]);

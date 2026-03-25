@@ -1698,12 +1698,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     }
   }, [activeLibrary, toast]);
 
-  // Close context menu on outside click
+  // Close context menu on outside click or Escape
   useEffect(() => {
     if (!ctxMenu) return;
     const close = () => setCtxMenu(null);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close(); } };
     window.addEventListener("click", close);
-    return () => window.removeEventListener("click", close);
+    window.addEventListener("keydown", onKey, true);
+    return () => { window.removeEventListener("click", close); window.removeEventListener("keydown", onKey, true); };
   }, [ctxMenu]);
 
   // ═══════════════════════════════════════════════════════════════
@@ -2036,47 +2038,70 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       )}
 
       {/* ══ TRACK CONTEXT MENU ══ */}
-      {ctxMenu && (
+      {ctxMenu && (() => {
+        const isMulti = selectedIdxs.size > 1;
+        const count = isMulti ? selectedIdxs.size : 1;
+        const source = ctxMenu.track.source || "";
+        const hasRb = source === "rb" || source === "rb+sr";
+        const hasSr = source === "sr" || source === "rb+sr";
+        return (
         <div className="lp-ctx-menu" style={{ top: ctxMenu.y, left: ctxMenu.x }}
           onClick={e => e.stopPropagation()}>
+          {/* ── Header ── */}
           <div className="lp-ctx-header">
-            {selectedIdxs.size > 1 ? `${selectedIdxs.size} tracks selected` : ctxMenu.track.title}
+            {isMulti
+              ? <>{count} tracks selected</>
+              : <>{ctxMenu.track.title || "Untitled"}<span className="lp-ctx-header-artist">{ctxMenu.track.artist ? ` — ${ctxMenu.track.artist}` : ""}</span></>
+            }
           </div>
-          <button className="lp-ctx-item lp-ctx-danger" onClick={() => {
-            const tracks = getSelectedTracks();
-            setRemoveDialog({ tracks, action: "both" });
-            setCtxMenu(null);
-          }}>
-            Remove & Trash
-          </button>
-          <button className="lp-ctx-item" onClick={() => {
-            const tracks = getSelectedTracks();
-            setRemoveDialog({ tracks, action: "refs" });
-            setCtxMenu(null);
-          }}>
-            Remove from Library
-          </button>
+          {/* Source badge */}
+          {!isMulti && (hasRb || hasSr) && (
+            <div className="lp-ctx-source-row">
+              {hasRb && <span className="lp-drill-source lp-drill-source-rb" style={{fontSize: 9, marginRight: 4}}>RB</span>}
+              {hasSr && <span className="lp-drill-source lp-drill-source-sr" style={{fontSize: 9}}>SR</span>}
+            </div>
+          )}
           <div className="lp-ctx-divider"/>
-          <button className="lp-ctx-item" onClick={() => { loadTrackIntoDeck(ctxMenu.track); setCtxMenu(null); }}>
-            Load in Deck
-          </button>
-          <div className="lp-ctx-divider"/>
+
+          {/* ── Primary actions (most common first) ── */}
+          {!isMulti && (
+            <button className="lp-ctx-item" onClick={() => { loadTrackIntoDeck(ctxMenu.track); setCtxMenu(null); }}>
+              Load in Deck
+            </button>
+          )}
           <button className="lp-ctx-item" onClick={() => {
             setBatchEditTracks(getSelectedTracks());
             setCtxMenu(null);
           }}>
-            Edit Tags{selectedIdxs.size > 1 ? ` (${selectedIdxs.size})` : ""}
+            Edit Tags{isMulti ? ` (${count})` : ""}
           </button>
-          <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
-            Track Info
-          </button>
+          {!isMulti && (
+            <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
+              Track Info
+            </button>
+          )}
+
+          {/* ── File actions ── */}
+          <div className="lp-ctx-divider"/>
+          {!isMulti && (
+            <button className="lp-ctx-item" onClick={() => {
+              const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
+              if (path) revealItemInDir(path).catch(e => console.error("[library] reveal in Finder failed:", e));
+              setCtxMenu(null);
+            }}>
+              Reveal in Finder
+            </button>
+          )}
           <button className="lp-ctx-item" onClick={() => {
-            const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
-            if (path) revealItemInDir(path).catch(e => console.error("[library] reveal in Finder failed:", e));
+            const t = ctxMenu.track;
+            const text = `${t.artist || ""} - ${t.title || ""}`.trim().replace(/^- /, "");
+            navigator.clipboard.writeText(text).catch(() => {});
             setCtxMenu(null);
           }}>
-            Reveal in Finder
+            Copy Artist — Title
           </button>
+
+          {/* ── Playlist actions ── */}
           {cadencePlaylists.length > 0 && (
             <>
               <div className="lp-ctx-divider"/>
@@ -2092,13 +2117,31 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   } catch (e) { console.error("[library] add tracks to playlist failed:", e); }
                   setCtxMenu(null);
                 }}>
-                  ♫ {cp.name}
+                  {cp.name}
                 </button>
               ))}
             </>
           )}
+
+          {/* ── Destructive actions (always last, clearly separated) ── */}
+          <div className="lp-ctx-divider"/>
+          <button className="lp-ctx-item lp-ctx-cautious" onClick={() => {
+            const tracks = getSelectedTracks();
+            setRemoveDialog({ tracks, action: "refs" });
+            setCtxMenu(null);
+          }}>
+            Remove from Library{isMulti ? ` (${count})` : ""}
+          </button>
+          <button className="lp-ctx-item lp-ctx-danger" onClick={() => {
+            const tracks = getSelectedTracks();
+            setRemoveDialog({ tracks, action: "both" });
+            setCtxMenu(null);
+          }}>
+            Move to Trash{isMulti ? ` (${count})` : ""}
+          </button>
         </div>
-      )}
+        );
+      })()}
 
       {/* ══ REMOVE CONFIRMATION DIALOG ══ */}
       {removeDialog && (

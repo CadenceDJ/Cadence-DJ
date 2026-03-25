@@ -350,6 +350,8 @@ pub fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
 
 /// Parse PWV3 waveform data (1 byte per entry: height only, no color info).
 /// Lower quality than PWV5 — produces a mono waveform duplicated across all 3 bands.
+/// Kept for potential future use; currently skipped in favor of FFT for mono sources.
+#[allow(dead_code)]
 pub fn parse_pwv3_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     if wv_data.is_empty() {
         return None;
@@ -385,6 +387,8 @@ pub fn parse_pwv3_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
 
 /// Parse PWAV basic waveform data (found in DAT files).
 /// Very basic — 1 byte per entry representing overall amplitude.
+/// Kept for potential future use; currently skipped in favor of FFT for PWAV sources.
+#[allow(dead_code)]
 pub fn parse_pwav_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     // PWAV is essentially the same format as PWV3 — single-byte height values
     parse_pwv3_to_waveform(wv_data)

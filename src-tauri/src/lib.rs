@@ -44,7 +44,7 @@ use core::anlz::{
     AnlzCuePoint, AnlzBeatEntry, AnlzData,
     read_anlz_sections, parse_pcob_cues, parse_pco2_cues,
     parse_pqtz_beats, parse_pqt2_beats,
-    parse_pwv5_to_waveform, parse_pwv3_to_waveform, parse_pwav_to_waveform,
+    parse_pwv5_to_waveform,
     load_serato_beats,
 };
 

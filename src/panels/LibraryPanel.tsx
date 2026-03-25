@@ -134,6 +134,7 @@ interface Track {
 interface WaveformData {
   bass: number[]; mid: number[]; high: number[];
   duration_secs: number;
+  source?: string; // "anlz" | "fft" | "cache"
 }
 
 interface CuePoint {
@@ -1836,6 +1837,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     <>
                       <WaveformBar seed={deck.track.seed} data={deck.waveform}
                         zoom={waveZoom} zoomCenter={deckProgress} />
+
+                      {/* Dev-mode waveform source indicator — helps validate ANLZ reuse quality */}
+                      {import.meta.env.DEV && deck.waveform?.source && (
+                        <span className="lp-deck-wf-source" title={`Waveform: ${deck.waveform.source === "anlz" ? "rekordbox ANLZ PWV5 reuse" : deck.waveform.source === "fft" ? "FFT audio analysis" : "cached"}`}>
+                          {deck.waveform.source === "anlz" ? "ANLZ" : deck.waveform.source === "fft" ? "FFT" : "CACHE"}
+                        </span>
+                      )}
 
                       {/* Playhead — positioned via ref at 60fps for GPU-composited smoothness */}
                       <div ref={playheadRef} className="lp-deck-playhead" />

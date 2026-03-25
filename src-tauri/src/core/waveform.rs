@@ -13,13 +13,17 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-/// 3-band waveform data produced by FFT analysis.
+/// 3-band waveform data produced by FFT analysis or ANLZ reuse.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct WaveformData {
     pub bass: Vec<f32>,
     pub mid: Vec<f32>,
     pub high: Vec<f32>,
     pub duration_secs: f32,
+    /// Source of waveform data: "anlz" (rekordbox PWV5 reuse), "fft" (audio analysis), "cache".
+    /// Defaults to empty string for backward-compatible deserialization of cached data.
+    #[serde(default)]
+    pub source: String,
 }
 
 /// Cache directory for waveform analysis results.
@@ -225,6 +229,7 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
         mid: mid_out,
         high: high_out,
         duration_secs,
+        source: "fft".into(),
     })
 }
 

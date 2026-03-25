@@ -3179,7 +3179,11 @@ async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
     validate_file_path(&file_path)?;
     tauri::async_runtime::spawn_blocking(move || {
         // 1. Check local waveform cache
-        if let Some(cached) = load_cached_waveform(&file_path) {
+        if let Some(mut cached) = load_cached_waveform(&file_path) {
+            // Old cached entries lack source — tag them so the frontend knows
+            if cached.source.is_empty() {
+                cached.source = "cache".into();
+            }
             return Ok(cached);
         }
         // 2. Try rekordbox ANLZ data (instant — pre-analyzed by rekordbox)

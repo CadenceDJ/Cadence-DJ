@@ -344,6 +344,7 @@ pub fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
         mid,
         high,
         duration_secs,
+        source: "anlz".into(),
     })
 }
 
@@ -379,7 +380,7 @@ pub fn parse_pwv3_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     }
 
     let duration_secs = wv_data.len() as f32 / 150.0;
-    Some(WaveformData { bass, mid, high, duration_secs })
+    Some(WaveformData { bass, mid, high, duration_secs, source: "anlz".into() })
 }
 
 /// Parse PWAV basic waveform data (found in DAT files).
@@ -743,5 +744,101 @@ mod tests {
             }
         }
         eprintln!("[anlz] No PWV5 waveform found in first EXT file");
+    }
+
+    #[test]
+    fn test_pwv5_waveform_quality_validation() {
+        let pairs = find_anlz_pairs();
+        if pairs.is_empty() {
+            eprintln!("[skip] No ANLZ files found");
+            return;
+        }
+
+        let mut validated = 0;
+        for (_, ext_path) in &pairs {
+            for (tag, hdr_len, raw) in read_anlz_sections(ext_path) {
+                if &tag != b"PWV5" || hdr_len > raw.len() {
+                    continue;
+                }
+                let wv_data = &raw[hdr_len..];
+                let wf = match parse_pwv5_to_waveform(wv_data) {
+                    Some(w) => w,
+                    None => continue,
+                };
+
+                // 1. All values in valid range [0, 1]
+                for (band, name) in [(&wf.bass, "bass"), (&wf.mid, "mid"), (&wf.high, "high")] {
+                    for v in band {
+                        assert!(*v >= 0.0 && *v <= 1.0, "{} value out of range: {}", name, v);
+                    }
+                }
+
+                // 2. Band separation — bands should NOT be identical
+                let bass_sum: f32 = wf.bass.iter().sum();
+                let mid_sum: f32 = wf.mid.iter().sum();
+                let high_sum: f32 = wf.high.iter().sum();
+                let bass_mean = bass_sum / wf.bass.len() as f32;
+                let mid_mean = mid_sum / wf.mid.len() as f32;
+                let high_mean = high_sum / wf.high.len() as f32;
+
+                eprintln!(
+                    "[anlz-quality] Track {}: bass_mean={:.3}, mid_mean={:.3}, high_mean={:.3}, points={}, dur={:.1}s, source={}",
+                    validated + 1, bass_mean, mid_mean, high_mean, wf.bass.len(), wf.duration_secs, wf.source
+                );
+
+                // Bands should have different means (if they're identical, the mapping is wrong)
+                let max_band = bass_mean.max(mid_mean).max(high_mean);
+                let min_band = bass_mean.min(mid_mean).min(high_mean);
+                assert!(
+                    max_band - min_band > 0.01,
+                    "Bands should have distinct means, got bass={:.3}, mid={:.3}, high={:.3}",
+                    bass_mean, mid_mean, high_mean
+                );
+
+                // 3. No band should be completely flat (all same value)
+                for (band, name) in [(&wf.bass, "bass"), (&wf.mid, "mid"), (&wf.high, "high")] {
+                    let min_v = band.iter().cloned().reduce(f32::min).unwrap_or(0.0);
+                    let max_v = band.iter().cloned().reduce(f32::max).unwrap_or(0.0);
+                    assert!(
+                        max_v - min_v > 0.01,
+                        "{} band is flat: min={:.3}, max={:.3}",
+                        name, min_v, max_v
+                    );
+                }
+
+                // 4. Duration should be realistic for music (10s to 30min)
+                assert!(
+                    wf.duration_secs > 10.0 && wf.duration_secs < 1800.0,
+                    "Duration {:.1}s seems unrealistic for a music track",
+                    wf.duration_secs
+                );
+
+                // 5. Color byte diversity — check the raw data has variety
+                let mut color_buckets = [0u32; 8];
+                for chunk in wv_data.chunks(2) {
+                    if chunk.len() == 2 {
+                        let bucket = (chunk[1] as usize) / 32;
+                        color_buckets[bucket.min(7)] += 1;
+                    }
+                }
+                let filled_buckets = color_buckets.iter().filter(|&&c| c > 0).count();
+                eprintln!(
+                    "[anlz-quality] Color distribution: {:?} ({} of 8 buckets)",
+                    color_buckets, filled_buckets
+                );
+                assert!(
+                    filled_buckets >= 2,
+                    "Color bytes should span at least 2 buckets, got {:?}",
+                    color_buckets
+                );
+
+                // 6. Source field should be set
+                assert_eq!(wf.source, "anlz", "Source should be 'anlz' for PWV5 data");
+
+                validated += 1;
+            }
+        }
+        eprintln!("[anlz-quality] Validated {} PWV5 waveforms — all passed", validated);
+        assert!(validated > 0, "Should have validated at least 1 waveform");
     }
 }

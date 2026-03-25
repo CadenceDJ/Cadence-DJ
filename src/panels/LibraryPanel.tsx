@@ -1815,7 +1815,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               {deck.loading ? (
                 <div className="lp-deck-loading">
                   <div className="lp-deck-spinner"/>
-                  <span>Analyzing waveform…</span>
+                  <span>Loading waveform…</span>
                 </div>
               ) : (
                 (() => {

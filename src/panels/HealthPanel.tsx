@@ -554,12 +554,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     setRemoveMenu(null);
   }, [toast]);
 
-  const config: Record<string, { command: string; title: string; icon: string; color: string; emptyMsg: string; description: string }> = {
-    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyMsg: "All tracks meet quality standards", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
-    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyMsg: "All tracks have complete metadata", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
-    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyMsg: "All file references are valid", description: "Tracks in your library that point to files no longer on disk." },
-    "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u29D6", color: "#00d4ff", emptyMsg: "All tracks have been played", description: "Tracks in your library that have never been played." },
-    "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyMsg: "rekordbox and Serato metadata match", description: "Tracks where rekordbox and Serato have different metadata values." },
+  const config: Record<string, { command: string; title: string; icon: string; color: string; emptyTitle?: string; emptyMsg: string; description: string }> = {
+    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
+    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
+    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks in your library that point to files no longer on disk." },
+    "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u29D6", color: "#00d4ff", emptyTitle: "No dead weight", emptyMsg: "Every track in your library has been played at least once, or was added recently. Nothing is gathering dust.", description: "Tracks in your library that have never been played." },
+    "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
 
   const cfg = config[activeView];
@@ -828,9 +828,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
       {!loading && !error && tracks.length === 0 && (
         <div className="hp-drill-empty">
-          <div className="hp-drill-empty-icon">{"\u2713"}</div>
-          <div className="hp-drill-empty-title">All Clear</div>
+          <div className="hp-drill-empty-badge">✓</div>
+          <div className="hp-drill-empty-title">{cfg.emptyTitle || "All Clear"}</div>
           <div className="hp-drill-empty-msg">{cfg.emptyMsg}</div>
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onBack}>
+            ← Back to Health
+          </button>
         </div>
       )}
 

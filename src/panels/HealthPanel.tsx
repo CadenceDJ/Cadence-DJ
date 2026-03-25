@@ -383,8 +383,10 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
                 </button>
               )}
               {onEnrichTrack && (
-                <button className="hp-drill-col hp-drill-enrich-btn" title="Find metadata in stores" onClick={(e) => { e.stopPropagation(); onEnrichTrack(t); }}>
-                  ✦
+                <button className="hp-drill-col hp-drill-enrich-btn"
+                  title={activeView === "health-quality" ? "Find HQ version in stores" : "Find metadata in stores"}
+                  onClick={(e) => { e.stopPropagation(); onEnrichTrack(t); }}>
+                  {activeView === "health-quality" ? "↑" : "✦"}
                 </button>
               )}
               {onRemoveTrack && (
@@ -710,9 +712,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       } else if (onEditTrackTags) {
         onEditTrackTags([track.filePath]);
       }
-    } else {
-      // For low quality: navigate to Stores panel for store search
-      if (onNavigate) onNavigate("stores" as ActiveView);
+    } else if (activeView === "health-quality") {
+      // For low quality: navigate to Stores with track identity pre-filled for HQ search
+      if (onEnrichTrack) {
+        onEnrichTrack({ title: track.title.trim(), artist: track.artist.trim(), filePath: track.filePath });
+      } else if (onNavigate) {
+        onNavigate("stores" as ActiveView);
+      }
     }
   }, [activeView, onNavigate, onEditTrackTags, onEnrichTrack]);
 

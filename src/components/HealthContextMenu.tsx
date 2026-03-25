@@ -93,7 +93,7 @@ export default function HealthContextMenu({
         <>
           <div className="hp-ctx-divider" />
           <button className="hp-ctx-item" onClick={() => act(() => onEnrichTrack(track))}>
-            ✦ Identify in Stores
+            {activeView === "health-quality" ? "↑ Find HQ Version" : "✦ Identify in Stores"}
           </button>
         </>
       )}

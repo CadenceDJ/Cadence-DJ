@@ -253,7 +253,7 @@ pub fn load_health_tracks_from_db(lib_filter: &str) -> Option<Vec<crate::HealthT
 
     let mut stmt = conn
         .prepare(
-            "SELECT file_path, title, artist, genre, bpm, key, bitrate, source, play_count, date_added FROM health_tracks",
+            "SELECT file_path, title, artist, genre, bpm, key, bitrate, source, play_count, date_added, COALESCE(flagged, 0) FROM health_tracks",
         )
         .ok()?;
     let rows = stmt
@@ -271,6 +271,7 @@ pub fn load_health_tracks_from_db(lib_filter: &str) -> Option<Vec<crate::HealthT
                 play_count: row.get(8)?,
                 date_added: row.get(9)?,
                 cleaned_title: None,
+                flagged: row.get::<_, i32>(10).unwrap_or(0) != 0,
             })
         })
         .ok()?;

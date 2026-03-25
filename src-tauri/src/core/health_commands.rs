@@ -144,6 +144,8 @@ pub fn toggle_health_track_flag_inner(file_path: &str) -> Result<bool, String> {
         "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
         rusqlite::params![new_val, file_path],
     ).ok();
+    // Invalidate cached health tracks so drilldowns reflect the new flag state
+    crate::clear_health_track_cache();
     Ok(new_val == 1)
 }
 
@@ -182,6 +184,9 @@ pub fn batch_flag_tracks_inner(paths: &[String], flag_value: bool) -> Result<ser
         }
     }
     conn.execute("COMMIT", []).ok();
+
+    // Invalidate cached health tracks so drilldowns reflect the new flag state
+    crate::clear_health_track_cache();
 
     Ok(serde_json::json!({
         "updated": updated,

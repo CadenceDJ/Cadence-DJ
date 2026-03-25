@@ -1030,7 +1030,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
                         file_path: rb.file_path.clone(), source: "rekordbox".into(),
                         missing_fields: diffs,
                         play_count: None, date_added: None,
-                        cleaned_title: None,
+                        cleaned_title: None, flagged: false,
                     });
                 }
             }
@@ -1214,6 +1214,7 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
             play_count: Some(t.play_count),
             date_added: t.date_added,
             cleaned_title: None,
+            flagged: false,
         }).collect();
         let mut cache = HEALTH_TRACK_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         *cache = Some(health_tracks);
@@ -1257,6 +1258,10 @@ struct HealthTrack {
     /// Only populated for tracks flagged with missing title.
     #[serde(rename = "cleanedTitle")]
     cleaned_title: Option<String>,
+    /// True if user has flagged this track (e.g., "Keep" in Stale Tracks, "Flag" in Low Quality).
+    /// Flagged tracks are excluded from their respective health drilldowns.
+    #[serde(default)]
+    flagged: bool,
 }
 
 // Cached health tracks — avoids re-parsing XML/DB on every drilldown click
@@ -1320,6 +1325,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                 play_count: Some(t.play_count),
                 date_added: if t.date_added.is_empty() { None } else { Some(t.date_added) },
                 cleaned_title: None,
+                flagged: false,
             });
         }
     }
@@ -1349,6 +1355,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                         dt.format("%Y-%m-%d").to_string()
                     }),
                 cleaned_title: None,
+                flagged: false,
             });
         }
     }
@@ -1374,6 +1381,8 @@ fn get_low_quality_tracks() -> Vec<HealthTrack> {
     collect_all_health_tracks()
         .into_iter()
         .filter(|t| {
+            // Exclude flagged tracks (user dismissed)
+            if t.flagged { return false; }
             let lossless = t.file_path.ends_with(".flac")
                 || t.file_path.ends_with(".alac")
                 || t.file_path.ends_with(".wav")
@@ -1463,6 +1472,8 @@ fn get_missing_files_tracks() -> Vec<HealthTrack> {
 #[tauri::command]
 fn get_stale_tracks() -> Vec<HealthTrack> {
     let mut tracks = collect_all_health_tracks();
+    // Exclude tracks the user has flagged ("Keep" = dismiss from stale list)
+    tracks.retain(|t| !t.flagged);
     // Keep only tracks that have never been played
     tracks.retain(|t| t.play_count.map_or(true, |c| c == 0));
 
@@ -1520,7 +1531,7 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
                     file_path: t.file_path, source: "rekordbox".into(),
                     missing_fields: Vec::new(),
                     play_count: None, date_added: None,
-                    cleaned_title: None,
+                    cleaned_title: None, flagged: false,
                 });
             }
         }

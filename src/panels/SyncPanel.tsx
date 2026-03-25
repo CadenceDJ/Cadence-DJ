@@ -61,6 +61,12 @@ const WarnIcon = () => (
     <path d="M5.5 4.5 L5.5 7 M5.5 8 L5.5 8.3" stroke="var(--amber)" strokeWidth="1.2" strokeLinecap="round"/>
   </svg>
 );
+const CheckIcon = () => (
+  <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
+    <circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green, #4ade80)" strokeWidth="1.1"/>
+    <path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green, #4ade80)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>
+);
 
 
 // ── Component ──────────────────────────────────────────────────────────────
@@ -376,7 +382,29 @@ export default function SyncPanel() {
             </div>
           )}
 
-          {/* CTA */}
+          {/* Trust summary + CTA */}
+          {canSync && (
+            <div className="sync-trust-summary">
+              {toRbCount > 0 && (
+                <div className="sync-trust-line">
+                  <CheckIcon /><span>{toRbCount} track{toRbCount !== 1 ? "s" : ""} will be added to rekordbox — existing tracks are not modified</span>
+                </div>
+              )}
+              {toSrCount > 0 && (
+                <div className="sync-trust-line">
+                  <CheckIcon /><span>{toSrCount} track{toSrCount !== 1 ? "s" : ""} will be added to Serato — existing tracks are not modified</span>
+                </div>
+              )}
+              {plCount > 0 && syncPlaylists && (
+                <div className="sync-trust-line">
+                  <CheckIcon /><span>{plCount} playlist{plCount !== 1 ? "s" : ""} will be created or updated</span>
+                </div>
+              )}
+              <div className="sync-trust-line">
+                <CheckIcon /><span>Both databases are backed up before any changes</span>
+              </div>
+            </div>
+          )}
           <div className="sync-cta-row">
             <UpgradeGate feature="crossLibrarySync" plan="max">
               <button
@@ -386,7 +414,7 @@ export default function SyncPanel() {
               >
                 {canSync
                   ? `Sync ${direction === "bidirectional" ? (toRbCount + toSrCount) : direction === "serato_to_rb" ? toRbCount : toSrCount} Tracks`
-                  : "Nothing to Sync"}
+                  : "Libraries are already in sync"}
               </button>
             </UpgradeGate>
             <button className="sync-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
@@ -416,7 +444,7 @@ export default function SyncPanel() {
             <circle cx="26" cy="26" r="22" stroke="var(--green)" strokeWidth="2"/>
             <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
-          <div className="sync-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Sync Complete</div>
+          <div className="sync-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Your libraries are in sync</div>
           <div className="sync-done-stats">
             {result.added_to_rekordbox > 0 && (
               <div className="sync-done-stat">
@@ -452,7 +480,7 @@ export default function SyncPanel() {
           )}
           <button className="sync-primary-btn" style={{marginTop:28}}
             onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
-            Done
+            Back to Sync
           </button>
         </div>
       )}

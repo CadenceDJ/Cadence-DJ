@@ -223,6 +223,13 @@
   background: currentColor;
 }
 .lp-cue-loop { border-bottom-style: dashed; }
+/* Loop region — shaded area between loop start and end */
+.lp-cue-loop-region {
+  position: absolute; top: 0; bottom: 0;
+  opacity: 0.08; pointer-events: none;
+  border-left: 1px solid; border-right: 1px solid;
+  border-color: inherit;
+}
 
 /* ── Zoom badge ───────────────────────────────────────── */
 .lp-deck-zoom-badge {

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback, useMemo, useId, startTransition } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo, useId, startTransition, Fragment } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -1917,7 +1917,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                         </div>
                       )}
 
-                      {/* Cue point markers from rekordbox ANLZ */}
+                      {/* Cue point markers — rekordbox ANLZ + Serato Markers2 */}
                       {deck.cues && deck.cues.length > 0 && deckDuration > 0 && (
                         <div className="lp-deck-cue-markers">
                           {deck.cues.map((cue, i) => {
@@ -1925,11 +1925,22 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                             const viewPct = toViewPct(globalPct);
                             if (viewPct == null) return null;
                             const color = cue.color || (cue.hot_cue >= 0 ? ["#28c840","#00c8ff","#ff2800","#ffa500","#c800ff","#ff00ff","#00ff80","#ffff00"][cue.hot_cue % 8] : "#fff");
+                            // Loop region: show the range from start to end
+                            const loopEndPct = cue.kind === "loop" && cue.loop_end_ms > cue.time_ms
+                              ? toViewPct((cue.loop_end_ms / 1000) / deckDuration)
+                              : null;
                             return (
-                              <div key={i} className={`lp-cue-marker${cue.kind === "loop" ? " lp-cue-loop" : ""}`}
-                                style={{ left: `${viewPct}%`, borderBottomColor: color }}
-                                title={`${cue.hot_cue >= 0 ? `Hot Cue ${cue.hot_cue + 1}` : "Memory Cue"} — ${(cue.time_ms / 1000).toFixed(1)}s${cue.label ? ` · ${cue.label}` : ""}`}
-                              />
+                              <Fragment key={i}>
+                                {loopEndPct != null && viewPct != null && (
+                                  <div className="lp-cue-loop-region"
+                                    style={{ left: `${viewPct}%`, width: `${loopEndPct - viewPct}%`, background: color }}
+                                  />
+                                )}
+                                <div className={`lp-cue-marker${cue.kind === "loop" ? " lp-cue-loop" : ""}`}
+                                  style={{ left: `${viewPct}%`, borderBottomColor: color }}
+                                  title={`${cue.hot_cue >= 0 ? `Hot Cue ${cue.hot_cue + 1}` : "Memory Cue"} — ${(cue.time_ms / 1000).toFixed(1)}s${cue.kind === "loop" ? ` → ${(cue.loop_end_ms / 1000).toFixed(1)}s` : ""}${cue.label ? ` · ${cue.label}` : ""}`}
+                                />
+                              </Fragment>
                             );
                           })}
                         </div>

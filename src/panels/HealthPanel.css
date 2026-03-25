@@ -197,7 +197,7 @@
   font-size: 18px; font-weight: 800;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: rgba(255,255,255,0.35);
+  color: rgba(255,255,255,0.55);
   line-height: 1.1;
   margin-top: 1px;
 }
@@ -420,8 +420,8 @@
 }
 .hp-drill-btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
 .hp-drill-btn-secondary {
-  background: var(--border); color: var(--text-2);
-  border: 1px solid var(--border-glass);
+  background: rgba(255,255,255,0.08); color: var(--text-2);
+  border: 1px solid rgba(255,255,255,0.10);
 }
 .hp-drill-btn-secondary:hover {
   background: rgba(255,255,255,0.1); color: var(--text-1);
@@ -455,7 +455,7 @@
 }
 .hp-drill-title {
   font-size: 16px; font-weight: 800; letter-spacing: -0.02em;
-  color: rgba(var(--drill-color-rgb, 216,92,116), 0.50);
+  color: rgba(var(--drill-color-rgb, 216,92,116), 0.85);
   margin: 0;
 }
 .hp-drill-count {
@@ -1857,7 +1857,7 @@
 }
 
 /* ── Overview card values & descriptions ──────────────── */
-[data-theme="light"] .hp-ov-card-val { color: rgba(0,0,20,0.35); }
+[data-theme="light"] .hp-ov-card-val { color: rgba(0,0,20,0.55); }
 [data-theme="light"] .hp-ov-card--issue .hp-ov-card-val {
   color: rgba(var(--cc-rgb), 0.60);
 }
@@ -1914,7 +1914,7 @@
 
 /* ── Drilldown empty state ───────────────────────────── */
 [data-theme="light"] .hp-drill-empty-icon {
-  color: rgba(var(--drill-color-rgb, 74,222,128), 0.50);
+  color: rgba(var(--drill-color-rgb, 74,222,128), 0.85);
 }
 
 /* ── Duplicates panel ────────────────────────────────── */

@@ -380,6 +380,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: rgba(216,92,116,0.10);
   color: rgba(255,255,255,0.92);
   border: 1px solid rgba(216,92,116,0.12);
+  border-left: 2px solid rgba(216,92,116,0.7);
 }
 .nav-icon {
   width: 18px; text-align: center; font-size: 15px; opacity: 0.82;
@@ -422,6 +423,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   height: 50px; display: flex; align-items: center; gap: 12px;
   padding: 0 20px;
   border-bottom: 1px solid rgba(255,255,255,0.05);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
   flex-shrink: 0; position: relative; z-index: 2;
   -webkit-app-region: drag;
 }

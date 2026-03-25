@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./PermissionsGate.css";
+import { RekordboxLogo, SeratoLogo } from "./components/DJLogos";
 import allowSoundUrl from "./assets/allow-access.wav?url";
 
 interface Props {
@@ -130,7 +131,7 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
         <div className="pgate-paths" aria-label="What Cadence accesses">
           <div className="pgate-paths-label">Cadence will look for</div>
           <div className="pgate-path-row">
-            <span className="pgate-path-emoji">🎛</span>
+            <span className="pgate-path-icon"><RekordboxLogo size={18} /></span>
             <div className="pgate-path-info">
               <span className="pgate-path-name">rekordbox</span>
               <span className="pgate-path-loc">~/Library/Pioneer/rekordbox/</span>
@@ -138,7 +139,7 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
             <span className="pgate-path-pip" style={{ background: "#E8A93E" }} />
           </div>
           <div className="pgate-path-row">
-            <span className="pgate-path-emoji">💿</span>
+            <span className="pgate-path-icon"><SeratoLogo size={18} /></span>
             <div className="pgate-path-info">
               <span className="pgate-path-name">Serato DJ</span>
               <span className="pgate-path-loc">~/Music/_Serato_/</span>

@@ -1120,7 +1120,23 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           {isMissingTags && selectedPaths.size > 0 && (
             <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
               <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast}
-                onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined} />
+                onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
+                onTracksEnriched={(paths) => {
+                  // Remove enriched tracks from drilldown — they're no longer "missing tags"
+                  const enrichedSet = new Set(paths);
+                  setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
+                  setSelectedPaths(prev => {
+                    const next = new Set(prev);
+                    for (const p of paths) next.delete(p);
+                    return next;
+                  });
+                  // Clear from analysis cache so re-scan picks up the new data
+                  for (const p of paths) {
+                    invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+                  }
+                  // Invalidate drilldown cache
+                  if (drilldownCache[activeView]) delete drilldownCache[activeView];
+                }} />
             </UpgradeGate>
           )}
 

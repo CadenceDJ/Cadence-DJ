@@ -39,6 +39,7 @@ interface Props {
   toast: { success: (t: string, d?: string) => void; error: (t: string, d?: string) => void; info: (t: string, d?: string) => void };
   onDismiss?: () => void;
   onSearchInStores?: (track: { title: string; artist: string; filePath: string }) => void;
+  onTracksEnriched?: (filePaths: string[]) => void;
 }
 
 // ── Constants ─────────────────────────────────────────────────
@@ -50,7 +51,7 @@ const FIELD_LABELS: Record<string, string> = {
 
 // ── Component ─────────────────────────────────────────────────
 
-export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss, onSearchInStores }: Props) {
+export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss, onSearchInStores, onTracksEnriched }: Props) {
   const [enrichPhase, setEnrichPhase] = useState<EnrichPhase>("idle");
   const [enrichResults, setEnrichResults] = useState<EnrichTrackResult[]>([]);
   const [enrichIndex, setEnrichIndex] = useState(0);
@@ -189,7 +190,10 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       return next;
     });
 
-    if (!error) toast.success("Tags updated", item.track.cleanedTitle || item.track.title);
+    if (!error) {
+      toast.success("Tags updated", item.track.cleanedTitle || item.track.title);
+      onTracksEnriched?.([item.track.filePath]);
+    }
     else toast.error("Failed to update", error);
   }, [enrichResults, toast]);
 
@@ -203,6 +207,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
   const handleApplyAll = useCallback(async () => {
     setEnrichPhase("applying");
+    const appliedPaths: string[] = [];
     for (let i = 0; i < enrichResults.length; i++) {
       const item = enrichResults[i];
       if (item.applied || item.skipped || !item.analysis?.track_file_path) continue;
@@ -221,11 +226,13 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
         next[i] = { ...next[i], applied: !error, error: error ?? null };
         return next;
       });
+      if (!error) appliedPaths.push(item.track.filePath);
 
       if (i < enrichResults.length - 1) await delay(200);
     }
+    if (appliedPaths.length > 0) onTracksEnriched?.(appliedPaths);
     setEnrichPhase("done");
-  }, [enrichResults]);
+  }, [enrichResults, onTracksEnriched]);
 
   const handleDismiss = useCallback(() => {
     enrichCancelRef.current = true;

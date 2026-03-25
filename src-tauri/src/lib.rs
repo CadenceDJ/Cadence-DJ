@@ -4989,110 +4989,16 @@ fn remove_serato_track_refs_inner(
 //  REKORDBOX TRACK REMOVAL — decrypt → modify → re-encrypt
 // ─────────────────────────────────────────────────────────────
 
-/// A single field conflict between rekordbox and Serato.
-#[derive(serde::Serialize, Clone)]
-struct FieldConflict {
-    field: String,
-    rb_value: String,
-    sr_value: String,
-}
+// Sync conflict types and detection — extracted to core::sync_commands
 
-/// A track with detailed sync conflict data (both rb and sr values).
-#[derive(serde::Serialize, Clone)]
-struct SyncConflictTrack {
-    file_path: String,
-    title: String,      // from rb
-    artist: String,     // from rb
-    source: String,
-    conflicts: Vec<FieldConflict>,
-}
-
-/// Get detailed sync conflicts with both rb and sr values per field.
 #[tauri::command]
-fn get_sync_conflicts_detailed() -> Vec<SyncConflictTrack> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut rb_map: std::collections::HashMap<String, (String, String, String, String, String)> = std::collections::HashMap::new();
-    let mut results: Vec<SyncConflictTrack> = Vec::new();
-
-    // Build rb map: path → (title, artist, bpm, key, genre)
-    if let Some(data) = get_rekordbox_data(&home) {
-        for t in data.tracks {
-            rb_map.insert(
-                t.file_path.replace('\\', "/").to_lowercase(),
-                (t.name, t.artist, t.bpm, t.tonality, t.genre),
-            );
-        }
-    }
-
-    // Compare with Serato
-    let serato_db = format!("{}/database V2", serato_dir(&home));
-    if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
-        for (fp, sr) in &track_map {
-            let key = fp.replace('\\', "/").to_lowercase();
-            if let Some(rb) = rb_map.get(&key) {
-                let mut conflicts = Vec::new();
-                if !rb.0.is_empty() && !sr.title.is_empty() && rb.0.trim() != sr.title.trim() {
-                    conflicts.push(FieldConflict { field: "title".into(), rb_value: rb.0.clone(), sr_value: sr.title.clone() });
-                }
-                if !rb.1.is_empty() && !sr.artist.is_empty() && rb.1.trim() != sr.artist.trim() {
-                    conflicts.push(FieldConflict { field: "artist".into(), rb_value: rb.1.clone(), sr_value: sr.artist.clone() });
-                }
-                if !rb.2.is_empty() && !sr.bpm.is_empty() && rb.2.trim() != sr.bpm.trim() {
-                    conflicts.push(FieldConflict { field: "bpm".into(), rb_value: rb.2.clone(), sr_value: sr.bpm.clone() });
-                }
-                if !rb.3.is_empty() && !sr.key.is_empty() && rb.3.trim() != sr.key.trim() {
-                    conflicts.push(FieldConflict { field: "key".into(), rb_value: rb.3.clone(), sr_value: sr.key.clone() });
-                }
-                if !conflicts.is_empty() {
-                    results.push(SyncConflictTrack {
-                        file_path: fp.clone(),
-                        title: rb.0.clone(),
-                        artist: rb.1.clone(),
-                        source: "both".into(),
-                        conflicts,
-                    });
-                }
-            }
-        }
-    }
-
-    results
+fn get_sync_conflicts_detailed() -> Vec<core::sync_commands::SyncConflictTrack> {
+    core::sync_commands::get_sync_conflicts_detailed_inner()
 }
 
-/// Resolve a sync conflict by writing one library's value to the other.
 #[tauri::command]
 fn resolve_sync_conflict(file_path: String, field: String, use_value: String, target: String) -> Result<serde_json::Value, String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut errors: Vec<String> = Vec::new();
-
-    if target == "rekordbox" || target == "both" {
-        let master_db = format!("{}/master.db", rb_dir(&home));
-        if std::path::Path::new(&master_db).exists() {
-            match open_rb_master_db_readwrite(&master_db) {
-                Ok(conn) => {
-                    if let Err(e) = core::health_commands::resolve_sync_field_rb(&conn, &file_path, &field, &use_value) {
-                        errors.push(format!("rb: {}", e));
-                    }
-                }
-                Err(e) => errors.push(format!("rb open: {}", e)),
-            }
-        }
-    }
-
-    if target == "serato" || target == "both" {
-        // Serato field-level binary rewrite is not yet implemented.
-        // File tags are the primary source for Serato — use batch_write_tags for full control.
-        errors.push("Serato field-level sync: write file tags instead (Serato reads from tags on next scan)".into());
-    }
-
-    clear_rb_cache();
-    clear_health_track_cache();
-
-    Ok(serde_json::json!({
-        "ok": errors.is_empty(),
-        "errors": errors,
-    }))
+    core::sync_commands::resolve_sync_conflict_inner(&file_path, &field, &use_value, &target)
 }
 
 // Health batch commands — implementations extracted to core::health_commands
@@ -6873,241 +6779,19 @@ pub(crate) fn ensure_rb_lookup_param(conn: &rusqlite::Connection, table: &str, n
 //  CROSS-LIBRARY SYNC — Compare and sync tracks/playlists between Rekordbox and Serato
 // ═══════════════════════════════════════════════════════════
 
-#[derive(serde::Serialize, Clone)]
-struct SyncTrackPreview {
-    file_path: String,
-    title: String,
-    artist: String,
-    bpm: String,
-    key: String,
-    genre: String,
-    source: String,        // "rekordbox" or "serato"
-    playlists: Vec<String>, // playlist names this track belongs to
-    file_exists: bool,     // whether the audio file exists on disk
-}
-
-#[derive(serde::Serialize, Clone)]
-struct PlaylistSyncPreview {
-    source_name: String,
-    source_platform: String,  // "rekordbox" or "serato"
-    target_match: Option<String>, // matched name in target, or None (will create)
-    track_count: usize,
-    missing_in_target: usize, // tracks in this playlist missing from target library
-}
-
-#[derive(serde::Serialize)]
-struct SyncPreview {
-    to_add_to_rekordbox: Vec<SyncTrackPreview>,  // tracks in Serato but not RB
-    to_add_to_serato: Vec<SyncTrackPreview>,     // tracks in RB but not Serato
-    already_synced: usize,
-    playlist_diffs: Vec<PlaylistSyncPreview>,
-}
+// Sync preview types — extracted to core::sync_commands
+use core::sync_commands::{
+    SyncTrackPreview, SyncPreview, SyncExecuteRequest, SyncExecuteResult,
+};
 
 #[tauri::command]
 fn cross_library_sync_preview(entitlements: State<'_, EntitlementState>) -> Result<SyncPreview, String> {
     require_plan(&entitlements, "pro")?;
-    cross_library_sync_preview_inner()
+    core::sync_commands::cross_library_sync_preview_inner()
 }
 
-fn cross_library_sync_preview_inner() -> Result<SyncPreview, String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-
-    // 1. Load all tracks from both libraries
-    let rb_data = get_rekordbox_data(&home);
-    let serato_db_path = format!("{}/database V2", serato_dir(&home));
-    let serato_tracks = parse_serato_main_db(&serato_db_path);
-
-    // 2. Build normalized path → track lookup for each library
-    let mut rb_by_path: HashMap<String, &RbXmlTrack> = HashMap::new();
-    let mut rb_path_to_original: HashMap<String, String> = HashMap::new();
-    if let Some(ref data) = rb_data {
-        for t in &data.tracks {
-            let norm = normalize_path(&t.file_path);
-            if !norm.is_empty() {
-                rb_by_path.insert(norm.clone(), t);
-                rb_path_to_original.insert(norm, t.file_path.clone());
-            }
-        }
-    }
-
-    let mut sr_by_path: HashMap<String, &TopTrack> = HashMap::new();
-    let mut sr_path_to_original: HashMap<String, String> = HashMap::new();
-    for t in serato_tracks.values() {
-        let norm = normalize_path(&t.file_path);
-        if !norm.is_empty() {
-            sr_by_path.insert(norm.clone(), t);
-            sr_path_to_original.insert(norm, t.file_path.clone());
-        }
-    }
-
-    // 3. Compute set differences
-    let rb_paths: HashSet<String> = rb_by_path.keys().cloned().collect();
-    let sr_paths: HashSet<String> = sr_by_path.keys().cloned().collect();
-
-    let only_in_rb: Vec<&str> = rb_paths.difference(&sr_paths).map(|s| s.as_str()).collect();
-    let only_in_sr: Vec<&str> = sr_paths.difference(&rb_paths).map(|s| s.as_str()).collect();
-    let already_synced = rb_paths.intersection(&sr_paths).count();
-
-    // 4. Build playlist membership maps for context
-    // RB: playlist_name → set of normalized paths
-    let mut rb_playlist_members: HashMap<String, Vec<String>> = HashMap::new();
-    if let Some(ref data) = rb_data {
-        for node in &data.playlists {
-            if node.node_type == 1 && !node.track_keys.is_empty() {
-                let paths: Vec<String> = node.track_keys.iter()
-                    .map(|k| normalize_path(k))
-                    .filter(|p| !p.is_empty())
-                    .collect();
-                if !paths.is_empty() {
-                    rb_playlist_members.insert(node.name.clone(), paths);
-                }
-            }
-        }
-    }
-
-    // Serato: crate_name → set of normalized paths
-    let mut sr_playlist_members: HashMap<String, Vec<String>> = HashMap::new();
-    let subcrates_dir = format!("{}/Subcrates", serato_dir(&home));
-    if std::path::Path::new(&subcrates_dir).exists() {
-        if let Ok(entries) = std::fs::read_dir(&subcrates_dir) {
-            let mut crate_files: Vec<std::path::PathBuf> = entries
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| p.extension().and_then(|e| e.to_str()) == Some("crate"))
-                .collect();
-            crate_files.sort();
-            for path in &crate_files {
-                let filename = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
-                if filename.is_empty() { continue; }
-                let parts: Vec<&str> = filename.split("%%").collect();
-                let crate_name = parts.last().unwrap_or(&"").to_string();
-                let tracks = parse_serato_crate(&path.to_string_lossy());
-                let paths: Vec<String> = tracks.iter().map(|p| normalize_path(p)).filter(|p| !p.is_empty()).collect();
-                if !paths.is_empty() {
-                    sr_playlist_members.insert(crate_name, paths);
-                }
-            }
-        }
-    }
-
-    // 5. Build track previews for tracks only in RB (to add to Serato)
-    let to_add_to_serato: Vec<SyncTrackPreview> = only_in_rb.iter().filter_map(|norm| {
-        let t = rb_by_path.get(*norm)?;
-        let orig = rb_path_to_original.get(*norm).cloned().unwrap_or_default();
-        let file_exists = std::path::Path::new(&orig).exists();
-        // Find which RB playlists contain this track
-        let playlists: Vec<String> = rb_playlist_members.iter()
-            .filter(|(_, paths)| paths.iter().any(|p| p == *norm))
-            .map(|(name, _)| name.clone())
-            .collect();
-        Some(SyncTrackPreview {
-            file_path: orig,
-            title: t.name.clone(),
-            artist: t.artist.clone(),
-            bpm: t.bpm.clone(),
-            key: t.tonality.clone(),
-            genre: t.genre.clone(),
-            source: "rekordbox".into(),
-            playlists,
-            file_exists,
-        })
-    }).collect();
-
-    // 6. Build track previews for tracks only in Serato (to add to RB)
-    let to_add_to_rekordbox: Vec<SyncTrackPreview> = only_in_sr.iter().filter_map(|norm| {
-        let t = sr_by_path.get(*norm)?;
-        let orig = sr_path_to_original.get(*norm).cloned().unwrap_or_default();
-        let file_exists = std::path::Path::new(&orig).exists();
-        let playlists: Vec<String> = sr_playlist_members.iter()
-            .filter(|(_, paths)| paths.iter().any(|p| p == *norm))
-            .map(|(name, _)| name.clone())
-            .collect();
-        Some(SyncTrackPreview {
-            file_path: orig,
-            title: t.title.clone(),
-            artist: t.artist.clone(),
-            bpm: t.bpm.clone(),
-            key: t.key.clone(),
-            genre: t.genre.clone(),
-            source: "serato".into(),
-            playlists,
-            file_exists,
-        })
-    }).collect();
-
-    // 7. Build playlist diff previews
-    let mut playlist_diffs: Vec<PlaylistSyncPreview> = Vec::new();
-
-    // RB playlists: check if matching Serato crate exists
-    for (name, members) in &rb_playlist_members {
-        let target_match = sr_playlist_members.keys()
-            .find(|sn| sn.to_lowercase() == name.to_lowercase())
-            .cloned();
-        let missing_in_target = members.iter()
-            .filter(|p| !sr_paths.contains(p.as_str()))
-            .count();
-        if missing_in_target > 0 || target_match.is_none() {
-            playlist_diffs.push(PlaylistSyncPreview {
-                source_name: name.clone(),
-                source_platform: "rekordbox".into(),
-                target_match,
-                track_count: members.len(),
-                missing_in_target,
-            });
-        }
-    }
-
-    // Serato crates: check if matching RB playlist exists
-    for (name, members) in &sr_playlist_members {
-        let target_match = rb_playlist_members.keys()
-            .find(|rn| rn.to_lowercase() == name.to_lowercase())
-            .cloned();
-        let missing_in_target = members.iter()
-            .filter(|p| !rb_paths.contains(p.as_str()))
-            .count();
-        if missing_in_target > 0 || target_match.is_none() {
-            // Avoid duplicate entry if we already have this from the RB side
-            let already_listed = playlist_diffs.iter().any(|d| {
-                d.source_name.to_lowercase() == name.to_lowercase()
-                    && d.target_match.as_ref().map(|m| m.to_lowercase()) == Some(name.to_lowercase())
-            });
-            if !already_listed {
-                playlist_diffs.push(PlaylistSyncPreview {
-                    source_name: name.clone(),
-                    source_platform: "serato".into(),
-                    target_match,
-                    track_count: members.len(),
-                    missing_in_target,
-                });
-            }
-        }
-    }
-
-    Ok(SyncPreview {
-        to_add_to_rekordbox,
-        to_add_to_serato,
-        already_synced,
-        playlist_diffs,
-    })
-}
-
-#[derive(serde::Deserialize)]
-struct SyncExecuteRequest {
-    direction: String,       // "serato_to_rb", "rb_to_serato", "bidirectional"
-    sync_playlists: bool,
-    file_paths: Vec<String>, // optional subset; empty = sync all missing
-}
-
-#[derive(serde::Serialize)]
-struct SyncExecuteResult {
-    added_to_rekordbox: usize,
-    added_to_serato: usize,
-    playlists_synced: usize,
-    skipped_no_file: usize,
-    errors: Vec<String>,
-    rb_backup_path: Option<String>,
-    sr_backup_path: Option<String>,
-}
+// cross_library_sync_preview_inner, SyncExecuteRequest, SyncExecuteResult
+// extracted to core::sync_commands
 
 // build_serato_otrk_block has been extracted to core::serato module.
 
@@ -7124,7 +6808,7 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
     let do_to_sr = request.direction == "rb_to_serato" || request.direction == "bidirectional";
 
     // Get the preview data to know what to sync
-    let preview = cross_library_sync_preview_inner()?;
+    let preview = core::sync_commands::cross_library_sync_preview_inner()?;
 
     // Filter tracks if specific file_paths were provided
     let filter_set: HashSet<String> = if request.file_paths.is_empty() {

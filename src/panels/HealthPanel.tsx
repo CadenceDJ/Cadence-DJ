@@ -477,16 +477,21 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     const paths = [...selectedPaths];
     try {
       await invoke("batch_flag_tracks", { paths, flagValue: true });
+      // Flagged = dismissed — remove from drilldown immediately
+      const flaggedSet = new Set(paths);
+      setTracks(prev => prev.filter(t => !flaggedSet.has(t.filePath)));
+      setSelectedPaths(new Set());
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
       setFlaggedPaths(prev => {
         const next = new Set(prev);
         for (const p of paths) next.add(p);
         return next;
       });
-      toast.success(`Flagged ${paths.length} track${paths.length !== 1 ? "s" : ""} for replacement`);
+      toast.success(`Dismissed ${paths.length} track${paths.length !== 1 ? "s" : ""}`);
     } catch (e) {
       toast.error("Batch flag failed", e instanceof Error ? e.message : String(e));
     }
-  }, [selectedPaths, toast]);
+  }, [selectedPaths, activeView, toast]);
 
   const handleBatchRelocate = useCallback(async () => {
     if (selectedPaths.size === 0) return;
@@ -635,13 +640,20 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const handleFlagTrack = useCallback(async (track: HealthTrack) => {
     try {
       const nowFlagged = await invoke<boolean>("toggle_health_track_flag", { filePath: track.filePath });
+      if (nowFlagged) {
+        // Flagged = dismissed — remove from drilldown immediately (backend excludes on next load)
+        setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
+        setSelectedPaths(prev => { const next = new Set(prev); next.delete(track.filePath); return next; });
+        if (drilldownCache[activeView]) delete drilldownCache[activeView];
+        toast.success("Dismissed", track.title || "Track");
+      }
       setFlaggedPaths(prev => {
         const next = new Set(prev);
         if (nowFlagged) next.add(track.filePath); else next.delete(track.filePath);
         return next;
       });
     } catch {} // best-effort
-  }, []);
+  }, [activeView, toast]);
 
   // ── Right-click context menu for Health drilldown rows ──────
   const [drillCtx, setDrillCtx] = useState<{ x: number; y: number; track: HealthTrack } | null>(null);

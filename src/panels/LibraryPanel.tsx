@@ -1685,6 +1685,30 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       if (e.key === " " && !meta) {
         e.preventDefault();
         togglePlayRef.current();
+        return;
+      }
+      // ← → : seek ±5s when deck is loaded
+      if (e.key === "ArrowLeft" && deckRef.current && audioRef.current) {
+        e.preventDefault();
+        audioRef.current.currentTime = Math.max(0, audioRef.current.currentTime - 5);
+        return;
+      }
+      if (e.key === "ArrowRight" && deckRef.current && audioRef.current) {
+        e.preventDefault();
+        const dur = deckRef.current.waveform?.duration_secs ?? audioRef.current.duration ?? 0;
+        audioRef.current.currentTime = Math.min(dur, audioRef.current.currentTime + 5);
+        return;
+      }
+      // + / - / = : zoom in/out when deck is loaded
+      if ((e.key === "=" || e.key === "+") && !meta && deckRef.current) {
+        e.preventDefault();
+        setWaveZoom(prev => Math.min(32, prev * 1.25));
+        return;
+      }
+      if (e.key === "-" && !meta && deckRef.current) {
+        e.preventDefault();
+        setWaveZoom(prev => Math.max(1, prev * 0.8));
+        return;
       }
     };
     document.addEventListener("keydown", handler);

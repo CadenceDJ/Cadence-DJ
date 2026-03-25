@@ -291,18 +291,27 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
 
+  // Track container size via ResizeObserver
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setCanvasSize({ w: Math.round(width), h: Math.round(height) });
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, []);
+
+  // Draw waveform whenever data, size, zoom, or center changes
   useEffect(() => {
     const canvas = canvasRef.current;
-    const container = containerRef.current;
-    if (!canvas || !container) return;
+    const { w, h } = canvasSize;
+    if (!canvas || w === 0 || h === 0) return;
 
     const dpr = window.devicePixelRatio || 1;
-    const rect = container.getBoundingClientRect();
-    const w = Math.round(rect.width);
-    const h = Math.round(rect.height);
-    if (w === 0 || h === 0) return;
-
     canvas.width = w * dpr;
     canvas.height = h * dpr;
     canvas.style.width = `${w}px`;
@@ -347,67 +356,52 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     const numBars = bass.length;
     if (numBars === 0) return;
 
-    // Bar width: tight density for pro look
-    const barW = Math.max(1, (w / numBars) - 0.5);
+    // Bar geometry — 1px or wider depending on density
+    const step = w / numBars;
+    const barW = Math.max(1, step - (step > 3 ? 1 : 0.5));
 
     for (let i = 0; i < numBars; i++) {
-      const x = (i / numBars) * w;
+      const x = i * step;
       const b = bass[i] ?? 0;
       const m = mid[i] ?? 0;
       const hi = high[i] ?? 0;
-      const total = Math.min(1, b + m * 0.7 + hi * 0.4);
 
-      // Top half — stacked bands: bass (bottom), mid (middle), high (top)
-      const bassH = b * topH * 0.92;
-      const midH = m * topH * 0.7;
-      const highH = hi * topH * 0.5;
-      const totalH = Math.min(topH * 0.95, bassH + midH * 0.5 + highH * 0.3);
+      // Stacked 3-band heights — each band drawn separately for color clarity
+      const bH = b * topH * 0.95;
+      const mH = m * topH * 0.75;
+      const hH = hi * topH * 0.55;
 
-      // Draw top bar — color blended from frequency content
-      // Bass-heavy = blue, mid-heavy = cyan/green, high-heavy = white/purple
-      const bassRatio = b / (b + m + hi + 0.001);
-      const midRatio = m / (b + m + hi + 0.001);
-      const highRatio = hi / (b + m + hi + 0.001);
-
-      const r = Math.round(60 + highRatio * 160 + midRatio * 30);
-      const g = Math.round(80 + midRatio * 140 + highRatio * 60);
-      const bCh = Math.round(180 + bassRatio * 70 - highRatio * 40);
-      const alpha = 0.55 + total * 0.4;
-
-      // Top bar
-      ctx.fillStyle = `rgba(${r},${g},${bCh},${alpha.toFixed(2)})`;
-      ctx.fillRect(x, midY - totalH, barW, totalH);
-
-      // Bright highlight line at the top of each bar for definition
-      if (totalH > 2) {
-        ctx.fillStyle = `rgba(${Math.min(255, r + 60)},${Math.min(255, g + 60)},${Math.min(255, bCh + 40)},${(alpha * 0.6).toFixed(2)})`;
-        ctx.fillRect(x, midY - totalH, barW, Math.min(1.5, totalH * 0.15));
+      // Draw stacked from center outward: bass (closest to center), mid, high (outermost)
+      // Bass — blue
+      if (bH > 0.5) {
+        ctx.fillStyle = `rgba(37,99,235,${(0.7 + b * 0.3).toFixed(2)})`;
+        ctx.fillRect(x, midY - bH, barW, bH);
+        // Mirror
+        ctx.fillStyle = `rgba(37,99,235,${(0.15 + b * 0.1).toFixed(2)})`;
+        ctx.fillRect(x, midY + 1, barW, bH * 0.4);
       }
 
-      // Bottom mirror — shorter, dimmer
-      const mirrorH = totalH * 0.45;
-      ctx.fillStyle = `rgba(${r},${g},${bCh},${(alpha * 0.25).toFixed(2)})`;
-      ctx.fillRect(x, midY + 1, barW, mirrorH);
+      // Mid — cyan, stacked on top of bass
+      if (mH > 0.5) {
+        ctx.fillStyle = `rgba(6,182,212,${(0.65 + m * 0.3).toFixed(2)})`;
+        ctx.fillRect(x, midY - bH - mH, barW, mH);
+        // Mirror
+        ctx.fillStyle = `rgba(6,182,212,${(0.12 + m * 0.08).toFixed(2)})`;
+        ctx.fillRect(x, midY + 1 + bH * 0.4, barW, mH * 0.35);
+      }
+
+      // High — white/indigo, stacked on top of mid
+      if (hH > 0.5) {
+        ctx.fillStyle = `rgba(165,180,252,${(0.6 + hi * 0.35).toFixed(2)})`;
+        ctx.fillRect(x, midY - bH - mH - hH, barW, hH);
+      }
     }
 
-    // Center line
-    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    // Center line — subtle horizontal axis
+    ctx.fillStyle = "rgba(255,255,255,0.08)";
     ctx.fillRect(0, midY, w, 1);
 
-  }, [data, zoom, zoomCenter, seed]);
-
-  // Re-render on resize
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const ro = new ResizeObserver(() => {
-      // Trigger re-render by updating a dummy state — the main effect handles drawing
-      const canvas = canvasRef.current;
-      if (canvas) canvas.width = canvas.width; // force invalidation
-    });
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, []);
+  }, [data, zoom, zoomCenter, seed, canvasSize]);
 
   return (
     <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>

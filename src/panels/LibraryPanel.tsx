@@ -322,7 +322,7 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    // Lexicon-style: centered oscillating waveform with energy-colored fill,
+    // Centered oscillating waveform with energy-colored fill,
     // bright contour edge, mirrored above/below center line
 
     const midY = Math.round(h * 0.5);

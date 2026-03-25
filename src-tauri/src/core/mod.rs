@@ -1,3 +1,4 @@
+pub mod analyzer;
 pub mod acoustid;
 pub mod anlz;
 pub mod backup;

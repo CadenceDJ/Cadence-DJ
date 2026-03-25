@@ -1461,12 +1461,52 @@ fn get_missing_tags_tracks() -> Vec<HealthTrack> {
         .collect()
 }
 
+#[derive(serde::Serialize)]
+struct FolderMoveGroup {
+    old_prefix: String,
+    track_count: usize,
+}
+
+#[derive(serde::Serialize)]
+struct MissingFilesResult {
+    tracks: Vec<HealthTrack>,
+    folder_groups: Vec<FolderMoveGroup>,
+}
+
 #[tauri::command]
 fn get_missing_files_tracks() -> Vec<HealthTrack> {
     collect_all_health_tracks()
         .into_iter()
         .filter(|t| !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists())
         .collect()
+}
+
+/// Get missing files with folder-move pattern detection.
+/// Groups missing tracks by parent directory — if N+ tracks share the same
+/// missing parent, it's likely a folder move rather than individual deletions.
+#[tauri::command]
+fn get_missing_files_with_groups() -> MissingFilesResult {
+    let tracks: Vec<HealthTrack> = collect_all_health_tracks()
+        .into_iter()
+        .filter(|t| !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists())
+        .collect();
+
+    // Group by parent directory
+    let mut dir_counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for t in &tracks {
+        if let Some(parent) = std::path::Path::new(&t.file_path).parent() {
+            let dir = parent.to_string_lossy().to_string();
+            *dir_counts.entry(dir).or_insert(0) += 1;
+        }
+    }
+
+    // Only report groups with 3+ tracks (likely folder moves, not individual deletions)
+    let folder_groups: Vec<FolderMoveGroup> = dir_counts.into_iter()
+        .filter(|(_, count)| *count >= 3)
+        .map(|(old_prefix, track_count)| FolderMoveGroup { old_prefix, track_count })
+        .collect();
+
+    MissingFilesResult { tracks, folder_groups }
 }
 
 #[tauri::command]
@@ -5520,6 +5560,7 @@ pub fn run() {
             get_low_quality_tracks,
             get_missing_tags_tracks,
             get_missing_files_tracks,
+            get_missing_files_with_groups,
             get_stale_tracks,
             get_metadata_issues,
             list_library_tracks,

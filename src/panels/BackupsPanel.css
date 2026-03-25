@@ -37,7 +37,7 @@
 .bp-tab:hover { color: var(--text-2); background: var(--glass-bg); }
 .bp-tab--active {
   color: var(--text-1);
-  background: var(--border-glass);
+  background: rgba(255,255,255,0.10);
 }
 
 .bp-scroll {

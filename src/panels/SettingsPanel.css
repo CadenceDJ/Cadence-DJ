@@ -125,7 +125,7 @@
 .sp-row-path { flex-wrap: wrap; }
 .sp-path-value {
   max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: "SF Mono", "Menlo", monospace; font-size: 10px;
+  font-family: var(--font, "Plus Jakarta Sans", sans-serif); font-size: 10px; opacity: 0.6;
 }
 .sp-path-actions { display: flex; gap: 6px; }
 

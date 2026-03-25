@@ -31,10 +31,10 @@ function compressImage(dataUrl: string): Promise<string> {
 }
 
 const CATEGORIES = [
-  { id: "bug", label: "Bug Report", icon: "🐛", desc: "Something isn't working right" },
-  { id: "feature", label: "Feature Request", icon: "💡", desc: "Something you'd love to see" },
-  { id: "design", label: "Design Feedback", icon: "🎨", desc: "UI or visual improvements" },
-  { id: "other", label: "Other", icon: "💬", desc: "General thoughts or questions" },
+  { id: "bug", label: "Bug Report", icon: "⊘", desc: "Something isn't working right" },
+  { id: "feature", label: "Feature Request", icon: "◈", desc: "Something you'd love to see" },
+  { id: "design", label: "Design Feedback", icon: "◎", desc: "UI or visual improvements" },
+  { id: "other", label: "Other", icon: "◇", desc: "General thoughts or questions" },
 ] as const;
 
 type Category = typeof CATEGORIES[number]["id"];

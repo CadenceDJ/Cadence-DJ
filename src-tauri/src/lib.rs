@@ -35,7 +35,7 @@ use core::waveform::{
 use core::utils::{
     normalize_str, round_bpm, parse_duration_secs, duration_bucket,
     normalize_key, cluster_id, csv_escape, normalize_path,
-    normalize_membership_path, sanitize_sql_string, sanitize_filename,
+    normalize_membership_path, sanitize_filename,
     location_label, timestamp_slug,
 };
 
@@ -5339,24 +5339,24 @@ fn publish_tags_to_rekordbox(request: PublishTagsRequest, entitlements: State<'_
 
     // FK lookup inserts — ensure lookup entries exist before referencing them.
     // Uses INSERT...SELECT clone pattern that Rekordbox accepts.
-    let mut fk_inserts = 0usize;
+    // FK lookup inserts (ensure lookup entries exist before referencing)
     if let Some(ref v) = request.artist {
-        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v)?; fk_inserts += 1; }
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v)?; }
     }
     if let Some(ref v) = request.album {
-        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdAlbum", "Name", v)?; fk_inserts += 1; }
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdAlbum", "Name", v)?; }
     }
     if let Some(ref v) = request.genre {
-        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdGenre", "Name", v)?; fk_inserts += 1; }
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdGenre", "Name", v)?; }
     }
     if let Some(ref v) = request.key {
-        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", v)?; fk_inserts += 1; }
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", v)?; }
     }
     if let Some(ref v) = request.label {
-        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdLabel", "Name", v)?; fk_inserts += 1; }
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdLabel", "Name", v)?; }
     }
     if let Some(ref v) = request.remixer {
-        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v)?; fk_inserts += 1; }
+        if !v.is_empty() { ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v)?; }
     }
 
     // Build parameterized UPDATE for each path
@@ -6192,38 +6192,7 @@ fn rewrite_serato_paths(
 // generate_updated_rekordbox_xml removed — Alpha 0.8.0 uses master.db directly,
 // path updates go through bundled sqlcipher to the encrypted DB.
 
-/// Ensure a lookup row exists in a Rekordbox FK table (djmdArtist, djmdGenre, etc.).
-/// Uses INSERT...SELECT clone pattern that Rekordbox accepts.
-fn ensure_rb_lookup(stmts: &mut Vec<String>, table: &str, name: &str) {
-    if name.is_empty() { return; }
-    let n = sanitize_sql_string(name);
-    let id = uuid_v4_simple();
-    let u = rb_generate_uuid();
-    let sql = match table {
-        "djmdArtist" => format!(
-            "INSERT INTO djmdArtist (ID, Name, SearchStr, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-             SELECT '{id}', '{n}', SearchStr, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-             FROM djmdArtist WHERE NOT EXISTS (SELECT 1 FROM djmdArtist WHERE Name = '{n}') LIMIT 1;"),
-        "djmdAlbum" => format!(
-            "INSERT INTO djmdAlbum (ID, Name, AlbumArtistID, ImagePath, Compilation, SearchStr, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-             SELECT '{id}', '{n}', '', '', 0, SearchStr, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-             FROM djmdAlbum WHERE NOT EXISTS (SELECT 1 FROM djmdAlbum WHERE Name = '{n}') LIMIT 1;"),
-        "djmdGenre" => format!(
-            "INSERT INTO djmdGenre (ID, Name, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-             SELECT '{id}', '{n}', '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-             FROM djmdGenre WHERE NOT EXISTS (SELECT 1 FROM djmdGenre WHERE Name = '{n}') LIMIT 1;"),
-        "djmdKey" => format!(
-            "INSERT INTO djmdKey (ID, ScaleName, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-             SELECT '{id}', '{n}', Seq, '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-             FROM djmdKey WHERE NOT EXISTS (SELECT 1 FROM djmdKey WHERE ScaleName = '{n}') LIMIT 1;"),
-        "djmdLabel" => format!(
-            "INSERT INTO djmdLabel (ID, Name, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
-             SELECT '{id}', '{n}', '{u}', rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at \
-             FROM djmdLabel WHERE NOT EXISTS (SELECT 1 FROM djmdLabel WHERE Name = '{n}') LIMIT 1;"),
-        _ => return,
-    };
-    stmts.push(sql);
-}
+// ensure_rb_lookup removed — replaced by ensure_rb_lookup_param (parameterized queries).
 
 /// Parameterized FK lookup insert — ensures a lookup entry exists in the given table.
 /// Uses INSERT...SELECT clone pattern that Rekordbox accepts.

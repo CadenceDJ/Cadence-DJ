@@ -170,7 +170,8 @@ pub fn normalize_membership_path(p: &str) -> String {
 }
 
 /// Sanitize a string for safe use in SQL string literals.
-/// Defense-in-depth for sqlcipher CLI context.
+/// Kept as reference — all live write paths now use parameterized queries.
+#[allow(dead_code)]
 pub fn sanitize_sql_string(s: &str) -> String {
     const MAX_SQL_STRING_LEN: usize = 4096;
     let truncated = if s.len() > MAX_SQL_STRING_LEN {

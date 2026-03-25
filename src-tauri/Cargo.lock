@@ -32,6 +32,7 @@ dependencies = [
  "tokio",
  "trash",
  "url",
+ "urlencoding",
  "walkdir",
  "window-vibrancy 0.7.1",
  "zip",

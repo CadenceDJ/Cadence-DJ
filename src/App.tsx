@@ -116,10 +116,18 @@ class ErrorBoundary extends React.Component<
           display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
           height: "100vh", background: isLight ? "#f5f5f7" : "#07070d", color: isLight ? "#1a1a2e" : "#fff",
           fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)",
-          gap: 16, padding: 32, textAlign: "center",
+          gap: 20, padding: 48, textAlign: "center",
         }}>
+          <div style={{
+            fontSize: 28, fontWeight: 800, letterSpacing: "-0.04em",
+            background: "linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2)",
+            WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
+            opacity: 0.7,
+          }}>
+            Cadence
+          </div>
           <h2 style={{ margin: 0, fontSize: 20, fontWeight: 600 }}>Something went wrong</h2>
-          <p style={{ margin: 0, fontSize: 14, opacity: 0.6 }}>
+          <p style={{ margin: 0, fontSize: 14, opacity: 0.55, maxWidth: 400, lineHeight: 1.6 }}>
             {this.state.errorMessage || "An unexpected error occurred."} A crash report has been sent automatically.
           </p>
           <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
@@ -139,7 +147,7 @@ class ErrorBoundary extends React.Component<
               onClick={() => window.location.reload()}
               style={{
                 padding: "10px 28px", borderRadius: 999,
-                background: "var(--gradient-brand, linear-gradient(135deg, #E8A93E, #D85C74, #6656B2))",
+                background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
                 color: "#fff", border: "none", fontSize: 14, fontWeight: 600, cursor: "pointer",
               }}
             >
@@ -343,7 +351,18 @@ function AppInner() {
         fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)",
         gap: 20, padding: 48, textAlign: "center",
       }}>
-        <div style={{ fontSize: 40, lineHeight: 1 }}>⚠</div>
+        <div style={{
+          fontSize: 28, fontWeight: 800, letterSpacing: "-0.04em",
+          background: "linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2)",
+          WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent",
+        }}>
+          Cadence
+        </div>
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" style={{ opacity: 0.6 }}>
+          <circle cx="18" cy="18" r="17" stroke="#E8A93E" strokeWidth="2" fill="none" />
+          <rect x="17" y="9" width="2" height="12" rx="1" fill="#E8A93E" />
+          <circle cx="18" cy="25" r="1.5" fill="#E8A93E" />
+        </svg>
         <h2 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Update Required</h2>
         <p style={{ margin: 0, fontSize: 14, opacity: 0.7, maxWidth: 420, lineHeight: 1.6 }}>
           {betaGate.message}
@@ -355,7 +374,7 @@ function AppInner() {
           onClick={() => window.open(betaGate.url, "_blank")}
           style={{
             padding: "12px 36px", borderRadius: 999, marginTop: 8,
-            background: "var(--gradient-brand, linear-gradient(135deg, #E8A93E, #D85C74, #6656B2))",
+            background: "linear-gradient(135deg, #E8A93E, #D85C74, #6656B2)",
             color: "#fff", border: "none", fontSize: 15, fontWeight: 600, cursor: "pointer",
           }}
         >

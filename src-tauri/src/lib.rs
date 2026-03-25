@@ -3258,39 +3258,231 @@ async fn keychain_delete(key: String) -> Result<(), String> {
 //  BEATPORT API — search and metadata for DJ tag enrichment
 // ─────────────────────────────────────────────────────────────
 
-/// Search Beatport API v4 for tracks. Token is read from keychain.
-/// Returns results in the same shape the frontend StoresPanel expects.
-#[tauri::command]
-async fn beatport_search(query: String, limit: Option<u32>) -> Result<serde_json::Value, String> {
-    let limit = limit.unwrap_or(12).min(25);
+const BEATPORT_API: &str = "https://api.beatport.com/v4";
 
-    // Read token from keychain
-    let token = {
-        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
-            .map_err(|e| format!("keychain error: {e}"))?;
-        match entry.get_password() {
-            Ok(val) => {
-                // Token is stored as JSON — extract access_token
-                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
-                    parsed["access_token"].as_str().unwrap_or("").to_string()
-                } else {
-                    val // raw token string
+/// Scrape the public client_id from Beatport's docs page.
+async fn beatport_get_client_id(client: &reqwest::Client) -> Result<String, String> {
+    let docs_html = client.get(format!("{}/docs/", BEATPORT_API))
+        .header("User-Agent", "Cadence/1.0")
+        .send().await.map_err(|e| format!("Beatport docs fetch: {e}"))?
+        .text().await.map_err(|e| format!("Beatport docs read: {e}"))?;
+
+    // Find JS bundle URLs in the HTML
+    let re = regex::Regex::new(r#"src=["'](.*?\.js)["']"#)
+        .map_err(|e| format!("regex: {e}"))?;
+
+    for cap in re.captures_iter(&docs_html) {
+        let script_path = &cap[1];
+        let script_url = if script_path.starts_with("http") {
+            script_path.to_string()
+        } else {
+            format!("https://api.beatport.com{}", script_path)
+        };
+        if let Ok(resp) = client.get(&script_url)
+            .header("User-Agent", "Cadence/1.0")
+            .send().await
+        {
+            if let Ok(js) = resp.text().await {
+                // Look for API_CLIENT_ID: 'xxxx' or "xxxx"
+                let cid_re = regex::Regex::new(r#"API_CLIENT_ID:\s*['"]([^'"]+)['"]"#).unwrap();
+                if let Some(m) = cid_re.captures(&js) {
+                    return Ok(m[1].to_string());
                 }
             }
-            Err(keyring::Error::NoEntry) => return Err("beatport_not_connected".into()),
-            Err(e) => return Err(format!("keychain error: {e}")),
         }
+    }
+    Err("Could not find Beatport client_id in docs".into())
+}
+
+/// Get a valid Beatport access token, refreshing if expired.
+/// Returns the access_token string.
+async fn beatport_get_token(client: &reqwest::Client) -> Result<String, String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
+        .map_err(|e| format!("keychain error: {e}"))?;
+
+    let stored = match entry.get_password() {
+        Ok(val) => val,
+        Err(keyring::Error::NoEntry) => return Err("beatport_not_connected".into()),
+        Err(e) => return Err(format!("keychain error: {e}")),
     };
-    if token.is_empty() {
+
+    let parsed: serde_json::Value = serde_json::from_str(&stored)
+        .map_err(|_| "beatport_not_connected".to_string())?;
+
+    let access_token = parsed["access_token"].as_str().unwrap_or("").to_string();
+    let refresh_token = parsed["refresh_token"].as_str().unwrap_or("");
+
+    if access_token.is_empty() {
         return Err("beatport_not_connected".into());
     }
 
-    let url = format!(
-        "https://api.beatport.com/v4/catalog/search/?q={}&type=tracks&per_page={}",
-        urlencoding::encode(&query), limit
+    // Quick check: try a lightweight API call to test if token works
+    let test = client.get(format!("{}/auth/me/", BEATPORT_API))
+        .header("Authorization", format!("Bearer {}", access_token))
+        .header("User-Agent", "Cadence/1.0")
+        .send().await;
+
+    if let Ok(resp) = test {
+        if resp.status().is_success() {
+            return Ok(access_token);
+        }
+    }
+
+    // Token expired — try refresh
+    if refresh_token.is_empty() {
+        return Err("beatport_token_expired".into());
+    }
+
+    eprintln!("[beatport] access token expired, refreshing...");
+    let client_id = beatport_get_client_id(client).await?;
+    let params = [
+        ("grant_type", "refresh_token"),
+        ("refresh_token", refresh_token),
+        ("client_id", &client_id),
+    ];
+
+    let resp = client.post(format!("{}/auth/o/token/", BEATPORT_API))
+        .header("User-Agent", "Cadence/1.0")
+        .form(&params)
+        .send().await
+        .map_err(|e| format!("Beatport refresh: {e}"))?;
+
+    if !resp.status().is_success() {
+        return Err("beatport_token_expired".into());
+    }
+
+    let new_token: serde_json::Value = resp.json().await
+        .map_err(|e| format!("Beatport refresh parse: {e}"))?;
+
+    // Store updated token in keychain
+    let new_json = serde_json::to_string(&new_token)
+        .map_err(|e| format!("serialize: {e}"))?;
+    let _ = entry.set_password(&new_json);
+
+    eprintln!("[beatport] token refreshed successfully");
+    Ok(new_token["access_token"].as_str().unwrap_or("").to_string())
+}
+
+/// In-app Beatport login: username + password → OAuth token stored in keychain.
+/// The user never needs to run a terminal script.
+#[tauri::command]
+async fn beatport_login(username: String, password: String) -> Result<serde_json::Value, String> {
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .cookie_store(true)
+        .build()
+        .map_err(|e| format!("HTTP client: {e}"))?;
+
+    // 1. Scrape client_id
+    let client_id = beatport_get_client_id(&client).await?;
+
+    // 2. Login
+    let login_body = serde_json::json!({ "username": username, "password": password });
+    let login_resp = client.post(format!("{}/auth/login/", BEATPORT_API))
+        .header("User-Agent", "Cadence/1.0")
+        .json(&login_body)
+        .send().await
+        .map_err(|e| format!("Beatport login: {e}"))?;
+
+    if !login_resp.status().is_success() {
+        let body = login_resp.text().await.unwrap_or_default();
+        return Err(format!("Beatport login failed: {}", body));
+    }
+
+    // 3. Get authorization code
+    let redirect_uri = format!("{}/auth/o/post-message/", BEATPORT_API);
+    let auth_url = format!(
+        "{}/auth/o/authorize/?response_type=code&client_id={}&redirect_uri={}",
+        BEATPORT_API, urlencoding::encode(&client_id), urlencoding::encode(&redirect_uri)
     );
 
+    let auth_resp = client.get(&auth_url)
+        .header("User-Agent", "Cadence/1.0")
+        .send().await
+        .map_err(|e| format!("Beatport authorize: {e}"))?;
+
+    // The response should be a redirect with ?code= in the Location header
+    let location = auth_resp.headers().get("location")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+
+    let code = if let Some(loc) = location {
+        url::Url::parse(&loc)
+            .or_else(|_| url::Url::parse(&format!("{}{}", BEATPORT_API, loc)))
+            .ok()
+            .and_then(|u| u.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.to_string()))
+    } else {
+        // Some flows return the code in the response body
+        let body = auth_resp.text().await.unwrap_or_default();
+        // Try to find code in response
+        let code_re = regex::Regex::new(r#"code=([^&"]+)"#).ok();
+        code_re.and_then(|re| re.captures(&body).map(|c| c[1].to_string()))
+    };
+
+    let code = code.ok_or("Could not get authorization code from Beatport")?;
+
+    // 4. Exchange code for token
+    let token_params = [
+        ("code", code.as_str()),
+        ("grant_type", "authorization_code"),
+        ("redirect_uri", &redirect_uri),
+        ("client_id", &client_id),
+    ];
+
+    let token_resp = client.post(format!("{}/auth/o/token/", BEATPORT_API))
+        .header("User-Agent", "Cadence/1.0")
+        .form(&token_params)
+        .send().await
+        .map_err(|e| format!("Beatport token exchange: {e}"))?;
+
+    if !token_resp.status().is_success() {
+        let body = token_resp.text().await.unwrap_or_default();
+        return Err(format!("Beatport token exchange failed: {}", body));
+    }
+
+    let token_data: serde_json::Value = token_resp.json().await
+        .map_err(|e| format!("Token parse: {e}"))?;
+
+    // Store in keychain
+    let token_json = serde_json::to_string(&token_data)
+        .map_err(|e| format!("serialize: {e}"))?;
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
+        .map_err(|e| format!("keychain: {e}"))?;
+    entry.set_password(&token_json)
+        .map_err(|e| format!("keychain store: {e}"))?;
+
+    eprintln!("[beatport] login successful, token stored in keychain");
+    Ok(serde_json::json!({
+        "success": true,
+        "username": username,
+        "scope": token_data["scope"],
+    }))
+}
+
+/// Disconnect Beatport — remove token from keychain.
+#[tauri::command]
+async fn beatport_disconnect() -> Result<(), String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
+        .map_err(|e| format!("keychain: {e}"))?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(e) => Err(format!("keychain delete: {e}")),
+    }
+}
+
+/// Search Beatport API v4 for tracks. Token is read from keychain with auto-refresh.
+#[tauri::command]
+async fn beatport_search(query: String, limit: Option<u32>) -> Result<serde_json::Value, String> {
+    let limit = limit.unwrap_or(12).min(25);
     let client = reqwest::Client::new();
+    let token = beatport_get_token(&client).await?;
+
+    let url = format!(
+        "{}/catalog/search/?q={}&type=tracks&per_page={}",
+        BEATPORT_API, urlencoding::encode(&query), limit
+    );
+
     let resp = client
         .get(&url)
         .header("Authorization", format!("Bearer {}", token))
@@ -7092,6 +7284,8 @@ pub fn run() {
             reset_entitlement_state,
             get_verified_plan,
             get_audio_data,
+            beatport_login,
+            beatport_disconnect,
             beatport_search,
             beatport_status,
         ])

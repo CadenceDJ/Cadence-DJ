@@ -648,6 +648,105 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
   );
 }
 
+// ── Beatport section — in-app login + search ──────────────────
+function BeatportSection({ connected, query, loading, results, searchError, onRefreshStatus }: {
+  connected: boolean;
+  query: string;
+  loading: boolean;
+  results: TrackResult[];
+  searchError: string | null;
+  onRefreshStatus: () => void;
+}) {
+  const [bpUser, setBpUser] = useState("");
+  const [bpPass, setBpPass] = useState("");
+  const [bpLogging, setBpLogging] = useState(false);
+  const [bpError, setBpError] = useState<string | null>(null);
+
+  async function handleBeatportLogin(e: React.FormEvent) {
+    e.preventDefault();
+    if (!bpUser.trim() || !bpPass) return;
+    setBpLogging(true); setBpError(null);
+    try {
+      await invoke("beatport_login", { username: bpUser.trim(), password: bpPass });
+      setBpPass(""); // clear password from memory
+      onRefreshStatus();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setBpError(msg.includes("login failed") ? "Invalid username or password" : msg);
+    } finally {
+      setBpLogging(false);
+    }
+  }
+
+  async function handleBeatportDisconnect() {
+    try {
+      await invoke("beatport_disconnect");
+      onRefreshStatus();
+    } catch {}
+  }
+
+  if (!connected) {
+    return (
+      <div className="stores-external">
+        <HeroLogo id="beatport" color="#01FF95" />
+        <div className="stores-ext-name" style={{ color: "#01FF95" }}>Beatport</div>
+        <div className="stores-ext-desc">
+          Sign in with your Beatport account to search their full catalog and pull BPM, key, genre, label, and more.
+        </div>
+        <form className="stores-bp-login" onSubmit={handleBeatportLogin}>
+          <input
+            className="stores-bp-input" type="text" value={bpUser}
+            onChange={e => setBpUser(e.target.value)}
+            placeholder="Beatport username" autoComplete="username" spellCheck={false}
+          />
+          <input
+            className="stores-bp-input" type="password" value={bpPass}
+            onChange={e => setBpPass(e.target.value)}
+            placeholder="Password" autoComplete="current-password"
+          />
+          {bpError && <div className="stores-bp-error">{bpError}</div>}
+          <button className="stores-bp-btn" type="submit" disabled={bpLogging || !bpUser.trim() || !bpPass}>
+            {bpLogging ? "Signing in…" : "Sign in to Beatport"}
+          </button>
+        </form>
+      </div>
+    );
+  }
+
+  // Connected — show search results
+  return (
+    <div className="stores-apple">
+      <div className="stores-connected-bar">
+        <span className="stores-connected-dot" style={{ background: "#01FF95" }} />
+        <span className="stores-connected-label">Beatport connected</span>
+        <button className="stores-disconnect-btn" onClick={handleBeatportDisconnect}>Disconnect</button>
+      </div>
+      {!query && !loading && (
+        <div className="stores-empty-state">
+          <HeroLogo id="beatport" color="#01FF95" />
+          <div className="stores-empty-label">Search Beatport</div>
+          <div className="stores-empty-sub">Search the DJ store of record — BPM, key, genre, label, ISRC, and more.</div>
+        </div>
+      )}
+      {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching Beatport…</div></div>}
+      {!loading && query && results.length === 0 && (
+        <div className="stores-empty-state">
+          {searchError
+            ? <div className="stores-search-error">{searchError}</div>
+            : <div className="stores-empty-label">No results for &ldquo;{query}&rdquo;</div>}
+        </div>
+      )}
+      {results.length > 0 && !loading && (
+        <div className="stores-results">
+          {results.map((r, i) => (
+            <ResultRow key={r.store_url || `beatport-${r.title}-${r.artist}-${i}`} result={r} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────
 export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePath, onPrefillConsumed }: {
   prefillTitle?: string;
@@ -1069,24 +1168,30 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
           </div>
         )}
 
-        {/* External platforms — open search in browser */}
-        {(tab === "beatport" || tab === "beatsource") && (() => {
-          const searchUrls: Record<string, string> = {
-            beatport: "https://www.beatport.com/search?q=",
-            beatsource: "https://www.beatsource.com/search?q=",
-          };
+        {/* Beatport — in-app login + direct API search */}
+        {tab === "beatport" && (
+          <BeatportSection
+            connected={authStatus.beatport?.connected ?? false}
+            query={query} loading={loading} results={results}
+            searchError={searchError}
+            onRefreshStatus={loadStatus}
+          />
+        )}
+
+        {/* BeatSource — external browser search */}
+        {tab === "beatsource" && (() => {
           const q = query.trim();
           return (
             <div className="stores-external">
-              <HeroLogo id={currentPlatform.id} color={currentPlatform.color} />
-              <div className="stores-ext-name" style={{ color: currentPlatform.color }}>{currentPlatform.label}</div>
-              <div className="stores-ext-desc">{PLATFORM_DESCS[tab]}</div>
+              <HeroLogo id="beatsource" color={currentPlatform.color} />
+              <div className="stores-ext-name" style={{ color: currentPlatform.color }}>BeatSource</div>
+              <div className="stores-ext-desc">{PLATFORM_DESCS.beatsource}</div>
               {q
                 ? <button className="stores-ext-btn" style={{"--btn-color": currentPlatform.color} as CSSCustomProperties}
-                    onClick={() => openUrl(`${searchUrls[tab]}${encodeURIComponent(q)}`)}>
-                    <ExternalIcon/> Search "{q}" on {currentPlatform.label}
+                    onClick={() => openUrl(`https://www.beatsource.com/search?q=${encodeURIComponent(q)}`)}>
+                    <ExternalIcon/> Search "{q}" on BeatSource
                   </button>
-                : <div className="stores-ext-hint">Enter a search term above to open {currentPlatform.label}</div>}
+                : <div className="stores-ext-hint">Enter a search term above to open BeatSource</div>}
             </div>
           );
         })()}

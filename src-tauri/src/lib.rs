@@ -44,7 +44,8 @@ use core::anlz::{
     AnlzCuePoint, AnlzBeatEntry, AnlzData,
     read_anlz_sections, parse_pcob_cues, parse_pco2_cues,
     parse_pqtz_beats, parse_pqt2_beats,
-    parse_pwv5_to_waveform, load_serato_beats,
+    parse_pwv5_to_waveform, parse_pwv3_to_waveform, parse_pwav_to_waveform,
+    load_serato_beats,
 };
 
 // Re-export backup functions from the new module
@@ -2941,54 +2942,134 @@ fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
         let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
         let data = cache.as_ref()?;
         let norm_fp = file_path.replace('\\', "/").to_lowercase();
-        data.tracks.iter()
-            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp)
-            .map(|t| t.analysis_path.clone())
-            .filter(|p| !p.is_empty())?
+        let found = data.tracks.iter()
+            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp);
+        if found.is_none() {
+            eprintln!("[anlz-wf] track not in RB cache (Serato-only or path mismatch): {}", file_path);
+            return None;
+        }
+        let ap = found.unwrap().analysis_path.clone();
+        if ap.is_empty() {
+            eprintln!("[anlz-wf] track has no AnalysisDataPath in RB: {}", file_path);
+            return None;
+        }
+        ap
     };
 
-    // Build the full path to the ANLZ EXT file.
-    // analysis_path from master.db includes the filename (e.g. "/PIONEER/USBANLZ/.../ANLZ0000.DAT")
-    // — strip the filename to get the directory, then append .EXT
     let home = std::env::var("HOME").unwrap_or_default();
     let rb_share = format!("{}/share", rb_dir(&home));
     let anlz_dir = std::path::Path::new(&analysis_path)
         .parent()
         .map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|| analysis_path.clone());
+
+    // Try EXT file first (has PWV5/PWV4 — best quality waveforms)
     let ext_path = format!("{}{}/ANLZ0000.EXT", rb_share, anlz_dir);
+    if let Some(wf) = try_load_waveform_from_anlz_file(&ext_path, file_path) {
+        return Some(wf);
+    }
 
-    if !std::path::Path::new(&ext_path).exists() {
-        eprintln!("[anlz-wf] EXT file not found: {}", ext_path);
+    // Fall back to DAT file (has PWAV — basic waveform)
+    let dat_path = format!("{}{}/ANLZ0000.DAT", rb_share, anlz_dir);
+    if let Some(wf) = try_load_waveform_from_anlz_file(&dat_path, file_path) {
+        return Some(wf);
+    }
+
+    // Try 2EX file (some newer RB versions use this)
+    let ext2_path = format!("{}{}/ANLZ0000.2EX", rb_share, anlz_dir);
+    if let Some(wf) = try_load_waveform_from_anlz_file(&ext2_path, file_path) {
+        return Some(wf);
+    }
+
+    eprintln!("[anlz-wf] no usable waveform in ANLZ dir: {}", anlz_dir);
+    None
+}
+
+/// Try to load the best available waveform from a single ANLZ file.
+/// Prefers PWV5 > PWV4 > PWV3 > PWAV (in order of quality).
+fn try_load_waveform_from_anlz_file(path: &str, track_label: &str) -> Option<WaveformData> {
+    if !std::path::Path::new(path).exists() {
         return None;
     }
 
-    eprintln!("[anlz-wf] loading waveform from ANLZ: {}", ext_path);
-    let data = std::fs::read(&ext_path).ok()?;
+    let data = std::fs::read(path).ok()?;
     if data.len() < 28 || &data[0..4] != b"PMAI" {
+        eprintln!("[anlz-wf] invalid ANLZ header in: {}", path);
         return None;
     }
 
-    // Parse ANLZ sections to find PWV5 (high-res color waveform)
-    let mut offset = 28; // After PMAI header
+    // Collect all waveform sections — we want the best one
+    let mut best_wf: Option<(u8, WaveformData)> = None; // (priority, data)
+
+    let mut offset = 28;
     while offset + 12 < data.len() {
-        let tag = &data[offset..offset+4];
-        let hdr_len = u32::from_be_bytes(data[offset+4..offset+8].try_into().ok()?) as usize;
-        let total_len = u32::from_be_bytes(data[offset+8..offset+12].try_into().ok()?) as usize;
+        let tag = &data[offset..offset + 4];
+        let hdr_len = u32::from_be_bytes(
+            data[offset + 4..offset + 8].try_into().unwrap_or([0; 4]),
+        ) as usize;
+        let total_len = u32::from_be_bytes(
+            data[offset + 8..offset + 12].try_into().unwrap_or([0; 4]),
+        ) as usize;
 
         if total_len == 0 || total_len > data.len() - offset {
             break;
         }
 
-        if tag == b"PWV5" && hdr_len <= total_len && offset + total_len <= data.len() {
-            let wv_data = &data[offset + hdr_len..offset + total_len];
-            return parse_pwv5_to_waveform(wv_data);
+        let priority_and_wf = match tag {
+            b"PWV5" if hdr_len <= total_len => {
+                let wv_data = &data[offset + hdr_len..offset + total_len];
+                parse_pwv5_to_waveform(wv_data).map(|wf| (4u8, wf)) // highest priority
+            }
+            b"PWV4" if hdr_len <= total_len => {
+                // PWV4 has the same format as PWV5 (2 bytes per entry: height + color)
+                let wv_data = &data[offset + hdr_len..offset + total_len];
+                parse_pwv5_to_waveform(wv_data).map(|wf| (3u8, wf))
+            }
+            b"PWV3" if hdr_len <= total_len => {
+                // PWV3 is a simpler waveform — 1 byte per entry (height only, no color)
+                let wv_data = &data[offset + hdr_len..offset + total_len];
+                parse_pwv3_to_waveform(wv_data).map(|wf| (2u8, wf))
+            }
+            b"PWAV" if hdr_len <= total_len => {
+                // PWAV is the most basic — found in DAT files
+                let wv_data = &data[offset + hdr_len..offset + total_len];
+                parse_pwav_to_waveform(wv_data).map(|wf| (1u8, wf))
+            }
+            _ => None,
+        };
+
+        if let Some((prio, wf)) = priority_and_wf {
+            if best_wf.as_ref().map_or(true, |(bp, _)| prio > *bp) {
+                best_wf = Some((prio, wf));
+            }
         }
 
         offset += total_len;
     }
 
-    None
+    if let Some((prio, wf)) = best_wf {
+        let source = match prio {
+            4 => "PWV5",
+            3 => "PWV4",
+            2 => "PWV3",
+            1 => "PWAV",
+            _ => "unknown",
+        };
+        eprintln!(
+            "[anlz-wf] reused {} waveform ({} points, {:.1}s) for: {}",
+            source,
+            wf.bass.len(),
+            wf.duration_secs,
+            std::path::Path::new(track_label)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or(track_label)
+        );
+        Some(wf)
+    } else {
+        eprintln!("[anlz-wf] no waveform sections found in: {}", path);
+        None
+    }
 }
 
 // parse_pwv5_to_waveform has been extracted to core::anlz module.

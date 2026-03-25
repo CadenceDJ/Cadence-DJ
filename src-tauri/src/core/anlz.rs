@@ -347,6 +347,48 @@ pub fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     })
 }
 
+/// Parse PWV3 waveform data (1 byte per entry: height only, no color info).
+/// Lower quality than PWV5 — produces a mono waveform duplicated across all 3 bands.
+pub fn parse_pwv3_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
+    if wv_data.is_empty() {
+        return None;
+    }
+
+    let target_points = 1200usize;
+    let step = (wv_data.len() as f32 / target_points as f32).max(1.0);
+
+    let mut bass = Vec::with_capacity(target_points);
+    let mut mid = Vec::with_capacity(target_points);
+    let mut high = Vec::with_capacity(target_points);
+
+    let mut i = 0.0f32;
+    while (i as usize) < wv_data.len() {
+        let idx = i as usize;
+        let height = wv_data[idx] as f32 / 255.0;
+
+        // No color info — distribute evenly across bands
+        bass.push(height * 0.8);
+        mid.push(height * 0.6);
+        high.push(height * 0.4);
+
+        i += step;
+    }
+
+    if bass.is_empty() {
+        return None;
+    }
+
+    let duration_secs = wv_data.len() as f32 / 150.0;
+    Some(WaveformData { bass, mid, high, duration_secs })
+}
+
+/// Parse PWAV basic waveform data (found in DAT files).
+/// Very basic — 1 byte per entry representing overall amplitude.
+pub fn parse_pwav_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
+    // PWAV is essentially the same format as PWV3 — single-byte height values
+    parse_pwv3_to_waveform(wv_data)
+}
+
 // ── Serato GEOB readers ─────────────────────────────────────────
 
 /// Read Serato beat grid from audio file GEOB tags.

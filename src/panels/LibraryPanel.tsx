@@ -322,8 +322,10 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    const midY = h * 0.48; // center line slightly above true center for visual weight
-    const topH = midY;     // space above center
+    // Layout: 65% top (main waveform), 35% bottom (mirror)
+    const midY = Math.round(h * 0.62);
+    const topH = midY - 2;        // usable space above center (leave 2px margin)
+    const botH = h - midY - 2;    // usable space below center
 
     // Get the data to draw (real data or seed-based placeholder)
     let bass: number[], mid: number[], high: number[];
@@ -356,7 +358,7 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     const numBars = bass.length;
     if (numBars === 0) return;
 
-    // Bar geometry — 1px or wider depending on density
+    // Bar geometry
     const step = w / numBars;
     const barW = Math.max(1, step - (step > 3 ? 1 : 0.5));
 
@@ -366,39 +368,51 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       const m = mid[i] ?? 0;
       const hi = high[i] ?? 0;
 
-      // Stacked 3-band heights — each band drawn separately for color clarity
-      const bH = b * topH * 0.95;
-      const mH = m * topH * 0.75;
-      const hH = hi * topH * 0.55;
+      // Combined amplitude drives the total bar height — clamped to available space
+      const total = Math.min(1, b + m * 0.6 + hi * 0.35);
+      const barH = total * topH;
 
-      // Draw stacked from center outward: bass (closest to center), mid, high (outermost)
+      // Split the bar into 3 colored segments proportional to band energy
+      const sum = b + m + hi + 0.001;
+      const bassF = b / sum;
+      const midF = m / sum;
+      const highF = hi / sum;
+
+      const bH = barH * bassF;
+      const mH = barH * midF;
+      const hH = barH * highF;
+
+      // Draw from center upward: bass (bottom/center), mid, high (top)
+      let y = midY;
+
       // Bass — blue
-      if (bH > 0.5) {
-        ctx.fillStyle = `rgba(37,99,235,${(0.7 + b * 0.3).toFixed(2)})`;
-        ctx.fillRect(x, midY - bH, barW, bH);
-        // Mirror
-        ctx.fillStyle = `rgba(37,99,235,${(0.15 + b * 0.1).toFixed(2)})`;
-        ctx.fillRect(x, midY + 1, barW, bH * 0.4);
+      if (bH > 0.3) {
+        ctx.fillStyle = `rgba(37,99,235,${(0.75 + b * 0.25).toFixed(2)})`;
+        ctx.fillRect(x, y - bH, barW, bH);
+        y -= bH;
+      }
+      // Mid — cyan
+      if (mH > 0.3) {
+        ctx.fillStyle = `rgba(6,182,212,${(0.7 + m * 0.25).toFixed(2)})`;
+        ctx.fillRect(x, y - mH, barW, mH);
+        y -= mH;
+      }
+      // High — light indigo
+      if (hH > 0.3) {
+        ctx.fillStyle = `rgba(165,180,252,${(0.65 + hi * 0.3).toFixed(2)})`;
+        ctx.fillRect(x, y - hH, barW, hH);
       }
 
-      // Mid — cyan, stacked on top of bass
-      if (mH > 0.5) {
-        ctx.fillStyle = `rgba(6,182,212,${(0.65 + m * 0.3).toFixed(2)})`;
-        ctx.fillRect(x, midY - bH - mH, barW, mH);
-        // Mirror
-        ctx.fillStyle = `rgba(6,182,212,${(0.12 + m * 0.08).toFixed(2)})`;
-        ctx.fillRect(x, midY + 1 + bH * 0.4, barW, mH * 0.35);
-      }
-
-      // High — white/indigo, stacked on top of mid
-      if (hH > 0.5) {
-        ctx.fillStyle = `rgba(165,180,252,${(0.6 + hi * 0.35).toFixed(2)})`;
-        ctx.fillRect(x, midY - bH - mH - hH, barW, hH);
+      // Mirror — single color, proportional to total
+      const mirrorH = total * botH * 0.85;
+      if (mirrorH > 0.3) {
+        ctx.fillStyle = `rgba(37,99,235,${(0.12 + total * 0.12).toFixed(2)})`;
+        ctx.fillRect(x, midY + 1, barW, mirrorH);
       }
     }
 
-    // Center line — subtle horizontal axis
-    ctx.fillStyle = "rgba(255,255,255,0.08)";
+    // Center line
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
     ctx.fillRect(0, midY, w, 1);
 
   }, [data, zoom, zoomCenter, seed, canvasSize]);

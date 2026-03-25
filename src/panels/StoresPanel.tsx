@@ -72,7 +72,7 @@ async function authHeaders(extra?: Record<string, string>): Promise<Record<strin
 }
 
 const PLATFORMS = [
-  { id: "beatport",    label: "Beatport",     color: "#01FF95", hasApi: false, alwaysOn: false },
+  { id: "beatport",    label: "Beatport",     color: "#01FF95", hasApi: true, alwaysOn: false },
   { id: "beatsource",  label: "BeatSource",   color: "#FF6B35", hasApi: false, alwaysOn: false },
   { id: "apple",       label: "Apple Music",  color: "#FC3C44", hasApi: true,  alwaysOn: true  },
   { id: "spotify",     label: "Spotify",      color: "#1DB954", hasApi: true,  alwaysOn: false },
@@ -767,6 +767,11 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
       const hdrs = await authHeaders();
       const res  = await fetch(`${API}/oauth/status`, { headers: hdrs });
       const data = await res.json();
+      // Also check Beatport status via local Tauri command (token in keychain)
+      try {
+        const bpStatus = await invoke<{ connected: boolean }>("beatport_status");
+        data.beatport = { connected: bpStatus.connected };
+      } catch { data.beatport = { connected: false }; }
       setAuthStatus(data);
       // If no auth token was available, retry once after a short delay
       // to allow background token refresh to complete
@@ -862,22 +867,35 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
     if (!q || activeTab === "analyze" || !activePlatform?.hasApi) return;
     setLoading(true); setResults([]); setSearchError(null);
     try {
-      const hdrs = await authHeaders();
-      const res = await fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`, { headers: hdrs });
-      const searchRes = await res.json();
-      if (searchRes.error === "not_connected") {
-        await loadStatus();
-        setResults([]);
-        setSearchError(`Sign in to ${activePlatform.label} to search.`);
-      } else if (searchRes.error) {
-        setResults([]);
-        setSearchError(searchRes.error === "Too many requests" ? "Too many searches — wait a moment and try again." : `Search failed: ${searchRes.error}`);
-      } else {
+      // Beatport uses local Tauri command (direct API, token in keychain)
+      if (activeTab === "beatport") {
+        const searchRes = await invoke<{ results: TrackResult[] }>("beatport_search", { query: q, limit: 12 });
         setResults(searchRes.results || []);
+      } else {
+        const hdrs = await authHeaders();
+        const res = await fetch(`${API}/metadata/search?q=${encodeURIComponent(q)}&source=${activeTab}&limit=12`, { headers: hdrs });
+        const searchRes = await res.json();
+        if (searchRes.error === "not_connected") {
+          await loadStatus();
+          setResults([]);
+          setSearchError(`Sign in to ${activePlatform.label} to search.`);
+        } else if (searchRes.error) {
+          setResults([]);
+          setSearchError(searchRes.error === "Too many requests" ? "Too many searches — wait a moment and try again." : `Search failed: ${searchRes.error}`);
+        } else {
+          setResults(searchRes.results || []);
+        }
       }
-    } catch {
+    } catch (err: unknown) {
       setResults([]);
-      setSearchError("Could not reach Cadence servers. Check your connection.");
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.includes("beatport_not_connected")) {
+        setSearchError("Connect your Beatport account to search. Use the terminal to run: node ~/beatport-auth.mjs");
+      } else if (msg.includes("beatport_token_expired")) {
+        setSearchError("Beatport token expired. Re-authenticate: node ~/beatport-auth.mjs");
+      } else {
+        setSearchError("Could not reach Cadence servers. Check your connection.");
+      }
     }
     setLoading(false);
   }

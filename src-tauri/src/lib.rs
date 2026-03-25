@@ -3254,6 +3254,131 @@ async fn keychain_delete(key: String) -> Result<(), String> {
     }).await.map_err(|e| format!("keychain task error: {e}"))?
 }
 
+// ─────────────────────────────────────────────────────────────
+//  BEATPORT API — search and metadata for DJ tag enrichment
+// ─────────────────────────────────────────────────────────────
+
+/// Search Beatport API v4 for tracks. Token is read from keychain.
+/// Returns results in the same shape the frontend StoresPanel expects.
+#[tauri::command]
+async fn beatport_search(query: String, limit: Option<u32>) -> Result<serde_json::Value, String> {
+    let limit = limit.unwrap_or(12).min(25);
+
+    // Read token from keychain
+    let token = {
+        let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
+            .map_err(|e| format!("keychain error: {e}"))?;
+        match entry.get_password() {
+            Ok(val) => {
+                // Token is stored as JSON — extract access_token
+                if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
+                    parsed["access_token"].as_str().unwrap_or("").to_string()
+                } else {
+                    val // raw token string
+                }
+            }
+            Err(keyring::Error::NoEntry) => return Err("beatport_not_connected".into()),
+            Err(e) => return Err(format!("keychain error: {e}")),
+        }
+    };
+    if token.is_empty() {
+        return Err("beatport_not_connected".into());
+    }
+
+    let url = format!(
+        "https://api.beatport.com/v4/catalog/search/?q={}&type=tracks&per_page={}",
+        urlencoding::encode(&query), limit
+    );
+
+    let client = reqwest::Client::new();
+    let resp = client
+        .get(&url)
+        .header("Authorization", format!("Bearer {}", token))
+        .header("User-Agent", "Cadence/1.0")
+        .send()
+        .await
+        .map_err(|e| format!("Beatport API error: {e}"))?;
+
+    if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
+        return Err("beatport_token_expired".into());
+    }
+    if !resp.status().is_success() {
+        return Err(format!("Beatport API returned {}", resp.status()));
+    }
+
+    let body: serde_json::Value = resp.json().await
+        .map_err(|e| format!("Beatport response parse error: {e}"))?;
+
+    // Transform Beatport response into StoresPanel TrackResult format
+    let mut results = Vec::new();
+    if let Some(tracks) = body.get("tracks") {
+        // Beatport returns tracks as object with numeric string keys
+        let track_entries: Vec<&serde_json::Value> = if tracks.is_object() {
+            tracks.as_object().unwrap().values().collect()
+        } else if tracks.is_array() {
+            tracks.as_array().unwrap().iter().collect()
+        } else {
+            vec![]
+        };
+
+        for t in track_entries {
+            let artists: Vec<&str> = t.get("artists")
+                .and_then(|a| a.as_array())
+                .map(|arr| arr.iter().filter_map(|a| a.get("name").and_then(|n| n.as_str())).collect())
+                .unwrap_or_default();
+
+            let key_str = t.get("key").and_then(|k| {
+                let num = k.get("camelot_number").and_then(|n| n.as_u64())?;
+                let letter = k.get("camelot_letter").and_then(|l| l.as_str())?;
+                Some(format!("{}{}", num, letter))
+            });
+
+            let artwork = t.get("image")
+                .and_then(|img| img.get("dynamic_uri"))
+                .and_then(|u| u.as_str())
+                .map(|u| u.replace("{w}x{h}", "500x500"))
+                .unwrap_or_default();
+
+            let store_url = format!(
+                "https://www.beatport.com/track/{}/{}",
+                t.get("slug").and_then(|s| s.as_str()).unwrap_or(""),
+                t.get("id").and_then(|id| id.as_u64()).unwrap_or(0)
+            );
+
+            results.push(serde_json::json!({
+                "source": "beatport",
+                "title": t.get("name").and_then(|n| n.as_str()).unwrap_or(""),
+                "artist": artists.join(", "),
+                "album": t.get("release").and_then(|r| r.get("name")).and_then(|n| n.as_str()).unwrap_or(""),
+                "genre": t.get("genre").and_then(|g| g.get("name")).and_then(|n| n.as_str()).unwrap_or(""),
+                "year": t.get("publish_date").and_then(|d| d.as_str()).and_then(|s| s.get(..4)).and_then(|y| y.parse::<u32>().ok()),
+                "duration_ms": t.get("length_ms").and_then(|l| l.as_u64()),
+                "artwork_url": artwork,
+                "store_url": store_url,
+                "preview_url": t.get("sample_url").and_then(|u| u.as_str()).unwrap_or(""),
+                "track_number": null,
+                "isrc": t.get("isrc").and_then(|i| i.as_str()),
+                "label": t.get("label").and_then(|l| l.get("name")).and_then(|n| n.as_str()),
+                "bpm": t.get("bpm").and_then(|b| b.as_f64()),
+                "key": key_str,
+                "popularity": null,
+                "is_dj_edit": t.get("is_dj_edit").and_then(|b| b.as_bool()).unwrap_or(false),
+            }));
+        }
+    }
+
+    Ok(serde_json::json!({ "results": results }))
+}
+
+/// Check if Beatport token exists in keychain.
+#[tauri::command]
+async fn beatport_status() -> Result<serde_json::Value, String> {
+    let entry = keyring::Entry::new(KEYCHAIN_SERVICE, "beatport_token")
+        .map_err(|e| format!("keychain error: {e}"))?;
+    let connected = matches!(entry.get_password(), Ok(_));
+    Ok(serde_json::json!({ "connected": connected }))
+}
+
 /// Shared state for dev-mode auth callback polling.
 /// The dev server stores the deep-link URL here, and the frontend polls for it.
 struct AuthCallbackState(Arc<Mutex<Option<String>>>);
@@ -6967,6 +7092,8 @@ pub fn run() {
             reset_entitlement_state,
             get_verified_plan,
             get_audio_data,
+            beatport_search,
+            beatport_status,
         ])
         .menu(|app| {
             use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};

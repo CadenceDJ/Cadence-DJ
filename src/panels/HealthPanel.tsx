@@ -795,11 +795,18 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         </div>
       )}
 
-      {loading && showSpinner && (
-        <div className="hp-drill-loading">
-          <div className="hp-drill-spinner" />
-          <span className="hp-drill-loading-text">Analyzing tracks…</span>
-          <span className="hp-drill-loading-hint">This may take a moment on first load</span>
+      {loading && (
+        <div className="hp-drill-skeleton">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className="hp-drill-skeleton-row" style={{ animationDelay: `${i * 0.04}s` }}>
+              <div className="hp-drill-skeleton-bar hp-drill-skeleton-title" />
+              <div className="hp-drill-skeleton-bar hp-drill-skeleton-artist" />
+              <div className="hp-drill-skeleton-bar hp-drill-skeleton-info" />
+            </div>
+          ))}
+          {showSpinner && (
+            <div className="hp-drill-skeleton-hint">Analyzing tracks…</div>
+          )}
         </div>
       )}
 

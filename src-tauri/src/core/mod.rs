@@ -5,6 +5,7 @@ pub mod backup;
 pub mod config;
 pub mod consolidation_commands;
 pub mod db;
+pub mod duplicate_commands;
 pub mod enrichment;
 pub mod fingerprint;
 pub mod health_commands;

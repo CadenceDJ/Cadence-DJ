@@ -33,10 +33,8 @@ use core::waveform::{
 
 // Re-export utility functions from the new module
 use core::utils::{
-    normalize_str, round_bpm, parse_duration_secs, duration_bucket,
-    normalize_key, cluster_id, csv_escape, normalize_path,
+    parse_duration_secs, csv_escape, normalize_path,
     normalize_membership_path,
-    timestamp_slug,
 };
 
 // Re-export ANLZ types and parsing functions from the new module
@@ -65,8 +63,7 @@ use core::config::{
 // Re-export rekordbox types and parsing functions from the new module
 use core::rekordbox::{
     RbXmlTrack, RbXmlPlaylistNode, RbXmlResult,
-    decode_rb_location, xml_attr,
-    find_rekordbox_xml, count_rekordbox_tracks,
+    count_rekordbox_tracks,
 };
 
 // Re-export Serato parsing functions from the new module
@@ -840,7 +837,7 @@ static QUALITY_THRESHOLD: Mutex<i64> = Mutex::new(320);
 
 // Active library filter: "all", "rekordbox", or "serato"
 // Cache/setting — poison recovery via into_inner() is acceptable
-static ACTIVE_LIBRARY_FILTER: Mutex<String> = Mutex::new(String::new());
+pub(crate) static ACTIVE_LIBRARY_FILTER: Mutex<String> = Mutex::new(String::new());
 
 #[tauri::command]
 fn set_active_library_filter(source: String) {
@@ -1562,407 +1559,36 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
     issues
 }
 
-// ─────────────────────────────────────────────────────────────
-//  DUPLICATE DETECTION — cluster duplicates across libraries
-// ─────────────────────────────────────────────────────────────
+// Duplicate types — extracted to core::duplicate_commands
+use core::duplicate_commands::{DuplicateResult, RekordboxCleanupRequest, RekordboxCleanupResult};
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-struct DuplicateTrack {
-    title: String,
-    artist: String,
-    bpm: String,
-    key: String,
-    duration: String,
-    genre: String,
-    bitrate: Option<i64>,
-    file_path: String,
-    sources: Vec<String>,             // ["rb"], ["sr"], or ["rb","sr"]
-    #[serde(rename = "sampleRate")]
-    sample_rate: Option<i64>,
-    #[serde(rename = "dateAdded")]
-    date_added: String,
-    #[serde(rename = "fileSize")]
-    file_size: Option<u64>,
-    #[serde(rename = "pathDepth")]
-    path_depth: usize,
-}
+// Duplicate detection — extracted to core::duplicate_commands
 
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-struct DuplicateCluster {
-    id: String,                       // deterministic: sha256(sorted file_paths)
-    match_type: String,               // "path" | "content"
-    tracks: Vec<DuplicateTrack>,
-    #[serde(rename = "recommendedKeepIdx")]
-    recommended_keep_idx: usize,
-}
-
-#[derive(serde::Serialize, serde::Deserialize, Clone)]
-struct DuplicateResult {
-    clusters: Vec<DuplicateCluster>,
-    #[serde(rename = "totalScanned")]
-    total_scanned: usize,
-}
-
-// normalize_str, round_bpm, parse_duration_secs, duration_bucket,
-// normalize_key, cluster_id have been extracted to core::utils module.
-
-/// Score a track for "recommended keep" ranking (higher = better keep candidate)
-fn keep_score(t: &DuplicateTrack) -> (i64, i64, i64, i64) {
-    // 1. Best audio quality (bitrate)
-    let quality = t.bitrate.unwrap_or(0);
-    // 2. Present in both libraries (sources includes both)
-    let both_libs = if t.sources.len() > 1 { 1i64 } else { 0i64 };
-    // 3. Newest file (date_added as tiebreaker — lexicographic works for ISO dates)
-    // Parse YYYY-MM-DD to a simple ordinal: YYYY*10000 + MM*100 + DD
-    let date_score: i64 = if t.date_added.len() >= 10 {
-        let s = &t.date_added[..10]; // "2024-03-15"
-        let parts: Vec<&str> = s.split('-').collect();
-        if parts.len() == 3 {
-            parts[0].parse::<i64>().unwrap_or(0) * 10000
-            + parts[1].parse::<i64>().unwrap_or(0) * 100
-            + parts[2].parse::<i64>().unwrap_or(0)
-        } else { 0 }
-    } else { 0 };
-    // 4. Shortest path depth (fewer directories = simpler)
-    let depth_score = -(t.path_depth as i64); // negative because lower depth = better
-    (quality, both_libs, date_score, depth_score)
-}
-
-/// Core duplicate detection logic — used by both analyze_libraries (cache) and detect_duplicates (command).
 fn build_duplicate_clusters() -> DuplicateResult {
-    let t0 = std::time::Instant::now();
-    let home = std::env::var("HOME").unwrap_or_default();
-    let lib_filter = ACTIVE_LIBRARY_FILTER.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() }).clone();
-
-    // ── Collect all tracks from both libraries (same as analyze_libraries) ──
-    struct RawTrack {
-        file_path: String,
-        title: String,
-        artist: String,
-        bpm: String,
-        key: String,
-        duration: String,
-        genre: String,
-        bitrate: Option<i64>,
-        sample_rate: Option<i64>,
-        date_added: String,
-        file_size: Option<u64>,
-        source: String,
-    }
-    let mut all_tracks: Vec<RawTrack> = Vec::new();
-
-    // ── rekordbox (XML export) ──
-    if lib_filter != "serato" {
-    if let Some(result) = get_rekordbox_data(&home) {
-        for t in result.tracks {
-            all_tracks.push(RawTrack {
-                file_path: t.file_path,
-                title: t.name,
-                artist: t.artist,
-                bpm: t.bpm,
-                key: t.tonality,
-                duration: format!("{}:{:02}", t.total_time / 60, t.total_time % 60),
-                genre: t.genre,
-                bitrate: if t.bitrate > 0 { Some(t.bitrate) } else { None },
-                sample_rate: if t.sample_rate > 0 { Some(t.sample_rate) } else { None },
-                date_added: t.date_added.clone(),
-                file_size: None, // deferred — resolved only for clustered tracks
-                source: "rb".into(),
-            });
-        }
-    }
-    } // end if lib_filter != "serato"
-
-    // ── Serato (binary DB) ──
-    if lib_filter != "rekordbox" {
-    let serato_db = format!("{}/database V2", serato_dir(&home));
-    if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
-        for (fp, t) in &track_map {
-            all_tracks.push(RawTrack {
-                file_path: fp.clone(),
-                title: t.title.clone(),
-                artist: t.artist.clone(),
-                bpm: t.bpm.clone(),
-                key: t.key.clone(),
-                duration: String::new(), // Serato binary doesn't have duration in parse
-                genre: String::new(),
-                bitrate: None,
-                sample_rate: None,
-                date_added: String::new(),
-                file_size: None, // deferred — resolved only for clustered tracks
-                source: "sr".into(),
-            });
-        }
-    }
-    } // end if lib_filter != "rekordbox"
-
-    let total_scanned = all_tracks.len();
-    eprintln!("[detect_duplicates] collected {} tracks in {:?}", total_scanned, t0.elapsed());
-
-    // ── Step 1: Merge same file_path entries from different sources ──
-    use std::collections::BTreeMap;
-    struct MergedTrack {
-        file_path: String,
-        title: String,
-        artist: String,
-        bpm: String,
-        key: String,
-        duration: String,
-        genre: String,
-        bitrate: Option<i64>,
-        sample_rate: Option<i64>,
-        date_added: String,
-        file_size: Option<u64>,
-        sources: Vec<String>,
-    }
-    let mut by_path: BTreeMap<String, MergedTrack> = BTreeMap::new();
-    for t in &all_tracks {
-        let norm_path = normalize_path(&t.file_path);
-        let entry = by_path.entry(norm_path.clone()).or_insert_with(|| MergedTrack {
-            file_path: norm_path,
-            title: t.title.clone(),
-            artist: t.artist.clone(),
-            bpm: t.bpm.clone(),
-            key: t.key.clone(),
-            duration: t.duration.clone(),
-            genre: t.genre.clone(),
-            bitrate: t.bitrate,
-            sample_rate: t.sample_rate,
-            date_added: t.date_added.clone(),
-            file_size: t.file_size,
-            sources: vec![],
-        });
-        if !entry.sources.contains(&t.source) {
-            entry.sources.push(t.source.clone());
-        }
-        // Prefer non-empty metadata
-        if entry.title.is_empty() && !t.title.is_empty() { entry.title = t.title.clone(); }
-        if entry.artist.is_empty() && !t.artist.is_empty() { entry.artist = t.artist.clone(); }
-        if entry.bpm.is_empty() && !t.bpm.is_empty() { entry.bpm = t.bpm.clone(); }
-        if entry.key.is_empty() && !t.key.is_empty() { entry.key = t.key.clone(); }
-        if entry.duration.is_empty() && !t.duration.is_empty() { entry.duration = t.duration.clone(); }
-        if entry.bitrate.is_none() && t.bitrate.is_some() { entry.bitrate = t.bitrate; }
-        if entry.sample_rate.is_none() && t.sample_rate.is_some() { entry.sample_rate = t.sample_rate; }
-        if entry.date_added.is_empty() && !t.date_added.is_empty() { entry.date_added = t.date_added.clone(); }
-        if entry.file_size.is_none() && t.file_size.is_some() { entry.file_size = t.file_size; }
-    }
-
-    let merged: Vec<MergedTrack> = by_path.into_values().collect();
-
-    // ── Step 2: Group by content key ──
-    // content_key = normalize(title) + "|" + normalize(artist) + "|" + round(bpm) + "|" + normalize(key) + "|" + duration_bucket
-    let mut content_groups: BTreeMap<String, Vec<&MergedTrack>> = BTreeMap::new();
-    for t in &merged {
-        if t.title.is_empty() && t.artist.is_empty() {
-            continue;
-        }
-        let content_key = format!(
-            "{}|{}|{}|{}|{}",
-            normalize_str(&t.title),
-            normalize_str(&t.artist),
-            round_bpm(&t.bpm),
-            normalize_key(&t.key),
-            duration_bucket(&t.duration),
-        );
-        content_groups.entry(content_key).or_default().push(t);
-    }
-
-    // ── Step 3: Build clusters from groups with ≥2 unique file paths ──
-    let mut clusters: Vec<DuplicateCluster> = Vec::new();
-
-    for (_key, group) in &content_groups {
-        if group.len() < 2 {
-            continue;
-        }
-        // Check for actual different file paths
-        let unique_paths: std::collections::BTreeSet<&str> =
-            group.iter().map(|t| t.file_path.as_str()).collect();
-        if unique_paths.len() < 2 {
-            continue; // Same file in both libs = not a duplicate
-        }
-
-        let path_refs: Vec<&str> = unique_paths.iter().copied().collect();
-        let cid = cluster_id(&path_refs);
-
-        let dup_tracks: Vec<DuplicateTrack> = group
-            .iter()
-            .map(|t| {
-                let depth = t.file_path.matches('/').count();
-                DuplicateTrack {
-                    title: t.title.clone(),
-                    artist: t.artist.clone(),
-                    bpm: t.bpm.clone(),
-                    key: t.key.clone(),
-                    duration: t.duration.clone(),
-                    genre: t.genre.clone(),
-                    bitrate: t.bitrate,
-                    file_path: t.file_path.clone(),
-                    sources: { let mut s = t.sources.clone(); s.sort(); s },
-                    sample_rate: t.sample_rate,
-                    date_added: t.date_added.clone(),
-                    // Resolve file_size lazily — only for clustered tracks
-                    file_size: std::path::Path::new(&t.file_path).metadata().ok().map(|m| m.len()),
-                    path_depth: depth,
-                }
-            })
-            .collect();
-
-        // Find recommended keep: highest keep_score
-        let best_idx = dup_tracks
-            .iter()
-            .enumerate()
-            .max_by_key(|(_, t)| keep_score(t))
-            .map(|(i, _)| i)
-            .unwrap_or(0);
-
-        clusters.push(DuplicateCluster {
-            id: cid,
-            match_type: "content".into(),
-            tracks: dup_tracks,
-            recommended_keep_idx: best_idx,
-        });
-    }
-
-    // Sort clusters deterministically by ID
-    clusters.sort_by(|a, b| a.id.cmp(&b.id));
-
-    eprintln!("[detect_duplicates] {} clusters from {} merged tracks, total {:?}", clusters.len(), total_scanned, t0.elapsed());
-
-    DuplicateResult {
-        clusters,
-        total_scanned,
-    }
+    core::duplicate_commands::build_duplicate_clusters()
 }
 
 #[tauri::command]
 async fn detect_duplicates(entitlements: State<'_, EntitlementState>) -> Result<DuplicateResult, String> {
     require_plan(&entitlements, "pro")?;
     tauri::async_runtime::spawn_blocking(move || {
-        // 1. In-memory cache (fastest — same session, post-Analyze)
         {
             let cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
-            if let Some(ref cached) = *cache {
-                return cached.clone();
-            }
+            if let Some(ref cached) = *cache { return cached.clone(); }
         }
-        // 2. SQLite durable cache (fast — post-relaunch)
         if let Some(result) = load_duplicate_result_from_db() {
-            // Warm in-memory cache
             let mut cache = DUPLICATE_RESULT_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
             *cache = Some(result.clone());
             return result;
         }
-        // 3. Cold path — no prior analyze, compute from scratch
         build_duplicate_clusters()
     }).await.map_err(|e| e.to_string())
-}
-
-// ─────────────────────────────────────────────────────────────
-//  REKORDBOX XML EXPORT — generate cleaned XML for re-import
-// ─────────────────────────────────────────────────────────────
-
-#[derive(serde::Deserialize)]
-struct RekordboxCleanupRequest {
-    paths_to_remove: Vec<String>,
-}
-
-#[derive(serde::Serialize)]
-struct RekordboxCleanupResult {
-    export_path: String,
-    tracks_removed: usize,
-    backup_path: Option<String>,
-    errors: Vec<String>,
 }
 
 #[tauri::command]
 fn export_rekordbox_cleanup_xml(request: RekordboxCleanupRequest, entitlements: State<'_, EntitlementState>) -> Result<RekordboxCleanupResult, String> {
     require_plan(&entitlements, "pro")?;
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut result = RekordboxCleanupResult {
-        export_path: String::new(),
-        tracks_removed: 0,
-        backup_path: None,
-        errors: vec![],
-    };
-
-    let xml_path = find_rekordbox_xml(&home)
-        .ok_or_else(|| "No rekordbox XML export found".to_string())?;
-
-    // Backup existing XML
-    match backup_rekordbox(&home) {
-        Ok(dir) => result.backup_path = Some(dir),
-        Err(e) => result.errors.push(format!("Backup warning: {}", e)),
-    }
-
-    // Read the original XML
-    let content = std::fs::read_to_string(&xml_path)
-        .map_err(|e| format!("Read XML: {}", e))?;
-
-    // Normalize paths to remove for matching
-    let remove_set: HashSet<String> = request.paths_to_remove
-        .iter()
-        .map(|p| p.replace('\\', "/").to_lowercase())
-        .collect();
-
-    // Filter out TRACK elements whose Location decodes to a path in remove_set
-    let mut output_lines: Vec<String> = Vec::new();
-    let mut removed = 0usize;
-    let mut inside_removed_track = false;
-
-    for line in content.lines() {
-        let trimmed = line.trim();
-
-        // Self-closing <TRACK ... /> tags
-        if trimmed.starts_with("<TRACK ") && trimmed.ends_with("/>") {
-            let location = xml_attr(trimmed, "Location");
-            let normalized = normalize_path(&decode_rb_location(location));
-            if remove_set.contains(&normalized) {
-                removed += 1;
-                continue; // Skip this track
-            }
-            output_lines.push(line.to_string());
-            continue;
-        }
-
-        // Opening <TRACK ...> (multi-line track element)
-        if trimmed.starts_with("<TRACK ") && !trimmed.ends_with("/>") {
-            let location = xml_attr(trimmed, "Location");
-            let normalized = normalize_path(&decode_rb_location(location));
-            if remove_set.contains(&normalized) {
-                removed += 1;
-                inside_removed_track = true;
-                continue;
-            }
-            output_lines.push(line.to_string());
-            continue;
-        }
-
-        // If inside a removed multi-line track, skip until closing </TRACK>
-        if inside_removed_track {
-            if trimmed == "</TRACK>" || trimmed.starts_with("</TRACK>") {
-                inside_removed_track = false;
-            }
-            continue;
-        }
-
-        output_lines.push(line.to_string());
-    }
-
-    // Write cleaned XML to Exports directory
-    let ts = timestamp_slug();
-    let exports_dir = format!("{}/Music/Cadence/Exports", home);
-    std::fs::create_dir_all(&exports_dir).map_err(|e| format!("mkdir exports: {}", e))?;
-    let export_path = format!("{}/rekordbox-cleanup-{}.xml", exports_dir, ts);
-
-    std::fs::write(&export_path, output_lines.join("\n"))
-        .map_err(|e| format!("Write XML: {}", e))?;
-
-    result.export_path = export_path;
-    result.tracks_removed = removed;
-    clear_rb_cache(); // Invalidate cached data after XML modification
-
-    Ok(result)
+    core::duplicate_commands::export_rekordbox_cleanup_xml_inner(request.paths_to_remove)
 }
 
 // ─────────────────────────────────────────────────────────────

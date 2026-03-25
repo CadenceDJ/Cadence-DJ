@@ -322,9 +322,10 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
-    // Layout: symmetrical — waveform grows from center, mirror below
-    const midY = Math.round(h * 0.5);
-    const topH = midY - 1;        // usable space above center
+    // Lexicon-style: filled area hanging from top, energy-colored gradient,
+    // bright edge outline, smooth continuous contour, full height used
+
+    const maxH = h - 4; // usable height (leave small margin at bottom)
 
     // Get the data to draw (real data or seed-based placeholder)
     let bass: number[], mid: number[], high: number[];
@@ -341,7 +342,6 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       mid = data.mid.slice(startIdx, endIdx);
       high = data.high.slice(startIdx, endIdx);
     } else {
-      // Seed-based placeholder
       const rand = prng(seed);
       const numPts = 600;
       const gen = (base: number, ps: number, as2: number) =>
@@ -357,71 +357,74 @@ function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     const numPts = bass.length;
     if (numPts === 0) return;
 
-    // Smooth 3-tap filter for natural wavy curves
+    // Smooth for natural wavy contour
     const smooth = (arr: number[]) => arr.map((v, i) => {
       const p = i > 0 ? arr[i - 1] : v;
       const n = i < arr.length - 1 ? arr[i + 1] : v;
-      return p * 0.25 + v * 0.5 + n * 0.25;
+      return p * 0.2 + v * 0.6 + n * 0.2;
     });
-
     const sB = smooth(bass);
     const sM = smooth(mid);
     const sH = smooth(high);
 
-    // Combined envelope for the overall waveform shape
+    // Combined amplitude envelope
     const envelope = sB.map((b, i) => Math.min(1, b + (sM[i] ?? 0) * 0.65 + (sH[i] ?? 0) * 0.4));
 
-    // Build smooth path points (x, amplitude)
-    const points: { x: number; amp: number; r: number; g: number; bl: number }[] = [];
-    for (let i = 0; i < numPts; i++) {
-      const x = (i / numPts) * w;
-      const b = sB[i] ?? 0;
-      const m = sM[i] ?? 0;
-      const hi = sH[i] ?? 0;
-      const amp = envelope[i] ?? 0;
-
-      // Frequency-blended color per point
-      const sum = b + m + hi + 0.001;
-      const bF = b / sum, mF = m / sum, hF = hi / sum;
-      // bass→blue(40,90,230) mid→cyan(20,200,220) high→lavender(180,170,255)
-      const r = Math.round(40 * bF + 20 * mF + 180 * hF);
-      const g = Math.round(90 * bF + 200 * mF + 170 * hF);
-      const bl = Math.round(230 * bF + 220 * mF + 255 * hF);
-
-      points.push({ x, amp, r, g, bl });
-    }
-
-    // Draw filled waveform as vertical slices with smooth amplitude
+    // Draw filled waveform — hangs downward from top edge
+    // Each vertical slice colored by energy level (green→yellow→orange→red)
     const sliceW = Math.max(1, w / numPts + 0.5);
-    for (const p of points) {
-      const barH = p.amp * topH * 0.92;
-      if (barH < 0.3) continue;
 
-      // Top — grows upward from center
-      ctx.fillStyle = `rgba(${p.r},${p.g},${p.bl},0.85)`;
-      ctx.fillRect(p.x, midY - barH, sliceW, barH);
-
-      // Bottom mirror — symmetrical, dimmer
-      ctx.fillStyle = `rgba(${p.r},${p.g},${p.bl},0.22)`;
-      ctx.fillRect(p.x, midY + 1, sliceW, barH * 0.85);
-    }
-
-    // Bright edge line along the top of the waveform for definition
-    ctx.beginPath();
-    ctx.moveTo(0, midY);
     for (let i = 0; i < numPts; i++) {
       const x = (i / numPts) * w;
       const amp = envelope[i] ?? 0;
-      ctx.lineTo(x, midY - amp * topH * 0.92);
+      const barH = Math.max(1, amp * maxH * 0.95);
+
+      // Energy-based color: low=green, medium=yellow, high=orange/red
+      // This matches Lexicon's green→yellow→red gradient based on amplitude
+      let r: number, g: number, bl: number;
+      if (amp < 0.35) {
+        // Low energy — green
+        const t = amp / 0.35;
+        r = Math.round(30 + t * 120);
+        g = Math.round(160 + t * 60);
+        bl = Math.round(40 - t * 20);
+      } else if (amp < 0.65) {
+        // Medium energy — yellow/amber
+        const t = (amp - 0.35) / 0.3;
+        r = Math.round(150 + t * 80);
+        g = Math.round(220 - t * 60);
+        bl = Math.round(20);
+      } else {
+        // High energy — orange/red
+        const t = (amp - 0.65) / 0.35;
+        r = Math.round(230 + t * 25);
+        g = Math.round(160 - t * 100);
+        bl = Math.round(20 + t * 30);
+      }
+
+      // Filled area — semi-transparent body
+      ctx.fillStyle = `rgba(${r},${g},${bl},0.55)`;
+      ctx.fillRect(x, 2, sliceW, barH);
     }
-    ctx.lineTo(w, midY);
-    ctx.strokeStyle = "rgba(255,255,255,0.15)";
-    ctx.lineWidth = 0.5;
+
+    // Bright edge line along bottom contour of the waveform for definition
+    ctx.beginPath();
+    ctx.moveTo(0, 2);
+    for (let i = 0; i < numPts; i++) {
+      const x = (i / numPts) * w;
+      const amp = envelope[i] ?? 0;
+      const barH = Math.max(1, amp * maxH * 0.95);
+      ctx.lineTo(x, 2 + barH);
+    }
+    ctx.lineTo(w, 2);
+    // Edge gradient matches the energy colors
+    ctx.strokeStyle = "rgba(230,180,50,0.7)";
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Center line
-    ctx.fillStyle = "rgba(255,255,255,0.05)";
-    ctx.fillRect(0, midY, w, 1);
+    // Top edge — subtle bright line where waveform starts
+    ctx.fillStyle = "rgba(255,255,255,0.03)";
+    ctx.fillRect(0, 0, w, 2);
 
   }, [data, zoom, zoomCenter, seed, canvasSize]);
 

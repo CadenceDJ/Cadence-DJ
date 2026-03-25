@@ -702,7 +702,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const toast = useToast();
   const [sortCol,     setSortCol]     = useState<string>("title");
   const [sortDir,     setSortDir]     = useState<SortDir>("asc");
-  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);     // keyboard cursor / focus
+  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null); // Shift-range anchor
   const [selectedIdxs, setSelectedIdxs] = useState<Set<number>>(new Set());
   const [visibleCols, setVisibleCols] = useState<Set<string>>(() => {
     try {
@@ -834,6 +835,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   useEffect(() => {
     startTransition(() => {
       setSelectedIdx(null);
+      setSelectionAnchor(null);
       setSelectedIdxs(new Set());
       setScrollTop(0);
     });
@@ -1267,6 +1269,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   useEffect(() => {
     startTransition(() => {
       setSelectedIdx(null);
+      setSelectionAnchor(null);
       setSelectedIdxs(new Set());
     });
   }, [searchFiltered, sortCol, sortDir]);
@@ -1421,6 +1424,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   togglePlayRef.current = togglePlay;
   const selectedIdxRef = useRef(selectedIdx);
   selectedIdxRef.current = selectedIdx;
+  const anchorRef = useRef(selectionAnchor);
+  anchorRef.current = selectionAnchor;
   const loadTrackRef = useRef(loadTrackIntoDeck);
   loadTrackRef.current = loadTrackIntoDeck;
 
@@ -1449,55 +1454,68 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       const cur = selectedIdxRef.current ?? -1;
       const pageSize = Math.max(1, Math.floor((listRef.current?.clientHeight ?? 400) / rowH) - 1);
 
+      // Helper: build range selection from anchor to target
+      const selectRange = (target: number) => {
+        const anchor = anchorRef.current ?? cur;
+        const lo = Math.min(anchor, target), hi = Math.max(anchor, target);
+        const n = new Set<number>();
+        for (let s = lo; s <= hi; s++) n.add(s);
+        setSelectedIdxs(n);
+        setSelectedIdx(target);
+        scrollToIdx(target);
+      };
+
       // Arrow navigation
       if (e.key === "ArrowDown") {
         e.preventDefault();
         const next = Math.min(cur + 1, len - 1);
-        if (e.shiftKey && cur >= 0) {
-          setSelectedIdxs(prev => { const n = new Set(prev); n.add(next); return n; });
+        if (e.shiftKey) {
+          selectRange(next);
         } else {
+          setSelectionAnchor(next);
+          setSelectedIdx(next);
           setSelectedIdxs(new Set([next]));
+          scrollToIdx(next);
         }
-        setSelectedIdx(next);
-        scrollToIdx(next);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
         const next = Math.max(cur <= 0 ? 0 : cur - 1, 0);
-        if (e.shiftKey && cur >= 0) {
-          setSelectedIdxs(prev => { const n = new Set(prev); n.add(next); return n; });
+        if (e.shiftKey) {
+          selectRange(next);
         } else {
+          setSelectionAnchor(next);
+          setSelectedIdx(next);
           setSelectedIdxs(new Set([next]));
+          scrollToIdx(next);
         }
-        setSelectedIdx(next);
-        scrollToIdx(next);
         return;
       }
       if (e.key === "Home") {
         e.preventDefault();
-        setSelectedIdx(0); setSelectedIdxs(new Set([0]));
+        setSelectedIdx(0); setSelectionAnchor(0); setSelectedIdxs(new Set([0]));
         scrollToIdx(0);
         return;
       }
       if (e.key === "End") {
         e.preventDefault();
         const last = len - 1;
-        setSelectedIdx(last); setSelectedIdxs(new Set([last]));
+        setSelectedIdx(last); setSelectionAnchor(last); setSelectedIdxs(new Set([last]));
         scrollToIdx(last);
         return;
       }
       if (e.key === "PageDown") {
         e.preventDefault();
         const next = Math.min(cur + pageSize, len - 1);
-        setSelectedIdx(next); setSelectedIdxs(new Set([next]));
+        setSelectedIdx(next); setSelectionAnchor(next); setSelectedIdxs(new Set([next]));
         scrollToIdx(next);
         return;
       }
       if (e.key === "PageUp") {
         e.preventDefault();
         const next = Math.max(cur - pageSize, 0);
-        setSelectedIdx(next); setSelectedIdxs(new Set([next]));
+        setSelectedIdx(next); setSelectionAnchor(next); setSelectedIdxs(new Set([next]));
         scrollToIdx(next);
         return;
       }
@@ -1628,7 +1646,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       }
       // Remove from local state
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
-      setSelectedIdx(null); setSelectedIdxs(new Set());
+      setSelectedIdx(null); setSelectionAnchor(null); setSelectedIdxs(new Set());
     } catch (e: unknown) {
       console.error("Remove refs failed:", e);
       toast.error("Failed to remove track references", e instanceof Error ? e.message : "An unexpected error occurred");
@@ -1692,7 +1710,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         toast.success(`${res.files_trashed.length} file${res.files_trashed.length !== 1 ? "s" : ""} moved to Trash`, "Files can be recovered from your system Trash");
       }
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
-      setSelectedIdx(null); setSelectedIdxs(new Set());
+      setSelectedIdx(null); setSelectionAnchor(null); setSelectedIdxs(new Set());
     } catch (e: unknown) {
       toast.error(`Trash failed: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -1961,13 +1979,23 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   style={{ height: rowH, display: "grid", gridTemplateColumns: gridTemplate }}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey) {
+                      // Cmd/Ctrl+Click: toggle item, update focus to clicked row
+                      setSelectedIdx(i);
+                      setSelectionAnchor(i);
                       setSelectedIdxs(prev => { const n = new Set(prev); if (n.has(i)) n.delete(i); else n.add(i); return n; });
-                    } else if (e.shiftKey && selectedIdx !== null) {
-                      const lo = Math.min(selectedIdx, i), hi = Math.max(selectedIdx, i);
+                    } else if (e.shiftKey) {
+                      // Shift+Click: extend from anchor to clicked row
+                      const anchor = selectionAnchor ?? selectedIdx ?? i;
+                      const lo = Math.min(anchor, i), hi = Math.max(anchor, i);
                       const n = new Set<number>(); for (let s = lo; s <= hi; s++) n.add(s);
+                      setSelectedIdx(i);
                       setSelectedIdxs(n);
+                      // Anchor stays — Shift+Click extends from the original anchor
                     } else {
-                      setSelectedIdx(i); setSelectedIdxs(new Set([i]));
+                      // Plain click: single select, set new anchor
+                      setSelectedIdx(i);
+                      setSelectionAnchor(i);
+                      setSelectedIdxs(new Set([i]));
                     }
                   }}
                   onContextMenu={(e) => { e.preventDefault(); setSelectedIdx(i); if (!selectedIdxs.has(i)) setSelectedIdxs(new Set([i])); setCtxMenu({ x: e.clientX, y: e.clientY, track: t, idx: i }); }}

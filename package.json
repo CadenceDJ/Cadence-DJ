@@ -14,6 +14,8 @@
     "ios:init": "tauri ios init",
     "checkpoint": "bash scripts/checkpoint.sh",
     "checkpoint:watch": "bash scripts/checkpoint-watch.sh",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "audit": "npm audit --audit-level=moderate && cd src-tauri && cargo audit",
     "audit:npm": "npm audit --audit-level=moderate",
     "audit:cargo": "cd src-tauri && cargo audit"
@@ -31,6 +33,7 @@
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
     "typescript": "~5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vitest": "^4.1.1"
   }
 }

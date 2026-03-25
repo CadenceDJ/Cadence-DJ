@@ -277,7 +277,8 @@ interface BatchTrackResult {
 }
 
 /** Convert backend BatchTrackResult → frontend AnalysisResult shape */
-function batchResultToAnalysis(r: BatchTrackResult, source?: string): AnalysisResult {
+/** @internal — exported for testing */
+export function batchResultToAnalysis(r: BatchTrackResult, source?: string): AnalysisResult {
   const diff: DiffField[] = r.suggestions.map(s => ({
     field: s.field,
     current: s.current_value || null,

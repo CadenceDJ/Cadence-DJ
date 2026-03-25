@@ -869,6 +869,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   // ── Right-click context menu for Health drilldown rows ──────
   const [drillCtx, setDrillCtx] = useState<{ x: number; y: number; track: HealthTrack } | null>(null);
+  const [ctxPos, setCtxPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
+  const ctxMenuRef = useRef<HTMLDivElement>(null);
 
   const handleDrillContextMenu = useCallback((track: HealthTrack, e: React.MouseEvent) => {
     setDrillCtx({ x: e.clientX, y: e.clientY, track });
@@ -882,6 +884,20 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     document.addEventListener("click", close);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); };
+  }, [drillCtx]);
+
+  // Clamp context menu to viewport bounds after render
+  useEffect(() => {
+    if (!drillCtx) return;
+    setCtxPos({ top: drillCtx.y, left: drillCtx.x });
+    // Wait one frame for the menu to render, then clamp
+    requestAnimationFrame(() => {
+      if (!ctxMenuRef.current) return;
+      const rect = ctxMenuRef.current.getBoundingClientRect();
+      const clampedLeft = Math.min(drillCtx.x, window.innerWidth - rect.width - 8);
+      const clampedTop = Math.min(drillCtx.y, window.innerHeight - rect.height - 8);
+      setCtxPos({ top: Math.max(8, clampedTop), left: Math.max(8, clampedLeft) });
+    });
   }, [drillCtx]);
 
   // Track removal from drilldown — available for missing-files, quality, orphans
@@ -1498,7 +1514,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
       {/* ── Health drilldown right-click context menu ── */}
       {drillCtx && (
-        <div className="hp-ctx-menu" style={{ top: drillCtx.y, left: drillCtx.x }} onClick={e => e.stopPropagation()}>
+        <div ref={ctxMenuRef} className="hp-ctx-menu" style={{ top: ctxPos.top, left: ctxPos.left }} onClick={e => e.stopPropagation()}>
           <div className="hp-ctx-header">
             {drillCtx.track.cleanedTitle || drillCtx.track.title || "(untitled)"}
             {drillCtx.track.artist && <span className="hp-ctx-artist"> — {drillCtx.track.artist}</span>}

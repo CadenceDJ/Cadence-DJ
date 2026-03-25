@@ -56,29 +56,36 @@ async function authHeaders(extra?: Record<string, string>): Promise<Record<strin
 
 const normPath = (p: string) => p.replace(/\\/g, "/").toLowerCase();
 
-// ── Library cache (batch-primed) ─────────────────────────────
+// ── Library cache (batch-primed, 60s TTL) ────────────────────
 
 let _libraryCache: LibraryTrack[] | null = null;
+let _libraryCacheTime = 0;
+const LIBRARY_CACHE_TTL_MS = 60_000; // 60 seconds
 
 /** Pre-fetch library tracks once. Call before a batch loop to avoid N invocations. */
 export async function primeLibraryCache(): Promise<void> {
   try {
     _libraryCache = await invoke<LibraryTrack[]>("list_library_tracks");
+    _libraryCacheTime = Date.now();
   } catch {
     _libraryCache = null;
+    _libraryCacheTime = 0;
   }
 }
 
-/** Clear cached library data after batch completes. */
+/** Clear cached library data after batch completes or on panel unmount. */
 export function clearLibraryCache(): void {
   _libraryCache = null;
+  _libraryCacheTime = 0;
 }
 
 export async function getLibraryTracks(): Promise<LibraryTrack[]> {
-  if (_libraryCache) return _libraryCache;
-  // Fallback for single-track callers (StoresPanel) — fetch once and cache
+  // Return cache if fresh (within TTL)
+  if (_libraryCache && (Date.now() - _libraryCacheTime) < LIBRARY_CACHE_TTL_MS) return _libraryCache;
+  // Expired or empty — re-fetch
   try {
     _libraryCache = await invoke<LibraryTrack[]>("list_library_tracks");
+    _libraryCacheTime = Date.now();
     return _libraryCache;
   } catch {
     return [];

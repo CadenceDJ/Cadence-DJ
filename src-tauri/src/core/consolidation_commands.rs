@@ -214,10 +214,12 @@ pub fn consolidation_preview_page_inner(
 
 /// Execute file moves for a consolidation. Returns (path_map, result).
 /// The caller is responsible for DB path updates (rb/serato) and cache clearing.
+/// `on_progress` is called after each file with (current_index, total_count).
 pub fn execute_file_moves(
     preview: &ConsolidationPreview,
     conflict_resolutions: &HashMap<String, String>,
     dest_root: &str,
+    on_progress: Option<&dyn Fn(usize, usize)>,
 ) -> (Vec<(String, String)>, ConsolidationResult) {
     let mut result = ConsolidationResult {
         moved: 0,
@@ -231,7 +233,8 @@ pub fn execute_file_moves(
 
     let mut path_map: Vec<(String, String)> = Vec::new();
 
-    for m in &preview.moves {
+    let total_count = preview.moves.len();
+    for (move_idx, m) in preview.moves.iter().enumerate() {
         let track_key = m.track_id.to_string();
 
         let final_dest = if m.has_conflict {
@@ -337,6 +340,11 @@ pub fn execute_file_moves(
                 result.flagged_no_artist += 1;
             }
             path_map.push((m.current_path.clone(), final_dest));
+        }
+
+        // Report progress to caller
+        if let Some(cb) = on_progress {
+            cb(move_idx + 1, total_count);
         }
     }
 

@@ -5674,17 +5674,22 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         let _ = backup_serato(&home);
     }
 
-    // 3. Emit progress + execute file moves
+    // 3. Execute file moves with per-file progress events
     let total_moves = preview.moves.len();
     let emit_throttle = (total_moves / 50).max(1);
-    // Emit initial progress
-    let _ = app.emit("organize-progress", ScanProgress {
-        phase: format!("Moving file 1 of {}", total_moves),
-        progress: 5.0,
-    });
+
+    let progress_cb = |current: usize, total: usize| {
+        if current % emit_throttle == 0 || current == total {
+            let pct = if total > 0 { (current as f32 / total as f32) * 90.0 + 5.0 } else { 50.0 };
+            let _ = app.emit("organize-progress", ScanProgress {
+                phase: format!("Moving file {} of {}", current, total),
+                progress: pct,
+            });
+        }
+    };
 
     let (path_map, mut result) = core::consolidation_commands::execute_file_moves(
-        &preview, &request.conflict_resolutions, &preview.dest_root,
+        &preview, &request.conflict_resolutions, &preview.dest_root, Some(&progress_cb),
     );
     result.backup_path = backup_path;
 
@@ -5929,6 +5934,18 @@ fn rewrite_serato_paths(
 /// `name_col` is the column to match (e.g., "Name" for djmdArtist, "ScaleName" for djmdKey).
 pub(crate) fn ensure_rb_lookup_param(conn: &rusqlite::Connection, table: &str, name_col: &str, name: &str) -> Result<(), String> {
     if name.is_empty() { return Ok(()); }
+    // Allowlist: only known rekordbox lookup tables are permitted.
+    // Prevents accidental SQL injection if table/name_col are ever derived from user input.
+    const ALLOWED: &[(&str, &str)] = &[
+        ("djmdArtist", "Name"),
+        ("djmdAlbum", "Name"),
+        ("djmdGenre", "Name"),
+        ("djmdKey", "ScaleName"),
+        ("djmdLabel", "Name"),
+    ];
+    if !ALLOWED.iter().any(|(t, c)| *t == table && *c == name_col) {
+        return Err(format!("Rejected FK lookup: table={}, col={} — not in allowlist", table, name_col));
+    }
     let id = uuid_v4_simple();
     let u = rb_generate_uuid();
     // Check if already exists (parameterized)

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_BASE } from "../config";
 import { getAccessToken } from "../auth/authClient";
+import { clearLibraryCache } from "../lib/enrichment";
 import type { CSSCustomProperties } from "../types/css";
 import appleMusicLogo from "../assets/logos/apple-music.svg";
 import spotifyLogo from "../assets/logos/spotify.svg";
@@ -764,6 +765,12 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
       onPrefillConsumed();
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Clear library cache on unmount to prevent stale data for single-track enrichment
+  useEffect(() => {
+    return () => { clearLibraryCache(); };
+  }, []);
+
   const [query,      setQuery]     = useState("");
   const [loading,    setLoading]   = useState(false);
   const [results,    setResults]   = useState<TrackResult[]>([]);

@@ -167,6 +167,14 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const DEFAULT_DEST = "~/Music/Cadence/Organized Collection";
   const [destination, setDestination] = useState<string>(DEFAULT_DEST);
   const isCustomDest = destination !== DEFAULT_DEST;
+  type FolderStructure = "artist" | "artist_album" | "genre_artist" | "flat";
+  const STRUCTURE_OPTIONS: { id: FolderStructure; label: string; example: string }[] = [
+    { id: "artist", label: "Artist", example: "Artist/track.mp3" },
+    { id: "artist_album", label: "Artist / Album", example: "Artist/Album/track.mp3" },
+    { id: "genre_artist", label: "Genre / Artist", example: "Genre/Artist/track.mp3" },
+    { id: "flat", label: "Flat", example: "track.mp3" },
+  ];
+  const [structure, setStructure] = useState<FolderStructure>("artist");
   const [summary,     setSummary]     = useState<PreviewSummary | null>(null);
   const [rows,        setRows]        = useState<MoveItem[]>([]);
   const [result,      setResult]      = useState<OrgResult | null>(null);
@@ -227,7 +235,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   async function handleScan() {
     setStage("loading"); setErrMsg(null); setProgress(0);
     try {
-      const data = await invoke<PreviewSummary>("consolidation_preview", { source, destination: isCustomDest ? destination : undefined });
+      const data = await invoke<PreviewSummary>("consolidation_preview", { source, destination: isCustomDest ? destination : undefined, structure: structure !== "artist" ? structure : undefined });
       setSummary(data);
       setRows([]);
       setResolutions({});
@@ -264,7 +272,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
     try {
       const data = await invoke<OrgResult>("consolidation_execute", {
-        request: { source, conflict_resolutions: conflictMap, destination: isCustomDest ? destination : undefined },
+        request: { source, conflict_resolutions: conflictMap, destination: isCustomDest ? destination : undefined, structure: structure !== "artist" ? structure : undefined },
       });
       unlisten();
       unlistenRef.current = null;
@@ -391,6 +399,26 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
                   Reset
                 </button>
               )}
+            </div>
+          </div>
+
+          {/* Folder structure picker */}
+          <div className="org-structure-chooser">
+            <div className="org-dest-chooser-label">Folder structure</div>
+            <div className="org-structure-options">
+              {STRUCTURE_OPTIONS.map(opt => (
+                <button
+                  key={opt.id}
+                  className={`org-structure-option${structure === opt.id ? " org-structure-option--active" : ""}`}
+                  onClick={() => setStructure(opt.id)}
+                  title={opt.example}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="org-structure-example">
+              {destination.replace(/^\/Users\/[^/]+/, "~")}/{STRUCTURE_OPTIONS.find(o => o.id === structure)?.example}
             </div>
           </div>
 

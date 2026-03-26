@@ -20,7 +20,12 @@ pub async fn search(client: &reqwest::Client, title: &str, artist: &str) -> Opti
 
     let mut best: Option<(f64, ProviderMatch)> = None;
     for rec in recordings.iter().take(5) {
-        let m_title = rec.get("title")?.as_str().unwrap_or("");
+        // Use if-let instead of ? — missing title in one recording shouldn't
+        // abort the entire search (some MB results may lack fields)
+        let m_title = match rec.get("title").and_then(|t| t.as_str()) {
+            Some(t) => t,
+            None => continue, // skip this recording, try next
+        };
         let m_artists: Vec<&str> = rec.get("artist-credit")
             .and_then(|ac| ac.as_array())
             .map(|arr| arr.iter().filter_map(|a| a.get("name").and_then(|n| n.as_str())).collect())
@@ -29,7 +34,10 @@ pub async fn search(client: &reqwest::Client, title: &str, artist: &str) -> Opti
         let m_duration = rec.get("length").and_then(|l| l.as_u64());
 
         let sc = score_match(title, artist, m_title, &m_artist, None, m_duration);
-        if sc < 0.7 { continue; }
+        // Lower threshold when artist is empty — Missing Tags tracks often lack artist,
+        // and score_match gives 0.0 for artist component when empty, capping score at ~0.65.
+        let threshold = if artist.trim().is_empty() { 0.55 } else { 0.7 };
+        if sc < threshold { continue; }
 
         let mut fields = std::collections::HashMap::new();
         if let Some(releases) = rec.get("releases").and_then(|r| r.as_array()) {

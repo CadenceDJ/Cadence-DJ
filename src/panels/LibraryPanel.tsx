@@ -2144,6 +2144,25 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 })()
               )}
             </div>
+
+            {/* Waveform overview strip — full-track mini view when zoomed in */}
+            {waveZoom > 1.05 && deck.waveform && (
+              <div className="lp-deck-overview" onClick={(e) => {
+                if (!deck.waveform || !audioRef.current) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                audioRef.current.currentTime = pct * deck.waveform.duration_secs;
+              }}>
+                <WaveformBar seed={deck.track.seed} data={deck.waveform} zoom={1} zoomCenter={0.5} />
+                {/* Playhead on overview */}
+                <div className="lp-deck-overview-playhead" style={{ left: `${deckProgress * 100}%` }} />
+                {/* Visible region indicator */}
+                <div className="lp-deck-overview-region" style={{
+                  left: `${(deckProgress - 0.5 / waveZoom) * 100}%`,
+                  width: `${(1 / waveZoom) * 100}%`,
+                }} />
+              </div>
+            )}
           </>
         )}
       </div>

@@ -2942,35 +2942,39 @@ async fn batch_enrich_tracks(
         eprintln!("[enrich] {}/{} — {} - {}{}", idx + 1, total, search_artist, search_title,
             if needs_fingerprint { " (fingerprint-assisted)" } else { "" });
 
-        // Only run provider searches if we have a usable query
+        // Run provider searches in parallel per track (tokio::join!).
+        // Rate-limit delay is applied AFTER all providers complete for this track,
+        // not between individual provider calls within the same track.
         if has_usable_query {
-            // 1. Beatport (highest priority for DJ metadata)
-            if use_beatport {
+            let bp_fut = async {
+                if !use_beatport { return None; }
                 match core::beatport::search(query.clone(), Some(5)).await {
-                    Ok(bp_results) => {
-                        if let Some(pm) = beatport_results_to_match(&bp_results, &search_title, &search_artist) {
-                            matches.push(pm);
-                        }
-                    }
-                    Err(e) => eprintln!("[enrich] beatport error: {}", e),
+                    Ok(bp_results) => beatport_results_to_match(&bp_results, &search_title, &search_artist),
+                    Err(e) => { eprintln!("[enrich] beatport error: {}", e); None }
                 }
+            };
+            let mb_fut = async {
+                if !use_mb { return None; }
+                musicbrainz_search(&client, &search_title, &search_artist).await
+            };
+            let dc_fut = async {
+                if !use_discogs { return None; }
+                discogs_search(&client, &search_title, &search_artist).await
+            };
+
+            let (bp_result, mb_result, dc_result) = tokio::join!(bp_fut, mb_fut, dc_fut);
+
+            if let Some(pm) = bp_result { matches.push(pm); }
+            if let Some(pm) = mb_result { matches.push(pm); }
+            if let Some(pm) = dc_result { matches.push(pm); }
+
+            // Rate-limit between tracks (not between providers within a track).
+            // MusicBrainz requires 1 req/sec; Beatport is more lenient.
+            // Use the strictest provider's rate limit as the inter-track delay.
+            if use_mb || use_discogs {
+                tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
+            } else if use_beatport {
                 tokio::time::sleep(std::time::Duration::from_millis(350)).await;
-            }
-
-            // 2. MusicBrainz (identity + ISRC + release info)
-            if use_mb {
-                if let Some(pm) = musicbrainz_search(&client, &search_title, &search_artist).await {
-                    matches.push(pm);
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
-            }
-
-            // 3. Discogs (genre depth + label + year)
-            if use_discogs {
-                if let Some(pm) = discogs_search(&client, &search_title, &search_artist).await {
-                    matches.push(pm);
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
             }
         }
 

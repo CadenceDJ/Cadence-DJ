@@ -83,14 +83,18 @@ pub struct ConsolidationExecuteRequest {
 // ── Preview ────────────────────────────────────────────────────
 
 /// Build consolidation preview — compute all moves without executing them.
-/// If `destination` is Some, uses it as the root folder; otherwise defaults to ~/Music/Cadence/Organized.
-pub fn consolidation_preview_sync(source: String, destination: Option<String>) -> Result<ConsolidationPreview, String> {
+/// `destination`: custom root folder (None = ~/Music/Cadence/Organized).
+/// `structure`: folder layout — "artist" (default), "artist-album", "genre-artist", "flat".
+pub fn consolidation_preview_sync(source: String, destination: Option<String>, structure: Option<String>) -> Result<ConsolidationPreview, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let dest_root = destination.unwrap_or_else(|| format!("{}/Music/Cadence/Organized", home));
+    let structure = structure.unwrap_or_else(|| "artist".to_string());
 
     struct TrackInfo {
         title: String,
         artist: String,
+        genre: String,
+        album: String,
         file_path: String,
     }
     let mut all_tracks: Vec<TrackInfo> = Vec::new();
@@ -102,6 +106,8 @@ pub fn consolidation_preview_sync(source: String, destination: Option<String>) -
                     all_tracks.push(TrackInfo {
                         title: t.name,
                         artist: t.artist,
+                        genre: t.genre,
+                        album: t.album,
                         file_path: t.file_path,
                     });
                 }
@@ -114,6 +120,8 @@ pub fn consolidation_preview_sync(source: String, destination: Option<String>) -
             all_tracks.push(TrackInfo {
                 title: t.title,
                 artist: t.artist,
+                genre: String::new(), // Serato binary DB doesn't expose genre
+                album: String::new(),
                 file_path: fp,
             });
         }
@@ -153,7 +161,25 @@ pub fn consolidation_preview_sync(source: String, destination: Option<String>) -
             .unwrap_or("track")
             .to_string();
 
-        let dest_path = format!("{}/{}/{}", dest_root, artist_folder, filename);
+        // Build subfolder path based on structure option
+        let subfolder = match structure.as_str() {
+            "artist-album" => {
+                let album = if t.album.trim().is_empty() { "Unknown Album" } else { t.album.trim() };
+                format!("{}/{}", artist_folder, sanitize_filename(album))
+            }
+            "genre-artist" => {
+                let genre = if t.genre.trim().is_empty() { "Unknown Genre" } else { t.genre.trim() };
+                format!("{}/{}", sanitize_filename(genre), artist_folder)
+            }
+            "flat" => String::new(),
+            _ => artist_folder.clone(), // "artist" or unknown → default
+        };
+
+        let dest_path = if subfolder.is_empty() {
+            format!("{}/{}", dest_root, filename)
+        } else {
+            format!("{}/{}/{}", dest_root, subfolder, filename)
+        };
         let has_conflict = std::path::Path::new(&dest_path).exists() || dest_set.contains(&dest_path);
         if has_conflict {
             conflict_count += 1;

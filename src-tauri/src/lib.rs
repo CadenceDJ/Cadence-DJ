@@ -4805,10 +4805,10 @@ static CONSOLIDATION_CACHE: std::sync::Mutex<Option<ConsolidationPreview>> = std
 // Consolidation commands — implementations extracted to core::consolidation_commands
 
 #[tauri::command]
-async fn consolidation_preview(source: String, destination: Option<String>, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationPreviewSummary, String> {
+async fn consolidation_preview(source: String, destination: Option<String>, structure: Option<String>, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationPreviewSummary, String> {
     require_plan(&entitlements, "max")?;
     let preview = tokio::task::spawn_blocking(move || {
-        core::consolidation_commands::consolidation_preview_sync(source, destination)
+        core::consolidation_commands::consolidation_preview_sync(source, destination, structure)
     })
     .await
     .map_err(|e| format!("Preview task panicked: {}", e))??;

@@ -20,5 +20,6 @@ pub mod rb_conn;
 pub mod rekordbox;
 pub mod serato;
 pub mod sync_commands;
+pub mod tag_commands;
 pub mod utils;
 pub mod waveform;

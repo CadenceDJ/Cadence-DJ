@@ -1475,6 +1475,8 @@ struct MissingFilesResult {
 
 #[tauri::command]
 fn get_missing_files_tracks() -> Vec<HealthTrack> {
+    // Clear cache to pick up files that may have reappeared (drive reconnected)
+    clear_health_track_cache();
     collect_all_health_tracks()
         .into_iter()
         .filter(|t| !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists())
@@ -1484,8 +1486,14 @@ fn get_missing_files_tracks() -> Vec<HealthTrack> {
 /// Get missing files with folder-move pattern detection.
 /// Groups missing tracks by parent directory — if N+ tracks share the same
 /// missing parent, it's likely a folder move rather than individual deletions.
+/// Auto-resolves: bypasses the in-memory health cache to check live file existence,
+/// so reconnected drives / restored files disappear from the list immediately.
 #[tauri::command]
 fn get_missing_files_with_groups() -> MissingFilesResult {
+    // Force fresh data — don't use stale cache that might still include
+    // tracks whose files have since reappeared (drive reconnected, file restored)
+    clear_health_track_cache();
+
     let tracks: Vec<HealthTrack> = collect_all_health_tracks()
         .into_iter()
         .filter(|t| !t.file_path.is_empty() && !std::path::Path::new(&t.file_path).exists())

@@ -117,6 +117,8 @@
 .org-source-card-name { font-size: 14px; font-weight: 700; color: var(--text-1); }
 .org-source-card-desc { font-size: 11px; color: var(--text-3); margin-top: 1px; }
 .org-source-card-check { width: 16px; display: flex; justify-content: center; }
+.org-source-both-icons { display: flex; align-items: center; gap: 4px; }
+.org-source-both-plus { font-size: 14px; font-weight: 300; color: var(--text-4); }
 
 /* Checks / bullets */
 .org-checks {

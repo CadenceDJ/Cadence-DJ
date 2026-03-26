@@ -10,7 +10,7 @@ const OVERSCAN = 10;   // extra rows above/below viewport
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
-type LibrarySource = "rekordbox" | "serato";
+type LibrarySource = "rekordbox" | "serato" | "both";
 type ConflictResolution = "skip" | "overwrite" | "rename";
 
 interface MoveItem {
@@ -164,6 +164,7 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
 export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const [stage,       setStage]       = useState<Stage>("pick");
   const [source,      setSource]      = useState<LibrarySource>("rekordbox");
+  const sourceLabel = source === "both" ? "both libraries" : source === "rekordbox" ? "rekordbox" : "Serato";
   const DEFAULT_DEST = "~/Music/Cadence/Organized Collection";
   const [destination, setDestination] = useState<string>(DEFAULT_DEST);
   const isCustomDest = destination !== DEFAULT_DEST;
@@ -234,16 +235,40 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   async function handleScan() {
     setStage("loading"); setErrMsg(null); setProgress(0);
+    const destParam = isCustomDest ? destination : undefined;
+    const structParam = structure !== "artist" ? structure : undefined;
     try {
-      const data = await invoke<PreviewSummary>("consolidation_preview", { source, destination: isCustomDest ? destination : undefined, structure: structure !== "artist" ? structure : undefined });
-      setSummary(data);
-      setRows([]);
-      setResolutions({});
-      setApplyAll(null);
-      // Load first page of rows
-      const page = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
-      setRows(page.rows);
-      setStage("ready");
+      if (source === "both") {
+        // Sequence: rekordbox then serato, merge summaries
+        const rbData = await invoke<PreviewSummary>("consolidation_preview", { source: "rekordbox", destination: destParam, structure: structParam });
+        const rbPage = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+        const srData = await invoke<PreviewSummary>("consolidation_preview", { source: "serato", destination: destParam, structure: structParam });
+        const srPage = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+        // Merge: combine counts, concat rows
+        const merged: PreviewSummary = {
+          total: rbData.total + srData.total,
+          flagged_count: rbData.flagged_count + srData.flagged_count,
+          conflict_count: rbData.conflict_count + srData.conflict_count,
+          already_organized: rbData.already_organized + srData.already_organized,
+          missing: rbData.missing + srData.missing,
+          dest_root: rbData.dest_root,
+          source: "both",
+        };
+        setSummary(merged);
+        setRows([...rbPage.rows, ...srPage.rows]);
+        setResolutions({});
+        setApplyAll(null);
+        setStage("ready");
+      } else {
+        const data = await invoke<PreviewSummary>("consolidation_preview", { source, destination: destParam, structure: structParam });
+        setSummary(data);
+        setRows([]);
+        setResolutions({});
+        setApplyAll(null);
+        const page = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+        setRows(page.rows);
+        setStage("ready");
+      }
     } catch (e) {
       setErrMsg(String(e));
       setStage("pick");
@@ -270,14 +295,38 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       conflictMap[String(m.track_id)] = resolutions[String(m.track_id)] ?? "rename";
     });
 
+    const destParam = isCustomDest ? destination : undefined;
+    const structParam = structure !== "artist" ? structure : undefined;
     try {
-      const data = await invoke<OrgResult>("consolidation_execute", {
-        request: { source, conflict_resolutions: conflictMap, destination: isCustomDest ? destination : undefined, structure: structure !== "artist" ? structure : undefined },
-      });
-      unlisten();
-      unlistenRef.current = null;
-      setProgress(100); setResult(data); setStage("done");
-      if (data.flagged_no_artist > 0) onUnknownArtistsFlagged(data.flagged_no_artist);
+      if (source === "both") {
+        // Sequence: rekordbox first, then serato
+        const rbData = await invoke<OrgResult>("consolidation_execute", {
+          request: { source: "rekordbox", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
+        });
+        const srData = await invoke<OrgResult>("consolidation_execute", {
+          request: { source: "serato", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
+        });
+        // Merge results
+        const merged: OrgResult = {
+          moved: rbData.moved + srData.moved,
+          skipped: rbData.skipped + srData.skipped,
+          errors: [...rbData.errors, ...srData.errors],
+          flagged_no_artist: rbData.flagged_no_artist + srData.flagged_no_artist,
+          rekordbox_updated: rbData.rekordbox_updated + srData.rekordbox_updated,
+          serato_updated: rbData.serato_updated + srData.serato_updated,
+          backup_path: rbData.backup_path || srData.backup_path,
+        };
+        unlisten(); unlistenRef.current = null;
+        setProgress(100); setResult(merged); setStage("done");
+        if (merged.flagged_no_artist > 0) onUnknownArtistsFlagged(merged.flagged_no_artist);
+      } else {
+        const data = await invoke<OrgResult>("consolidation_execute", {
+          request: { source, conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
+        });
+        unlisten(); unlistenRef.current = null;
+        setProgress(100); setResult(data); setStage("done");
+        if (data.flagged_no_artist > 0) onUnknownArtistsFlagged(data.flagged_no_artist);
+      }
     } catch (e) {
       unlisten();
       unlistenRef.current = null;
@@ -372,11 +421,30 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
                 {source === "serato" && <CheckCircle />}
               </div>
             </div>
+            <div
+              className={`org-source-card ${source === "both" ? "active" : ""}`}
+              onClick={() => setSource("both")}
+              role="option"
+              aria-selected={source === "both"}
+            >
+              <div className="org-source-both-icons">
+                <RekordboxLogo size={20} />
+                <span className="org-source-both-plus">+</span>
+                <SeratoLogo size={20} />
+              </div>
+              <div className="org-source-card-info">
+                <div className="org-source-card-name">Both</div>
+                <div className="org-source-card-desc">Organize all libraries</div>
+              </div>
+              <div className="org-source-card-check">
+                {source === "both" && <CheckCircle />}
+              </div>
+            </div>
           </div>
 
           <div className="org-checks">
             <div className="org-check"><CheckCircle /><span>Files moved, not copied — originals are removed</span></div>
-            <div className="org-check"><CheckCircle /><span>Library database updated — no re-linking in {source === "rekordbox" ? "rekordbox" : "Serato"}</span></div>
+            <div className="org-check"><CheckCircle /><span>Library database updated — no re-linking in {sourceLabel}</span></div>
             <div className="org-check"><CheckCircle /><span>Preview every move before anything happens</span></div>
             <div className="org-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Missing artist → "Unknown Artist" folder, flagged in Health</span></div>
           </div>
@@ -423,7 +491,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           </div>
 
           <button className="org-primary-btn" onClick={handleScan}>
-            Scan {source === "rekordbox" ? "rekordbox" : "Serato"} Library
+            Scan {sourceLabel} Library
           </button>
         </div>
       )}
@@ -432,7 +500,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {stage === "loading" && (
         <div className="org-center-state">
           <div className="org-spinner" />
-          <div className="org-state-label">Scanning your {source === "rekordbox" ? "rekordbox" : "Serato"} library…</div>
+          <div className="org-state-label">Scanning your {sourceLabel} library…</div>
         </div>
       )}
 
@@ -494,7 +562,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             </div>
             <div className="org-trust-line">
               <CheckCircle /><span>
-                Your {source === "rekordbox" ? "rekordbox" : "Serato"} database will be updated — no re-linking needed
+                Your {sourceLabel} database will be updated — no re-linking needed
               </span>
             </div>
             <div className="org-trust-line">
@@ -534,11 +602,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {stage === "moving" && (
         <div className="org-center-state">
           <div className="org-progress-wrap">
-            <div className="org-state-label" style={{marginBottom:16}}>Organizing your {source === "rekordbox" ? "rekordbox" : "Serato"} library…</div>
+            <div className="org-state-label" style={{marginBottom:16}}>Organizing your {sourceLabel} library…</div>
             <div className="org-progress-track">
               <div className="org-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>
             </div>
-            <div className="org-state-sub">{phase || `Moving files and updating ${source === "rekordbox" ? "rekordbox" : "Serato"} database`}</div>
+            <div className="org-state-sub">{phase || `Moving files and updating ${sourceLabel} database`}</div>
           </div>
         </div>
       )}

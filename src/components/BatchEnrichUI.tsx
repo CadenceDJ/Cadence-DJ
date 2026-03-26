@@ -368,7 +368,10 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
                 <span className="hp-enrich-card-name" title={trackName}>{trackName}</span>
                 <span className="hp-enrich-card-artist">{r.track.artist}</span>
                 {r.analysis?.best_match && (
-                  <span className={`hp-enrich-card-score ${r.analysis.best_score >= 80 ? "high" : r.analysis.best_score >= 50 ? "mid" : "low"}`}>
+                  <span
+                    className={`hp-enrich-card-score ${r.analysis.best_score >= 80 ? "high" : r.analysis.best_score >= 50 ? "mid" : "low"}`}
+                    title={`Match confidence: ${r.analysis.best_score}%\nBased on title similarity, artist match, and provider agreement.\n${r.analysis.best_score >= 80 ? "High confidence — likely correct." : r.analysis.best_score >= 50 ? "Medium confidence — review before applying." : "Low confidence — may be a different track or version."}`}
+                  >
                     {r.analysis.best_score}%
                   </span>
                 )}
@@ -416,7 +419,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
                       <span className="hp-enrich-field-current">{d.current !== null ? String(d.current) : <em>empty</em>}</span>
                       <span className="hp-enrich-field-arrow">→</span>
                       <span className="hp-enrich-field-suggested">{String(d.suggested)}</span>
-                      <span className="hp-enrich-field-confidence">{d.confidence}%</span>
+                      <span className="hp-enrich-field-confidence" title={`${d.confidence}% confidence from provider agreement for this field`}>{d.confidence}%</span>
                     </div>
                   ))}
                 </div>

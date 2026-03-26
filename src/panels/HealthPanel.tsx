@@ -1155,13 +1155,26 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             <div className="hp-drill-batch-bar">
               <span className="hp-drill-batch-count">{selectedPaths.size} selected</span>
 
-              {/* Missing Tags actions */}
+              {/* Missing Tags actions — Edit Tags (secondary) + Enrich Selected (accent) as peer buttons */}
               {isMissingTags && (
-                <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
-                  if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
-                }}>
-                  Edit Tags ({selectedPaths.size})
-                </button>
+                <>
+                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => {
+                    if (onEditTrackTags) onEditTrackTags([...selectedPaths]);
+                  }}>
+                    Edit Tags ({selectedPaths.size})
+                  </button>
+                  <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
+                    <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast}
+                      onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
+                      onTracksEnriched={(paths) => {
+                        const enrichedSet = new Set(paths);
+                        setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
+                        setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
+                        for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+                        if (drilldownCache[activeView]) delete drilldownCache[activeView];
+                      }} />
+                  </UpgradeGate>
+                </>
               )}
 
               {/* Batch repair actions — gated by healthFix entitlement */}
@@ -1222,31 +1235,6 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               </button>
             </div>
           )}
-
-          {/* ── Batch enrichment (extracted component) ── */}
-          {isMissingTags && selectedPaths.size > 0 && (
-            <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
-              <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast}
-                onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
-                onTracksEnriched={(paths) => {
-                  // Remove enriched tracks from drilldown — they're no longer "missing tags"
-                  const enrichedSet = new Set(paths);
-                  setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
-                  setSelectedPaths(prev => {
-                    const next = new Set(prev);
-                    for (const p of paths) next.delete(p);
-                    return next;
-                  });
-                  // Clear from analysis cache so re-scan picks up the new data
-                  for (const p of paths) {
-                    invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
-                  }
-                  // Invalidate drilldown cache
-                  if (drilldownCache[activeView]) delete drilldownCache[activeView];
-                }} />
-            </UpgradeGate>
-          )}
-
 
           <div className="hp-drill-list-header">
             {hasMultiSelect && (

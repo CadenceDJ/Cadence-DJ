@@ -585,7 +585,7 @@
 
 /* Batch action toolbar */
 .hp-drill-batch-bar {
-  display: flex; align-items: center; gap: 10px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   padding: 8px 20px; background: rgba(102,86,178,0.06);
   border-bottom: 1px solid rgba(102,86,178,0.15);
   font-size: 12px;
@@ -2239,6 +2239,7 @@
 
 /* Progress bar */
 .hp-enrich-progress {
+  flex-basis: 100%;
   padding: 12px 20px;
   background: rgba(232,169,62,0.04);
   border-bottom: 1px solid rgba(232,169,62,0.1);
@@ -2283,6 +2284,7 @@
 
 /* Review panel */
 .hp-enrich-review {
+  flex-basis: 100%;
   padding: 12px 20px;
   background: rgba(102,86,178,0.03);
   border-bottom: 1px solid rgba(102,86,178,0.1);

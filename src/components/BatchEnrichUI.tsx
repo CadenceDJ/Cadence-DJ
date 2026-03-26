@@ -114,12 +114,37 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
         const { results: batchResults, error: batchError } = await batchEnrichTracks(batchInputs);
 
         if (!batchError && batchResults.length === selectedTracks.length) {
+          // Build initial results from batch
           const results: EnrichTrackResult[] = selectedTracks.map((t, i) => {
             const { analysis, error } = batchResults[i];
             const fieldFlags: Record<string, boolean> = {};
             if (analysis) analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
             return { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
           });
+
+          // For tracks with no match from batch providers, try per-track website API as fallback
+          const noMatchIndices = results
+            .map((r, i) => (!r.analysis?.best_match && !r.error) ? i : -1)
+            .filter(i => i >= 0);
+
+          if (noMatchIndices.length > 0 && noMatchIndices.length < selectedTracks.length) {
+            setEnrichStatus("Trying additional providers for unmatched tracks…");
+            for (const idx of noMatchIndices) {
+              if (enrichCancelRef.current) break;
+              const t = selectedTracks[idx];
+              const title = t.cleanedTitle || t.title.trim();
+              const artist = t.artist.trim();
+              if (!title && !artist) continue;
+              const { analysis, error } = await analyzeTrack(title, artist, t.filePath);
+              if (analysis) {
+                const fieldFlags: Record<string, boolean> = {};
+                analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
+                results[idx] = { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
+              }
+              if (noMatchIndices.indexOf(idx) < noMatchIndices.length - 1) await delay(500);
+            }
+          }
+
           setEnrichIndex(selectedTracks.length);
           setEnrichStatus("");
           setEnrichResults(results);

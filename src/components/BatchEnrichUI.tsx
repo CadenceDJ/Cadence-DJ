@@ -129,13 +129,15 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
           if (noMatchIndices.length > 0 && noMatchIndices.length < selectedTracks.length) {
             setEnrichStatus("Trying additional providers for unmatched tracks…");
+            let authFailed = false;
             for (const idx of noMatchIndices) {
-              if (enrichCancelRef.current) break;
+              if (enrichCancelRef.current || authFailed) break;
               const t = selectedTracks[idx];
               const title = t.cleanedTitle || t.title.trim();
               const artist = t.artist.trim();
               if (!title && !artist) continue;
               const { analysis, error } = await analyzeTrack(title, artist, t.filePath);
+              if (error === "Sign in to use metadata lookup") { authFailed = true; break; }
               if (analysis) {
                 const fieldFlags: Record<string, boolean> = {};
                 analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });

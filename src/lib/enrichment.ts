@@ -157,6 +157,9 @@ export async function analyzeTrack(
       body: JSON.stringify({ title: effectiveTitle, artist: effectiveArtist, currentMetadata }),
     });
     if (!res.ok) {
+      if (res.status === 401) {
+        return { analysis: null, error: "Sign in to use metadata lookup" };
+      }
       const errData = await res.json().catch(() => ({}));
       return { analysis: null, error: errData.error || `HTTP ${res.status}` };
     }

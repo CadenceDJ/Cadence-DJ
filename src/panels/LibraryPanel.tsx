@@ -858,7 +858,23 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const playheadRef = useRef<HTMLDivElement>(null);
   const waveClickRef = useRef<HTMLDivElement>(null);
   const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
-  const [waveZoom, setWaveZoom] = useState(1); // 1 = full track, higher = zoomed in
+  const [waveZoom, setWaveZoom] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      if (raw) { const s = JSON.parse(raw); if (typeof s.waveZoom === "number" && s.waveZoom >= 1) return s.waveZoom; }
+    } catch {}
+    return 1;
+  });
+
+  // Persist zoom level
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const prefs = raw ? JSON.parse(raw) : {};
+      prefs.waveZoom = waveZoom;
+      localStorage.setItem("cadence_prefs", JSON.stringify(prefs));
+    } catch {}
+  }, [waveZoom]);
 
   // Real library from backend
   const [libraryTracks, setLibraryTracks] = useState<Track[]>([]);
@@ -1409,7 +1425,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const reqId = ++deckRequestRef.current;
 
     setDeck({ track, waveform: null, loading: true, playing: false, currentTime: 0 });
-    setWaveZoom(1); // reset zoom for new track
+    // Zoom persists across track changes (saved to localStorage)
 
     if (track.file_path) {
       const filePath = track.file_path; // capture for closures

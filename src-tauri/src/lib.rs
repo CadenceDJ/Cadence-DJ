@@ -1517,6 +1517,70 @@ fn get_missing_files_with_groups() -> MissingFilesResult {
     MissingFilesResult { tracks, folder_groups }
 }
 
+/// Search for a file by name across common music directories and optional custom roots.
+/// Returns all paths where a file with the given name exists.
+/// Limits: 5 levels deep, 10 second timeout, skips hidden dirs and symlinks.
+#[tauri::command]
+async fn scan_for_file(filename: String, search_roots: Vec<String>) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let home = std::env::var("HOME").unwrap_or_default();
+
+        // Build search roots: user-provided + common music directories
+        let mut roots: Vec<String> = search_roots;
+        if roots.is_empty() {
+            roots.push(format!("{}/Music", home));
+            roots.push(format!("{}/Downloads", home));
+            roots.push(format!("{}/Desktop", home));
+            // Add mounted volumes
+            if let Ok(entries) = std::fs::read_dir("/Volumes") {
+                for entry in entries.flatten() {
+                    let vol = entry.path().to_string_lossy().to_string();
+                    // Skip the boot volume (it's already covered by ~/Music etc.)
+                    if vol != "/Volumes/Macintosh HD" {
+                        roots.push(vol);
+                    }
+                }
+            }
+        }
+
+        let target = filename.to_lowercase();
+        let mut found: Vec<String> = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+
+        for root in &roots {
+            if !std::path::Path::new(root).is_dir() { continue; }
+            for entry in walkdir::WalkDir::new(root)
+                .max_depth(5)
+                .follow_links(false)
+                .into_iter()
+                .filter_entry(|e| {
+                    // Skip hidden directories
+                    e.file_name().to_str().map(|s| !s.starts_with('.')).unwrap_or(false)
+                })
+                .flatten()
+            {
+                if std::time::Instant::now() > deadline {
+                    eprintln!("[scan_for_file] timeout after 10s, returning partial results");
+                    break;
+                }
+                if entry.file_type().is_file() {
+                    if let Some(name) = entry.file_name().to_str() {
+                        if name.to_lowercase() == target {
+                            found.push(entry.path().to_string_lossy().to_string());
+                        }
+                    }
+                }
+            }
+            if std::time::Instant::now() > deadline { break; }
+        }
+
+        // Deduplicate (same file via different mount points)
+        found.sort();
+        found.dedup();
+        Ok(found)
+    }).await.map_err(|e| format!("scan task failed: {e}"))?
+}
+
 #[tauri::command]
 fn get_stale_tracks() -> Vec<HealthTrack> {
     let mut tracks = collect_all_health_tracks();
@@ -5573,6 +5637,7 @@ pub fn run() {
             get_missing_tags_tracks,
             get_missing_files_tracks,
             get_missing_files_with_groups,
+            scan_for_file,
             get_stale_tracks,
             get_metadata_issues,
             list_library_tracks,

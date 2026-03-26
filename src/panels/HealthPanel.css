@@ -2462,6 +2462,42 @@
   border-color: rgba(232,169,62,0.12);
 }
 
+/* ── Scan for file popover ── */
+.hp-scan-overlay {
+  position: fixed; inset: 0; z-index: 9997;
+}
+.hp-scan-popover {
+  position: fixed; z-index: 9998;
+  min-width: 260px; max-width: 380px;
+  background: rgba(20,20,30,0.97);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px; padding: 10px 0;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+}
+.hp-scan-popover-title {
+  padding: 2px 12px 6px; font-size: 11px; font-weight: 600; color: var(--text-1);
+}
+.hp-scan-popover-list {
+  max-height: 200px; overflow-y: auto;
+}
+.hp-scan-popover-item {
+  display: block; width: 100%; padding: 5px 12px;
+  background: none; border: none; text-align: left;
+  font-size: 11px; color: var(--text-2); cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hp-scan-popover-item:hover {
+  background: rgba(74,222,128,0.08); color: #4ade80;
+}
+.hp-scan-popover-hint {
+  padding: 6px 12px 2px; font-size: 9px; color: var(--text-4);
+}
+[data-theme="light"] .hp-scan-popover {
+  background: rgba(255,255,255,0.97); border-color: rgba(0,0,0,0.1);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.15);
+}
+
 /* ── Batch relocate preview ── */
 .hp-relocate-overlay {
   position: fixed; inset: 0; z-index: 9998;

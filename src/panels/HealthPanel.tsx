@@ -237,7 +237,7 @@ function clearDrilldownCache() {
 const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
 const OVERSCAN = 20; // extra rows above/below viewport
 
-function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu }: {
+function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -245,6 +245,7 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
   onEnrichTrack?: (track: HealthTrack) => void;
   onRelocateTrack?: (track: HealthTrack) => void;
   onFlagTrack?: (track: HealthTrack) => void;
+  onScanForFile?: (track: HealthTrack, e: React.MouseEvent) => void;
   flaggedPaths?: Set<string>;
   syncDetails?: Map<string, { file_path: string; conflicts: { field: string; rb_value: string; sr_value: string }[] }>;
   onResolveConflict?: (filePath: string, field: string, useValue: string, target: string) => void;
@@ -375,6 +376,11 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
               {onFlagTrack && (
                 <button className={`hp-drill-col hp-drill-flag-btn${flaggedPaths?.has(t.filePath) ? " hp-drill-flag-btn--active" : ""}`} title={flaggedPaths?.has(t.filePath) ? "Unflag — remove replacement marker" : "Flag for replacement"} onClick={(e) => { e.stopPropagation(); onFlagTrack(t); }}>
                   ⚑
+                </button>
+              )}
+              {onScanForFile && (
+                <button className="hp-drill-col hp-drill-enrich-btn" title="Scan disk for this file" onClick={(e) => { e.stopPropagation(); onScanForFile(t, e); }}>
+                  🔍
                 </button>
               )}
               {onRelocateTrack && (
@@ -651,6 +657,43 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   // Flag for replacement (Low Quality only)
   const [flaggedPaths, setFlaggedPaths] = useState<Set<string>>(new Set());
+  // Scan for missing file on disk
+  const [scanResults, setScanResults] = useState<{ track: HealthTrack; paths: string[]; x: number; y: number } | null>(null);
+
+  const handleScanForFile = useCallback(async (track: HealthTrack, e: React.MouseEvent) => {
+    const filename = track.filePath.split("/").pop() || "";
+    if (!filename) { toast.error("No filename to search"); return; }
+    try {
+      const paths = await invoke<string[]>("scan_for_file", { filename, searchRoots: [] });
+      if (paths.length === 0) {
+        toast.info("Not found on disk", `"${filename}" was not found in common locations.`);
+      } else {
+        setScanResults({ track, paths, x: e.clientX, y: e.clientY });
+      }
+    } catch (err) {
+      toast.error("Scan failed", err instanceof Error ? err.message : String(err));
+    }
+  }, [toast]);
+
+  const handleScanRelocate = useCallback(async (oldPath: string, newPath: string) => {
+    try {
+      const result = await invoke<{ rekordboxUpdated: boolean; seratoUpdated: boolean; errors: string[] }>(
+        "relocate_track", { oldPath, newPath }
+      );
+      if (result.errors.length > 0) {
+        toast.info("Relocated with warnings", result.errors[0]);
+      } else {
+        toast.success("File found and relocated");
+      }
+      setTracks(prev => prev.filter(t => t.filePath !== oldPath));
+      invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
+    } catch (err) {
+      toast.error("Relocate failed", err instanceof Error ? err.message : String(err));
+    }
+    setScanResults(null);
+  }, [activeView, toast]);
+
   const handleFlagTrack = useCallback(async (track: HealthTrack) => {
     try {
       const nowFlagged = await invoke<boolean>("toggle_health_track_flag", { filePath: track.filePath });
@@ -1229,7 +1272,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} />
         </div>
       )}
 
@@ -1250,6 +1293,25 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           onFlagTrack={handleFlagTrack}
           onRemoveTrack={canRemove ? (t) => handleRemoveTrack(t) : undefined}
         />
+      )}
+
+      {/* ── Scan for file results popover ── */}
+      {scanResults && (
+        <div className="hp-scan-overlay" onClick={() => setScanResults(null)}>
+          <div className="hp-scan-popover" style={{ top: Math.min(scanResults.y, window.innerHeight - 200), left: Math.min(scanResults.x, window.innerWidth - 320) }} onClick={e => e.stopPropagation()}>
+            <div className="hp-scan-popover-title">
+              Found {scanResults.paths.length} match{scanResults.paths.length !== 1 ? "es" : ""}
+            </div>
+            <div className="hp-scan-popover-list">
+              {scanResults.paths.map((p, i) => (
+                <button key={i} className="hp-scan-popover-item" title={p} onClick={() => handleScanRelocate(scanResults.track.filePath, p)}>
+                  {p.split("/").slice(-3).join("/")}
+                </button>
+              ))}
+            </div>
+            <div className="hp-scan-popover-hint">Click a path to relocate the track there</div>
+          </div>
+        </div>
       )}
 
       {/* ── Batch relocate preview ── */}

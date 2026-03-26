@@ -449,6 +449,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [batchRemoving, setBatchRemoving] = useState(false);
   const [batchRelocating, setBatchRelocating] = useState(false);
   const [relocatePreview, setRelocatePreview] = useState<{ relocations: [string, string][]; commonPrefix: string; newFolder: string; shortPrefix: boolean } | null>(null);
+  // Folder-move detection for Missing Files
+  const [folderGroups, setFolderGroups] = useState<{ old_prefix: string; track_count: number }[]>([]);
 
   const handleBatchRemove = useCallback(async (target: "rekordbox" | "serato" | "both") => {
     if (selectedPaths.size === 0) return;
@@ -818,7 +820,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setTimeout(() => reject(new Error("Request timed out — try again")), 30000)
     );
 
-    Promise.race([invoke<HealthTrack[]>(cfg.command), timeout])
+    // Missing Files uses enhanced command with folder-move detection
+    const loadPromise = activeView === "health-missing-files"
+      ? invoke<{ tracks: HealthTrack[]; folder_groups: { old_prefix: string; track_count: number }[] }>("get_missing_files_with_groups")
+          .then(r => { setFolderGroups(r.folder_groups); return r.tracks; })
+      : invoke<HealthTrack[]>(cfg.command);
+
+    Promise.race([loadPromise, timeout])
       .then((result) => {
         if (!cancelled) {
           drilldownCache[activeView] = result;
@@ -957,6 +965,34 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {/* Description bar */}
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-desc">{cfg.description}</div>
+      )}
+
+      {/* Folder-move suggestion banners for Missing Files */}
+      {activeView === "health-missing-files" && folderGroups.length > 0 && !loading && (
+        <div className="hp-folder-groups">
+          {folderGroups.map(g => (
+            <div key={g.old_prefix} className="hp-folder-group">
+              <div className="hp-folder-group-info">
+                <span className="hp-folder-group-count">{g.track_count} track{g.track_count !== 1 ? "s" : ""}</span>
+                <span className="hp-folder-group-path" title={g.old_prefix}>{g.old_prefix}</span>
+              </div>
+              <span className="hp-folder-group-hint">Folder moved?</span>
+              <button className="hp-drill-btn hp-drill-btn-primary hp-folder-group-btn" onClick={async () => {
+                const newFolder = await invoke<string | null>("pick_directory");
+                if (!newFolder) return;
+                // Build relocations: replace old_prefix with new folder for all tracks in this group
+                const groupTracks = tracks.filter(t => t.filePath.startsWith(g.old_prefix));
+                const relocations: [string, string][] = groupTracks.map(t => {
+                  const relative = t.filePath.substring(g.old_prefix.length);
+                  return [t.filePath, `${newFolder.replace(/\/$/, "")}/${relative.replace(/^\//, "")}`];
+                });
+                setRelocatePreview({ relocations, commonPrefix: g.old_prefix, newFolder, shortPrefix: false });
+              }}>
+                Pick new location
+              </button>
+            </div>
+          ))}
+        </div>
       )}
 
       {/* Filters bar */}

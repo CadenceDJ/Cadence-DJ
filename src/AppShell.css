@@ -363,6 +363,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border: 1px solid transparent; background: none; cursor: pointer;
   font-family: var(--font); font-size: 12px; font-weight: 500;
   color: rgba(255,255,255,0.62); transition: all 0.15s;
+  -webkit-app-region: no-drag;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   min-width: 0;
 }
@@ -410,6 +411,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .main-area {
   flex: 1; display: flex; flex-direction: column;
   min-width: 0; position: relative; overflow: hidden;
+  -webkit-app-region: no-drag;
 }
 
 /* Ambient background orbs */
@@ -504,6 +506,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   flex: 1; overflow-y: auto; overflow-x: hidden;
   padding: 28px; position: relative; z-index: 1;
   animation: panelEnter 0.22s ease both;
+  -webkit-app-region: no-drag;
 }
 .content::-webkit-scrollbar { width: 5px; }
 .content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 3px; }
@@ -512,6 +515,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .content-bleed {
   flex: 1; overflow: hidden;
   position: relative; z-index: 1;
+  -webkit-app-region: no-drag;
   display: flex; flex-direction: column;
   animation: panelEnter 0.22s ease both;
 }

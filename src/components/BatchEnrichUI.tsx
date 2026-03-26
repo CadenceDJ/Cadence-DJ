@@ -253,6 +253,43 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     return { applied, skipped, noMatch, errored };
   }, [enrichResults]);
 
+  // High-confidence auto-accept: >=80% score, no derivative, not already actioned
+  const highConfidenceItems = useMemo(() =>
+    enrichResults.filter(r =>
+      !r.applied && !r.skipped && r.analysis?.best_match &&
+      r.analysis.best_score >= 80 &&
+      !r.analysis.diff.some(d => d.is_derivative_match)
+    ),
+    [enrichResults],
+  );
+
+  const handleAcceptHighConfidence = useCallback(async () => {
+    if (highConfidenceItems.length === 0) return;
+    setEnrichPhase("applying");
+    const appliedPaths: string[] = [];
+    for (const item of highConfidenceItems) {
+      if (!item.analysis?.track_file_path) continue;
+      const payload: Record<string, string | number> = {};
+      item.analysis.diff.forEach(d => {
+        if (item.fieldFlags[d.field] && d.suggested !== null) payload[d.field] = d.suggested;
+      });
+      if (!Object.keys(payload).length) continue;
+
+      const idx = enrichResults.indexOf(item);
+      const { error } = await applyEnrichment(item.analysis.track_file_path, payload, item.analysis.track_source);
+      setEnrichResults(prev => {
+        const next = [...prev];
+        if (idx >= 0) next[idx] = { ...next[idx], applied: !error, error: error ?? null };
+        return next;
+      });
+      if (!error) appliedPaths.push(item.track.filePath);
+
+      if (highConfidenceItems.indexOf(item) < highConfidenceItems.length - 1) await delay(200);
+    }
+    if (appliedPaths.length > 0) onTracksEnriched?.(appliedPaths);
+    setEnrichPhase("reviewing"); // Return to reviewing so user can handle remaining low-confidence items
+  }, [highConfidenceItems, enrichResults, onTracksEnriched]);
+
   // ── Public trigger (exposed via the button) ─────────────────
 
   if (enrichPhase === "idle") {
@@ -296,6 +333,11 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
         <span className="hp-enrich-review-title">
           {enrichPhase === "done" ? "Enrichment Complete" : enrichPhase === "applying" ? "Applying changes…" : "Review Suggestions"}
         </span>
+        {enrichPhase === "reviewing" && highConfidenceItems.length > 0 && (
+          <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleAcceptHighConfidence}>
+            Accept {highConfidenceItems.length} High-Confidence
+          </button>
+        )}
         {enrichPhase === "reviewing" && enrichResults.some(r => r.analysis?.best_match && !r.applied && !r.skipped) && (
           <button className="hp-drill-btn hp-drill-btn-enrich" onClick={handleApplyAll}>
             Apply All Remaining

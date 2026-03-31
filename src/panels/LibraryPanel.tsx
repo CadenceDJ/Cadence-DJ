@@ -2335,13 +2335,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
       {/* ══ Camelot Wheel popover — harmonic key filter ══ */}
       {showHarmonyWheel && (
-        <div className="lp-harmony-popover">
+        <div className="lp-harmony-backdrop" onClick={() => setShowHarmonyWheel(false)}>
+        <div className="lp-harmony-popover" onClick={e => e.stopPropagation()}>
           <CamelotWheel
             activeFilter={harmonyFilter}
             deckKey={deck?.track?.key || null}
             onFilter={(key) => {
               setHarmonyFilter(key);
-              if (key) setShowHarmonyWheel(false); // auto-close after selection
+              if (key) setShowHarmonyWheel(false);
             }}
           />
           {harmonyFilter && (
@@ -2350,6 +2351,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               <button className="lp-harmony-clear" onClick={() => { setHarmonyFilter(null); setShowHarmonyWheel(false); }}>Clear</button>
             </div>
           )}
+        </div>
         </div>
       )}
 

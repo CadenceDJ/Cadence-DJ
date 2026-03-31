@@ -162,22 +162,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.fillStyle = "#ffffff";
     ctx.fill();
 
-    // Layer B: Dense vertical strokes — ONE batched path for all points.
-    // At zoom-out they merge with the fill. At zoom-in (>4x) they become
-    // individually visible as sharp oscilloscope-like spikes.
-    ctx.beginPath();
-    for (let i = 0; i < numPts; i++) {
-      const x = i * pxPerPt + 0.5;
-      const h = amps[i] * halfH;
-      if (h < 1) continue;
-      ctx.moveTo(x, midY);
-      ctx.lineTo(x, midY - h);
-    }
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1;
-    ctx.stroke(); // ONE stroke call for all 10K lines
-
-    // Bottom mirror: smooth fill + batched vertical strokes
+    // Bottom mirror: single continuous path, 40% opacity
     ctx.beginPath();
     ctx.moveTo(0, midY + 1);
     for (let i = 0; i < numPts; i++) {
@@ -187,19 +172,6 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.closePath();
     ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
     ctx.fill();
-
-    // Mirror vertical strokes — ONE batched path
-    ctx.beginPath();
-    for (let i = 0; i < numPts; i++) {
-      const x = i * pxPerPt + 0.5;
-      const h = amps[i] * halfH * 0.85;
-      if (h < 1) continue;
-      ctx.moveTo(x, midY + 1);
-      ctx.lineTo(x, midY + 1 + h);
-    }
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
-    ctx.lineWidth = 1;
-    ctx.stroke(); // ONE stroke call
 
     // ═══════════════════════════════════════════════════════════════
     //  PHASE 2: APPLY THE COLOR MAP (source-atop compositing)

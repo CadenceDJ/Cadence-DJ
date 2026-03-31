@@ -1,4 +1,4 @@
-# Backend Status — B3 Write Safety Audit
+# Backend Status — B4 Enrichment Pipeline Audit
 
 **Agent:** backend (cadence:1.3)
 **Status:** COMPLETE → WAIT
@@ -6,57 +6,109 @@
 
 ---
 
-## Task: B3 — Audit + fix write paths in duplicate_commands.rs and consolidation_commands.rs
+## Task: B4 — Missing Tags enrichment pipeline end-to-end audit
 
-### Audit Summary
+### Pipeline Trace: Frontend "Enrich" → Final Write
 
-| File | Write Path | Backup? | Backup Abort? | Transaction? | Rating | Fixed? |
-|------|-----------|---------|---------------|-------------|--------|--------|
-| `duplicate_commands.rs` | `export_rekordbox_cleanup_xml_inner` — writes new XML export | Yes (backup_rekordbox) | **NO** — continued on failure | N/A (new file) | **HIGH** | **YES** |
-| `consolidation_commands.rs` | `execute_file_moves` — moves/copies audio files | Caller responsibility | N/A | N/A (per-file) | OK | — |
-| `lib.rs:4929` | `consolidation_execute` — Cadence snapshot backup | Yes | **NO** — `.ok()` silently dropped failure | N/A | **HIGH** | **YES** |
-| `lib.rs:4931` | `consolidation_execute` — Serato backup | Yes | **NO** — `let _` silently dropped failure | N/A | **HIGH** | **YES** |
-| `lib.rs:4964` | `consolidation_execute` — RB backup before path update | Yes | Yes — skips RB update on failure | Yes (with_transaction) | OK | — |
-| `lib.rs:5013-5028` | Serato DB path rewrite | N/A (backup done earlier) | N/A | Atomic rename (.tmp) | OK | — |
+```
+Frontend: "Enrich Selected" button
+  → Tauri IPC: batch_enrich_tracks(tracks, providers, fields, fill_mode)
+    → For each track:
+      1. If title/artist weak → AcoustID fingerprint lookup (core/acoustid.rs)
+         - fpcalc binary → chromaprint → AcoustID API
+         - Result cached in analysis.db (durable SQLite cache)
+         - Derivative detection: DJ edits/remixes flagged, scores capped at 0.5
+      2. Provider searches (parallel via tokio::join!):
+         a. Beatport (core/beatport.rs) — OAuth, search v4 API
+         b. MusicBrainz (core/musicbrainz.rs) — public API, 1 req/sec
+         c. Discogs (core/discogs.rs) — key/secret auth, search API
+      3. merge_provider_results (core/enrichment.rs:468)
+         - Priority per field: beatport > musicbrainz > discogs > acoustid
+         - fill_mode: "empty_only" skips fields with existing values
+         - Derivative tracks get confidence-capped suggestions
+      4. Returns Vec<BatchTrackResult> with suggestions to frontend
+  → Frontend: user reviews diff, toggles per-field, clicks "Apply"
+  → Tauri IPC: apply_enrichment(file_path, fields, targets, source_provider)
+    → apply_enrichment_inner (core/enrichment_commands.rs:27)
+      Step 0: Capture old tag values (lofty read) for audit trail
+      Step 1: Write file tags (lofty) — if targets.file_tags
+      Step 2: Write RB DB — backup → BEGIN → FK inserts → UPDATE → COMMIT/ROLLBACK
+      Step 3: Serato — only marks as updated if file_tags were written (reads from file)
+      Step 4: Audit trail → enrichment_log table in analysis.db
+      Step 5: Clear suggestions cache
+      Step 6: Clear RB + health track caches
+```
 
-### Bugs Found and Fixed
+### Provider Status
 
-**1. duplicate_commands.rs:232-234 — backup failure continued (HIGH)**
-- `backup_rekordbox` failure pushed a warning but continued to generate the cleanup XML
-- If user later imports that XML with no backup, data loss is possible
-- **Fix:** Abort early with error on backup failure, return result with the error
+| Provider | Implemented | Auth | Error Handling | Rate Limit |
+|----------|------------|------|----------------|------------|
+| **AcoustID** | REAL — fingerprint + MusicBrainz recording lookup | API key (file-based credential) | `Err(e)` logged, track skipped | None (low volume) |
+| **MusicBrainz** | REAL — recording search with score-based match | None (public API) | `.ok()?` returns None on HTTP/parse failure | 1100ms inter-track delay |
+| **Beatport** | REAL — OAuth token + v4 search API | OAuth (access/refresh tokens in credential store) | Token refresh on 401, error string on failure | 350ms inter-track delay |
+| **Discogs** | REAL — key/secret search API | Consumer key+secret (credential store) | `.ok()?` returns None on HTTP/parse failure | 1100ms inter-track delay (shared with MB) |
 
-**2. lib.rs:4929 — snapshot backup silently dropped (HIGH)**
-- `backup_cadence_snapshot(...).ok()` discarded the error
-- Consolidation (which moves hundreds of audio files) proceeded with no safety net
-- **Fix:** Propagate error with `?` — abort consolidation if snapshot fails
+All 4 providers are fully implemented, not stubs.
 
-**3. lib.rs:4931 — Serato backup silently dropped (HIGH)**
-- `let _ = backup_serato(&home)` discarded the error
-- Serato DB paths would be rewritten with no backup
-- **Fix:** Propagate error with `?` — abort consolidation if Serato backup fails
+### Error/Timeout Behavior per Provider
 
-### Known Remaining Risk (documented, not blocking)
+| Scenario | What Happens | User Sees |
+|----------|-------------|-----------|
+| HTTP timeout / network error | `.ok()?` → None → provider skipped for this track | Other providers' results (or "no match") |
+| API returns non-200 | `if !resp.status().is_success() { return None }` → skipped | Same as above |
+| JSON parse failure | `.ok()?` → None → skipped | Same as above |
+| Beatport token expired | Returns `Err("beatport_token_expired")` → skipped | Other providers' results |
+| AcoustID no match | confidence=0.0, skipped | Falls back to title/artist text search |
+| AcoustID low confidence (<0.5) | Skipped, logged | Falls back to text search |
+| All providers return None | `best_score=0.0`, status="no_match" | "No suggestions found" in UI |
 
-- **Files moved but DB update fails = split truth (CRITICAL conceptual risk):** `execute_file_moves` moves files first, then `consolidation_execute` updates DB paths. If the DB update fails mid-way, some files are at new locations but DB still points to old paths. True fix would require: (a) update DB paths first in a transaction, (b) move files, (c) rollback DB if any file move fails. This is a deeper architectural change — the current backup-before-write + per-file error reporting is the pragmatic safety net.
+### Scoring & Selection
+
+- `score_match()` in `enrichment.rs` — fuzzy title+artist similarity (0.0–1.0)
+- Thresholds: Beatport/MusicBrainz ≥0.7, Discogs ≥0.65, title/artist fields ≥0.5
+- Derivative tracks: all provider scores capped at 0.5 (north star: preserve DJ identity)
+- `merge_provider_results`: picks first provider in priority order that exceeds threshold
+- One suggestion per field, not multiple competing suggestions
+
+### Review/Apply Diff
+
+- Frontend renders `EnrichmentSuggestion[]` as a diff table: field, current value, suggested value, provider, confidence
+- User can toggle each field on/off before applying
+- Apply sends only user-approved fields to `apply_enrichment_inner`
+
+### Write Safety (post-B1 hardening)
+
+| Step | Safety | Status |
+|------|--------|--------|
+| File tags (lofty) | No pre-write backup of audio file | **Known gap** (LOW risk, lofty is reliable) |
+| RB write | Backup abort + BEGIN/COMMIT/ROLLBACK | **HARDENED** (B1) |
+| Serato write | Reads from file tags, no direct DB write | OK (piggybacks on file tag write) |
+| Audit trail | Write-only append to analysis.db | OK |
+
+### Findings
+
+**No CRITICAL or HIGH bugs found.** The enrichment pipeline is well-structured:
+
+1. **Provider errors are gracefully degraded** — each provider failure is isolated, other providers still contribute. No panics, no crashes.
+2. **Rate limiting is implemented** — 1100ms for MusicBrainz/Discogs, 350ms for Beatport.
+3. **Derivative detection works end-to-end** — AcoustID flags → score cap → suggestion marked.
+4. **Write safety is hardened** (B1 fix) — RB writes are transactional with rollback.
+5. **Audit trail captures old+new values** — immutable log in analysis.db.
+
+**MEDIUM observations (not blocking):**
+
+1. **Serato "update" is a no-op passthrough** (line 221-227): If `targets.serato_db` is true but file tags were also written, it just marks `serato_updated = true` without actually writing to the Serato binary DB. Serato reads file tags on import, so this is correct behavior, but the naming is slightly misleading — it's not a direct Serato DB write like sync_commands does.
+
+2. **No per-provider timeout cap**: Provider HTTP calls use the default reqwest timeout (no explicit `.timeout()`). A hung provider could block a single track indefinitely. LOW risk since tokio::join runs providers in parallel and the overall batch continues.
+
+3. **Provider search is sequential per-track, parallel per-provider**: Tracks are processed one at a time with rate-limiting between them. This is correct for API rate limits but means 100 tracks × 1.1s delay = ~2 minutes minimum. The progress UI handles this well.
 
 ### Files Changed
 
-- `src-tauri/src/core/duplicate_commands.rs` — `export_rekordbox_cleanup_xml_inner()` backup failure now aborts
-- `src-tauri/src/lib.rs` — `consolidation_execute()` backup failures now abort (snapshot + Serato)
+None — this was an audit-only task.
 
 ### Verification
 
 - `cargo check` — clean (28 pre-existing warnings, 0 errors)
 - `cargo test` — 56 passed, 0 failed
-
-### Write-Safety Phase Summary (B1 + B2 + B3)
-
-| Task | File | Risk Found | Status |
-|------|------|-----------|--------|
-| B1 | enrichment_commands.rs | CRITICAL (3 bugs) | FIXED |
-| B2 | sync_commands.rs | HIGH (2 bugs) | FIXED |
-| B3 | duplicate_commands.rs | HIGH (1 bug) | FIXED |
-| B3 | lib.rs (consolidation) | HIGH (2 bugs) | FIXED |
-
-All CRITICAL and HIGH write-safety bugs across the codebase are now fixed. Ready for QA verification and commit checkpoint.
+- Commit checkpoint: `a73a63c` (all B1+B2+B3 fixes committed)

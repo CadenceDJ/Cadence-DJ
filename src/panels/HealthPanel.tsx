@@ -1416,7 +1416,11 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => {
             setLoading(true);
             setError(null);
-            invoke<HealthTrack[]>(cfg.command)
+            const retryPromise = activeView === "health-missing-files"
+              ? invoke<{ tracks: HealthTrack[]; folder_groups: { old_prefix: string; track_count: number }[] }>("get_missing_files_with_groups")
+                  .then(r => { setFolderGroups(r.folder_groups); return r.tracks; })
+              : invoke<HealthTrack[]>(cfg.command);
+            retryPromise
               .then(r => { drilldownCache[activeView] = r; setTracks(r); setLoading(false); })
               .catch(e => { setError(String(e)); setLoading(false); });
           }}>

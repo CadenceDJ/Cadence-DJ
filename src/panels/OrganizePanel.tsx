@@ -76,6 +76,7 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [containerHeight, setContainerHeight] = useState(400);
+  const prevRowCountRef = useRef(rows.length);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -84,6 +85,17 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+
+  // Reset scroll to top when filtered row count changes (filter was applied)
+  useEffect(() => {
+    if (rows.length !== prevRowCountRef.current) {
+      prevRowCountRef.current = rows.length;
+      if (containerRef.current) {
+        containerRef.current.scrollTop = 0;
+        setScrollTop(0);
+      }
+    }
+  }, [rows.length]);
 
   const onScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -129,7 +141,11 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
                   <div className="org-td" style={{flex:2}}>
                     {m.has_conflict ? (
                       <div className="org-conflict-resolve">
-                        <span className="org-conflict-badge"><ConflictIcon /> File exists</span>
+                        <div className="org-conflict-dest">
+                          <span className="org-dest-folder">{m.artist_folder}/</span>
+                          <span className="org-dest-file">{m.filename}</span>
+                        </div>
+                        <span className="org-conflict-badge"><ConflictIcon /> File exists at this location</span>
                         <div className="org-conflict-btns">
                           {(["rename","overwrite","skip"] as ConflictResolution[]).map(r => (
                             <button
@@ -274,6 +290,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       setStage("pick");
     }
   }
+
+  // ── Organize confirmation ────────────────────────────────────────────────
+  const [showOrgConfirm, setShowOrgConfirm] = useState(false);
 
   // ── Organize ─────────────────────────────────────────────────────────────
 
@@ -582,7 +601,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             <UpgradeGate feature="fileConsolidation" plan="max">
               <button
                 className="org-primary-btn"
-                onClick={handleOrganize}
+                onClick={() => setShowOrgConfirm(true)}
                 disabled={!allConflictsResolved}
                 title={!allConflictsResolved ? `Resolve ${unresolvedCount} conflict${unresolvedCount !== 1 ? "s" : ""} above first` : ""}
               >
@@ -641,6 +660,38 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             onClick={() => { setStage("pick"); setSummary(null); setRows([]); setResult(null); setResolutions({}); setApplyAll(null); }}>
             Done
           </button>
+        </div>
+      )}
+
+      {/* Organize confirmation modal */}
+      {showOrgConfirm && summary && (
+        <div className="org-confirm-backdrop" onClick={() => setShowOrgConfirm(false)}>
+          <div className="org-confirm-modal" onClick={e => e.stopPropagation()}>
+            <div className="org-confirm-title">Confirm File Move</div>
+            <div className="org-confirm-body">
+              <div className="org-confirm-line">
+                <strong>{summary.total.toLocaleString()}</strong> file{summary.total !== 1 ? "s" : ""} will be moved to:
+              </div>
+              <code className="org-confirm-dest">{destination.replace(/^\/Users\/[^/]+/, "~")}/</code>
+              <div className="org-confirm-detail">
+                Files are moved, not copied — originals will no longer be in their current location.
+              </div>
+              {summary.flagged_count > 0 && (
+                <div className="org-confirm-warn">
+                  {summary.flagged_count} track{summary.flagged_count !== 1 ? "s" : ""} with no artist will go to "Unknown Artist" folder.
+                </div>
+              )}
+              <div className="org-confirm-hint">
+                A full backup is created before any files move. Your {sourceLabel} database will be updated automatically.
+              </div>
+            </div>
+            <div className="org-confirm-footer">
+              <button className="org-ghost-btn" onClick={() => setShowOrgConfirm(false)}>Cancel</button>
+              <button className="org-primary-btn" onClick={() => { setShowOrgConfirm(false); handleOrganize(); }}>
+                Move {summary.total.toLocaleString()} Files
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

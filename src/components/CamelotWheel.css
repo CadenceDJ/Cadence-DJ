@@ -1,0 +1,19 @@
+/* ── Camelot Wheel ── */
+.cw-wrap {
+  display: flex; justify-content: center; align-items: center;
+  padding: 4px;
+}
+.cw-svg { cursor: default; }
+.cw-segment { cursor: pointer; }
+.cw-path { transition: opacity 0.15s ease; }
+.cw-segment:hover .cw-path { opacity: 0.85 !important; }
+.cw-label { pointer-events: none; user-select: none; }
+.cw-center { cursor: pointer; transition: fill 0.15s; }
+.cw-center:hover { fill: rgba(30,30,50,0.9); }
+.cw-center-text { pointer-events: none; user-select: none; }
+
+/* Light theme */
+[data-theme="light"] .cw-center { fill: rgba(240,240,245,0.9); }
+[data-theme="light"] .cw-center:hover { fill: rgba(230,230,240,0.95); }
+[data-theme="light"] .cw-label { fill: rgba(0,0,0,0.55); }
+[data-theme="light"] .cw-center-text { fill: rgba(0,0,0,0.7); }

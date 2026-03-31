@@ -9,6 +9,11 @@
   padding: 24px; text-align: center;
   color: var(--text-3); font-size: 13px;
 }
+.lp-empty-retry {
+  background: none; border: none; color: var(--accent); cursor: pointer;
+  font-size: 13px; text-decoration: underline; padding: 0; margin-left: 4px;
+}
+.lp-empty-retry:hover { opacity: 0.8; }
 
 /* ── Root layout ───────────────────────────────────────── */
 .lp-root {
@@ -100,6 +105,27 @@
   background: rgba(0,0,0,0.04);
 }
 
+/* ── Harmony Wheel Popover ── */
+.lp-harmony-popover {
+  position: absolute; top: 0; right: 0; z-index: 50;
+  background: rgba(10,10,20,0.95); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 12px; backdrop-filter: blur(20px);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  padding: 8px;
+  max-height: calc(100vh - 120px); overflow-y: auto;
+}
+.lp-harmony-status {
+  text-align: center; font-size: 11px; color: rgba(255,255,255,0.5);
+  padding: 4px 8px 8px;
+}
+.lp-harmony-status strong { color: #fff; }
+.lp-harmony-clear {
+  margin-left: 8px; font-size: 10px; color: rgba(255,255,255,0.4);
+  background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 4px; padding: 2px 8px; cursor: pointer;
+}
+.lp-harmony-clear:hover { color: #fff; background: rgba(255,255,255,0.1); }
+
 /* ── Deck resize handle — between deck and column headers ── */
 .lp-deck-resize {
   height: 4px; flex-shrink: 0; cursor: row-resize;
@@ -169,6 +195,12 @@
 }
 .lp-deck-key { font-weight: 700; font-size: 12px; }
 .lp-deck-musical-key { color: var(--text-4); font-size: 10px; }
+.lp-deck-genre {
+  font-size: 10px; color: var(--text-4); font-weight: 500;
+  padding: 1px 6px; border-radius: 4px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
+}
+.lp-deck-energy { font-size: 10px; color: #22c55e; font-weight: 600; }
 .lp-deck-time {
   font-variant-numeric: tabular-nums; color: var(--text-3);
   font-weight: 500; font-size: 11px; letter-spacing: 0.02em;
@@ -189,8 +221,31 @@
   outline: 2px solid rgba(255,255,255,0.5);
   outline-offset: 2px;
 }
+.lp-deck-btn-active {
+  color: var(--accent-orange, #E8A93E);
+  border-color: rgba(232,169,62,0.3);
+  background: rgba(232,169,62,0.08);
+}
+.lp-deck-btn-active:hover { color: var(--accent-orange, #E8A93E); background: rgba(232,169,62,0.15); }
+.lp-deck-btn-playing {
+  color: var(--accent-green, #22c55e);
+  border-color: rgba(34,197,94,0.25);
+  background: rgba(34,197,94,0.06);
+}
+.lp-deck-btn-playing:hover { color: var(--accent-green, #22c55e); background: rgba(34,197,94,0.12); }
 .lp-deck-btn-eject { color: var(--text-4); }
 .lp-deck-btn-eject:hover { color: var(--accent-red); }
+
+/* ── Waveform overview strip ──────────────────────────── */
+.lp-deck-overview {
+  position: relative; width: 100%; height: 20px; cursor: pointer;
+  background: rgba(0,0,0,0.5);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+[data-theme="light"] .lp-deck-overview {
+  background: rgba(0,0,0,0.08);
+  border-bottom-color: rgba(0,0,0,0.08);
+}
 
 /* ── Waveform area ─────────────────────────────────────── */
 .lp-deck-wave {
@@ -330,8 +385,8 @@
 /* ── Column headers ────────────────────────────────────── */
 .lp-header {
   flex-shrink: 0; height: 28px; align-items: center;
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.06em; color: var(--text-3);
+  font-size: 9.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--text-4);
   user-select: none; position: relative;
 }
 .lp-header-cell {
@@ -379,39 +434,55 @@
 .lp-list {
   flex: 1; overflow-y: auto; overflow-x: hidden;
 }
-.lp-list::-webkit-scrollbar { width: 4px; }
+.lp-list::-webkit-scrollbar { width: 6px; }
+.lp-list::-webkit-scrollbar-track { background: transparent; }
 .lp-list::-webkit-scrollbar-thumb {
-  background: var(--border); border-radius: 2px;
+  background: rgba(255,255,255,0.08); border-radius: 3px;
+  border: 1px solid transparent; background-clip: padding-box;
 }
+.lp-list::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
 .lp-row {
-  align-items: center; font-size: 12px; cursor: pointer;
-  border-bottom: 1px solid rgba(255,255,255,0.025);
-  transition: background 0.1s; position: relative;
+  align-items: center; font-size: 12px; cursor: default;
+  border-bottom: 1px solid rgba(255,255,255,0.02);
+  transition: background 0.08s; position: relative;
 }
-.lp-row:hover { background: var(--glass-bg); }
-.lp-row:nth-child(even) { background: rgba(255,255,255,0.008); }
-.lp-row:nth-child(even):hover { background: rgba(255,255,255,0.025); }
+.lp-row:hover { background: rgba(255,255,255,0.02); }
+.lp-row:nth-child(even) { background: rgba(255,255,255,0.012); }
+.lp-row:nth-child(even):hover { background: rgba(255,255,255,0.03); }
 .lp-row:focus-visible {
   outline: 2px solid rgba(200,200,255,0.5); outline-offset: -2px;
 }
 .lp-row-selected {
-  background: rgba(216,92,116,0.06) !important;
-  border-bottom-color: rgba(216,92,116,0.08);
-  box-shadow: inset 3px 0 0 var(--accent-pink);
+  background: rgba(102,86,178,0.1) !important;
+  border-bottom-color: rgba(102,86,178,0.12);
+  box-shadow: inset 2px 0 0 rgba(102,86,178,0.7);
 }
+.lp-row-selected .lp-title { color: #fff; }
 /* Keyboard focus anchor — subtle ring shows where arrow keys will act */
 .lp-row-focused {
-  outline: 1px solid rgba(216,92,116,0.25);
+  outline: 1px solid rgba(102,86,178,0.3);
   outline-offset: -1px;
   z-index: 1;
 }
 .lp-row-focused.lp-row-selected {
-  outline-color: rgba(216,92,116,0.4);
+  outline-color: rgba(102,86,178,0.5);
 }
+/* Harmonically compatible with deck track */
+.lp-row-harmonic .lp-key {
+  text-shadow: 0 0 6px currentColor;
+  font-weight: 800;
+}
+.lp-row-harmonic::after {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+  background: currentColor; opacity: 0.15;
+}
+/* Currently playing track — stronger visual presence */
 .lp-row-deck {
-  background: rgba(0,212,255,0.04) !important;
-  border-bottom-color: rgba(0,212,255,0.08);
+  background: rgba(232,169,62,0.06) !important;
+  border-bottom-color: rgba(232,169,62,0.1);
+  box-shadow: inset 2px 0 0 rgba(232,169,62,0.7);
 }
+.lp-row-deck .lp-title { color: #E8A93E; }
 
 /* ── Cell styles ───────────────────────────────────────── */
 .lp-cell {
@@ -508,6 +579,10 @@
 
 /* Star rating */
 .lp-stars { font-size: 10px; letter-spacing: -1px; line-height: 1; }
+.lp-stars-interactive .lp-star-on,
+.lp-stars-interactive .lp-star-off { cursor: pointer; transition: transform 0.1s; }
+.lp-stars-interactive .lp-star-on:hover,
+.lp-stars-interactive .lp-star-off:hover { transform: scale(1.3); }
 .lp-star-on { color: var(--accent-orange); }
 .lp-star-off { color: var(--border-glass); }
 
@@ -577,6 +652,44 @@
 }
 
 /* ── Color dot ─────────────────────────────────────────── */
+/* ── Track notes ─────────────────────────────────────── */
+.lp-note {
+  font-size: 11px; color: var(--text-3); font-style: italic;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.lp-info-notes {
+  width: 100%; min-height: 48px; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,0.06); background: rgba(255,255,255,0.02);
+  color: var(--text-2); font-family: var(--font); font-size: 12px;
+  outline: none; resize: vertical; line-height: 1.5;
+  transition: border-color 0.15s;
+}
+.lp-info-notes:focus { border-color: rgba(102,86,178,0.3); }
+.lp-info-notes::placeholder { color: var(--text-4); font-style: italic; }
+[data-theme="light"] .lp-info-notes { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
+
+/* ── Match score (compatibility with deck track) ─────── */
+.lp-match {
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+  padding: 1px 5px; border-radius: 4px;
+}
+.lp-match-high { color: #22c55e; background: rgba(34,197,94,0.1); }
+.lp-match-mid  { color: #E8A93E; background: rgba(232,169,62,0.1); }
+.lp-match-low  { color: var(--text-4); }
+
+/* ── Inline cell editing ──────────────────────────────── */
+.lp-inline-edit {
+  width: 100%; height: 100%; padding: 0 6px;
+  background: rgba(102,86,178,0.12); border: 1px solid rgba(102,86,178,0.4);
+  border-radius: 3px; color: var(--text-1); font-family: var(--font);
+  font-size: 12px; outline: none;
+  -webkit-user-select: text; user-select: text;
+}
+.lp-inline-edit:focus { border-color: rgba(102,86,178,0.6); box-shadow: 0 0 0 2px rgba(102,86,178,0.15); }
+[data-theme="light"] .lp-inline-edit {
+  background: rgba(102,86,178,0.06); border-color: rgba(102,86,178,0.3);
+}
+
 .lp-color-dot {
   width: 10px; height: 10px; border-radius: 50%;
   margin: 0 auto; box-shadow: 0 0 4px rgba(0,0,0,0.3);
@@ -913,6 +1026,34 @@
   font-size: 12px; color: var(--text-2); line-height: 1.5;
   word-break: break-word;
 }
+/* ── Cue point list in Track Info ── */
+.lp-info-cues { display: flex; flex-direction: column; gap: 3px; }
+.lp-info-cue-row {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 11px; color: var(--text-2); padding: 2px 0;
+}
+.lp-info-cue-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+.lp-info-cue-label { flex: 1; font-weight: 500; }
+.lp-info-cue-time { font-variant-numeric: tabular-nums; color: var(--text-3); }
+.lp-info-cue-loop {
+  font-size: 9px; font-weight: 600; color: var(--accent);
+  background: rgba(232,169,62,0.1); padding: 1px 5px; border-radius: 4px;
+}
+.lp-info-generate-btn {
+  font-size: 10px; font-weight: 600; color: var(--text-3);
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 5px; padding: 3px 8px; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.lp-info-generate-btn:hover:not(:disabled) {
+  background: rgba(255,255,255,0.08); color: var(--text-1);
+}
+.lp-info-generate-btn:disabled { opacity: 0.5; cursor: default; }
+.lp-info-cue-empty {
+  font-size: 11px; color: var(--text-4); padding: 6px 0; font-style: italic;
+}
 .lp-info-section-file {
   border-top: 1px solid rgba(255,255,255,0.03);
 }
@@ -1176,12 +1317,19 @@
 [data-theme="light"] .lp-row:nth-child(even) { background: rgba(0,0,0,0.015); }
 [data-theme="light"] .lp-row:nth-child(even):hover { background: rgba(0,0,0,0.03); }
 [data-theme="light"] .lp-row-selected {
-  background: rgba(216,92,116,0.06) !important;
-  border-bottom-color: rgba(216,92,116,0.08);
+  background: rgba(102,86,178,0.08) !important;
+  border-bottom-color: rgba(102,86,178,0.1);
+  box-shadow: inset 2px 0 0 rgba(102,86,178,0.6);
 }
+[data-theme="light"] .lp-row-selected .lp-title { color: #1a1a2e; }
 [data-theme="light"] .lp-row-focused {
-  outline-color: rgba(216,92,116,0.3);
+  outline-color: rgba(102,86,178,0.25);
 }
+[data-theme="light"] .lp-row-deck {
+  background: rgba(232,169,62,0.06) !important;
+  box-shadow: inset 2px 0 0 rgba(200,140,30,0.6);
+}
+[data-theme="light"] .lp-row-deck .lp-title { color: #b87a20; }
 
 /* Cells */
 [data-theme="light"] .lp-cell + .lp-cell { border-left-color: rgba(0,0,0,0.04); }
@@ -1307,3 +1455,33 @@
   background: rgba(0,0,0,0.06);
   border-color: rgba(0,0,0,0.15);
 }
+
+/* Harmony popover — light */
+[data-theme="light"] .lp-harmony-popover {
+  background: rgba(255,255,255,0.95); border-color: rgba(0,0,0,0.1);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.12);
+}
+[data-theme="light"] .lp-harmony-status { color: rgba(0,0,0,0.5); }
+[data-theme="light"] .lp-harmony-status strong { color: #000; }
+[data-theme="light"] .lp-harmony-clear {
+  color: rgba(0,0,0,0.5); background: rgba(0,0,0,0.04); border-color: rgba(0,0,0,0.1);
+}
+[data-theme="light"] .lp-harmony-clear:hover { color: #000; background: rgba(0,0,0,0.08); }
+
+/* Generate cues button — light */
+[data-theme="light"] .lp-info-generate-btn {
+  color: rgba(0,0,0,0.5); background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.1);
+}
+[data-theme="light"] .lp-info-generate-btn:hover:not(:disabled) {
+  color: rgba(0,0,0,0.8); background: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .lp-info-cue-empty { color: rgba(0,0,0,0.35); }
+
+/* Confirm input — light */
+[data-theme="light"] .hp-modal-confirm-input input {
+  background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.12); color: #000;
+}
+[data-theme="light"] .hp-modal-confirm-input label { color: rgba(0,0,0,0.6); }
+[data-theme="light"] .hp-modal-preview { background: rgba(0,0,0,0.03); }
+[data-theme="light"] .hp-modal-preview-path { color: rgba(0,0,0,0.5); }
+[data-theme="light"] .hp-modal-preview-more { color: rgba(0,0,0,0.3); }

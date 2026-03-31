@@ -1,4 +1,10 @@
 pub mod analyzer;
+pub mod bpm;
+pub mod key_detect;
+pub mod energy;
+pub mod cue_gen;
+pub mod set_builder;
+pub mod usb_export;
 pub mod acoustid;
 pub mod anlz;
 pub mod backup;

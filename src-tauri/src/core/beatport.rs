@@ -28,7 +28,9 @@ async fn get_client_id(client: &reqwest::Client) -> Result<String, String> {
             .send().await
         {
             if let Ok(js) = resp.text().await {
-                let cid_re = regex::Regex::new(r#"API_CLIENT_ID:\s*['"]([^'"]+)['"]"#).unwrap();
+                use std::sync::OnceLock;
+                static CID_RE: OnceLock<regex::Regex> = OnceLock::new();
+                let cid_re = CID_RE.get_or_init(|| regex::Regex::new(r#"API_CLIENT_ID:\s*['"]([^'"]+)['"]"#).expect("valid regex literal"));
                 if let Some(m) = cid_re.captures(&js) {
                     return Ok(m[1].to_string());
                 }

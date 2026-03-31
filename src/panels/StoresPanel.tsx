@@ -5,6 +5,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { API_BASE } from "../config";
 import { getAccessToken } from "../auth/authClient";
 import { clearLibraryCache } from "../lib/enrichment";
+import { useToast } from "../components/Toast";
 import type { CSSCustomProperties } from "../types/css";
 import appleMusicLogo from "../assets/logos/apple-music.svg";
 import spotifyLogo from "../assets/logos/spotify.svg";
@@ -658,6 +659,7 @@ function BeatportSection({ connected, query, loading, results, searchError, onRe
   searchError: string | null;
   onRefreshStatus: () => void;
 }) {
+  const toast = useToast();
   const [bpUser, setBpUser] = useState("");
   const [bpPass, setBpPass] = useState("");
   const [bpLogging, setBpLogging] = useState(false);
@@ -683,7 +685,9 @@ function BeatportSection({ connected, query, loading, results, searchError, onRe
     try {
       await invoke("beatport_disconnect");
       onRefreshStatus();
-    } catch {}
+    } catch (e) {
+      toast.error("Disconnect failed", e instanceof Error ? e.message : String(e));
+    }
   }
 
   if (!connected) {
@@ -757,6 +761,7 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
   healthReturnView?: string | null;
   onReturnToHealth?: () => void;
 } = {}) {
+  const toast = useToast();
   // Auto-switch to analyze tab when pre-fill data arrives from Health bridge
   const [tab,        setTab]       = useState(prefillTitle ? "analyze" : "beatport");
   // Clear pending enrich state in AppShell once we've consumed it
@@ -886,7 +891,7 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
       if (!hdrs["Authorization"] && retryCount < 1) {
         loadStatusTimer.current = setTimeout(() => loadStatus(retryCount + 1), 2000);
       }
-    } catch (e) { console.error("[stores] loadStatus failed:", e); }
+    } catch (e) { if (import.meta.env.DEV) console.error("[stores] loadStatus failed:", e); toast.error("Could not load service status"); }
   }
 
   async function startPolling(provider: string) {
@@ -910,7 +915,7 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
           setPolling(p => ({ ...p, [provider]: false }));
           setAuthStatus(prev => ({ ...prev, [provider]: data }));
         }
-      } catch (e) { console.error("[stores] OAuth poll failed:", e); }
+      } catch (e) { if (import.meta.env.DEV) console.error("[stores] OAuth poll failed:", e); }
     }, 1000);
     pollTimers.current[provider] = id;
   }

@@ -28,13 +28,14 @@ interface Props {
   onRelocateTrack?: (track: HealthTrack) => void;
   onFlagTrack?: (track: HealthTrack) => void;
   onRemoveTrack?: (track: HealthTrack) => void;
+  onRevertEnrichment?: (track: HealthTrack) => void;
 }
 
 // ── Component ─────────────────────────────────────────────────
 
 export default function HealthContextMenu({
   track, x, y, activeView, canEnrich, canRemove, flaggedPaths,
-  onClose, onEditTags, onEnrichTrack, onRelocateTrack, onFlagTrack, onRemoveTrack,
+  onClose, onEditTags, onEnrichTrack, onRelocateTrack, onFlagTrack, onRemoveTrack, onRevertEnrichment,
 }: Props) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ top: y, left: x });
@@ -110,6 +111,16 @@ export default function HealthContextMenu({
           <div className="hp-ctx-divider" />
           <button className="hp-ctx-item" onClick={() => act(() => onFlagTrack(track))}>
             {flaggedPaths.has(track.filePath) ? "Unflag" : activeView === "health-orphans" ? "Keep (dismiss)" : "Flag for Replacement"}
+          </button>
+        </>
+      )}
+
+      {/* Revert enrichment — Missing Tags only */}
+      {activeView === "health-missing-tags" && onRevertEnrichment && (
+        <>
+          <div className="hp-ctx-divider" />
+          <button className="hp-ctx-item" onClick={() => act(() => onRevertEnrichment(track))}>
+            Revert Enrichment
           </button>
         </>
       )}

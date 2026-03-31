@@ -79,7 +79,7 @@ function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox
         setPath(paths[pathKey] || "");
         setDefaultPath(paths[`${pathKey}_default`] || "");
       })
-      .catch(e => console.warn("[settings] get paths:", e));
+      .catch(e => { if (import.meta.env.DEV) console.warn("[settings] get paths:", e); });
   }, [pathKey]);
 
   const handleBrowse = async () => {
@@ -95,7 +95,7 @@ function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox
       await invoke("set_library_paths", args);
       setPath(selected);
       toast.success(`${label} path updated`);
-    } catch (e) { console.error("[settings] set library path failed:", e); }
+    } catch (e) { if (import.meta.env.DEV) console.error("[settings] set library path failed:", e); toast.error("Could not update library path"); }
   };
 
   const handleReset = async () => {
@@ -123,6 +123,53 @@ function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox
         )}
         <button className="sp-secondary-btn" onClick={handleBrowse}>Browse</button>
       </div>
+    </div>
+  );
+}
+
+function SearchRootsEditor() {
+  const [roots, setRoots] = useState<string[]>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const parsed = raw ? JSON.parse(raw) : {};
+      return Array.isArray(parsed.scanSearchRoots) ? parsed.scanSearchRoots : [];
+    } catch { return []; }
+  });
+
+  const saveRoots = (newRoots: string[]) => {
+    setRoots(newRoots);
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.scanSearchRoots = newRoots;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+    } catch {}
+  };
+
+  const handleAdd = async () => {
+    try {
+      const selected = await invoke<string | null>("pick_directory");
+      if (selected && !roots.includes(selected)) {
+        saveRoots([...roots, selected]);
+      }
+    } catch (e) {
+      if (import.meta.env.DEV) console.error("[settings] pick directory failed:", e);
+    }
+  };
+
+  const handleRemove = (idx: number) => {
+    saveRoots(roots.filter((_, i) => i !== idx));
+  };
+
+  return (
+    <div className="sp-search-roots">
+      {roots.map((r, i) => (
+        <div key={r} className="sp-search-root-item">
+          <span className="sp-search-root-path" title={r}>{r.split("/").slice(-3).join("/")}</span>
+          <button className="sp-search-root-remove" onClick={() => handleRemove(i)} title="Remove">×</button>
+        </div>
+      ))}
+      <button className="sp-secondary-btn" onClick={handleAdd}>+ Add Location</button>
     </div>
   );
 }
@@ -310,6 +357,18 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <LibraryPathRow label="Serato" pathKey="serato" />
         </div>
 
+        {/* Scan Search Roots */}
+        <div className="sp-section">
+          <h3 className="sp-section-title">Missing File Search</h3>
+          <div className="sp-row">
+            <div className="sp-row-text">
+              <div className="sp-row-label">Additional Search Locations</div>
+              <div className="sp-row-desc">Cadence scans ~/Music, ~/Downloads, and mounted volumes by default. Add extra folders here.</div>
+            </div>
+          </div>
+          <SearchRootsEditor />
+        </div>
+
         {/* Updates */}
         <div className="sp-section">
           <h3 className="sp-section-title">Updates</h3>
@@ -353,7 +412,6 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <div className="sp-known-issues">
             <ul className="sp-issues-list">
               <li>Light theme is temporarily disabled while we improve visual consistency</li>
-              <li>Prep features (AI Set Builder, Suggestions, Gig Prep) are coming soon</li>
             </ul>
           </div>
         </div>

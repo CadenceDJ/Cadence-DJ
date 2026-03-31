@@ -378,10 +378,10 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border-radius: 8px;
 }
 .nav-item.active {
-  background: rgba(216,92,116,0.10);
-  color: rgba(255,255,255,0.92);
-  border: 1px solid rgba(216,92,116,0.12);
-  border-left: 2px solid rgba(216,92,116,0.7);
+  background: rgba(102,86,178,0.10);
+  color: rgba(255,255,255,0.95);
+  border: 1px solid rgba(102,86,178,0.12);
+  border-left: 2px solid rgba(102,86,178,0.7);
 }
 .nav-icon {
   width: 18px; text-align: center; font-size: 15px; opacity: 0.82;
@@ -451,9 +451,9 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 .search-bar::placeholder { color: rgba(255,255,255,0.25); }
 .search-bar:focus {
-  border-color: rgba(216,92,116,0.25);
+  border-color: rgba(102,86,178,0.3);
   background: rgba(255,255,255,0.06);
-  box-shadow: 0 0 0 3px rgba(216,92,116,0.08);
+  box-shadow: 0 0 0 3px rgba(102,86,178,0.1);
 }
 .search-icon {
   position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
@@ -632,9 +632,78 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .nav-item-new-playlist:hover { color: rgba(232,169,62,0.85); background: rgba(232,169,62,0.06); }
 .nav-item-new-playlist .nav-icon { margin-right: 6px; font-size: 12px; }
 
+/* ── Keyboard shortcut overlay ────────────────────────── */
+.shortcut-overlay {
+  position: fixed; inset: 0; z-index: 500;
+  background: rgba(0,0,0,0.7); backdrop-filter: blur(12px);
+  display: flex; align-items: center; justify-content: center;
+  animation: shortcut-fade-in 0.15s ease;
+  pointer-events: none;
+}
+@keyframes shortcut-fade-in { from { opacity: 0; } to { opacity: 1; } }
+.shortcut-grid {
+  display: flex; gap: 40px; max-width: 600px;
+}
+.shortcut-section { flex: 1; }
+.shortcut-section-title {
+  font-size: 10px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.1em; color: rgba(255,255,255,0.4);
+  margin-bottom: 10px; padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.shortcut-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 4px 0; font-size: 12px; color: rgba(255,255,255,0.7);
+}
+.shortcut-row kbd {
+  min-width: 52px; padding: 2px 8px; border-radius: 5px;
+  background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.1);
+  font-family: var(--font); font-size: 11px; font-weight: 600;
+  color: rgba(255,255,255,0.6); text-align: center;
+}
+[data-theme="light"] .shortcut-overlay { background: rgba(255,255,255,0.85); }
+[data-theme="light"] .shortcut-section-title { color: rgba(0,0,20,0.4); border-bottom-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .shortcut-row { color: rgba(0,0,20,0.7); }
+[data-theme="light"] .shortcut-row kbd { background: rgba(0,0,0,0.06); border-color: rgba(0,0,0,0.1); color: rgba(0,0,20,0.6); }
+
 .nav-pl-divider {
   height: 1px; margin: 4px 12px; background: rgba(255,255,255,0.06);
 }
+
+/* ── Playlist source headers (when All Libraries selected) ── */
+/* Drag-drop target highlight */
+.nav-item-drop-target {
+  background: rgba(102,86,178,0.15) !important;
+  border-color: rgba(102,86,178,0.4) !important;
+  box-shadow: inset 0 0 0 1px rgba(102,86,178,0.3);
+}
+[data-theme="light"] .nav-item-drop-target {
+  background: rgba(102,86,178,0.1) !important;
+  border-color: rgba(102,86,178,0.3) !important;
+}
+
+.nav-source-header {
+  padding: 8px 10px 4px; margin-top: 4px;
+}
+.nav-source-badge {
+  font-size: 9px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.08em; padding: 2px 7px; border-radius: 4px;
+}
+.nav-source-badge-rb {
+  color: #E8A93E; background: rgba(232,169,62,0.1); border: 1px solid rgba(232,169,62,0.15);
+}
+.nav-source-badge-sr {
+  color: #00d4ff; background: rgba(0,212,255,0.08); border: 1px solid rgba(0,212,255,0.12);
+}
+/* Inline source indicator on playlist items */
+.nav-pl-source {
+  margin-left: auto; font-size: 8px; font-weight: 700;
+  letter-spacing: 0.05em; opacity: 0.5; flex-shrink: 0;
+}
+.nav-pl-source-rb { color: #E8A93E; }
+.nav-pl-source-sr { color: #00d4ff; }
+[data-theme="light"] .nav-source-badge-rb { color: #b87a20; background: rgba(200,140,30,0.08); border-color: rgba(200,140,30,0.15); }
+[data-theme="light"] .nav-source-badge-sr { color: #0090b0; background: rgba(0,150,200,0.06); border-color: rgba(0,150,200,0.1); }
 
 .nav-rename-input {
   flex: 1; min-width: 0; background: rgba(255,255,255,0.06);
@@ -989,9 +1058,10 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 [data-theme="light"] .nav-item.active,
 [data-theme="light"] .nav-item.active:hover {
-  background: rgba(216,92,116,0.08);
-  color: rgba(0,0,20,0.90);
-  border-color: rgba(216,92,116,0.12);
+  background: rgba(102,86,178,0.08);
+  color: rgba(0,0,20,0.92);
+  border-color: rgba(102,86,178,0.10);
+  border-left-color: rgba(102,86,178,0.6);
 }
 [data-theme="light"] .nav-health-subs {
   border-left-color: rgba(0,0,0,0.08);
@@ -1009,9 +1079,9 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 [data-theme="light"] .search-bar::placeholder { color: rgba(0,0,20,0.3); }
 [data-theme="light"] .search-bar:focus {
-  border-color: rgba(216,92,116,0.3);
-  background: rgba(0,0,0,0.06);
-  box-shadow: 0 0 0 3px rgba(216,92,116,0.08);
+  border-color: rgba(102,86,178,0.3);
+  background: rgba(0,0,0,0.04);
+  box-shadow: 0 0 0 3px rgba(102,86,178,0.08);
 }
 [data-theme="light"] .search-icon { color: rgba(0,0,20,0.3); }
 
@@ -1269,3 +1339,16 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 [data-theme="light"] .fb-nudge-text { color: rgba(0,0,20,0.55); }
 [data-theme="light"] .fb-nudge-text strong { color: #b8445a; }
+
+/* ── Sidebar resize handle ── */
+.sidebar-resize {
+  position: absolute; top: 0; right: -2px; bottom: 0;
+  width: 4px; cursor: col-resize; z-index: 20;
+  transition: background 0.15s;
+}
+.sidebar-resize:hover {
+  background: rgba(102,86,178,0.3);
+}
+.sidebar-resize:active {
+  background: rgba(102,86,178,0.5);
+}

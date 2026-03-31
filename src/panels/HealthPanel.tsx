@@ -3,7 +3,7 @@ import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { DuplicateCluster, DuplicateTrack, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
+import type { DuplicateCluster, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
@@ -126,35 +126,74 @@ function ConfirmCleanupModal({ items, onConfirm, onCancel }: {
   onCancel: () => void;
 }) {
   const [localItems, setLocalItems] = useState(items);
+  const [confirmText, setConfirmText] = useState("");
   const rbCount = localItems.filter(i => i.removeFrom.rekordbox).length;
   const srCount = localItems.filter(i => i.removeFrom.serato).length;
   const trashCount = localItems.filter(i => i.trashFile).length;
+  const totalCount = localItems.length;
+  const needsTypedConfirm = totalCount > 10;
 
   const toggleTrashAll = useCallback((checked: boolean) => {
     setLocalItems(prev => prev.map(i => ({ ...i, trashFile: checked })));
   }, []);
 
+  // Preview up to 5 file paths
+  const previewPaths = localItems.slice(0, 5).map(i => {
+    const parts = (i.path || "").split("/");
+    return parts.length > 2 ? `.../${parts.slice(-2).join("/")}` : i.path || "(unknown)";
+  });
+
   return (
     <div className="hp-modal-backdrop" onClick={onCancel}>
       <div className="hp-modal" onClick={e => e.stopPropagation()}>
-        <div className="hp-modal-title">Confirm Cleanup</div>
+        <div className="hp-modal-title">Confirm Cleanup — {totalCount} track{totalCount !== 1 ? "s" : ""}</div>
         <div className="hp-modal-body">
           <div className="hp-modal-summary">
             {rbCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{rbCount}</span> tracks removed from rekordbox</div>}
             {srCount > 0 && <div className="hp-modal-line"><span className="hp-modal-num">{srCount}</span> tracks removed from Serato</div>}
             {trashCount > 0 && <div className="hp-modal-line hp-modal-line-trash"><span className="hp-modal-num">{trashCount}</span> files moved to Trash</div>}
           </div>
+
+          {/* File preview */}
+          <div className="hp-modal-preview">
+            {previewPaths.map((p, i) => (
+              <div key={i} className="hp-modal-preview-path">{p}</div>
+            ))}
+            {totalCount > 5 && <div className="hp-modal-preview-more">...and {totalCount - 5} more</div>}
+          </div>
+
           <label className="hp-modal-toggle">
             <input type="checkbox" checked={trashCount > 0} onChange={e => toggleTrashAll(e.target.checked)} />
-            <span>Also move {localItems.length} file{localItems.length !== 1 ? "s" : ""} to Trash</span>
+            <span>Also move {totalCount} file{totalCount !== 1 ? "s" : ""} to Trash</span>
           </label>
+
+          {/* Typed confirmation for large batches */}
+          {needsTypedConfirm && (
+            <div className="hp-modal-confirm-input">
+              <label>Type <strong>DELETE</strong> to confirm cleanup of {totalCount} tracks:</label>
+              <input
+                type="text"
+                value={confirmText}
+                onChange={e => setConfirmText(e.target.value)}
+                placeholder="DELETE"
+                autoFocus
+              />
+            </div>
+          )}
+
           <div className="hp-modal-hint">
             Backups will be created before any changes. You can restore from the Duplicates screen.
           </div>
         </div>
         <div className="hp-modal-footer">
           <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
-          <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => onConfirm(localItems)}>Apply Changes</button>
+          <button
+            className="hp-drill-btn hp-drill-btn-primary"
+            onClick={() => onConfirm(localItems)}
+            disabled={needsTypedConfirm && confirmText !== "DELETE"}
+          >
+            Apply Changes
+          </button>
         </div>
       </div>
     </div>
@@ -199,6 +238,63 @@ function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
   );
 }
 
+// ── Batch action confirmation modal ───────────────────────
+type PendingBatchAction =
+  | { kind: "remove"; view: string; count: number }
+  | { kind: "resolve"; source: "rekordbox" | "serato"; count: number };
+
+function BatchConfirmModal({ action, onConfirm, onCancel }: {
+  action: PendingBatchAction;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const isSerato = action.kind === "resolve" && action.source === "serato";
+  let title = "Confirm Action";
+  let description = "";
+  let warning = "";
+  let confirmLabel = "Confirm";
+  let confirmClass = "hp-drill-btn hp-drill-btn-primary";
+
+  if (action.kind === "remove") {
+    title = "Remove Tracks";
+    description = `${action.count} track${action.count !== 1 ? "s" : ""} will be removed from your library databases.`;
+    warning = "This removes references from rekordbox and Serato. Files on disk are not affected.";
+    confirmLabel = `Remove ${action.count} Track${action.count !== 1 ? "s" : ""}`;
+    confirmClass = "hp-drill-btn hp-drill-btn-danger";
+  } else if (action.kind === "resolve") {
+    const source = action.source === "rekordbox" ? "rekordbox" : "Serato";
+    title = `Use ${source} Values`;
+    description = `${action.count} conflict${action.count !== 1 ? "s" : ""} will be resolved by overwriting metadata with ${source} values.`;
+    warning = action.source === "rekordbox"
+      ? "Serato metadata will be updated to match rekordbox for each conflicting field."
+      : "rekordbox metadata will be updated to match Serato for each conflicting field.";
+    confirmLabel = `Use ${source} (${action.count})`;
+  }
+
+  return (
+    <div className="hp-modal-backdrop" onClick={onCancel}>
+      <div className="hp-modal" onClick={e => e.stopPropagation()}>
+        <div className="hp-modal-title">{title}</div>
+        <div className="hp-modal-body">
+          <div className="hp-modal-summary">
+            <div className="hp-modal-line">{description}</div>
+          </div>
+          <div className="hp-modal-hint">{warning}</div>
+          {isSerato && (
+            <div className="hp-modal-hint" style={{ marginTop: 8 }}>
+              A backup of your Serato database is created automatically before any changes.
+            </div>
+          )}
+        </div>
+        <div className="hp-modal-footer">
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
+          <button className={confirmClass} onClick={onConfirm}>{confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── Results-view health cards — deliberate repair order ──
 // Order matters: fix broken paths → resolve truth conflicts → fill identity gaps → clean duplicates → upgrade quality → trim stale
 const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string; action: string; reason: string; resultFn: (n: number) => string }[] = [
@@ -237,13 +333,83 @@ function clearDrilldownCache() {
 const ROW_H = 36; // px per row (13px font + 16px padding + 1px border + ~6px)
 const OVERSCAN = 20; // extra rows above/below viewport
 
-function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu }: {
+// ── Virtualized duplicate cluster sidebar ──────────────────────
+
+function DupClusterList({ clusters, selCluster, selectedClusters, onSelectCluster, onToggleClusterSel }: {
+  clusters: DuplicateCluster[];
+  selCluster: number;
+  selectedClusters: Set<string>;
+  onSelectCluster: (i: number) => void;
+  onToggleClusterSel: (id: string) => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [listHeight, setListHeight] = useState(300);
+  const ITEM_H = 52;
+  const OVERSCAN = 8;
+
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setListHeight(entry.contentRect.height));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const totalH = clusters.length * ITEM_H;
+  const startIdx = Math.max(0, Math.floor(scrollTop / ITEM_H) - OVERSCAN);
+  const visibleCount = Math.ceil(listHeight / ITEM_H) + OVERSCAN * 2;
+  const endIdx = Math.min(clusters.length, startIdx + visibleCount);
+  const visible = clusters.slice(startIdx, endIdx);
+  const offsetY = startIdx * ITEM_H;
+
+  return (
+    <div className="hp-dup-sidebar-list" ref={listRef} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+      <div style={{ height: totalH, position: "relative" }}>
+        <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
+          {visible.map((c, vi) => {
+            const i = startIdx + vi;
+            return (
+              <div
+                key={c.id}
+                className={`hp-dup-cluster-item${i === selCluster ? " active" : ""}${selectedClusters.has(c.id) ? " selected" : ""}`}
+                style={{ height: ITEM_H }}
+                onClick={() => onSelectCluster(i)}
+                tabIndex={0}
+                role="option"
+                aria-selected={i === selCluster}
+                onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelectCluster(i); } }}
+              >
+                <input
+                  type="checkbox"
+                  className="hp-dup-cluster-check"
+                  checked={selectedClusters.has(c.id)}
+                  onChange={() => onToggleClusterSel(c.id)}
+                  onClick={e => e.stopPropagation()}
+                />
+                <div className="hp-dup-cluster-text">
+                  <div className="hp-dup-cluster-name">{c.tracks[0]?.title || "Unknown"}</div>
+                  <div className="hp-dup-cluster-meta">
+                    {c.tracks[0]?.artist || "Unknown"} · {c.tracks.length} copies
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
   onRemoveTrack?: (track: HealthTrack, e?: React.MouseEvent) => void;
   onEnrichTrack?: (track: HealthTrack) => void;
   onRelocateTrack?: (track: HealthTrack) => void;
+  onReplaceTrack?: (track: HealthTrack) => void;
   onFlagTrack?: (track: HealthTrack) => void;
   onScanForFile?: (track: HealthTrack, e: React.MouseEvent) => void;
   flaggedPaths?: Set<string>;
@@ -279,7 +445,7 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
       <div style={{ height: totalH, position: "relative" }}>
         <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
           {filtered.slice(startIdx, endIdx).map((t, i) => (
-            <div key={`${t.filePath}-${startIdx + i}`} className={`hp-drill-row${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}`} style={{ height: ROW_H }}
+            <div key={`${t.filePath}-${startIdx + i}`} className={`hp-drill-row${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}${flaggedPaths?.has(t.filePath) ? " hp-drill-row-flagged" : ""}`} style={{ height: ROW_H }}
               onContextMenu={onRowContextMenu ? (e) => { e.preventDefault(); onRowContextMenu(t, e); } : undefined}>
               {onToggleSelect && (
                 <span className="hp-drill-col hp-drill-col-check">
@@ -308,7 +474,7 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
               {activeView === "health-missing-tags" && (
                 <span className="hp-drill-col hp-drill-col-info">
                   {t.missingFields.map(f => (
-                    <span key={f} className="hp-drill-pill">{f}</span>
+                    <span key={f} className={`hp-drill-pill hp-pill-${f.toLowerCase().replace(/\s+/g, "-")}`}>{f}</span>
                   ))}
                 </span>
               )}
@@ -318,32 +484,29 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
                   return (
                     <span className="hp-drill-col hp-drill-col-info hp-sync-conflicts">
                       {detail.conflicts.map(c => {
-                        const canResolve = c.field === "title" || c.field === "bpm";
+                        const canResolve = ["title", "bpm", "artist", "key", "genre"].includes(c.field);
                         return (
                           <span key={c.field} className="hp-sync-field">
                             <span className="hp-sync-label">{c.field}</span>
-                            <span className="hp-sync-values">
-                              <span className="hp-sync-rb" title={`rekordbox: ${c.rb_value}`}>
-                                {canResolve && onResolveConflict ? (
-                                  <button className="hp-sync-use-btn" title={`Write "${c.rb_value}" to Serato`}
-                                    onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.rb_value, "serato"); }}>
-                                    RB: {c.rb_value.slice(0, 20)}
-                                  </button>
-                                ) : (
-                                  <span>RB: {c.rb_value.slice(0, 20)}</span>
-                                )}
+                            {canResolve && onResolveConflict ? (
+                              <span className="hp-sync-values">
+                                <button className="hp-sync-pick hp-sync-pick-rb" title={`Use rekordbox value for all`}
+                                  onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.rb_value, "serato"); }}>
+                                  {c.rb_value.slice(0, 18)}
+                                </button>
+                                <span className="hp-sync-vs">vs</span>
+                                <button className="hp-sync-pick hp-sync-pick-sr" title={`Use Serato value for all`}
+                                  onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.sr_value, "rekordbox"); }}>
+                                  {c.sr_value.slice(0, 18)}
+                                </button>
                               </span>
-                              <span className="hp-sync-sr" title={`Serato: ${c.sr_value}`}>
-                                {canResolve && onResolveConflict ? (
-                                  <button className="hp-sync-use-btn" title={`Write "${c.sr_value}" to rekordbox`}
-                                    onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.sr_value, "rekordbox"); }}>
-                                    SR: {c.sr_value.slice(0, 20)}
-                                  </button>
-                                ) : (
-                                  <span>SR: {c.sr_value.slice(0, 20)}</span>
-                                )}
+                            ) : (
+                              <span className="hp-sync-values">
+                                <span className="hp-sync-ro">{c.rb_value.slice(0, 18)}</span>
+                                <span className="hp-sync-vs">vs</span>
+                                <span className="hp-sync-ro">{c.sr_value.slice(0, 18)}</span>
                               </span>
-                            </span>
+                            )}
                           </span>
                         );
                       })}
@@ -390,9 +553,15 @@ function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, on
               )}
               {onEnrichTrack && (
                 <button className="hp-drill-col hp-drill-enrich-btn"
-                  title={activeView === "health-quality" ? "Find HQ version in stores" : "Find metadata in stores"}
+                  title={activeView === "health-quality" ? "Search stores for HQ version" : "Find metadata in stores"}
                   onClick={(e) => { e.stopPropagation(); onEnrichTrack(t); }}>
                   {activeView === "health-quality" ? "↑" : "✦"}
+                </button>
+              )}
+              {activeView === "health-quality" && onReplaceTrack && (
+                <button className="hp-drill-col hp-drill-enrich-btn" title="Replace with a higher-quality file from disk"
+                  onClick={(e) => { e.stopPropagation(); onReplaceTrack(t); }}>
+                  ⇄
                 </button>
               )}
               {onRemoveTrack && (
@@ -429,6 +598,16 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
 
+  // Relocate undo
+  const [relocateUndoCount, setRelocateUndoCount] = useState(0);
+  const [undoingRelocate, setUndoingRelocate] = useState(false);
+  useEffect(() => {
+    if (activeView !== "health-missing-files") return;
+    invoke<{ entries: unknown[] }>("get_last_relocate_batch").then(r => {
+      setRelocateUndoCount(r.entries?.length ?? 0);
+    }).catch(() => {});
+  }, [activeView, tracks]);
+
   // Multi-select for batch operations (missing-tags, quality, orphans, missing-files)
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const isMissingTags = activeView === "health-missing-tags";
@@ -453,6 +632,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   // ── Batch actions for multi-select drilldowns ───────────────
 
   const [batchRemoving, setBatchRemoving] = useState(false);
+  const [pendingBatchAction, setPendingBatchAction] = useState<PendingBatchAction | null>(null);
   const [batchRelocating, setBatchRelocating] = useState(false);
   const [relocatePreview, setRelocatePreview] = useState<{ relocations: [string, string][]; commonPrefix: string; newFolder: string; shortPrefix: boolean } | null>(null);
   // Folder-move detection for Missing Files
@@ -488,8 +668,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     const paths = [...selectedPaths];
     try {
       await invoke("batch_flag_tracks", { paths, flagValue: true });
-      // Flagged = dismissed — remove from drilldown immediately
+      // Store flagged tracks before removing from main list
       const flaggedSet = new Set(paths);
+      const newlyFlagged = tracks.filter(t => flaggedSet.has(t.filePath));
+      setFlaggedTracks(prev => [...prev, ...newlyFlagged]);
       setTracks(prev => prev.filter(t => !flaggedSet.has(t.filePath)));
       setSelectedPaths(new Set());
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
@@ -502,7 +684,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     } catch (e) {
       toast.error("Batch flag failed", e instanceof Error ? e.message : String(e));
     }
-  }, [selectedPaths, activeView, toast]);
+  }, [selectedPaths, activeView, tracks, toast]);
 
   // Step 1: pick folder + compute preview
   const handleBatchRelocate = useCallback(async () => {
@@ -650,13 +832,17 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         );
       }
     } catch (e) {
-      toast.error("Batch resolve failed", e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error("Batch resolve failed", msg);
     }
     setBatchResolving(false);
   }, [selectedPaths, tracks, syncDetails, toast]);
 
-  // Flag for replacement (Low Quality only)
+  // Flag for replacement (Low Quality + Stale Tracks)
   const [flaggedPaths, setFlaggedPaths] = useState<Set<string>>(new Set());
+  // Tracks that were flagged/dismissed — kept for "Show Flagged" toggle
+  const [flaggedTracks, setFlaggedTracks] = useState<HealthTrack[]>([]);
+  const [showFlagged, setShowFlagged] = useState(false);
   // Scan for missing file on disk
   const [scanResults, setScanResults] = useState<{ track: HealthTrack; paths: string[]; x: number; y: number } | null>(null);
 
@@ -664,7 +850,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     const filename = track.filePath.split("/").pop() || "";
     if (!filename) { toast.error("No filename to search"); return; }
     try {
-      const paths = await invoke<string[]>("scan_for_file", { filename, searchRoots: [] });
+      // Use stored search roots from prefs, or fall back to defaults
+      const prefs = JSON.parse(localStorage.getItem("cadence_prefs") || "{}");
+      const searchRoots: string[] = Array.isArray(prefs.scanSearchRoots) ? prefs.scanSearchRoots : [];
+      const paths = await invoke<string[]>("scan_for_file", { filename, searchRoots });
       if (paths.length === 0) {
         toast.info("Not found on disk", `"${filename}" was not found in common locations.`);
       } else {
@@ -698,11 +887,20 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     try {
       const nowFlagged = await invoke<boolean>("toggle_health_track_flag", { filePath: track.filePath });
       if (nowFlagged) {
-        // Flagged = dismissed — remove from drilldown immediately (backend excludes on next load)
+        // Store flagged track before removing from main list
+        setFlaggedTracks(prev => [...prev, track]);
         setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
         setSelectedPaths(prev => { const next = new Set(prev); next.delete(track.filePath); return next; });
         if (drilldownCache[activeView]) delete drilldownCache[activeView];
         toast.success("Dismissed", track.title || "Track");
+      } else {
+        // Unflagged — move back to main list, remove from flagged list
+        setFlaggedTracks(prev => prev.filter(t => t.filePath !== track.filePath));
+        if (!tracks.some(t => t.filePath === track.filePath)) {
+          setTracks(prev => [...prev, track]);
+        }
+        if (drilldownCache[activeView]) delete drilldownCache[activeView];
+        toast.success("Restored", track.title || "Track");
       }
       setFlaggedPaths(prev => {
         const next = new Set(prev);
@@ -710,7 +908,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         return next;
       });
     } catch {} // best-effort
-  }, [activeView, toast]);
+  }, [activeView, tracks, toast]);
 
   // ── Right-click context menu for Health drilldown rows ──────
   const [drillCtx, setDrillCtx] = useState<{ x: number; y: number; track: HealthTrack } | null>(null);
@@ -744,6 +942,28 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       toast.error( "Failed to relocate", e instanceof Error ? e.message : String(e));
     }
   }, [toast]);
+
+  // Replace file handler for Low Quality — pick a better file, archive old, update refs
+  const handleReplaceTrack = useCallback(async (track: HealthTrack) => {
+    try {
+      const newPath = await invoke<string | null>("pick_library_file");
+      if (!newPath) return;
+      const result = await invoke<{ oldTrashed: boolean; rbUpdated: number; srUpdated: number; errors: string[] }>(
+        "replace_audio_file", { oldPath: track.filePath, newPath }
+      );
+      if (result.errors.length > 0) {
+        toast.info("Replaced with warnings", result.errors[0]);
+      } else {
+        toast.success("Track replaced with HQ version", result.oldTrashed ? "Old file moved to Trash" : "Library references updated");
+      }
+      // Remove from drilldown — issue is resolved
+      setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
+      invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
+    } catch (e) {
+      toast.error("Replace failed", e instanceof Error ? e.message : String(e));
+    }
+  }, [toast]);
+
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
     if (activeView === "health-missing-tags") {
       // Use cleaned title if available (derived from filename), otherwise raw title
@@ -795,7 +1015,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         return next;
       });
     } catch (e) {
-      toast.error( "Failed to resolve", e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error("Failed to resolve", msg);
     }
   }, [toast]);
   // Remove menu state — shows per-library choice, then confirmation
@@ -835,7 +1056,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
     "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
     "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks in your library that point to files no longer on disk." },
-    "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u29D6", color: "#00d4ff", emptyTitle: "No dead weight", emptyMsg: "Every track in your library has been played at least once, or was added recently. Nothing is gathering dust.", description: "Tracks in your library that have never been played." },
+    "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u29D6", color: "#00d4ff", emptyTitle: "No dead weight", emptyMsg: "Every track in your library has been played at least once, or was added recently. Nothing is gathering dust.", description: "Tracks added more than 30 days ago with zero plays. Recently added tracks are excluded." },
     "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
 
@@ -843,6 +1064,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   useEffect(() => {
     if (!cfg) return;
+    // Reset flagged state on view change
+    setFlaggedTracks([]);
+    setShowFlagged(false);
     // Use cache if available
     if (drilldownCache[activeView]) {
       setTracks(drilldownCache[activeView]);
@@ -919,9 +1143,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     return m;
   }, [tracks]);
 
+  // Whether flagged toggle is relevant for this view
+  const hasFlaggedToggle = activeView === "health-quality" || activeView === "health-orphans";
+
   // Filter + sort
   const filtered = useMemo(() => {
-    let list = tracks;
+    let list = showFlagged && hasFlaggedToggle ? [...tracks, ...flaggedTracks] : tracks;
     // Source filter
     if (sourceFilter !== "all") {
       list = list.filter(t => t.source === sourceFilter);
@@ -984,7 +1211,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   return (
     <div className="hp-drill-view" style={{ "--drill-color": cfg.color, "--drill-color-rgb": hexToRgb(cfg.color) } as React.CSSProperties}>
       <div className="hp-drill-header">
-        <button className="hp-drill-back" onClick={onBack}>
+        <button className="hp-drill-back" onClick={onBack} aria-label="Back to health overview">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <path d="M10 3 L5 8 L10 13"/>
           </svg>
@@ -1103,6 +1330,14 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               })}
             </div>
           )}
+
+          {/* Show Flagged toggle (Low Quality + Stale Tracks) */}
+          {hasFlaggedToggle && flaggedTracks.length > 0 && (
+            <label className="hp-drill-flagged-toggle">
+              <input type="checkbox" checked={showFlagged} onChange={e => setShowFlagged(e.target.checked)} />
+              <span>Show dismissed ({flaggedTracks.length})</span>
+            </label>
+          )}
         </div>
       )}
 
@@ -1174,6 +1409,30 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                         if (drilldownCache[activeView]) delete drilldownCache[activeView];
                       }} />
                   </UpgradeGate>
+                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={async () => {
+                    // Batch analyze: run BPM + Key detection on all selected tracks
+                    const paths = [...selectedPaths];
+                    toast.info(`Analyzing ${paths.length} tracks...`);
+                    try {
+                      const result = await invoke<{ analyzed: number; bpmFilled: number; keyFilled: number; errors: number; total: number }>(
+                        "batch_analyze_tracks", { filePaths: paths }
+                      );
+                      toast.success(
+                        `Analyzed ${result.analyzed} of ${result.total} tracks`,
+                        `BPM: ${result.bpmFilled} · Key: ${result.keyFilled}${result.errors > 0 ? ` · ${result.errors} errors` : ""}`
+                      );
+                      // Refresh drilldown to reflect new tag data
+                      delete drilldownCache[activeView];
+                      setLoading(true);
+                      const fresh = await invoke<HealthTrack[]>(cfg.command);
+                      setTracks(fresh);
+                      setLoading(false);
+                    } catch (e) {
+                      toast.error("Batch analysis failed", e instanceof Error ? e.message : String(e));
+                    }
+                  }}>
+                    Analyze ({selectedPaths.size})
+                  </button>
                 </>
               )}
 
@@ -1184,10 +1443,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {activeView === "health-quality" && (
                     <>
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
-                        Flag Selected ({selectedPaths.size})
+                        Dismiss ({selectedPaths.size})
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
-                        {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-quality", count: selectedPaths.size })} disabled={batchRemoving}>
+                        {batchRemoving ? "Removing…" : `Remove (${selectedPaths.size})`}
                       </button>
                     </>
                   )}
@@ -1196,10 +1455,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {activeView === "health-orphans" && (
                     <>
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
-                        Keep ({selectedPaths.size})
+                        Dismiss ({selectedPaths.size})
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
-                        {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-orphans", count: selectedPaths.size })} disabled={batchRemoving}>
+                        {batchRemoving ? "Removing…" : `Remove (${selectedPaths.size})`}
                       </button>
                     </>
                   )}
@@ -1208,21 +1467,47 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {activeView === "health-missing-files" && (
                     <>
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating}>
-                        {batchRelocating ? "Relocating…" : `Relocate Selected (${selectedPaths.size})`}
+                        {batchRelocating ? "Relocating…" : `Relocate (${selectedPaths.size})`}
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => handleBatchRemove("both")} disabled={batchRemoving}>
-                        {batchRemoving ? "Removing…" : `Remove Selected (${selectedPaths.size})`}
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: selectedPaths.size })} disabled={batchRemoving}>
+                        {batchRemoving ? "Removing…" : `Remove (${selectedPaths.size})`}
                       </button>
+                      {relocateUndoCount > 0 && (
+                        <button className="hp-drill-btn hp-drill-btn-secondary" disabled={undoingRelocate} onClick={async () => {
+                          setUndoingRelocate(true);
+                          try {
+                            const res = await invoke<{ rbReverted: number; srReverted: number; errors: string[] }>("undo_last_relocate");
+                            if (res.errors.length > 0) {
+                              toast.error("Undo partially failed", res.errors[0]);
+                            } else {
+                              toast.success(`Reverted ${res.rbReverted + res.srReverted} path${res.rbReverted + res.srReverted !== 1 ? "s" : ""}`);
+                            }
+                            setRelocateUndoCount(0);
+                            // Refresh the drilldown
+                            setLoading(true);
+                            const r = await invoke<{ tracks: HealthTrack[]; folder_groups: { old_prefix: string; track_count: number }[] }>("get_missing_files_with_groups");
+                            setTracks(r.tracks);
+                            setFolderGroups(r.folder_groups);
+                            setLoading(false);
+                          } catch (e) {
+                            toast.error("Undo failed", e instanceof Error ? e.message : String(e));
+                          } finally {
+                            setUndoingRelocate(false);
+                          }
+                        }}>
+                          {undoingRelocate ? "Undoing…" : `Undo Last Relocate (${relocateUndoCount})`}
+                        </button>
+                      )}
                     </>
                   )}
 
                   {/* Sync Conflicts actions */}
                   {activeView === "health-metadata" && (
                     <>
-                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => handleBatchResolveConflicts("rekordbox")} disabled={batchResolving}>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => setPendingBatchAction({ kind: "resolve", source: "rekordbox", count: selectedPaths.size })} disabled={batchResolving}>
                         {batchResolving ? "Resolving…" : `Use Rekordbox (${selectedPaths.size})`}
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => handleBatchResolveConflicts("serato")} disabled={batchResolving}>
+                      <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => setPendingBatchAction({ kind: "resolve", source: "serato", count: selectedPaths.size })} disabled={batchResolving}>
                         {batchResolving ? "Resolving…" : `Use Serato (${selectedPaths.size})`}
                       </button>
                     </>
@@ -1260,7 +1545,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onFlagTrack={activeView === "health-quality" ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} />
         </div>
       )}
 
@@ -1280,6 +1565,20 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           onRelocateTrack={handleRelocateTrack}
           onFlagTrack={handleFlagTrack}
           onRemoveTrack={canRemove ? (t) => handleRemoveTrack(t) : undefined}
+          onRevertEnrichment={activeView === "health-missing-tags" ? async (t) => {
+            try {
+              const fields = await invoke<string[]>("revert_enrichment", { filePath: t.filePath });
+              toast.success(`Reverted ${fields.join(", ")}`, t.title || t.filePath.split("/").pop() || "");
+              // Refresh drilldown
+              delete drilldownCache[activeView];
+              setLoading(true);
+              const freshTracks = await invoke<HealthTrack[]>(cfg.command);
+              setTracks(freshTracks);
+              setLoading(false);
+            } catch (e) {
+              toast.error("Revert failed", e instanceof Error ? e.message : String(e));
+            }
+          } : undefined}
         />
       )}
 
@@ -1387,12 +1686,30 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           </div>
         </div>
       )}
+
+      {/* Batch action confirmation modal (Remove / Resolve) */}
+      {pendingBatchAction && (
+        <BatchConfirmModal
+          action={pendingBatchAction}
+          onConfirm={() => {
+            const action = pendingBatchAction;
+            setPendingBatchAction(null);
+            if (action.kind === "remove") {
+              handleBatchRemove("both");
+            } else if (action.kind === "resolve") {
+              handleBatchResolveConflicts(action.source);
+            }
+          }}
+          onCancel={() => setPendingBatchAction(null)}
+        />
+      )}
     </div>
   );
 }
 
 // ── Main component ────────────────────────────────────────────
 export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, onEditTrackTags, onEnrichTrack }: Props) {
+  const toast      = useToast();
   const isDone     = scan.status === "done";
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
@@ -1421,12 +1738,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       return next;
     });
   }, []);
-  const selectAllClusters = useCallback(() => {
-    setSelectedClusters(new Set(dupClusters.map(c => c.id)));
-  }, [dupClusters]);
-  const selectNoneClusters = useCallback(() => {
-    setSelectedClusters(new Set());
-  }, []);
+  // selectAllClusters / selectNoneClusters removed — sidebar simplified to navigation only
 
   // ── Confirmation modal state ───────────────────────────
   const [confirmModal, setConfirmModal] = useState<{
@@ -1443,11 +1755,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   const [showAutoClean, setShowAutoClean]     = useState(false);
   const [autoCleanMode, setAutoCleanMode]     = useState<AutoCleanMode>("conservative");
 
-  const bucketSet = useMemo(() => {
-    const s = new Set<string>();
-    for (const b of bucket) s.add(`${b.clusterId}:${b.trackIdx}`);
-    return s;
-  }, [bucket]);
+  // bucketSet removed — bucket items no longer surfaced in main review UI
 
   // ── Restore Previous state ────────────────────────────────
   const LAST_APPLY_KEY = "cadence_last_dup_apply";
@@ -1579,22 +1887,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   }, []);
 
   // ── Bucket helpers ──────────────────────────────────────
-  const addToBucket = useCallback((cid: string, idx: number, track: DuplicateTrack) => {
-    setBucket(prev => {
-      if (prev.some(b => b.clusterId === cid && b.trackIdx === idx)) return prev;
-      const dec = dupActions[cid];
-      const rem = dec?.removals[idx];
-      return [...prev, {
-        clusterId: cid, trackIdx: idx, path: track.file_path,
-        sources: [...track.sources],
-        removeFrom: {
-          rekordbox: rem?.removeFromRb ?? track.sources.includes("rb"),
-          serato:    rem?.removeFromSr ?? track.sources.includes("sr"),
-        },
-        trashFile: rem?.moveToTrash ?? false,
-      }];
-    });
-  }, [dupActions]);
+  // addToBucket removed — bucket is populated via Auto Clean only now
 
   const removeFromBucket = useCallback((cid: string, idx: number) => {
     setBucket(prev => prev.filter(b => !(b.clusterId === cid && b.trackIdx === idx)));
@@ -1636,31 +1929,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     setBucketView(true);
   }, [dupClusters, dupActions]);
 
-  // Bulk add selected clusters to bucket
-  const addSelectedToBucket = useCallback(() => {
-    const items: BucketItem[] = [];
-    for (const c of dupClusters) {
-      if (!selectedClusters.has(c.id)) continue;
-      const dec = dupActions[c.id];
-      if (!dec) continue;
-      c.tracks.forEach((t, i) => {
-        if (i === dec.keepIdx) return;
-        if (bucketSet.has(`${c.id}:${i}`)) return; // already in bucket
-        const rem = dec.removals[i];
-        items.push({
-          clusterId: c.id, trackIdx: i, path: t.file_path,
-          sources: [...t.sources],
-          removeFrom: {
-            rekordbox: rem?.removeFromRb ?? t.sources.includes("rb"),
-            serato: rem?.removeFromSr ?? t.sources.includes("sr"),
-          },
-          trashFile: rem?.moveToTrash ?? false,
-        });
-      });
-    }
-    if (items.length > 0) setBucket(prev => [...prev, ...items]);
-    setSelectedClusters(new Set());
-  }, [dupClusters, dupActions, selectedClusters, bucketSet]);
+  // addSelectedToBucket removed — bucket is populated via Auto Clean only now
 
   const clearBucket = useCallback(() => {
     setBucket([]);
@@ -1942,17 +2211,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           <span className="hp-drill-icon" style={{ color: "#E8A93E" }}>⧉</span>
           <div className="hp-dup-header-title">Duplicates</div>
           <div className="hp-dup-header-meta">
-            {dupPhase === "review" && `${dupClusters.length} clusters · ${dupTotalScanned.toLocaleString()} scanned`}
+            {dupPhase === "review" && `${dupClusters.length} groups · ${dupTotalScanned.toLocaleString()} scanned`}
             {dupPhase === "scanning" && "Scanning…"}
           </div>
-          {dupPhase === "review" && dupClusters.length > 0 && (
-            <button
-              className={`hp-drill-btn hp-drill-btn-secondary hp-auto-btn${showAutoClean ? " active" : ""}`}
-              onClick={() => setShowAutoClean(s => !s)}
-            >
-              Auto Clean…
-            </button>
-          )}
           {lastApply && (
             <button
               className="hp-drill-btn hp-drill-btn-secondary hp-restore-btn"
@@ -1962,6 +2223,32 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               <span className="hp-restore-ts">
                 {new Date(lastApply.lastApplyAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
               </span>
+            </button>
+          )}
+          {dupPhase === "review" && dupClusters.length > 0 && (
+            <button
+              className="hp-drill-btn hp-drill-btn-secondary"
+              title="Export an XML file that removes flagged duplicates when imported into rekordbox"
+              onClick={async () => {
+                // Gather all non-keeper paths from all clusters
+                const pathsToRemove: string[] = [];
+                for (const c of dupClusters) {
+                  c.tracks.forEach((t, i) => {
+                    if (i !== c.recommendedKeepIdx && t.file_path) pathsToRemove.push(t.file_path);
+                  });
+                }
+                if (pathsToRemove.length === 0) { toast.info("No duplicates to export"); return; }
+                try {
+                  const res = await invoke<{ export_path: string; tracks_removed: number; errors: string[] }>(
+                    "export_rekordbox_cleanup_xml", { request: { paths_to_remove: pathsToRemove } }
+                  );
+                  toast.success(`Cleanup XML exported — ${res.tracks_removed} tracks`, res.export_path);
+                } catch (e) {
+                  toast.error("XML export failed", e instanceof Error ? e.message : String(e));
+                }
+              }}
+            >
+              Export RB Cleanup XML
             </button>
           )}
         </div>
@@ -2018,9 +2305,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             </div>
             <div className="hp-auto-modes">
               {([
-                { key: "conservative" as const, label: "Conservative", desc: "Remove from library only — never trash files" },
-                { key: "balanced" as const, label: "Balanced", desc: "Remove + trash when safe (all refs removed)" },
-                { key: "aggressive" as const, label: "Aggressive", desc: "Trash more aggressively — safety checks still apply" },
+                { key: "conservative" as const, label: "Conservative", desc: "Remove from library only — files stay on disk. Safest option, nothing is permanently deleted." },
+                { key: "balanced" as const, label: "Balanced", desc: "Remove library references and trash files only when all references are gone. Good default." },
+                { key: "aggressive" as const, label: "Aggressive", desc: "Trash duplicate files more aggressively. Safety checks still apply — no files outside your library are touched." },
               ]).map(m => (
                 <label key={m.key} className={`hp-auto-mode${autoCleanMode === m.key ? " active" : ""}`}>
                   <input type="radio" name="autoCleanMode" checked={autoCleanMode === m.key}
@@ -2041,79 +2328,51 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         {/* Review — cluster list + detail */}
         {dupPhase === "review" && dupClusters.length > 0 && !bucketView && (
           <div className="hp-dup-body">
-            {/* Cluster sidebar */}
+            {/* Cluster sidebar — clean navigation, no checkboxes */}
             <div className="hp-dup-sidebar">
               <div className="hp-dup-sidebar-head">
-                <span className="hp-dup-sidebar-count">{dupClusters.length}</span> clusters
-                <div className="hp-dup-sidebar-sel">
-                  <button className="hp-sel-btn" onClick={selectAllClusters}>All</button>
-                  <button className="hp-sel-btn" onClick={selectNoneClusters}>None</button>
-                </div>
+                <span className="hp-dup-sidebar-count">{dupClusters.length}</span> duplicate groups
               </div>
-              {/* Bulk action bar */}
-              {selectedClusters.size > 0 && (
-                <div className="hp-dup-bulk-bar">
-                  <span className="hp-dup-bulk-count">{selectedClusters.size} selected</span>
-                  <button className="hp-drill-btn hp-drill-btn-primary hp-drill-btn-sm" onClick={addSelectedToBucket}>
-                    + Add to Bucket
-                  </button>
-                  <button className="hp-drill-btn hp-drill-btn-secondary hp-drill-btn-sm" onClick={selectNoneClusters}>
-                    Clear
-                  </button>
-                </div>
-              )}
-              <div className="hp-dup-sidebar-list">
-                {dupClusters.map((c, i) => (
-                  <div
-                    key={c.id}
-                    className={`hp-dup-cluster-item${i === selCluster ? " active" : ""}${selectedClusters.has(c.id) ? " selected" : ""}`}
-                    onClick={() => setSelCluster(i)}
-                  >
-                    <input
-                      type="checkbox"
-                      className="hp-dup-cluster-check"
-                      checked={selectedClusters.has(c.id)}
-                      onChange={() => toggleClusterSel(c.id)}
-                      onClick={e => e.stopPropagation()}
-                    />
-                    <div className="hp-dup-cluster-text">
-                      <div className="hp-dup-cluster-name">{c.tracks[0]?.title || "Unknown"}</div>
-                      <div className="hp-dup-cluster-meta">
-                        {c.tracks[0]?.artist || "Unknown"} · {c.tracks.length} copies
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <DupClusterList
+                clusters={dupClusters}
+                selCluster={selCluster}
+                selectedClusters={selectedClusters}
+                onSelectCluster={setSelCluster}
+                onToggleClusterSel={toggleClusterSel}
+              />
             </div>
 
-            {/* Detail panel */}
+            {/* Detail panel — simplified */}
             <div className="hp-dup-detail">
               {cluster && action && (
                 <>
                   <div className="hp-dup-detail-head">
                     <div className="hp-dup-detail-title">{cluster.tracks[0]?.title}</div>
                     <div className="hp-dup-detail-artist">{cluster.tracks[0]?.artist}</div>
+                    <div className="hp-dup-detail-nav">
+                      <button className="hp-dup-nav-btn" disabled={selCluster === 0} onClick={() => setSelCluster(selCluster - 1)}>←</button>
+                      <span className="hp-dup-nav-pos">{selCluster + 1} / {dupClusters.length}</span>
+                      <button className="hp-dup-nav-btn" disabled={selCluster >= dupClusters.length - 1} onClick={() => setSelCluster(selCluster + 1)}>→</button>
+                    </div>
                   </div>
                   <div className="hp-dup-candidates">
                     {cluster.tracks.map((t, i) => {
                       const isKeep = action.keepIdx === i;
                       const rem    = action.removals[i];
-                      const inBucket = !isKeep && bucketSet.has(`${cluster.id}:${i}`);
                       return (
-                        <div key={`${cluster.id}:${i}`} className={`hp-dup-candidate${isKeep ? " keep" : ""}${inBucket ? " bucketed" : ""}`}>
-                          {/* Keep radio */}
-                          <div className="hp-dup-keep-col">
-                            <label className="hp-dup-radio" title="Keep this copy">
-                              <input
-                                type="radio"
-                                name={`keep-${cluster.id}`}
-                                checked={isKeep}
-                                onChange={() => changeKeep(cluster.id, i)}
-                              />
-                              <span className="hp-dup-radio-mark" />
-                              <span className="hp-dup-keep-label">{isKeep ? "Keep" : ""}</span>
-                            </label>
+                        <div
+                          key={`${cluster.id}:${i}`}
+                          className={`hp-dup-candidate${isKeep ? " keep" : " remove"}`}
+                          onClick={() => { if (!isKeep) changeKeep(cluster.id, i); }}
+                          style={{ cursor: isKeep ? "default" : "pointer" }}
+                        >
+                          {/* Keep/Remove indicator — visual, no radio */}
+                          <div className="hp-dup-status-col">
+                            {isKeep ? (
+                              <span className="hp-dup-status-keep">✓ Keep</span>
+                            ) : (
+                              <span className="hp-dup-status-remove">Remove</span>
+                            )}
                           </div>
 
                           {/* Track info */}
@@ -2123,49 +2382,25 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                               <span className="hp-dup-info-key" style={{ color: camelotColor(t.key), background: `${camelotColor(t.key)}15`, borderColor: `${camelotColor(t.key)}25` }}>{t.key || "—"}</span>
                               <span className="hp-dup-info-dur">{t.duration || "—"}</span>
                               {t.bitrate && <span className="hp-dup-info-br">{t.bitrate}k</span>}
-                            </div>
-                            <div className="hp-dup-info-path" title={t.file_path}>
-                              {t.file_path.split("/").slice(-2).join("/")}
-                            </div>
-                            <div className="hp-dup-badges">
                               {t.sources.map(s => (
                                 <span key={s} className={`hp-dup-badge hp-dup-badge-${s}`}>
                                   {s === "rb" ? "RB" : "SR"}
                                 </span>
                               ))}
                             </div>
+                            <div className="hp-dup-info-path" title={t.file_path}>
+                              {t.file_path.split("/").slice(-2).join("/")}
+                            </div>
                           </div>
 
-                          {/* Removal toggles — only for non-kept tracks */}
+                          {/* Trash toggle — only for non-kept tracks, minimal */}
                           {!isKeep && rem && (
-                            <div className="hp-dup-remove-col">
-                              {t.sources.includes("rb") && (
-                                <label className="hp-dup-toggle">
-                                  <input type="checkbox" checked={rem.removeFromRb}
-                                    onChange={() => toggleRemoval(cluster.id, i, "removeFromRb")} />
-                                  <span className="hp-dup-toggle-label">Remove from RB</span>
-                                </label>
-                              )}
-                              {t.sources.includes("sr") && (
-                                <label className="hp-dup-toggle">
-                                  <input type="checkbox" checked={rem.removeFromSr}
-                                    onChange={() => toggleRemoval(cluster.id, i, "removeFromSr")} />
-                                  <span className="hp-dup-toggle-label">Remove from SR</span>
-                                </label>
-                              )}
-                              <label className="hp-dup-toggle hp-dup-toggle-trash">
+                            <div className="hp-dup-trash-col" onClick={e => e.stopPropagation()}>
+                              <label className="hp-dup-toggle hp-dup-toggle-trash" title="Also delete the file from disk">
                                 <input type="checkbox" checked={rem.moveToTrash}
                                   onChange={() => toggleRemoval(cluster.id, i, "moveToTrash")} />
-                                <span className="hp-dup-toggle-label">Trash file</span>
+                                <span className="hp-dup-toggle-label">Trash</span>
                               </label>
-                              <button
-                                className={`hp-bucket-add-btn${inBucket ? " active" : ""}`}
-                                onClick={() => inBucket
-                                  ? removeFromBucket(cluster.id, i)
-                                  : addToBucket(cluster.id, i, t)}
-                              >
-                                {inBucket ? "− Bucket" : "+ Bucket"}
-                              </button>
                             </div>
                           )}
                         </div>
@@ -2175,12 +2410,11 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 </>
               )}
 
-              {/* Bottom action bar */}
+              {/* Bottom action bar — simplified */}
               <div className="hp-dup-actionbar">
                 {dupError && <div className="hp-dup-error">{dupError}</div>}
                 <div className="hp-dup-actionbar-summary">
-                  {dupRemovalCount} track{dupRemovalCount !== 1 ? "s" : ""} will be affected
-                  {selectedClusters.size > 0 && ` (${selectedClusters.size} group${selectedClusters.size !== 1 ? "s" : ""} selected)`}
+                  {dupRemovalCount} duplicate{dupRemovalCount !== 1 ? "s" : ""} to remove across {dupClusters.length} group{dupClusters.length !== 1 ? "s" : ""}
                 </div>
                 <div className="hp-dup-actionbar-btns">
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
@@ -2192,7 +2426,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                         disabled={dupRemovalCount === 0}
                         onClick={confirmBeforeApplyDup}
                       >
-                        Apply Cleanup
+                        Clean All ({dupRemovalCount})
                       </button>
                   </UpgradeGate>
                 </div>
@@ -2450,6 +2684,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             onCancel={() => setAutoCleanConsent(null)}
           />
         )}
+
       </div>
     );
   }

@@ -111,6 +111,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               if (timer) clearTimeout(timer);
               dismissToast(t.id);
             }}
+            onMouseEnter={() => {
+              const timer = timersRef.current.get(t.id);
+              if (timer) { clearTimeout(timer); timersRef.current.delete(t.id); }
+            }}
+            onMouseLeave={() => {
+              const timer = setTimeout(() => dismissToast(t.id), TOAST_DURATION);
+              timersRef.current.set(t.id, timer);
+            }}
           >
             <span className="toast-icon">
               {t.type === "success" ? "✓" : t.type === "error" ? "✕" : "ⓘ"}

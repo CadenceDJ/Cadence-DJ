@@ -14,6 +14,12 @@ export interface CommandItem {
   action:   () => void;
 }
 
+interface TrackResult {
+  title: string;
+  artist: string;
+  file_path: string;
+}
+
 interface CommanderProps {
   open:           boolean;
   onClose:        () => void;
@@ -22,6 +28,8 @@ interface CommanderProps {
   onOpenJobQueue: () => void;
   onSwitchSource?: (source: "all" | "rekordbox" | "serato") => void;
   onReportBug?:   () => void;
+  tracks?:        TrackResult[];
+  onSelectTrack?: (filePath: string) => void;
 }
 
 // ── SVG Icons ─────────────────────────────────────────────────
@@ -139,7 +147,7 @@ const IconBug = () => (
 
 // ── Commander ─────────────────────────────────────────────────
 export default function Commander({
-  open, onClose, onNavigate, onStartScan, onOpenJobQueue, onSwitchSource, onReportBug,
+  open, onClose, onNavigate, onStartScan, onOpenJobQueue, onSwitchSource, onReportBug, tracks, onSelectTrack,
 }: CommanderProps) {
   const [query,        setQuery]        = useState("");
   const [selectedIdx,  setSelectedIdx]  = useState(0);
@@ -162,15 +170,26 @@ export default function Commander({
       keywords: ["recent","added","new","latest"],
       action: () => { onNavigate("library-recent"); onClose(); },
     },
-    // Prep features (AI Set Builder, Suggestions, Gig Prep) hidden until implemented
     {
-      id: "nav-health",    label: "Library Health",   subtitle: "Fix your library",
+      id: "nav-setbuilder", label: "AI Set Builder",   subtitle: "Generate a DJ set with energy flow",
+      icon: <IconDisc />, iconColor: "amber", category: "Navigate",
+      keywords: ["set","builder","ai","generate","playlist","mix","prep"],
+      action: () => { onNavigate("prep-sets" as ActiveView); onClose(); },
+    },
+    {
+      id: "nav-practice",  label: "Practice Mode",     subtitle: "Compare two tracks with crossfader",
+      icon: <IconDisc />, iconColor: "green", category: "Navigate",
+      keywords: ["practice","compare","mix","transition","crossfade","deck"],
+      action: () => { onNavigate("practice" as ActiveView); onClose(); },
+    },
+    {
+      id: "nav-health",    label: "Library Health",   subtitle: "Fix your library — ⌘⇧H",
       icon: <IconHeart />, iconColor: "amber", category: "Navigate",
       keywords: ["health","fix","issues","problems","clean"],
       action: () => { onNavigate("health-overview"); onClose(); },
     },
     {
-      id: "nav-duplicates", label: "Duplicates",      subtitle: "Find and resolve duplicate tracks",
+      id: "nav-duplicates", label: "Duplicates",      subtitle: "Find and resolve duplicate tracks — ⌘⇧D",
       icon: <IconCopy />, iconColor: "amber", category: "Navigate",
       keywords: ["duplicates","duplicate","copies","dupe"],
       action: () => { onNavigate("health-duplicates"); onClose(); },
@@ -201,39 +220,57 @@ export default function Commander({
     },
     // Tools
     {
-      id: "nav-organize",  label: "File Consolidator", subtitle: "Organize files by artist folder",
+      id: "nav-organize",  label: "File Consolidator", subtitle: "Organize files by artist folder — ⌘⇧O",
       icon: <IconFolder />, iconColor: "blue", category: "Navigate",
       keywords: ["organize","consolidate","move","files","folders","artist"],
       action: () => { onNavigate("organize" as ActiveView); onClose(); },
     },
     {
-      id: "nav-stores",    label: "Music Stores",      subtitle: "Browse and buy tracks",
+      id: "nav-stores",    label: "Music Stores",      subtitle: "Browse and buy tracks — ⌘⇧S",
       icon: <IconStore />, iconColor: "green", category: "Navigate",
       keywords: ["stores","buy","purchase","beatport","bandcamp","juno"],
       action: () => { onNavigate("stores" as ActiveView); onClose(); },
     },
     {
-      id: "nav-backups",   label: "Backups",            subtitle: "Library backup snapshots",
+      id: "nav-backups",   label: "Backups",            subtitle: "Library backup snapshots — ⌘⇧B",
       icon: <IconBackup />, iconColor: "blue", category: "Navigate",
       keywords: ["backups","backup","snapshot","restore","save"],
       action: () => { onNavigate("backups" as ActiveView); onClose(); },
     },
+    {
+      id: "nav-community", label: "Community",           subtitle: "Discover sets and connect with DJs",
+      icon: <IconUser />, iconColor: "purple", category: "Navigate",
+      keywords: ["community","social","dj","sets","discover","profile"],
+      action: () => { onNavigate("community" as ActiveView); onClose(); },
+    },
+    {
+      id: "nav-insights",  label: "Library Insights",    subtitle: "Genre, BPM, key analytics",
+      icon: <IconGear />, iconColor: "blue", category: "Navigate",
+      keywords: ["insights","analytics","stats","genre","bpm","key"],
+      action: () => { onNavigate("insights" as ActiveView); onClose(); },
+    },
+    {
+      id: "nav-export",    label: "USB Export",          subtitle: "Export tracks to USB for CDJs",
+      icon: <IconBackup />, iconColor: "amber", category: "Navigate",
+      keywords: ["export","usb","cdj","pioneer","denon","drive"],
+      action: () => { onNavigate("export" as ActiveView); onClose(); },
+    },
     // Sources
     ...(onSwitchSource ? [
       {
-        id: "source-all",  label: "All Libraries",    subtitle: "Show tracks from all sources",
+        id: "source-all",  label: "All Libraries",    subtitle: "Show tracks from all sources — ⌘1",
         icon: <IconDisc />, iconColor: "neutral" as const, category: "Sources",
         keywords: ["all","libraries","combined","everything"],
         action: () => { onSwitchSource("all"); onClose(); },
       },
       {
-        id: "source-rb",   label: "rekordbox",        subtitle: "Show rekordbox tracks only",
+        id: "source-rb",   label: "rekordbox",        subtitle: "Show rekordbox tracks only — ⌘2",
         icon: <IconDisc />, iconColor: "amber" as const, category: "Sources",
         keywords: ["rekordbox","rb","pioneer"],
         action: () => { onSwitchSource("rekordbox"); onClose(); },
       },
       {
-        id: "source-sr",   label: "Serato",           subtitle: "Show Serato tracks only",
+        id: "source-sr",   label: "Serato",           subtitle: "Show Serato tracks only — ⌘3",
         icon: <IconDisc />, iconColor: "blue" as const, category: "Sources",
         keywords: ["serato","sr","rane"],
         action: () => { onSwitchSource("serato"); onClose(); },
@@ -278,17 +315,50 @@ export default function Commander({
     }] : []),
   ], [onNavigate, onClose, onStartScan, onOpenJobQueue, onSwitchSource, onReportBug]);
 
-  // ── Filtered results ────────────────────────────────────────
+  // ── Filtered results (fuzzy match) ──────────────────────────
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return allCommands;
-    return allCommands.filter(cmd =>
-      cmd.label.toLowerCase().includes(q) ||
-      (cmd.subtitle?.toLowerCase().includes(q)) ||
-      cmd.category.toLowerCase().includes(q) ||
-      cmd.keywords.some(k => k.includes(q))
-    );
+
+    // Fuzzy match: each query char must appear in order within the target
+    const fuzzy = (text: string, query: string): boolean => {
+      let qi = 0;
+      for (let i = 0; i < text.length && qi < query.length; i++) {
+        if (text[i] === query[qi]) qi++;
+      }
+      return qi === query.length;
+    };
+
+    // Score: exact includes > fuzzy label > fuzzy keywords
+    type Scored = { cmd: CommandItem; score: number };
+    const scored: Scored[] = [];
+
+    for (const cmd of allCommands) {
+      const label = cmd.label.toLowerCase();
+      const subtitle = cmd.subtitle?.toLowerCase() ?? "";
+      const category = cmd.category.toLowerCase();
+      const kws = cmd.keywords;
+
+      if (label.includes(q) || subtitle.includes(q) || category.includes(q) || kws.some(k => k.includes(q))) {
+        scored.push({ cmd, score: 100 }); // exact substring = highest
+      } else if (fuzzy(label, q) || fuzzy(subtitle, q) || fuzzy(category, q)) {
+        scored.push({ cmd, score: 50 }); // fuzzy match on visible text
+      } else if (kws.some(k => fuzzy(k, q))) {
+        scored.push({ cmd, score: 25 }); // fuzzy match on keywords
+      }
+    }
+
+    return scored.sort((a, b) => b.score - a.score).map(s => s.cmd);
   }, [query, allCommands]);
+
+  // Track search results (when query is 2+ chars)
+  const trackResults = useMemo(() => {
+    if (!tracks || query.trim().length < 2) return [];
+    const q = query.trim().toLowerCase();
+    return tracks
+      .filter(t => `${t.title} ${t.artist}`.toLowerCase().includes(q))
+      .slice(0, 8);
+  }, [query, tracks]);
 
   // ── Grouped results ─────────────────────────────────────────
   const grouped = useMemo(() => {
@@ -391,10 +461,11 @@ export default function Commander({
 
         {/* Results */}
         <div className="cmd-list" id="cmd-list" ref={listRef} role="listbox">
-          {filtered.length === 0 ? (
+          {filtered.length === 0 && trackResults.length === 0 ? (
             <div className="cmd-empty">No results for "<strong>{query}</strong>"</div>
           ) : (
-            Array.from(grouped.entries()).map(([category, items]) => (
+            <>
+            {Array.from(grouped.entries()).map(([category, items]) => (
               <div key={category} className="cmd-group" role="group" aria-label={category}>
                 <div className="cmd-group-label">{category}</div>
                 {items.map(cmd => {
@@ -439,7 +510,24 @@ export default function Commander({
                   );
                 })}
               </div>
-            ))
+            ))}
+            {trackResults.length > 0 && (
+              <div className="cmd-group" role="group" aria-label="Tracks">
+                <div className="cmd-group-label">Tracks</div>
+                {trackResults.map((t, i) => (
+                  <button key={t.file_path || i} className="cmd-item" onClick={() => {
+                    if (onSelectTrack) onSelectTrack(t.file_path);
+                    onClose();
+                  }}>
+                    <span className="cmd-item-icon cmd-icon-neutral">♪</span>
+                    <span className="cmd-item-text">
+                      <span className="cmd-item-label">{t.artist} — {t.title}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+            </>
           )}
         </div>
 

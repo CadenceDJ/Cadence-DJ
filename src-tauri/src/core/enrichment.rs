@@ -226,6 +226,84 @@ pub fn load_audit_trail(file_path: &str) -> Vec<AppliedEnrichment> {
     .unwrap_or_default()
 }
 
+/// Revert the most recent enrichment for a track by writing old values back to file tags.
+/// Returns the fields that were reverted.
+pub fn revert_enrichment_inner(file_path: &str) -> Result<Vec<String>, String> {
+    let trail = load_audit_trail(file_path);
+    if trail.is_empty() {
+        return Err("No enrichment history found for this track".into());
+    }
+
+    // Group by field — take only the most recent entry per field
+    let mut latest_per_field: std::collections::HashMap<String, &AppliedEnrichment> = std::collections::HashMap::new();
+    for entry in &trail {
+        latest_per_field.entry(entry.field.clone()).or_insert(entry);
+    }
+
+    if latest_per_field.is_empty() {
+        return Err("No fields to revert".into());
+    }
+
+    // Build a PublishTagsRequest with old values
+    let mut request = super::tag_commands::PublishTagsRequest {
+        file_paths: vec![file_path.to_string()],
+        title: None, artist: None, album: None, genre: None,
+        bpm: None, key: None, comment: None, label: None,
+        remixer: None, year: None, rating: None,
+    };
+
+    let mut reverted_fields: Vec<String> = Vec::new();
+    for (field, entry) in &latest_per_field {
+        let old_val = Some(entry.old_value.clone());
+        match field.as_str() {
+            "title"  => { request.title  = old_val; reverted_fields.push("title".into()); }
+            "artist" => { request.artist = old_val; reverted_fields.push("artist".into()); }
+            "album"  => { request.album  = old_val; reverted_fields.push("album".into()); }
+            "genre"  => { request.genre  = old_val; reverted_fields.push("genre".into()); }
+            "bpm"    => { request.bpm    = old_val; reverted_fields.push("bpm".into()); }
+            "key"    => { request.key    = old_val; reverted_fields.push("key".into()); }
+            _ => {} // skip unsupported fields
+        }
+    }
+
+    if reverted_fields.is_empty() {
+        return Err("No supported fields to revert".into());
+    }
+
+    // Write old values back to file tags
+    crate::batch_write_tags_inner(super::tag_commands::BatchTagEdit {
+        file_paths: vec![file_path.to_string()],
+        title: request.title.clone(), artist: request.artist.clone(),
+        album: request.album.clone(), genre: request.genre.clone(),
+        bpm: request.bpm.clone(), key: request.key.clone(),
+        comment: None, label: None, remixer: None, year: None, rating: None,
+    }).map_err(|e| format!("File tag revert failed: {}", e))?;
+
+    // Write to rekordbox DB
+    if let Err(e) = super::tag_commands::publish_tags_to_rekordbox_inner(&request) {
+        // Non-fatal — file tags were already reverted
+        eprintln!("[enrichment] revert RB publish failed: {}", e);
+    }
+
+    // Write to Serato DB
+    if let Err(e) = super::tag_commands::publish_tags_to_serato_inner(&request) {
+        eprintln!("[enrichment] revert Serato publish failed: {}", e);
+    }
+
+    // Remove the reverted entries from audit trail
+    let db_path = analysis_db_path();
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        for field in &reverted_fields {
+            conn.execute(
+                "DELETE FROM applied_enrichments WHERE file_path = ?1 AND field = ?2",
+                rusqlite::params![file_path, field],
+            ).ok();
+        }
+    }
+
+    Ok(reverted_fields)
+}
+
 // ── Batch Enrichment Types ────────────────────────────────────
 
 /// A single track to be enriched in a batch operation.

@@ -279,7 +279,7 @@ function AppInner() {
         try {
           const top = await invoke<TopTrack[]>("get_top_tracks", { source: best.type, limit: 10 });
           if (Array.isArray(top) && top.length > 0) setSampleTracks(top);
-        } catch (e) { console.error("[app] get_top_tracks failed:", e); }
+        } catch (e) { if (import.meta.env.DEV) console.error("[app] get_top_tracks failed:", e); }
       }
     }
     if (tracks.status === "fulfilled" && Array.isArray(tracks.value)) {

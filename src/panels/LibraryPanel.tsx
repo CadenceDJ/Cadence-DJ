@@ -4,9 +4,14 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
 import type { RawLibraryTrack } from "../App";
-import { camelotColor, toCamelot, toMusical } from "../camelot";
+import { camelotColor, toCamelot, toMusical, isKeyCompatible, getCompatibleKeys } from "../camelot";
 import { normalizePath } from "../lib/normalizePath";
 import { useToast } from "../components/Toast";
+import { WaveformBar, WaveformOverview, HotCueRow } from "../components/WaveformRenderer";
+import CamelotWheel from "../components/CamelotWheel";
+import "../components/CamelotWheel.css";
+import type { WaveformData, CuePoint } from "../components/WaveformRenderer";
+import "../components/WaveformRenderer.css";
 import "./LibraryPanel.css";
 
 // ═══════════════════════════════════════════════════════════════
@@ -52,6 +57,7 @@ const ALL_COLUMNS: ColumnDef[] = [
   { id: "loudness",    label: "Loudness",      shortLabel: "LUFS", group: "Audio", init: 64,  min: 48,  defaultVisible: false, sortable: true, align: "right" },
 
   // ── DJ metadata ──
+  { id: "match",       label: "Match",         group: "DJ",       init: 52,  min: 40,  defaultVisible: false, sortable: true, align: "center" },
   { id: "energy",      label: "Energy",        group: "DJ",       init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
   { id: "danceability",label: "Dance",         group: "DJ",       init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
   { id: "valence",     label: "Mood",          group: "DJ",       init: 56,  min: 40,  defaultVisible: false, sortable: true, align: "right" },
@@ -59,6 +65,7 @@ const ALL_COLUMNS: ColumnDef[] = [
   { id: "loopCount",   label: "Loops",         group: "DJ",       init: 44,  min: 32,  defaultVisible: false, sortable: true, align: "center" },
   { id: "gridStatus",  label: "Grid",          group: "DJ",       init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "center" },
   { id: "color",       label: "Color",         group: "DJ",       init: 36,  min: 28,  defaultVisible: false, sortable: false, align: "center" },
+  { id: "notes",       label: "Notes",         group: "DJ",       init: 120, min: 60,  flex: true, defaultVisible: false, sortable: false },
 
   // ── Library / history ──
   { id: "playCount",   label: "Plays",         group: "History",  init: 48,  min: 36,  defaultVisible: false, sortable: true, align: "right" },
@@ -142,20 +149,7 @@ interface Track {
   _normPath: string;
 }
 
-interface WaveformData {
-  bass: number[]; mid: number[]; high: number[];
-  duration_secs: number;
-  source?: string; // "anlz" | "fft" | "cache"
-}
-
-interface CuePoint {
-  hot_cue: number; // -1 = memory cue, 0-7 = hot cue
-  time_ms: number;
-  loop_end_ms: number;
-  kind: "cue" | "loop";
-  color: string;
-  label: string;
-}
+// WaveformData and CuePoint imported from ../components/WaveformRenderer
 
 interface BeatEntry {
   beat: number; // 1-4
@@ -203,11 +197,6 @@ interface Props {
 // ═══════════════════════════════════════════════════════════════
 //  UTILITIES
 // ═══════════════════════════════════════════════════════════════
-function prng(seed: number) {
-  let s = seed;
-  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 4294967296; };
-}
-
 function formatTime(secs: number): string {
   const m = Math.floor(secs / 60);
   const s = Math.floor(secs % 60);
@@ -288,173 +277,116 @@ function StatusLegend() {
   );
 }
 
-function Stars({ count }: { count: number }) {
+function Stars({ count, onRate }: { count: number; onRate?: (rating: number) => void }) {
   return (
-    <span className="lp-stars" title={`${count}/5`}>
+    <span className={`lp-stars${onRate ? " lp-stars-interactive" : ""}`} title={`${count}/5`}>
       {[1,2,3,4,5].map(i => (
-        <span key={i} className={i <= count ? "lp-star-on" : "lp-star-off"}>★</span>
+        <span key={i}
+          className={i <= count ? "lp-star-on" : "lp-star-off"}
+          onClick={onRate ? (e) => { e.stopPropagation(); onRate(i === count ? 0 : i); } : undefined}
+        >★</span>
       ))}
     </span>
   );
 }
 
-// ── Waveform renderer — canvas-based dense vertical bars, pro DJ style ──
-function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
-  seed: number; data?: WaveformData | null;
-  zoom?: number; zoomCenter?: number;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
+// WaveformBar, WaveformOverview, HotCueRow imported from ../components/WaveformRenderer
 
-  // Track container size via ResizeObserver
+// ── Info panel artwork — loads from file tags on demand ──
+function InfoArtwork({ filePath, fallbackUrl }: { filePath: string; fallbackUrl?: string }) {
+  const [artUrl, setArtUrl] = useState<string | null>(fallbackUrl || null);
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const ro = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      setCanvasSize({ w: Math.round(width), h: Math.round(height) });
-    });
-    ro.observe(container);
-    return () => ro.disconnect();
-  }, []);
+    if (!filePath) return;
+    invoke<string | null>("get_track_artwork", { filePath }).then(url => {
+      if (url) setArtUrl(url);
+    }).catch(() => {});
+  }, [filePath]);
 
-  // Draw waveform whenever data, size, zoom, or center changes
+  return artUrl
+    ? <img className="lp-info-art" src={artUrl} alt="Album artwork" onError={() => setArtUrl(null)} />
+    : <div className="lp-info-art-placeholder">♫</div>;
+}
+
+// ── Info panel cue section — loads ANLZ data on demand ──
+function InfoCueSection({ filePath }: { filePath: string }) {
+  const toast = useToast();
+  const [cues, setCues] = useState<CuePoint[] | null>(null);
+  const [generating, setGenerating] = useState(false);
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const { w, h } = canvasSize;
-    if (!canvas || w === 0 || h === 0) return;
+    if (!filePath) { setCues(null); return; }
+    invoke<{ cues: CuePoint[] } | null>("get_anlz_data", { filePath }).then(data => {
+      setCues(data?.cues ?? []);
+    }).catch(() => setCues([]));
+  }, [filePath]);
 
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = w * dpr;
-    canvas.height = h * dpr;
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
-
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
-
-    // Centered oscillating waveform with energy-colored fill,
-    // bright contour edge, mirrored above/below center line
-
-    const midY = Math.round(h * 0.5);
-    const halfH = midY - 2; // usable amplitude space above/below center
-
-    // Get the data to draw (real data or seed-based placeholder)
-    let bass: number[], mid: number[], high: number[];
-    if (data && data.bass.length > 0) {
-      const n = data.bass.length;
-      const visibleFrac = 1 / zoom;
-      const halfVisible = visibleFrac / 2;
-      const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
-      const startFrac = center - halfVisible;
-      const endFrac = center + halfVisible;
-      const startIdx = Math.floor(startFrac * n);
-      const endIdx = Math.min(n, Math.ceil(endFrac * n));
-      bass = data.bass.slice(startIdx, endIdx);
-      mid = data.mid.slice(startIdx, endIdx);
-      high = data.high.slice(startIdx, endIdx);
-    } else {
-      const rand = prng(seed);
-      const numPts = 600;
-      const gen = (base: number, ps: number, as2: number) =>
-        Array.from({ length: numPts }, (_, i) => {
-          const r = rand();
-          return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numPts) * Math.PI * (ps + r * 2)) * as2));
-        });
-      bass = gen(0.3, 1.5, 0.4);
-      mid = gen(0.2, 3.0, 0.3);
-      high = gen(0.1, 5.0, 0.25);
-    }
-
-    const numPts = bass.length;
-    if (numPts === 0) return;
-
-    // Smooth for natural wavy contour
-    const smooth = (arr: number[]) => arr.map((v, i) => {
-      const p = i > 0 ? arr[i - 1] : v;
-      const n = i < arr.length - 1 ? arr[i + 1] : v;
-      return p * 0.2 + v * 0.6 + n * 0.2;
-    });
-    const sB = smooth(bass);
-    const sM = smooth(mid);
-    const sH = smooth(high);
-
-    // Combined amplitude envelope
-    const envelope = sB.map((b, i) => Math.min(1, b + (sM[i] ?? 0) * 0.65 + (sH[i] ?? 0) * 0.4));
-
-    // Energy color function: low=green, medium=yellow/amber, high=orange/red
-    const energyColor = (amp: number): [number, number, number] => {
-      if (amp < 0.33) {
-        const t = amp / 0.33;
-        return [Math.round(40 + t * 110), Math.round(170 + t * 50), Math.round(35 - t * 15)];
-      } else if (amp < 0.6) {
-        const t = (amp - 0.33) / 0.27;
-        return [Math.round(150 + t * 80), Math.round(220 - t * 70), 20];
+  const handleGenerateCues = async () => {
+    if (!filePath || generating) return;
+    setGenerating(true);
+    try {
+      const result = await invoke<{ cues: { label: string; time_ms: number; kind: string }[] }>(
+        "generate_smart_cues", { filePath, bpmHint: null }
+      );
+      if (result.cues && result.cues.length > 0) {
+        // Convert to CuePoint format for display
+        const generated: CuePoint[] = result.cues.map((c, i) => ({
+          hot_cue: i,
+          time_ms: c.time_ms,
+          loop_end_ms: 0,
+          kind: c.kind === "loop" ? "loop" as const : "cue" as const,
+          color: "",
+          label: c.label,
+        }));
+        setCues(generated);
+        toast.success(`Generated ${generated.length} cue points`);
       } else {
-        const t = (amp - 0.6) / 0.4;
-        return [Math.round(230 + t * 25), Math.round(150 - t * 100), Math.round(20 + t * 25)];
+        toast.info("No cue points detected — track may be too short");
       }
-    };
-
-    // Draw centered oscillating waveform — mirrored above and below center
-    const sliceW = Math.max(1, w / numPts + 0.5);
-
-    for (let i = 0; i < numPts; i++) {
-      const x = (i / numPts) * w;
-      const amp = envelope[i] ?? 0;
-      const barH = amp * halfH * 0.95;
-      if (barH < 0.5) continue;
-
-      const [r, g, bl] = energyColor(amp);
-
-      // Top half — grows upward from center
-      ctx.fillStyle = `rgba(${r},${g},${bl},0.85)`;
-      ctx.fillRect(x, midY - barH, sliceW, barH);
-
-      // Bottom half — mirrored downward from center (same height, slightly dimmer)
-      ctx.fillStyle = `rgba(${r},${g},${bl},0.65)`;
-      ctx.fillRect(x, midY + 1, sliceW, barH);
+    } catch (e) {
+      toast.error("Cue generation failed", e instanceof Error ? e.message : String(e));
     }
-
-    // Contour lines along both edges for definition
-    ctx.beginPath();
-    ctx.moveTo(0, midY);
-    for (let i = 0; i < numPts; i++) {
-      const x = (i / numPts) * w;
-      const barH = (envelope[i] ?? 0) * halfH * 0.95;
-      ctx.lineTo(x, midY - barH);
-    }
-    ctx.strokeStyle = "rgba(255,220,100,0.5)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Bottom contour
-    ctx.beginPath();
-    ctx.moveTo(0, midY);
-    for (let i = 0; i < numPts; i++) {
-      const x = (i / numPts) * w;
-      const barH = (envelope[i] ?? 0) * halfH * 0.95;
-      ctx.lineTo(x, midY + 1 + barH);
-    }
-    ctx.strokeStyle = "rgba(255,220,100,0.3)";
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Center line
-    ctx.fillStyle = "rgba(255,255,255,0.06)";
-    ctx.fillRect(0, midY, w, 1);
-
-  }, [data, zoom, zoomCenter, seed, canvasSize]);
+    setGenerating(false);
+  };
 
   return (
-    <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>
-      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, display: "block" }} />
+    <div className="lp-info-section">
+      <div className="lp-info-section-title" style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        Cue Points
+        <button
+          className="lp-info-generate-btn"
+          onClick={handleGenerateCues}
+          disabled={generating}
+          title="Auto-detect intro, drop, breakdown, and outro cue points"
+        >
+          {generating ? "Analyzing..." : cues && cues.length > 0 ? "Regenerate" : "Generate Cues"}
+        </button>
+      </div>
+      {cues && cues.length > 0 && (
+        <div className="lp-info-cues">
+          {cues.map((cue, i) => {
+            const color = cue.color || (cue.hot_cue >= 0 ? ["#28c840","#00c8ff","#ff2800","#ffa500","#c800ff","#ff00ff","#00ff80","#ffff00"][cue.hot_cue % 8] : "#888");
+            const timeSec = cue.time_ms / 1000;
+            const min = Math.floor(timeSec / 60);
+            const sec = Math.floor(timeSec % 60);
+            const label = cue.label || (cue.hot_cue >= 0 ? `Hot Cue ${cue.hot_cue + 1}` : "Memory");
+            return (
+              <div key={i} className="lp-info-cue-row">
+                <span className="lp-info-cue-dot" style={{ background: color }} />
+                <span className="lp-info-cue-label">{label}</span>
+                <span className="lp-info-cue-time">{min}:{sec.toString().padStart(2, "0")}</span>
+                {cue.kind === "loop" && <span className="lp-info-cue-loop">Loop</span>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {(!cues || cues.length === 0) && !generating && (
+        <div className="lp-info-cue-empty">No cue points found — click Generate to auto-detect</div>
+      )}
     </div>
   );
 }
+
+// WaveformOverview imported from ../components/WaveformRenderer
 
 // ── Cell renderer — maps column id to JSX for a given track ───
 function renderCell(colId: string, t: Track): React.ReactNode {
@@ -485,7 +417,7 @@ function renderCell(colId: string, t: Track): React.ReactNode {
     case "key":        return <span className="lp-key" style={{ color: camelotColor(t.key) }}>{t.key || "—"}</span>;
     case "musicalKey": return <span className="lp-key" style={{ color: camelotColor(t.musicalKey ?? "") }}>{t.musicalKey ?? "—"}</span>;
     case "duration":   return <span className="lp-mono">{t.duration ?? "—"}</span>;
-    case "rating":     return t.rating != null ? <Stars count={t.rating}/> : <span className="lp-dim">—</span>;
+    // "rating" handled inline at render site (needs click handler)
     case "dateAdded":  return <span className="lp-meta">{t.dateAdded ?? "—"}</span>;
     case "source":     return t.source
       ? <span className={`lp-source-badge ${t.source === "rb+sr" ? "lp-source-both" : `lp-source-${t.source}`}`}>
@@ -497,6 +429,13 @@ function renderCell(colId: string, t: Track): React.ReactNode {
     case "sampleRate": return <span className="lp-mono">{t.sampleRate ? `${(t.sampleRate/1000).toFixed(1)}k` : "—"}</span>;
     case "channels":   return <span className="lp-dim">{t.channels ?? "—"}</span>;
     case "loudness":   return <span className="lp-mono">{t.loudness != null ? `${t.loudness.toFixed(1)}` : "—"}</span>;
+    // "notes" handled inline at render site (needs component state)
+    case "match": {
+      const score = (t as unknown as Record<string, number>).match;
+      if (!score) return <span className="lp-dim">—</span>;
+      const cls = score >= 70 ? "lp-match-high" : score >= 40 ? "lp-match-mid" : "lp-match-low";
+      return <span className={`lp-match ${cls}`}>{score}</span>;
+    }
     case "energy":     return <EnergyBar value={t.energy}/>;
     case "danceability": return <EnergyBar value={t.danceability}/>;
     case "valence":    return <EnergyBar value={t.valence}/>;
@@ -549,7 +488,7 @@ function GridBadge({ status }: { status?: string }) {
 }
 
 // ── Sort logic ────────────────────────────────────────────────
-const NUMERIC_COLS = new Set(["bpm", "bitrate", "sampleRate", "energy", "danceability", "valence", "playCount", "rating", "cueCount", "loopCount", "loudness", "fileSize", "year", "channels", "trackNumber"]);
+const NUMERIC_COLS = new Set(["bpm", "bitrate", "sampleRate", "energy", "danceability", "valence", "playCount", "rating", "cueCount", "loopCount", "loudness", "fileSize", "year", "channels", "trackNumber", "match"]);
 
 function compareByCol(a: Track, b: Track, col: string, dir: SortDir): number {
   let av: string | number = (a as unknown as Record<string, string | number | null | undefined>)[col] as string ?? "";
@@ -793,6 +732,76 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const [colPickerPos, setColPickerPos] = useState<{x:number,y:number}|null>(null);
   const handleColPickerClose = useCallback(() => setColPickerPos(null), []);
 
+  // Quick preview — stopped on mouse leave, available for future explicit trigger
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const previewPathRef = useRef<string>("");
+
+  const stopPreview = useCallback(() => {
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+      if (previewAudioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(previewAudioRef.current.src);
+      previewAudioRef.current = null;
+    }
+    previewPathRef.current = "";
+  }, []);
+
+  // Track notes (loaded from analysis.db)
+  const [trackNotes, setTrackNotes] = useState<Record<string, string>>({});
+  useEffect(() => {
+    invoke<Record<string, string>>("get_all_track_notes").then(setTrackNotes).catch(() => {});
+  }, []);
+
+  // BPM proximity filter — show only tracks within ±5% of deck BPM
+  const [bpmFilterActive, setBpmFilterActive] = useState(false);
+  const [harmonyFilter, setHarmonyFilter] = useState<string | null>(null); // Camelot key like "8A"
+  const [showHarmonyWheel, setShowHarmonyWheel] = useState(false);
+
+  // Inline cell editing
+  const EDITABLE_FIELDS = new Set(["title","artist","album","genre","bpm","key","comment","label","remixer","year","notes"]);
+  const [editingCell, setEditingCell] = useState<{trackIdx: number; colId: string; value: string; filePath: string} | null>(null);
+
+  const handleCellDoubleClick = useCallback((trackIdx: number, colId: string, track: Track) => {
+    if (!EDITABLE_FIELDS.has(colId)) {
+      loadTrackIntoDeck(track);
+      return;
+    }
+    const val = String((track as unknown as Record<string, unknown>)[colId] ?? "");
+    const fp = track.file_path || track.filePath || "";
+    setEditingCell({ trackIdx, colId, value: val, filePath: fp });
+  }, []);
+
+  const handleInlineEditSave = useCallback(async () => {
+    if (!editingCell || !editingCell.filePath) { setEditingCell(null); return; }
+
+    const fp = editingCell.filePath;
+    const col = editingCell.colId;
+    const val = editingCell.value;
+
+    try {
+      if (col === "notes") {
+        // Notes go to analysis.db, not file tags
+        await invoke("set_track_note", { filePath: fp, note: val });
+        setTrackNotes(prev => ({ ...prev, [fp]: val }));
+        toast.success("Note saved");
+      } else {
+        const edits: Record<string, string | undefined> = {};
+        edits[col] = val;
+        await invoke("batch_write_tags", {
+          request: { file_paths: [fp], ...edits }
+        });
+        setLibraryTracks(prev => prev.map(t => {
+          const p = t.file_path || t.filePath || "";
+          if (p !== fp) return t;
+          return { ...t, [col]: val || undefined };
+        }));
+        toast.success("Tag updated");
+      }
+    } catch (e) {
+      toast.error("Failed to save", e instanceof Error ? e.message : String(e));
+    }
+    setEditingCell(null);
+  }, [editingCell, toast]);
+
   // Column resize widths — maps column id to custom pixel width
   const [colWidths, setColWidths] = useState<Record<string, number>>(() => {
     try {
@@ -878,7 +887,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
   // Real library from backend
   const [libraryTracks, setLibraryTracks] = useState<Track[]>([]);
-  const [, setLibLoaded] = useState(false);
+  const [libLoaded, setLibLoaded] = useState(false);
+  const [libLoadError, setLibLoadError] = useState(false);
 
   // Consume pending edit paths from Health bridge
   useEffect(() => {
@@ -1124,7 +1134,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   }, []);
 
   // ── Load library tracks — use preloaded data if available, otherwise fetch ──
-  useEffect(() => {
+  const loadLibrary = useCallback(() => {
+    setLibLoadError(false);
     if (preloadedTracks && preloadedTracks.length > 0) {
       setLibraryTracks(mapRawTracks(preloadedTracks));
       setLibLoaded(true);
@@ -1134,9 +1145,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           setLibraryTracks(mapRawTracks(tracks));
           setLibLoaded(true);
         })
-        .catch((e) => { if (import.meta.env.DEV) console.error("[library] Failed to load tracks:", e); setLibLoaded(true); });
+        .catch((e) => {
+          if (import.meta.env.DEV) console.error("[library] Failed to load tracks:", e);
+          setLibLoaded(true);
+          setLibLoadError(true);
+          toast.error("Failed to load library", e instanceof Error ? e.message : "Check your library path in Settings.");
+        });
     }
-  }, [preloadedTracks, mapRawTracks]);
+  }, [preloadedTracks, mapRawTracks, toast]);
+  useEffect(() => { loadLibrary(); }, [loadLibrary]);
 
   // ── Audio playback: smooth 60fps playhead via direct DOM, throttled React state for time display ──
   useEffect(() => {
@@ -1354,9 +1371,71 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // ── Sort — only reruns when filtered base, sort column, or direction changes ──
   // Splitting filter/sort avoids O(n log n) re-sort when only search text changes
   // with identical results, and avoids O(n) re-filter when only sort params change.
+  // Track compatibility scores (computed when deck has a track)
+  const matchScores = useMemo(() => {
+    if (!deck?.track) return new Map<string, number>();
+    const dt = deck.track;
+    const deckBpm = parseFloat(dt.bpm || "0");
+    const deckKey = dt.key || "";
+    const deckEnergy = dt.energy ?? null;
+    const deckGenre = (dt.genre || "").toLowerCase();
+
+    const scores = new Map<string, number>();
+    for (const t of libraryTracks) {
+      const fp = t.file_path || t.filePath || "";
+      if (fp === (dt.file_path || dt.filePath || "")) continue;
+
+      let score = 0;
+      if (deckKey && t.key && isKeyCompatible(deckKey, t.key)) score += 40;
+      if (deckBpm > 0 && t.bpm) {
+        const trackBpm = parseFloat(t.bpm);
+        if (trackBpm > 0) score += Math.round((Math.min(deckBpm, trackBpm) / Math.max(deckBpm, trackBpm)) * 30);
+      }
+      if (deckEnergy != null && t.energy != null) score += Math.max(0, 15 - Math.round(Math.abs(deckEnergy - t.energy) / 7));
+      if (deckGenre && t.genre && (t.genre as string).toLowerCase() === deckGenre) score += 15;
+
+      if (score > 0) scores.set(fp, score);
+    }
+    return scores;
+  }, [deck?.track, libraryTracks]);
+
+  // Attach match scores to tracks for sorting
+  const tracksWithMatch = useMemo(() => {
+    if (matchScores.size === 0) return searchFiltered;
+    return searchFiltered.map(t => {
+      const fp = t.file_path || t.filePath || "";
+      const score = matchScores.get(fp) ?? 0;
+      return score > 0 ? { ...t, match: score } : t;
+    });
+  }, [searchFiltered, matchScores]);
+
+  // Apply BPM proximity filter if active
+  const bpmFiltered = useMemo(() => {
+    if (!bpmFilterActive || !deck?.track?.bpm) return tracksWithMatch;
+    const deckBpm = parseFloat(deck.track.bpm);
+    if (!deckBpm || deckBpm <= 0) return searchFiltered;
+    const lo = deckBpm * 0.95;
+    const hi = deckBpm * 1.05;
+    return tracksWithMatch.filter(t => {
+      const bpm = parseFloat(t.bpm);
+      return bpm > 0 && bpm >= lo && bpm <= hi;
+    });
+  }, [searchFiltered, bpmFilterActive, deck?.track?.bpm]);
+
+  // Apply harmonic key filter from Camelot wheel
+  const harmonyFiltered = useMemo(() => {
+    if (!harmonyFilter) return bpmFiltered;
+    const compat = getCompatibleKeys(harmonyFilter);
+    return bpmFiltered.filter(t => {
+      if (!t.key) return false;
+      const cam = toCamelot(t.key);
+      return compat.has(cam);
+    });
+  }, [bpmFiltered, harmonyFilter]);
+
   const filtered = useMemo(() =>
-    sortTracks(searchFiltered, sortCol, sortDir, sortKeys.slice(1)),
-    [searchFiltered, sortKeys],
+    sortTracks(harmonyFiltered, sortCol, sortDir, sortKeys.slice(1)),
+    [harmonyFiltered, sortKeys],
   );
 
   // Clear selection when the filtered list changes (sort, search, or source change)
@@ -1425,6 +1504,19 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const reqId = ++deckRequestRef.current;
 
     setDeck({ track, waveform: null, loading: true, playing: false, currentTime: 0 });
+
+    // Record to play history (persisted in localStorage, max 50)
+    try {
+      const histRaw = localStorage.getItem("cadence_play_history");
+      const hist: { path: string; title: string; artist: string; time: number }[] = histRaw ? JSON.parse(histRaw) : [];
+      const fp = track.file_path || track.filePath || "";
+      hist.unshift({ path: fp, title: track.title || "", artist: track.artist || "", time: Date.now() });
+      // Dedupe by path, keep latest 50
+      const seen = new Set<string>();
+      const deduped = hist.filter(h => { if (seen.has(h.path)) return false; seen.add(h.path); return true; }).slice(0, 50);
+      localStorage.setItem("cadence_play_history", JSON.stringify(deduped));
+    } catch {} // best-effort
+
     // Zoom persists across track changes (saved to localStorage)
 
     if (track.file_path) {
@@ -1459,7 +1551,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       audio.addEventListener("error", () => {
         const code = audio.error?.code;
         const msg = audio.error?.message || "unknown error";
-        console.error(`[deck] audio load error (code ${code}): ${msg}`, filePath);
+        if (import.meta.env.DEV) console.error(`[deck] audio load error (code ${code}): ${msg}`, filePath);
+        toast.error("Could not load audio", msg);
         if (deckRequestRef.current === reqId) {
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         }
@@ -1478,7 +1571,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           audio.load();
         })
         .catch(err => {
-          console.error("[deck] get_audio_data failed:", err);
+          if (import.meta.env.DEV) console.error("[deck] get_audio_data failed:", err);
+          toast.error("Could not read audio file", err instanceof Error ? err.message : String(err));
           if (deckRequestRef.current === reqId) {
             setDeck(prev => prev ? { ...prev, loading: false } : prev);
           }
@@ -1573,6 +1667,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   togglePlayRef.current = togglePlay;
   const selectedIdxRef = useRef(selectedIdx);
   selectedIdxRef.current = selectedIdx;
+  const selectedIdxsRef = useRef(selectedIdxs);
+  selectedIdxsRef.current = selectedIdxs;
   const anchorRef = useRef(selectionAnchor);
   anchorRef.current = selectionAnchor;
   const loadTrackRef = useRef(loadTrackIntoDeck);
@@ -1682,6 +1778,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         loadTrackRef.current(filteredRef.current[cur]);
         return;
       }
+      // Delete/Backspace: prompt to remove selected tracks
+      if ((e.key === "Delete" || e.key === "Backspace") && !meta && selectedIdxsRef.current.size > 0) {
+        e.preventDefault();
+        const tracks = [...selectedIdxsRef.current].map(idx => filteredRef.current[idx]).filter(Boolean);
+        if (tracks.length > 0) setRemoveDialog({ tracks, action: "refs" });
+        return;
+      }
       // i: toggle Track Info panel for focused track (macOS Quick Look pattern)
       if (e.key === "i" && !meta && !e.shiftKey && cur >= 0 && cur < len) {
         e.preventDefault();
@@ -1695,6 +1798,29 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         const all = new Set(filteredRef.current.map((_, i) => i));
         setSelectedIdx(0);
         setSelectedIdxs(all);
+        return;
+      }
+      // A: analyze selected track(s) — BPM, key, energy, cues
+      if (e.key === "a" && !meta && !e.shiftKey && !e.ctrlKey) {
+        e.preventDefault();
+        const selected = [...(selectedIdxsRef.current || new Set())];
+        const tracks = selected.map(i => filteredRef.current[i]).filter(Boolean);
+        if (tracks.length === 0 && cur >= 0) {
+          const t = filteredRef.current[cur];
+          if (t) tracks.push(t);
+        }
+        if (tracks.length > 0) {
+          toast.info(`Analyzing ${tracks.length} track${tracks.length > 1 ? "s" : ""}...`);
+          Promise.all(
+            tracks.map(t =>
+              invoke("analyze_track_full", { filePath: t.file_path }).catch(() => null)
+            )
+          ).then(results => {
+            const ok = results.filter(Boolean).length;
+            if (ok > 0) toast.success(`Analysis complete — ${ok} track${ok > 1 ? "s" : ""} updated`);
+            else toast.error("Analysis failed — could not process tracks");
+          });
+        }
         return;
       }
       // Space: play/pause
@@ -1787,7 +1913,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const handleDeckDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault(); setDropHover(false);
     const data = e.dataTransfer.getData("application/x-cadence-track");
-    if (data) { try { loadTrackIntoDeck(JSON.parse(data)); } catch (e) { console.error("[deck] drop parse failed:", e); } }
+    if (data) { try { loadTrackIntoDeck(JSON.parse(data)); } catch (e) { if (import.meta.env.DEV) console.error("[deck] drop parse failed:", e); } }
   }, [loadTrackIntoDeck]);
 
   const handleHeaderClick = (col: string, e?: React.MouseEvent) => {
@@ -1853,7 +1979,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           invoke("remove_serato_track_refs", { paths }),
         ]);
         results.forEach((r, i) => {
-          if (r.status === "rejected") console.warn(`[library] remove refs[${i}] failed:`, r.reason);
+          if (r.status === "rejected") { if (import.meta.env.DEV) console.warn(`[library] remove refs[${i}] failed:`, r.reason); }
         });
       } else if (activeLibrary === "serato") {
         await invoke("remove_serato_track_refs", { paths });
@@ -1864,7 +1990,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectionAnchor(null); setSelectedIdxs(new Set());
     } catch (e: unknown) {
-      console.error("Remove refs failed:", e);
+      if (import.meta.env.DEV) console.error("Remove refs failed:", e);
       toast.error("Failed to remove track references", e instanceof Error ? e.message : "An unexpected error occurred");
     } finally {
       setRemoving(false); setRemoveDialog(null);
@@ -1993,6 +2119,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 <span className="lp-deck-time">
                   {deck.waveform ? `${formatTime(deck.currentTime)} / ${formatTime(deckDuration)}` : deck.track.duration || "—"}
                 </span>
+                {deck.track.genre && deck.track.genre !== "—" && (
+                  <span className="lp-deck-genre">{deck.track.genre}</span>
+                )}
                 {deck.track.energy != null && (
                   <span className="lp-deck-energy" title={`Energy ${deck.track.energy}%`}>
                     ⚡ {deck.track.energy}%
@@ -2000,16 +2129,36 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 )}
               </div>
               <div className="lp-deck-controls">
-                <button className="lp-deck-btn" onClick={togglePlay} title={deck.playing ? "Pause" : "Play"}>
+                <button className={`lp-deck-btn${deck.playing ? " lp-deck-btn-playing" : ""}`} onClick={togglePlay} title={deck.playing ? "Pause" : "Play"}>
                   {deck.playing
                     ? <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><rect x="2" y="1" width="3.5" height="12" rx="1"/><rect x="8.5" y="1" width="3.5" height="12" rx="1"/></svg>
                     : <svg width="14" height="14" viewBox="0 0 14 14" fill="currentColor"><path d="M3 1.5v11l9-5.5z"/></svg>}
+                </button>
+                <button className={`lp-deck-btn${bpmFilterActive ? " lp-deck-btn-active" : ""}`}
+                  onClick={() => setBpmFilterActive(v => !v)}
+                  title={bpmFilterActive ? "Show all tracks" : "Filter to ±5% BPM"}>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><path d="M1 2h10M3 6h6M5 10h2"/></svg>
+                </button>
+                <button className={`lp-deck-btn${harmonyFilter ? " lp-deck-btn-active" : ""}`}
+                  onClick={() => setShowHarmonyWheel(v => !v)}
+                  title={harmonyFilter ? `Key filter: ${harmonyFilter} (click to toggle wheel)` : "Harmonic key filter"}>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="6" cy="6" r="4.5" /><path d="M6 1.5v9M1.5 6h9"/></svg>
                 </button>
                 <button className="lp-deck-btn lp-deck-btn-eject" onClick={ejectDeck} title="Eject">
                   <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M6 1L1 7h10L6 1zM1 9h10v2H1V9z"/></svg>
                 </button>
               </div>
             </div>
+
+            {/* Overview strip — thin full-track waveform with viewport indicator */}
+            {deck.waveform && waveZoom > 1 && (
+              <WaveformOverview data={deck.waveform} zoom={waveZoom} position={deckProgress}
+                onClick={(pct) => {
+                  const audio = audioRef.current;
+                  const dur = deck.waveform?.duration_secs ?? audio?.duration ?? 0;
+                  if (audio && dur > 0) audio.currentTime = pct * dur;
+                }} />
+            )}
 
             {/* Waveform — mirrored, frequency-colored, zoomable beatgrid */}
             <div className="lp-deck-wave" ref={waveClickRef} onClick={handleWaveformClick} onWheel={handleWaveformWheel}>
@@ -2179,10 +2328,39 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 }} />
               </div>
             )}
+
+            {/* Hot cue buttons */}
+            {deck.waveform && deck.cues && (
+              <HotCueRow
+                cues={deck.cues}
+                duration={deck.waveform.duration_secs}
+                onSeek={(t) => { if (audioRef.current) audioRef.current.currentTime = t; }}
+              />
+            )}
           </>
         )}
       </div>
       </div>{/* end lp-deck-container */}
+
+      {/* ══ Camelot Wheel popover — harmonic key filter ══ */}
+      {showHarmonyWheel && (
+        <div className="lp-harmony-popover">
+          <CamelotWheel
+            activeFilter={harmonyFilter}
+            deckKey={deck?.track?.key || null}
+            onFilter={(key) => {
+              setHarmonyFilter(key);
+              if (key) setShowHarmonyWheel(false); // auto-close after selection
+            }}
+          />
+          {harmonyFilter && (
+            <div className="lp-harmony-status">
+              Showing keys compatible with <strong>{harmonyFilter}</strong>
+              <button className="lp-harmony-clear" onClick={() => { setHarmonyFilter(null); setShowHarmonyWheel(false); }}>Clear</button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* ══ Deck resize handle — drag to expand/collapse the beatgrid ══ */}
       <div
@@ -2203,6 +2381,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}
               onClick={(e) => handleHeaderClick(col.id, e)}
               title={col.id === "status" || col.id === "artwork" ? undefined : `Sort by ${col.label} · Shift+click for secondary sort · Right-click to manage columns`}
+              aria-sort={sortKeys[0]?.col === col.id ? (sortKeys[0].dir === "asc" ? "ascending" : "descending") : undefined}
+              role="columnheader"
               draggable={col.id !== "status"}
               onDragStart={e => handleColDragStart(e, col.id)}
               onDragOver={e => handleColDragOver(e, col.id)}
@@ -2229,6 +2409,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       {!membershipLoading && activeView === "library-playlist" && membershipPaths && membershipPaths.size === 0 && (
         <div className="lp-empty-state">No tracks found for this playlist.</div>
       )}
+      {libLoaded && filtered.length === 0 && activeView !== "library-playlist" && (
+        <div className="lp-empty-state">
+          {search ? "No tracks match your search." : libLoadError ? (
+            <>Failed to load library. <button className="lp-empty-retry" onClick={loadLibrary}>Retry</button></>
+          ) : "No tracks loaded. Check your library path in Settings."}
+        </div>
+      )}
       <div className="lp-list" ref={listRef} onScroll={handleScroll}>
         <div style={{ height: totalHeight, position: "relative" }}>
           <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
@@ -2238,7 +2425,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               const isFocused = selectedIdx === i;
               return (
                 <div key={t.seed ?? i}
-                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${isFocused ? "lp-row-focused" : ""} ${deck?.track?.file_path && deck.track.file_path === t.file_path ? "lp-row-deck" : ""}`}
+                  className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${isFocused ? "lp-row-focused" : ""} ${deck?.track?.file_path && deck.track.file_path === t.file_path ? "lp-row-deck" : ""} ${deck?.track?.key && t.key && isKeyCompatible(deck.track.key, t.key) && deck.track.file_path !== t.file_path ? "lp-row-harmonic" : ""}`}
                   style={{ height: rowH, display: "grid", gridTemplateColumns: gridTemplate }}
                   onClick={(e) => {
                     if (e.metaKey || e.ctrlKey) {
@@ -2265,13 +2452,54 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   onDoubleClick={() => loadTrackIntoDeck(t)}
                   draggable
                   onDragStart={e => handleRowDragStart(e, t)}
+                  onMouseLeave={() => { stopPreview(); }}
                 >
-                  {activeCols.map(col => (
-                    <div key={col.id} className="lp-cell" data-col={col.id}
-                      style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}>
-                      {renderCell(col.id, t)}
-                    </div>
-                  ))}
+                  {activeCols.map(col => {
+                    const isEditing = editingCell?.trackIdx === i && editingCell?.colId === col.id;
+                    return (
+                      <div key={col.id} className="lp-cell" data-col={col.id}
+                        style={{ justifyContent: col.align === "center" ? "center" : col.align === "right" ? "flex-end" : "flex-start" }}
+                        onDoubleClick={(e) => {
+                          if (EDITABLE_FIELDS.has(col.id) && e.altKey) {
+                            e.stopPropagation();
+                            handleCellDoubleClick(i, col.id, t);
+                          }
+                        }}
+                      >
+                        {isEditing ? (
+                          <input
+                            className="lp-inline-edit"
+                            autoFocus
+                            value={editingCell.value}
+                            onChange={e => setEditingCell(prev => prev ? { ...prev, value: e.target.value } : null)}
+                            onBlur={handleInlineEditSave}
+                            onKeyDown={e => {
+                              if (e.key === "Enter") handleInlineEditSave();
+                              if (e.key === "Escape") setEditingCell(null);
+                            }}
+                            onClick={e => e.stopPropagation()}
+                          />
+                        ) : col.id === "rating" ? (
+                          <Stars count={t.rating ?? 0} onRate={async (r) => {
+                            const fp = t.file_path || t.filePath || "";
+                            if (!fp) return;
+                            try {
+                              await invoke("batch_write_tags", { request: { file_paths: [fp], rating: r } });
+                              setLibraryTracks(prev => prev.map(tr => {
+                                const p = tr.file_path || tr.filePath || "";
+                                if (p !== fp) return tr;
+                                return { ...tr, rating: r || undefined };
+                              }));
+                            } catch {}
+                          }} />
+                        ) : col.id === "notes" ? (() => {
+                          const fp = t.file_path || t.filePath || "";
+                          const note = trackNotes[fp] || "";
+                          return note ? <span className="lp-note" title={note}>{note}</span> : <span className="lp-dim">—</span>;
+                        })() : renderCell(col.id, t)}
+                      </div>
+                    );
+                  })}
                 </div>
               );
             })}
@@ -2292,7 +2520,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             <span>{filtered.length.toLocaleString()} tracks</span>
           </>
         ) : (
-          <span>{(totalLibraryTracks || filtered.length).toLocaleString()} tracks</span>
+          <span>
+            {search
+              ? `${filtered.length.toLocaleString()} / ${(totalLibraryTracks || libraryTracks.length).toLocaleString()} tracks`
+              : `${(totalLibraryTracks || filtered.length).toLocaleString()} tracks`
+            }
+          </span>
         )}
         {playlistCount > 0 && (
           <>
@@ -2304,6 +2537,24 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <>
             <div className="lp-statusbar-divider"/>
             <span className="lp-statusbar-sel">{selectedIdxs.size} selected</span>
+            <button className="lp-statusbar-action" title="Analyze selected tracks (BPM, Key, Energy)" onClick={() => {
+              const tracks = Array.from(selectedIdxs).map(i => filtered[i]).filter(Boolean);
+              if (tracks.length === 0) return;
+              const paths = tracks.map(t => t.file_path || (t as any).filePath || "").filter(Boolean);
+              if (paths.length === 0) return;
+              toast.info(`Analyzing ${paths.length} track${paths.length > 1 ? "s" : ""}...`);
+              invoke("batch_analyze_tracks", { filePaths: paths }).then((res: any) => {
+                const r = res as { analyzed?: number; bpm_filled?: number; key_filled?: number; errors?: string[] };
+                toast.success(
+                  `Analysis complete — ${r.bpm_filled ?? 0} BPM, ${r.key_filled ?? 0} key detected`,
+                  r.errors && r.errors.length > 0 ? `${r.errors.length} errors` : undefined
+                );
+              }).catch(e => {
+                toast.error("Batch analysis failed", e instanceof Error ? e.message : String(e));
+              });
+            }}>
+              Analyze
+            </button>
           </>
         )}
         <div className="lp-statusbar-spacer"/>
@@ -2375,12 +2626,98 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             </button>
           )}
 
+          {/* ── Analysis actions ── */}
+          {!isMulti && (
+            <>
+              <div className="lp-ctx-divider"/>
+              <button className="lp-ctx-item" onClick={async () => {
+                const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
+                setCtxMenu(null);
+                if (!path) return;
+                toast.info("Running full track analysis...");
+                try {
+                  const result = await invoke<{
+                    bpm?: { bpm: number; confidence: number } | null;
+                    key?: { key: string; camelot: string; confidence: number } | null;
+                    energy?: { energy: number; danceability: number } | null;
+                    cues?: { cues: { name: string }[] } | null;
+                  }>("analyze_track_full", { filePath: path });
+
+                  const updates: Record<string, unknown> = {};
+                  const parts: string[] = [];
+
+                  if (result.bpm) {
+                    const bpmStr = result.bpm.bpm.toFixed(2);
+                    updates.bpm = bpmStr;
+                    parts.push(`BPM: ${bpmStr}`);
+                    await invoke("batch_write_tags", { request: { file_paths: [path], bpm: bpmStr } }).catch(() => {});
+                  }
+                  if (result.key) {
+                    updates.key = result.key.camelot;
+                    updates.musicalKey = result.key.key;
+                    parts.push(`Key: ${result.key.camelot}`);
+                    await invoke("batch_write_tags", { request: { file_paths: [path], key: result.key.camelot } }).catch(() => {});
+                  }
+                  if (result.energy) {
+                    updates.energy = result.energy.energy;
+                    updates.danceability = result.energy.danceability;
+                    parts.push(`Energy: ${result.energy.energy}%`);
+                  }
+                  if (result.cues?.cues?.length) {
+                    parts.push(`${result.cues.cues.length} cues`);
+                  }
+
+                  if (Object.keys(updates).length > 0) {
+                    setLibraryTracks(prev => prev.map(t => {
+                      const p = t.file_path || t.filePath || "";
+                      if (p !== path) return t;
+                      return { ...t, ...updates } as typeof t;
+                    }));
+                  }
+
+                  toast.success("Analysis complete", parts.join(" · "));
+                } catch (e) {
+                  toast.error("Analysis failed", e instanceof Error ? e.message : String(e));
+                }
+              }}>
+                Analyze Track
+              </button>
+            </>
+          )}
+
+          {/* ── Discovery actions ── */}
+          {!isMulti && (
+            <>
+              <div className="lp-ctx-divider"/>
+              <button className="lp-ctx-item" onClick={async () => {
+                const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
+                setCtxMenu(null);
+                if (!path) return;
+                toast.info("Finding similar tracks...");
+                try {
+                  const res = await invoke<{ tracks: { file_path: string; title: string; artist: string; bpm: string; key: string; transition: { compatibility: number } }[] }>(
+                    "build_set", { request: { seed_path: path, target_minutes: 30, energy_arc: "wave", genre_lock: null, avg_track_secs: 300 } }
+                  );
+                  if (res.tracks.length > 1) {
+                    toast.success(`Found ${res.tracks.length - 1} similar tracks`, res.tracks.slice(1, 4).map(t => `${t.artist} — ${t.title}`).join(", "));
+                  } else {
+                    toast.info("No similar tracks found — try importing more music");
+                  }
+                } catch (e) {
+                  toast.error("Similarity search failed", e instanceof Error ? e.message : String(e));
+                }
+              }}>
+                Find Similar Tracks
+              </button>
+            </>
+          )}
+
           {/* ── File actions ── */}
           <div className="lp-ctx-divider"/>
           {!isMulti && (
             <button className="lp-ctx-item" onClick={() => {
               const path = ctxMenu.track.filePath || ctxMenu.track.file_path || "";
-              if (path) revealItemInDir(path).catch(e => console.error("[library] reveal in Finder failed:", e));
+              if (path) revealItemInDir(path).catch(e => { if (import.meta.env.DEV) console.error("[library] reveal in Finder failed:", e); toast.error("Could not reveal in Finder"); });
               setCtxMenu(null);
             }}>
               Reveal in Finder
@@ -2408,7 +2745,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   try {
                     const added = await invoke<number>("add_tracks_to_cadence_playlist", { playlistId: cp.id, filePaths: paths });
                     if (added > 0) onPlaylistsChanged?.();
-                  } catch (e) { console.error("[library] add tracks to playlist failed:", e); }
+                  } catch (e) { if (import.meta.env.DEV) console.error("[library] add tracks to playlist failed:", e); toast.error("Could not add tracks to playlist"); }
                   setCtxMenu(null);
                 }}>
                   {cp.name}
@@ -2656,14 +2993,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <>
             <div className="lp-info-header">
               <span className="lp-info-heading">Track Info</span>
-              <button className="lp-info-close" onClick={() => setInfoTrack(null)}>✕</button>
+              <button className="lp-info-close" onClick={() => setInfoTrack(null)} aria-label="Close track info">✕</button>
             </div>
 
             {/* Artwork + title block */}
             <div className="lp-info-hero">
-              {infoTrack.artwork_url
-                ? <img className="lp-info-art" src={infoTrack.artwork_url} alt="Album artwork"/>
-                : <div className="lp-info-art-placeholder">♫</div>}
+              <InfoArtwork filePath={infoTrack.filePath || infoTrack.file_path || ""} fallbackUrl={infoTrack.artwork_url} />
               <div className="lp-info-title-block">
                 <div className="lp-info-title">{infoTrack.title}</div>
                 <div className="lp-info-artist">{infoTrack.artist}</div>
@@ -2724,6 +3059,27 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               </div>
             </div>
 
+            {/* Cue Points — loaded on demand from ANLZ */}
+            <InfoCueSection filePath={infoTrack.filePath || infoTrack.file_path || ""} />
+
+            {/* DJ Notes */}
+            <div className="lp-info-section">
+              <div className="lp-info-section-title">DJ Notes</div>
+              <textarea
+                className="lp-info-notes"
+                placeholder="Add a personal note... (e.g., great opener, mix at 1:32)"
+                value={trackNotes[infoTrack.filePath || infoTrack.file_path || ""] || ""}
+                onChange={e => {
+                  const fp = infoTrack.filePath || infoTrack.file_path || "";
+                  setTrackNotes(prev => ({ ...prev, [fp]: e.target.value }));
+                }}
+                onBlur={e => {
+                  const fp = infoTrack.filePath || infoTrack.file_path || "";
+                  invoke("set_track_note", { filePath: fp, note: e.target.value }).catch(() => {});
+                }}
+              />
+            </div>
+
             {/* Comment */}
             {infoTrack.comment && (
               <div className="lp-info-section">
@@ -2782,7 +3138,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <div className="lp-stats-panel" onClick={e => e.stopPropagation()}>
             <div className="lp-stats-header">
               <span className="lp-stats-title">Library Insights</span>
-              <button className="lp-stats-close" onClick={() => onCloseStats?.()}>✕</button>
+              <button className="lp-stats-close" onClick={() => onCloseStats?.()} aria-label="Close insights">✕</button>
             </div>
 
             <div className="lp-stats-grid">

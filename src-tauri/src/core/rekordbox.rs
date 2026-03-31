@@ -35,6 +35,7 @@ pub struct RbXmlTrack {
     pub kind: String,
     pub size: i64,
     pub analysis_path: String,
+    pub color_id: Option<i64>,
 }
 
 /// Playlist node from Rekordbox XML or master.db.
@@ -192,6 +193,7 @@ pub fn parse_rekordbox_xml(path: &str) -> RbXmlResult {
                 kind: xml_attr(tag, "Kind").to_string(),
                 size,
                 analysis_path: String::new(),
+                color_id: None, // XML export doesn't include color
             });
         }
         pos = tag_end + 1;

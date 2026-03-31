@@ -356,3 +356,190 @@ pub fn publish_tags_to_rekordbox_inner(request: &PublishTagsRequest) -> Result<P
     let not_found = paths_set.len().saturating_sub(updated);
     Ok(PublishTagsResult { updated, not_found, errors })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Helper: build a minimal otrk block with one sub-tag
+    fn make_otrk_block(sub_tag: &[u8; 4], value: &str) -> Vec<u8> {
+        let encoded = crate::core::serato::encode_utf16be(value);
+        let sub_len = encoded.len() as u32;
+        // sub-tag: 4 bytes tag + 4 bytes length + encoded value
+        let sub_block_len = 4 + 4 + encoded.len();
+        // otrk: 4 bytes "otrk" + 4 bytes block length + sub-block
+        let mut data = Vec::new();
+        data.extend_from_slice(b"otrk");
+        data.extend_from_slice(&(sub_block_len as u32).to_be_bytes());
+        data.extend_from_slice(sub_tag);
+        data.extend_from_slice(&sub_len.to_be_bytes());
+        data.extend(&encoded);
+        data
+    }
+
+    // Helper: build otrk with pfil (file path) + one metadata sub-tag
+    fn make_otrk_with_path(path: &str, sub_tag: &[u8; 4], value: &str) -> Vec<u8> {
+        let path_encoded = crate::core::serato::encode_utf16be(path);
+        let value_encoded = crate::core::serato::encode_utf16be(value);
+
+        let mut block_content = Vec::new();
+        // pfil sub-tag
+        block_content.extend_from_slice(b"pfil");
+        block_content.extend_from_slice(&(path_encoded.len() as u32).to_be_bytes());
+        block_content.extend(&path_encoded);
+        // metadata sub-tag
+        block_content.extend_from_slice(sub_tag);
+        block_content.extend_from_slice(&(value_encoded.len() as u32).to_be_bytes());
+        block_content.extend(&value_encoded);
+
+        let mut data = Vec::new();
+        data.extend_from_slice(b"otrk");
+        data.extend_from_slice(&(block_content.len() as u32).to_be_bytes());
+        data.extend(&block_content);
+        data
+    }
+
+    #[test]
+    fn test_serato_rewrite_title_roundtrip() {
+        let data = make_otrk_with_path("/Music/test.mp3", b"tsng", "Old Title");
+
+        let paths = std::collections::HashSet::from([normalize_path("/Music/test.mp3")]);
+        let request = PublishTagsRequest {
+            file_paths: vec!["/Music/test.mp3".into()],
+            title: Some("New Title".into()),
+            artist: None, album: None, genre: None, bpm: None, key: None,
+            comment: None, label: None, remixer: None, year: None, rating: None,
+        };
+
+        let (result, updated) = rewrite_serato_tags(&data, &paths, &request);
+        assert_eq!(updated, 1, "should update 1 track");
+
+        // Read back the tsng value from the rewritten data
+        let block_len = u32::from_be_bytes(result[4..8].try_into().unwrap()) as usize;
+        let block = &result[8..8 + block_len];
+        let title = find_subtag_value(block, b"tsng");
+        assert_eq!(title, "New Title");
+    }
+
+    #[test]
+    fn test_serato_rewrite_artist_roundtrip() {
+        let data = make_otrk_with_path("/Music/track.mp3", b"tart", "Old Artist");
+
+        let paths = std::collections::HashSet::from([normalize_path("/Music/track.mp3")]);
+        let request = PublishTagsRequest {
+            file_paths: vec!["/Music/track.mp3".into()],
+            title: None,
+            artist: Some("DJ Shadow".into()),
+            album: None, genre: None, bpm: None, key: None,
+            comment: None, label: None, remixer: None, year: None, rating: None,
+        };
+
+        let (result, updated) = rewrite_serato_tags(&data, &paths, &request);
+        assert_eq!(updated, 1);
+
+        let block_len = u32::from_be_bytes(result[4..8].try_into().unwrap()) as usize;
+        let block = &result[8..8 + block_len];
+        let artist = find_subtag_value(block, b"tart");
+        assert_eq!(artist, "DJ Shadow");
+    }
+
+    #[test]
+    fn test_serato_rewrite_bpm_and_genre_roundtrip() {
+        // Build otrk with pfil + tbpm + tgen
+        let path_enc = crate::core::serato::encode_utf16be("/Music/multi.mp3");
+        let bpm_enc = crate::core::serato::encode_utf16be("128.00");
+        let gen_enc = crate::core::serato::encode_utf16be("Techno");
+
+        let mut block = Vec::new();
+        block.extend_from_slice(b"pfil");
+        block.extend_from_slice(&(path_enc.len() as u32).to_be_bytes());
+        block.extend(&path_enc);
+        block.extend_from_slice(b"tbpm");
+        block.extend_from_slice(&(bpm_enc.len() as u32).to_be_bytes());
+        block.extend(&bpm_enc);
+        block.extend_from_slice(b"tgen");
+        block.extend_from_slice(&(gen_enc.len() as u32).to_be_bytes());
+        block.extend(&gen_enc);
+
+        let mut data = Vec::new();
+        data.extend_from_slice(b"otrk");
+        data.extend_from_slice(&(block.len() as u32).to_be_bytes());
+        data.extend(&block);
+
+        let paths = std::collections::HashSet::from([normalize_path("/Music/multi.mp3")]);
+        let request = PublishTagsRequest {
+            file_paths: vec!["/Music/multi.mp3".into()],
+            title: None, artist: None, album: None,
+            genre: Some("House".into()),
+            bpm: Some("130.00".into()),
+            key: None, comment: None, label: None, remixer: None, year: None, rating: None,
+        };
+
+        let (result, updated) = rewrite_serato_tags(&data, &paths, &request);
+        assert_eq!(updated, 1);
+
+        let bl = u32::from_be_bytes(result[4..8].try_into().unwrap()) as usize;
+        let rb = &result[8..8 + bl];
+        assert_eq!(find_subtag_value(rb, b"tbpm"), "130.00");
+        assert_eq!(find_subtag_value(rb, b"tgen"), "House");
+        // pfil should be unchanged
+        assert_eq!(find_subtag_value(rb, b"pfil"), "/Music/multi.mp3");
+    }
+
+    #[test]
+    fn test_serato_rewrite_no_match_unchanged() {
+        let data = make_otrk_with_path("/Music/other.mp3", b"tsng", "Original");
+
+        let paths = std::collections::HashSet::from([normalize_path("/Music/nonexistent.mp3")]);
+        let request = PublishTagsRequest {
+            file_paths: vec!["/Music/nonexistent.mp3".into()],
+            title: Some("Changed".into()),
+            artist: None, album: None, genre: None, bpm: None, key: None,
+            comment: None, label: None, remixer: None, year: None, rating: None,
+        };
+
+        let (result, updated) = rewrite_serato_tags(&data, &paths, &request);
+        assert_eq!(updated, 0, "should not update non-matching track");
+        assert_eq!(result, data, "data should be unchanged");
+    }
+
+    #[test]
+    fn test_serato_rewrite_key_roundtrip() {
+        let data = make_otrk_with_path("/Music/keyed.mp3", b"tkey", "Am");
+
+        let paths = std::collections::HashSet::from([normalize_path("/Music/keyed.mp3")]);
+        let request = PublishTagsRequest {
+            file_paths: vec!["/Music/keyed.mp3".into()],
+            title: None, artist: None, album: None, genre: None, bpm: None,
+            key: Some("Cm".into()),
+            comment: None, label: None, remixer: None, year: None, rating: None,
+        };
+
+        let (result, updated) = rewrite_serato_tags(&data, &paths, &request);
+        assert_eq!(updated, 1);
+
+        let bl = u32::from_be_bytes(result[4..8].try_into().unwrap()) as usize;
+        let rb = &result[8..8 + bl];
+        assert_eq!(find_subtag_value(rb, b"tkey"), "Cm");
+    }
+
+    #[test]
+    fn test_serato_rewrite_unicode_roundtrip() {
+        let data = make_otrk_with_path("/Music/日本語.mp3", b"tsng", "元のタイトル");
+
+        let paths = std::collections::HashSet::from([normalize_path("/Music/日本語.mp3")]);
+        let request = PublishTagsRequest {
+            file_paths: vec!["/Music/日本語.mp3".into()],
+            title: Some("新しいタイトル".into()),
+            artist: None, album: None, genre: None, bpm: None, key: None,
+            comment: None, label: None, remixer: None, year: None, rating: None,
+        };
+
+        let (result, updated) = rewrite_serato_tags(&data, &paths, &request);
+        assert_eq!(updated, 1);
+
+        let bl = u32::from_be_bytes(result[4..8].try_into().unwrap()) as usize;
+        let rb = &result[8..8 + bl];
+        assert_eq!(find_subtag_value(rb, b"tsng"), "新しいタイトル");
+    }
+}

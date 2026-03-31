@@ -199,7 +199,7 @@ fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
     let signing_input = format!("{}.{}", parts[0], parts[1]);
     let signature = URL_SAFE_NO_PAD
         .decode(parts[2])
-        .map_err(|e| format!("Bad signature encoding: {}", e))?;
+        .map_err(|_| "Entitlement validation failed".to_string())?;
 
     let mut mac = HmacSha256::new_from_slice(ENTITLEMENT_SECRET.as_bytes())
         .map_err(|e| format!("HMAC init error: {}", e))?;
@@ -209,9 +209,9 @@ fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
 
     let payload_bytes = URL_SAFE_NO_PAD
         .decode(parts[1])
-        .map_err(|e| format!("Bad payload encoding: {}", e))?;
+        .map_err(|_| "Entitlement validation failed".to_string())?;
     let payload: serde_json::Value = serde_json::from_slice(&payload_bytes)
-        .map_err(|e| format!("Bad payload JSON: {}", e))?;
+        .map_err(|_| "Invalid entitlement data".to_string())?;
 
     // Check expiration — exp claim is mandatory
     let exp = payload.get("exp").and_then(|v| v.as_u64())
@@ -482,6 +482,11 @@ fn clear_cache() {
     clear_health_track_cache();
     // Clear durable analysis cache (analysis.db)
     clear_analysis_db();
+    // Clear waveform cache (durable JSON files)
+    let wf_cleared = core::waveform::clear_waveform_cache();
+    if wf_cleared > 0 {
+        eprintln!("[cache] Cleared {} waveform cache files", wf_cleared);
+    }
     // Reset quality threshold to default
     if let Ok(mut t) = QUALITY_THRESHOLD.lock() {
         *t = 320;
@@ -556,7 +561,8 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
                     COALESCE(c.ReleaseYear, 0) as Year,
                     COALESCE(c.Commnt, '') as Comment,
                     COALESCE(c.FileType, 0) as Kind,
-                    COALESCE(c.AnalysisDataPath, '') as AnalysisDataPath
+                    COALESCE(c.AnalysisDataPath, '') as AnalysisDataPath,
+                    c.ColorID
              FROM djmdContent c
              LEFT JOIN djmdArtist a ON c.ArtistID = a.ID
              LEFT JOIN djmdAlbum al ON c.AlbumID = al.ID
@@ -565,7 +571,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
              LEFT JOIN djmdLabel l ON c.LabelID = l.ID
              LEFT JOIN djmdArtist rmx ON c.RemixerID = rmx.ID
              WHERE c.FolderPath IS NOT NULL AND c.FolderPath != ''"
-        ).map_err(|e| format!("prepare tracks query: {}", e))?;
+        ).map_err(|e| { eprintln!("[db] prepare tracks query: {}", e); "Could not load library data".to_string() })?;
 
         let tracks: Vec<RbXmlTrack> = stmt.query_map([], |row| {
             let id: String = row.get::<_, String>(0).unwrap_or_default();
@@ -603,6 +609,7 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
                 kind: row.get::<_, i64>(20).map(|k| k.to_string()).unwrap_or_default(),
                 size: row.get::<_, i64>(15).unwrap_or(0),
                 analysis_path: row.get::<_, String>(21).unwrap_or_default(),
+                color_id: row.get::<_, Option<i64>>(22).unwrap_or(None),
             })
         }).map_err(|e| format!("query tracks: {}", e))?
           .filter_map(|r| r.ok())
@@ -1516,7 +1523,7 @@ async fn scan_for_file(filename: String, search_roots: Vec<String>) -> Result<Ve
         for root in &roots {
             if !std::path::Path::new(root).is_dir() { continue; }
             for entry in walkdir::WalkDir::new(root)
-                .max_depth(5)
+                .max_depth(8)
                 .follow_links(false)
                 .into_iter()
                 .filter_entry(|e| {
@@ -2616,23 +2623,29 @@ async fn get_audio_data(file_path: String) -> Result<Vec<u8>, String> {
 async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
     validate_file_path(&file_path)?;
     tauri::async_runtime::spawn_blocking(move || {
-        // 1. Check local waveform cache
+        // 1. Check local waveform cache (V3 cache version check rejects old/ANLZ entries)
         if let Some(mut cached) = load_cached_waveform(&file_path) {
-            // Old cached entries lack source — tag them so the frontend knows
             if cached.source.is_empty() {
                 cached.source = "cache".into();
             }
             return Ok(cached);
         }
-        // 2. Try rekordbox ANLZ data (instant — pre-analyzed by rekordbox)
-        if let Some(anlz_wf) = load_anlz_waveform(&file_path) {
-            save_cached_waveform(&file_path, &anlz_wf); // cache for next time
-            return Ok(anlz_wf);
+        // 2. Always use FFT analysis for V3 quality (10K+ points, peak transients)
+        //    ANLZ data from rekordbox is only ~400 points — too low-res for v3 waveform.
+        //    FFT takes ~2-5s but produces dramatically better results.
+        match analyze_waveform_sync(&file_path) {
+            Ok(wf) => {
+                save_cached_waveform(&file_path, &wf);
+                Ok(wf)
+            }
+            Err(fft_err) => {
+                // 3. If FFT fails (e.g. unsupported format), fall back to ANLZ
+                if let Some(anlz_wf) = load_anlz_waveform(&file_path) {
+                    return Ok(anlz_wf);
+                }
+                Err(fft_err)
+            }
         }
-        // 3. Fall back to FFT analysis from audio file (~2-5s)
-        let wf = analyze_waveform_sync(&file_path)?;
-        save_cached_waveform(&file_path, &wf);
-        Ok(wf)
     })
     .await
     .map_err(|e| format!("Task join error: {}", e))?
@@ -3501,6 +3514,21 @@ fn batch_relocate_tracks(relocations: Vec<(String, String)>) -> Result<serde_jso
     core::health_commands::batch_relocate_tracks_inner(&relocations)
 }
 
+#[tauri::command]
+fn get_last_relocate_batch() -> Result<serde_json::Value, String> {
+    core::health_commands::get_last_relocate_batch_inner()
+}
+
+#[tauri::command]
+fn undo_last_relocate() -> Result<serde_json::Value, String> {
+    core::health_commands::undo_last_relocate_inner()
+}
+
+#[tauri::command]
+fn replace_audio_file(old_path: String, new_path: String) -> Result<serde_json::Value, String> {
+    core::health_commands::replace_audio_file_inner(&old_path, &new_path)
+}
+
 /// Relocate a track: update its file path in rekordbox DB + Serato DB.
 /// Used by the Missing Files Health drilldown to fix broken paths.
 #[tauri::command]
@@ -3591,6 +3619,434 @@ struct AudioFingerprintResult {
 /// Returns the compressed chromaprint + duration. Uses a durable cache
 /// in analysis.db keyed by file_path + mtime + size (skip re-fingerprint
 /// for unchanged files).
+#[tauri::command]
+fn batch_analyze_tracks(app: tauri::AppHandle, file_paths: Vec<String>) -> Result<serde_json::Value, String> {
+    let total = file_paths.len();
+    let mut analyzed = 0usize;
+    let mut bpm_filled = 0usize;
+    let mut key_filled = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+
+    for (i, fp) in file_paths.iter().enumerate() {
+        // Emit progress
+        let _ = app.emit("batch-analyze-progress", serde_json::json!({
+            "current": i + 1,
+            "total": total,
+            "track": fp.split('/').last().unwrap_or(fp),
+        }));
+
+        let real_path = match std::fs::canonicalize(fp) {
+            Ok(p) => p.to_string_lossy().to_string(),
+            Err(_) => { errors.push(format!("{}: file not found", fp)); continue; }
+        };
+
+        let (samples, sr) = match core::analyzer::decode_to_mono_f32(&real_path) {
+            Ok(r) => r,
+            Err(e) => { errors.push(format!("{}: {}", fp, e)); continue; }
+        };
+
+        let mut edits_bpm: Option<String> = None;
+        let mut edits_key: Option<String> = None;
+
+        // BPM
+        if let Ok(bpm_result) = core::bpm::detect_bpm(&samples, sr) {
+            if bpm_result.confidence > 0.2 {
+                edits_bpm = Some(bpm_result.bpm.to_string());
+                bpm_filled += 1;
+            }
+        }
+
+        // Key
+        if let Ok(key_result) = core::key_detect::detect_key(&samples, sr) {
+            if key_result.confidence > 0.2 {
+                edits_key = Some(key_result.camelot.clone());
+                key_filled += 1;
+            }
+        }
+
+        // Write tags
+        if edits_bpm.is_some() || edits_key.is_some() {
+            let _ = batch_write_tags_inner(core::tag_commands::BatchTagEdit {
+                file_paths: vec![fp.clone()],
+                title: None, artist: None, album: None, genre: None,
+                bpm: edits_bpm, key: edits_key,
+                comment: None, label: None, remixer: None, year: None, rating: None,
+            });
+            analyzed += 1;
+        }
+    }
+
+    Ok(serde_json::json!({
+        "analyzed": analyzed,
+        "bpmFilled": bpm_filled,
+        "keyFilled": key_filled,
+        "errors": errors.len(),
+        "total": total,
+    }))
+}
+
+#[tauri::command]
+fn export_to_usb(app: tauri::AppHandle, request: core::usb_export::UsbExportRequest) -> Result<core::usb_export::UsbExportResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tracks_data = core::library_commands::list_library_tracks_inner(&home);
+    core::usb_export::export_to_usb(&request, &tracks_data, &|current, total, track| {
+        let _ = app.emit("usb-export-progress", serde_json::json!({
+            "current": current, "total": total, "track": track
+        }));
+    })
+}
+
+#[tauri::command]
+fn build_set(request: core::set_builder::SetBuilderRequest) -> Result<core::set_builder::SetBuilderResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tracks = core::library_commands::list_library_tracks_inner(&home);
+    core::set_builder::build_set(&tracks, &request)
+}
+
+#[tauri::command]
+fn save_gig(title: String, venue: String, location: String, tracklist: Vec<serde_json::Value>) -> Result<String, String> {
+    let db_path = core::db::analysis_db_path();
+    let conn = rusqlite::Connection::open(&db_path).map_err(|e| format!("open: {}", e))?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS gig_history (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            venue TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            tracklist TEXT NOT NULL DEFAULT '[]',
+            gig_date TEXT NOT NULL DEFAULT (date('now')),
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )"
+    ).ok();
+    let id = format!("gig-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+    conn.execute(
+        "INSERT INTO gig_history (id, title, venue, location, tracklist) VALUES (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params![id, title, venue, location, serde_json::to_string(&tracklist).unwrap_or_default()],
+    ).map_err(|e| format!("insert: {}", e))?;
+    Ok(id)
+}
+
+#[tauri::command]
+fn list_gigs() -> Result<serde_json::Value, String> {
+    let db_path = core::db::analysis_db_path();
+    if !db_path.exists() { return Ok(serde_json::json!([])); }
+    let conn = rusqlite::Connection::open(&db_path).map_err(|e| format!("open: {}", e))?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS gig_history (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            venue TEXT NOT NULL DEFAULT '',
+            location TEXT NOT NULL DEFAULT '',
+            tracklist TEXT NOT NULL DEFAULT '[]',
+            gig_date TEXT NOT NULL DEFAULT (date('now')),
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        )"
+    ).ok();
+    let mut stmt = conn.prepare("SELECT id, title, venue, location, tracklist, gig_date FROM gig_history ORDER BY created_at DESC")
+        .map_err(|e| format!("prepare: {}", e))?;
+    let gigs: Vec<serde_json::Value> = stmt.query_map([], |r| {
+        Ok(serde_json::json!({
+            "id": r.get::<_, String>(0)?,
+            "title": r.get::<_, String>(1)?,
+            "venue": r.get::<_, String>(2)?,
+            "location": r.get::<_, String>(3)?,
+            "trackCount": serde_json::from_str::<Vec<serde_json::Value>>(&r.get::<_, String>(4)?).map(|v| v.len()).unwrap_or(0),
+            "date": r.get::<_, String>(5)?,
+        }))
+    }).map_err(|e| format!("query: {}", e))?.filter_map(|r| r.ok()).collect();
+    Ok(serde_json::json!(gigs))
+}
+
+#[tauri::command]
+fn get_track_artwork(file_path: String) -> Result<Option<String>, String> {
+    use lofty::prelude::*;
+
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("resolve: {}", e))?;
+    let tagged = lofty::read_from_path(&real_path)
+        .map_err(|e| format!("read: {}", e))?;
+
+    // Check all tags for pictures
+    for tag in tagged.tags() {
+        let pics = tag.pictures();
+        if let Some(pic) = pics.first() {
+            let mime = match pic.mime_type() {
+                Some(lofty::picture::MimeType::Jpeg) => "image/jpeg",
+                Some(lofty::picture::MimeType::Png) => "image/png",
+                Some(lofty::picture::MimeType::Bmp) => "image/bmp",
+                Some(lofty::picture::MimeType::Gif) => "image/gif",
+                _ => "image/jpeg",
+            };
+            use base64::Engine;
+            let b64 = base64::engine::general_purpose::STANDARD.encode(pic.data());
+            return Ok(Some(format!("data:{};base64,{}", mime, b64)));
+        }
+    }
+    Ok(None)
+}
+
+#[tauri::command]
+fn get_track_note(file_path: String) -> Result<String, String> {
+    let db_path = core::db::analysis_db_path();
+    if !db_path.exists() { return Ok(String::new()); }
+    let conn = rusqlite::Connection::open(&db_path).map_err(|e| format!("open: {}", e))?;
+    conn.execute("CREATE TABLE IF NOT EXISTS track_notes (file_path TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))", []).ok();
+    let note: String = conn.query_row(
+        "SELECT note FROM track_notes WHERE file_path = ?1 COLLATE NOCASE", [&file_path], |r| r.get(0)
+    ).unwrap_or_default();
+    Ok(note)
+}
+
+#[tauri::command]
+fn set_track_note(file_path: String, note: String) -> Result<(), String> {
+    let db_path = core::db::analysis_db_path();
+    let conn = rusqlite::Connection::open(&db_path).map_err(|e| format!("open: {}", e))?;
+    conn.execute("CREATE TABLE IF NOT EXISTS track_notes (file_path TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))", []).ok();
+    if note.trim().is_empty() {
+        conn.execute("DELETE FROM track_notes WHERE file_path = ?1 COLLATE NOCASE", [&file_path]).ok();
+    } else {
+        conn.execute(
+            "INSERT INTO track_notes (file_path, note) VALUES (?1, ?2) ON CONFLICT(file_path) DO UPDATE SET note = ?2, updated_at = datetime('now')",
+            rusqlite::params![file_path, note.trim()],
+        ).map_err(|e| format!("write: {}", e))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn get_all_track_notes() -> Result<std::collections::HashMap<String, String>, String> {
+    let db_path = core::db::analysis_db_path();
+    if !db_path.exists() { return Ok(std::collections::HashMap::new()); }
+    let conn = rusqlite::Connection::open(&db_path).map_err(|e| format!("open: {}", e))?;
+    conn.execute("CREATE TABLE IF NOT EXISTS track_notes (file_path TEXT PRIMARY KEY, note TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT (datetime('now')))", []).ok();
+    let mut stmt = conn.prepare("SELECT file_path, note FROM track_notes WHERE note != ''").map_err(|e| format!("prepare: {}", e))?;
+    let notes: std::collections::HashMap<String, String> = stmt.query_map([], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+    }).map_err(|e| format!("query: {}", e))?
+    .filter_map(|r| r.ok())
+    .collect();
+    Ok(notes)
+}
+
+#[tauri::command]
+fn compute_dj_analytics() -> Result<serde_json::Value, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tracks = core::library_commands::list_library_tracks_inner(&home);
+
+    if tracks.is_empty() {
+        return Ok(serde_json::json!({ "trackCount": 0 }));
+    }
+
+    // Genre distribution
+    let mut genre_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for t in &tracks {
+        let g = t.genre.trim();
+        if !g.is_empty() { *genre_counts.entry(g.to_string()).or_default() += 1; }
+    }
+    let mut genres: Vec<(String, usize)> = genre_counts.into_iter().collect();
+    genres.sort_by(|a, b| b.1.cmp(&a.1));
+
+    // BPM histogram (5 BPM buckets)
+    let mut bpm_buckets: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+    for t in &tracks {
+        if let Ok(bpm) = t.bpm.parse::<f64>() {
+            if bpm > 0.0 {
+                let bucket = ((bpm / 5.0).round() * 5.0) as u32;
+                *bpm_buckets.entry(bucket).or_default() += 1;
+            }
+        }
+    }
+
+    // Key distribution (12 positions)
+    let mut key_counts: [usize; 12] = [0; 12];
+    for t in &tracks {
+        let k = t.key.trim();
+        if k.len() >= 2 {
+            if let Ok(num) = k[..k.len()-1].parse::<usize>() {
+                if num >= 1 && num <= 12 { key_counts[num - 1] += 1; }
+            }
+        }
+    }
+
+    // Decade distribution
+    let mut decade_counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for t in &tracks {
+        if let Some(ref y) = t.year {
+            if let Ok(yr) = y.parse::<u32>() {
+                if yr >= 1950 && yr <= 2030 {
+                    let decade = format!("{}0s", yr / 10);
+                    *decade_counts.entry(decade).or_default() += 1;
+                }
+            }
+        }
+    }
+
+    // Source breakdown
+    let rb_count = tracks.iter().filter(|t| t.source == "rb").count();
+    let sr_count = tracks.iter().filter(|t| t.source == "sr").count();
+
+    // Quality breakdown
+    let lossless = tracks.iter().filter(|t| t.bitrate.map(|b| b >= 900).unwrap_or(false)).count();
+    let high = tracks.iter().filter(|t| t.bitrate.map(|b| b >= 256 && b < 900).unwrap_or(false)).count();
+    let low = tracks.iter().filter(|t| t.bitrate.map(|b| b > 0 && b < 256).unwrap_or(false)).count();
+
+    // Average BPM
+    let bpms: Vec<f64> = tracks.iter().filter_map(|t| t.bpm.parse::<f64>().ok()).filter(|b| *b > 0.0).collect();
+    let avg_bpm = if bpms.is_empty() { 0.0 } else { (bpms.iter().sum::<f64>() / bpms.len() as f64 * 10.0).round() / 10.0 };
+
+    // Completeness scores
+    let has_bpm = tracks.iter().filter(|t| t.bpm.parse::<f64>().map(|b| b > 0.0).unwrap_or(false)).count();
+    let has_key = tracks.iter().filter(|t| !t.key.trim().is_empty()).count();
+    let has_genre = tracks.iter().filter(|t| !t.genre.trim().is_empty()).count();
+
+    Ok(serde_json::json!({
+        "trackCount": tracks.len(),
+        "avgBpm": avg_bpm,
+        "genres": genres.iter().take(12).map(|(g, c)| serde_json::json!({"name": g, "count": c})).collect::<Vec<_>>(),
+        "bpmHistogram": bpm_buckets.iter().map(|(b, c)| serde_json::json!({"bpm": b, "count": c})).collect::<Vec<_>>(),
+        "keyDistribution": key_counts.iter().enumerate().map(|(i, c)| serde_json::json!({"key": i + 1, "count": c})).collect::<Vec<_>>(),
+        "decades": decade_counts.iter().map(|(d, c)| serde_json::json!({"decade": d, "count": c})).collect::<Vec<_>>(),
+        "sources": { "rekordbox": rb_count, "serato": sr_count },
+        "quality": { "lossless": lossless, "high": high, "low": low },
+        "completeness": {
+            "bpm": (has_bpm as f64 / tracks.len() as f64 * 100.0).round(),
+            "key": (has_key as f64 / tracks.len() as f64 * 100.0).round(),
+            "genre": (has_genre as f64 / tracks.len() as f64 * 100.0).round(),
+        },
+    }))
+}
+
+#[tauri::command]
+fn compute_library_stats() -> Result<serde_json::Value, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let tracks = core::library_commands::list_library_tracks_inner(&home);
+
+    if tracks.is_empty() {
+        return Ok(serde_json::json!({ "trackCount": 0 }));
+    }
+
+    // Genre distribution
+    let mut genre_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for t in &tracks {
+        let g = t.genre.trim();
+        if !g.is_empty() {
+            *genre_counts.entry(g.to_string()).or_default() += 1;
+        }
+    }
+    let mut genres: Vec<(String, usize)> = genre_counts.into_iter().collect();
+    genres.sort_by(|a, b| b.1.cmp(&a.1));
+    let top_genres: Vec<serde_json::Value> = genres.iter().take(8).map(|(g, c)| {
+        serde_json::json!({ "name": g, "count": c, "pct": (*c as f64 / tracks.len() as f64 * 100.0).round() })
+    }).collect();
+
+    // BPM range (10th-90th percentile)
+    let mut bpms: Vec<f64> = tracks.iter()
+        .filter_map(|t| { let b = t.bpm.parse::<f64>().ok()?; if b > 0.0 { Some(b) } else { None } })
+        .collect();
+    bpms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let bpm_lo = bpms.get(bpms.len() / 10).copied().unwrap_or(0.0);
+    let bpm_hi = bpms.get(bpms.len() * 9 / 10).copied().unwrap_or(0.0);
+
+    // Label distribution
+    let mut label_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for t in &tracks {
+        if let Some(ref l) = t.label {
+            let l = l.trim();
+            if !l.is_empty() { *label_counts.entry(l.to_string()).or_default() += 1; }
+        }
+    }
+    let mut labels: Vec<(String, usize)> = label_counts.into_iter().collect();
+    labels.sort_by(|a, b| b.1.cmp(&a.1));
+    let top_labels: Vec<String> = labels.iter().take(5).map(|(l, _)| l.clone()).collect();
+
+    // Source breakdown
+    let rb_count = tracks.iter().filter(|t| t.source == "rb").count();
+    let sr_count = tracks.iter().filter(|t| t.source == "sr").count();
+
+    Ok(serde_json::json!({
+        "trackCount": tracks.len(),
+        "genres": top_genres,
+        "bpmRange": { "low": bpm_lo.round(), "high": bpm_hi.round() },
+        "topLabels": top_labels,
+        "sources": { "rekordbox": rb_count, "serato": sr_count },
+    }))
+}
+
+#[tauri::command]
+fn analyze_track_full(file_path: String) -> Result<serde_json::Value, String> {
+    if let Err(e) = validate_file_path(&file_path) {
+        return Err(format!("Invalid path: {}", e));
+    }
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let real_str = real_path.to_string_lossy().to_string();
+
+    // Decode once, run all analyses
+    let (samples, sr) = core::analyzer::decode_to_mono_f32(&real_str)?;
+
+    let bpm_result = core::bpm::detect_bpm(&samples, sr).ok();
+    let key_result = core::key_detect::detect_key(&samples, sr).ok();
+    let energy_result = core::energy::analyze_energy(&samples, sr).ok();
+
+    let bpm_hint = bpm_result.as_ref().map(|r| r.bpm);
+    let cue_result = core::cue_gen::generate_cues(&samples, sr, bpm_hint).ok();
+
+    Ok(serde_json::json!({
+        "bpm": bpm_result,
+        "key": key_result,
+        "energy": energy_result,
+        "cues": cue_result,
+    }))
+}
+
+#[tauri::command]
+fn generate_smart_cues(file_path: String, bpm_hint: Option<f64>) -> Result<core::cue_gen::CueGenResult, String> {
+    if let Err(e) = validate_file_path(&file_path) {
+        return Err(format!("Invalid path: {}", e));
+    }
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let real_str = real_path.to_string_lossy().to_string();
+    let (samples, sr) = core::analyzer::decode_to_mono_f32(&real_str)?;
+    core::cue_gen::generate_cues(&samples, sr, bpm_hint)
+}
+
+#[tauri::command]
+fn analyze_energy(file_path: String) -> Result<core::energy::EnergyResult, String> {
+    if let Err(e) = validate_file_path(&file_path) {
+        return Err(format!("Invalid path: {}", e));
+    }
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let real_str = real_path.to_string_lossy().to_string();
+    let (samples, sr) = core::analyzer::decode_to_mono_f32(&real_str)?;
+    core::energy::analyze_energy(&samples, sr)
+}
+
+#[tauri::command]
+fn detect_key(file_path: String) -> Result<core::key_detect::KeyResult, String> {
+    if let Err(e) = validate_file_path(&file_path) {
+        return Err(format!("Invalid path: {}", e));
+    }
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let real_str = real_path.to_string_lossy().to_string();
+    let (samples, sr) = core::analyzer::decode_to_mono_f32(&real_str)?;
+    core::key_detect::detect_key(&samples, sr)
+}
+
+#[tauri::command]
+fn detect_bpm(file_path: String) -> Result<core::bpm::BpmResult, String> {
+    if let Err(e) = validate_file_path(&file_path) {
+        return Err(format!("Invalid path: {}", e));
+    }
+    let real_path = std::fs::canonicalize(&file_path)
+        .map_err(|e| format!("Cannot resolve path: {}", e))?;
+    let real_str = real_path.to_string_lossy().to_string();
+    let (samples, sr) = core::analyzer::decode_to_mono_f32(&real_str)?;
+    core::bpm::detect_bpm(&samples, sr)
+}
+
 #[tauri::command]
 fn generate_audio_fingerprint(file_path: String) -> Result<AudioFingerprintResult, String> {
     // Validate path
@@ -3760,6 +4216,16 @@ fn get_enrichment_suggestions(file_path: String) -> core::enrichment_commands::E
     }
 }
 
+#[tauri::command]
+fn get_enrichment_history(file_path: String) -> Result<Vec<core::enrichment::AppliedEnrichment>, String> {
+    Ok(core::enrichment::load_audit_trail(&file_path))
+}
+
+#[tauri::command]
+fn revert_enrichment(file_path: String) -> Result<Vec<String>, String> {
+    core::enrichment::revert_enrichment_inner(&file_path)
+}
+
 /// Apply enrichment: write to file tags + optionally rekordbox DB + Serato DB.
 #[tauri::command]
 fn apply_enrichment(
@@ -3841,21 +4307,26 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
     let analyze_db = format!("{}/networkAnalyze6.db", rb_dir(&home));
     if std::path::Path::new(&analyze_db).exists() {
         if let Ok(conn) = rusqlite::Connection::open(&analyze_db) {
-            conn.execute("BEGIN", []).ok();
-            let mut any_error = false;
-            for p in &paths_set {
-                match conn.execute("DELETE FROM manage_tbl WHERE SongFilePath = ?1 COLLATE NOCASE", [p]) {
-                    Ok(n) => result.rekordbox_removed += n,
-                    Err(e) => {
-                        result.errors.push(format!("networkAnalyze6 delete {}: {}", p, e));
-                        any_error = true;
+            if let Err(e) = conn.execute("BEGIN", []) {
+                result.errors.push(format!("networkAnalyze6 BEGIN: {}", e));
+            } else {
+                let mut any_error = false;
+                for p in &paths_set {
+                    match conn.execute("DELETE FROM manage_tbl WHERE SongFilePath = ?1 COLLATE NOCASE", [p]) {
+                        Ok(n) => result.rekordbox_removed += n,
+                        Err(e) => {
+                            result.errors.push(format!("networkAnalyze6 delete {}: {}", p, e));
+                            any_error = true;
+                        }
                     }
                 }
-            }
-            if any_error {
-                conn.execute("ROLLBACK", []).ok();
-            } else {
-                conn.execute("COMMIT", []).ok();
+                if any_error {
+                    if let Err(e) = conn.execute("ROLLBACK", []) {
+                        result.errors.push(format!("networkAnalyze6 ROLLBACK: {}", e));
+                    }
+                } else if let Err(e) = conn.execute("COMMIT", []) {
+                    result.errors.push(format!("networkAnalyze6 COMMIT: {}", e));
+                }
             }
         }
     }
@@ -4884,7 +5355,10 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
 
                 // Add tracks in batched transactions with parameterized queries
                 for chunk in tracks_to_add.chunks(100) {
-                    conn.execute("BEGIN", []).ok();
+                    if let Err(e) = conn.execute("BEGIN", []) {
+                        result.errors.push(format!("RB chunk BEGIN: {}", e));
+                        continue;
+                    }
                     let mut chunk_added = 0usize;
 
                     for t in chunk {
@@ -4898,9 +5372,15 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                             .to_string();
 
                         // Ensure FK lookup entries exist (parameterized)
-                        ensure_rb_lookup_param(&conn, "djmdArtist", "Name", &t.artist).ok();
-                        ensure_rb_lookup_param(&conn, "djmdGenre", "Name", &t.genre).ok();
-                        ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", &t.key).ok();
+                        if let Err(e) = ensure_rb_lookup_param(&conn, "djmdArtist", "Name", &t.artist) {
+                            result.errors.push(format!("RB artist lookup {}: {}", t.artist, e));
+                        }
+                        if let Err(e) = ensure_rb_lookup_param(&conn, "djmdGenre", "Name", &t.genre) {
+                            result.errors.push(format!("RB genre lookup {}: {}", t.genre, e));
+                        }
+                        if let Err(e) = ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", &t.key) {
+                            result.errors.push(format!("RB key lookup {}: {}", t.key, e));
+                        }
 
                         // Parameterized INSERT...SELECT — all user values are bound
                         let sql = "INSERT INTO djmdContent (ID, FolderPath, FileNameL, Title, ArtistID, AlbumID, GenreID, BPM, KeyID, BitRate, SampleRate, Length, FileSize, FileType, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, UUID, created_at, updated_at, StockDate, DJPlayCount, Rating, Commnt, ReleaseYear, LabelID, RemixerID) \
@@ -4926,8 +5406,11 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                         }
                     }
 
-                    conn.execute("COMMIT", []).ok();
-                    result.added_to_rekordbox += chunk_added;
+                    if let Err(e) = conn.execute("COMMIT", []) {
+                        result.errors.push(format!("RB chunk COMMIT: {}", e));
+                    } else {
+                        result.added_to_rekordbox += chunk_added;
+                    }
                 }
 
                 clear_rb_cache();
@@ -4955,12 +5438,15 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                             let track_paths = parse_serato_crate(&crate_path);
                             if track_paths.is_empty() { continue; }
 
-                            conn.execute("BEGIN", []).ok();
+                            if let Err(e) = conn.execute("BEGIN", []) {
+                                result.errors.push(format!("Playlist '{}' BEGIN: {}", diff.source_name, e));
+                                continue;
+                            }
 
                             // Create playlist if not exists (parameterized)
                             let pl_id = uuid_v4_simple();
                             let pl_uuid = rb_generate_uuid();
-                            conn.execute(
+                            if let Err(e) = conn.execute(
                                 "INSERT INTO djmdPlaylist (ID, Name, ParentID, Seq, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
                                  SELECT ?1, ?2, 'root', \
                                  COALESCE((SELECT MAX(Seq)+1 FROM djmdPlaylist WHERE ParentID = 'root'), 1), \
@@ -4969,13 +5455,17 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                                  WHERE NOT EXISTS (SELECT 1 FROM djmdPlaylist WHERE Name = ?2) \
                                  LIMIT 1",
                                 rusqlite::params![pl_id, playlist_name, pl_uuid, now],
-                            ).ok();
+                            ) {
+                                result.errors.push(format!("Playlist '{}' create: {}", diff.source_name, e));
+                                let _ = conn.execute("ROLLBACK", []);
+                                continue;
+                            }
 
                             // Add tracks to playlist (parameterized)
                             for path in &track_paths {
                                 let sp_id = uuid_v4_simple();
                                 let sp_uuid = rb_generate_uuid();
-                                conn.execute(
+                                if let Err(e) = conn.execute(
                                     "INSERT INTO djmdSongPlaylist (ID, PlaylistID, ContentID, TrackNo, UUID, rb_data_status, rb_local_data_status, rb_local_deleted, rb_local_synced, usn, rb_local_usn, created_at, updated_at) \
                                      SELECT ?1, \
                                      (SELECT ID FROM djmdPlaylist WHERE Name = ?2 LIMIT 1), \
@@ -4992,7 +5482,9 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                                      ) \
                                      LIMIT 1",
                                     rusqlite::params![sp_id, playlist_name, path, sp_uuid, now],
-                                ).ok();
+                                ) {
+                                    result.errors.push(format!("Playlist '{}' add track: {}", diff.source_name, e));
+                                }
                             }
 
                             match conn.execute("COMMIT", []) {
@@ -5089,12 +5581,33 @@ pub fn run() {
             get_last_analysis,
             check_sqlcipher_status,
             generate_audio_fingerprint,
+            detect_bpm,
+            detect_key,
+            analyze_energy,
+            generate_smart_cues,
+            analyze_track_full,
+            compute_library_stats,
+            compute_dj_analytics,
+            build_set,
+            export_to_usb,
+            get_track_note,
+            get_track_artwork,
+            save_gig,
+            list_gigs,
+            set_track_note,
+            get_all_track_notes,
+            batch_analyze_tracks,
             lookup_acoustid,
             get_enrichment_suggestions,
+            get_enrichment_history,
+            revert_enrichment,
             apply_enrichment,
             get_anlz_data,
             relocate_track,
             batch_relocate_tracks,
+            get_last_relocate_batch,
+            undo_last_relocate,
+            replace_audio_file,
             clear_health_track_by_path,
             toggle_health_track_flag,
             batch_flag_tracks,

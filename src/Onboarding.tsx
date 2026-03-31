@@ -49,7 +49,10 @@ const FEATURES: { id: string; label: string; sub: string; color: string; icon: s
   { id: "orphans",       label: "Stale Tracks",         sub: "Find tracks that have never been played",                  color: "#c084fc", icon: "⧖" },
   { id: "organize",      label: "File Consolidator",    sub: "Move scattered audio files into a clean folder structure", color: "#ff6b6b", icon: "⇄", minPlan: "pro" },
   { id: "sync",          label: "Sync With DJ Apps",    sub: "Push changes back to rekordbox & Serato",                  color: "#5ac8fa", icon: "⚙", minPlan: "pro" },
-  { id: "sets",          label: "AI Set Builder",       sub: "Smart suggestions for setlists and mixing — coming soon",  color: "#D85C74", icon: "◉", comingSoon: true },
+  { id: "sets",          label: "AI Set Builder",       sub: "Generate perfect sets with harmonic mixing and energy flow", color: "#D85C74", icon: "✦" },
+  { id: "analyze",       label: "Track Analysis",       sub: "Detect BPM, key, energy, and structural cue points",       color: "#a78bfa", icon: "◈" },
+  { id: "community",     label: "Community",            sub: "Share sets, connect with DJs, discover new music",          color: "#c084fc", icon: "◉" },
+  { id: "practice",      label: "Practice Mode",        sub: "Compare tracks and plan transitions before the gig",       color: "#22c55e", icon: "⟁" },
 ];
 
 const KEY_EXAMPLES = [

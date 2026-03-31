@@ -162,6 +162,8 @@ pub fn evaluate_rule(rule: &SmartRule, track: &crate::LibraryTrack) -> bool {
         "album" => track.album.clone().unwrap_or_default(),
         "label" => track.label.clone().unwrap_or_default(),
         "year" => track.year.clone().unwrap_or_default(),
+        "bitrate" => track.bitrate.map(|b| b.to_string()).unwrap_or_default(),
+        "comment" => track.comment.clone().unwrap_or_default(),
         _ => String::new(),
     };
 

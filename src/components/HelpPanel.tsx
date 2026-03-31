@@ -98,8 +98,9 @@ const HELP_CONTENT: HelpSection[] = [
     id: "keyboard", emoji: "⌨️", title: "Keyboard Shortcuts",
     items: [
       { q: "Open Command Palette",        a: "⌘K — search and run any action from anywhere in the app.", tags: ["shortcut","keyboard","command","palette","cmd k"] },
-      { q: "Search current view",         a: "Just start typing when the Library panel is active.", tags: ["search","find","filter","type"] },
-      { q: "Navigate between sections",   a: "⌘1 = Library, ⌘2 = Prep, ⌘3 = Health", tags: ["shortcut","navigate","section","cmd 1","cmd 2","cmd 3"] },
+      { q: "Search current view",         a: "⌘F focuses the search bar. Or just start typing when the Library panel is active.", tags: ["search","find","filter","type","cmd f"] },
+      { q: "Navigate between sections",   a: "⌘1 = All Tracks, ⌘2 = rekordbox, ⌘3 = Serato. ⌘L = Library, ⌘⇧H = Health, ⌘⇧S = Stores, ⌘⇧B = Backups", tags: ["shortcut","navigate","section","cmd 1","cmd 2","cmd 3"] },
+      { q: "Library track shortcuts",     a: "Space = play/pause, Enter = load to deck, i = track info, ←→ = seek, +/- = zoom waveform, Delete = remove selected, ⌘A = select all", tags: ["play","pause","enter","delete","remove","select all","space","seek","zoom"] },
       { q: "Close any panel or modal",    a: "Escape closes the current popover, command palette, or inspector.", tags: ["close","escape","esc","dismiss"] },
     ],
   },

@@ -315,7 +315,7 @@ export default function BackupsPanel() {
     getAccessToken().then(token => {
       if (token) handleUploadToCloud(newest);
     }).catch(e => {
-      console.error("[backups] auto-upload token fetch failed:", e);
+      if (import.meta.env.DEV) console.error("[backups] auto-upload token fetch failed:", e);
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoCloud, backups, uploading]);
@@ -422,7 +422,8 @@ export default function BackupsPanel() {
       setTab("cloud");
     } catch (e) {
       if (!uploadCancelledRef.current) {
-        toast.error("Cloud upload failed", e instanceof Error ? e.message : String(e));
+        const msg = e instanceof Error ? e.message : String(e);
+        toast.error("Cloud upload failed", `${msg} — tap the upload button to retry.`);
       }
     } finally {
       setUploading(null);

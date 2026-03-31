@@ -37,6 +37,22 @@ pub struct LibraryTrack {
     pub rating: Option<u32>,
     pub date_added: Option<String>,
     pub file_size: Option<i64>,
+    pub color: Option<String>,
+}
+
+/// Map rekordbox ColorID to hex color string.
+fn rb_color_hex(id: Option<i64>) -> Option<String> {
+    match id {
+        Some(1) => Some("#FF007F".into()), // Pink
+        Some(2) => Some("#FF0000".into()), // Red
+        Some(3) => Some("#FFA500".into()), // Orange
+        Some(4) => Some("#FFFF00".into()), // Yellow
+        Some(5) => Some("#00FF00".into()), // Green
+        Some(6) => Some("#00FFFF".into()), // Aqua
+        Some(7) => Some("#0000FF".into()), // Blue
+        Some(8) => Some("#8000FF".into()), // Purple
+        _ => None,
+    }
 }
 
 // ── Detect Libraries ────────────────────────────────────────────
@@ -97,6 +113,7 @@ pub fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
                 rating: if t.rating > 0 { Some(t.rating) } else { None },
                 date_added: Some(t.date_added).filter(|s| !s.is_empty()),
                 file_size: if t.size > 0 { Some(t.size) } else { None },
+                color: rb_color_hex(t.color_id),
             });
         }
     } else {
@@ -122,6 +139,7 @@ pub fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
                             album: None, label: None, remixer: None, year: None,
                             comment: None, sample_rate: None, play_count: None,
                             rating: None, date_added: None, file_size: None,
+                            color: None,
                         })
                     });
                     if let Ok(rows) = rows {
@@ -143,6 +161,7 @@ pub fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
                 duration: String::new(), album: None, label: None, remixer: None,
                 year: None, comment: None, sample_rate: None, play_count: None,
                 rating: None, date_added: None, file_size: None,
+                color: None,
             });
         }
     }

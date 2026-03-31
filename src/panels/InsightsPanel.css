@@ -1,0 +1,115 @@
+/* ═══════════════════════════════════════════════════════════
+   CADENCE — InsightsPanel.css · DJ Analytics
+   ═══════════════════════════════════════════════════════════ */
+
+.ip-root {
+  height: 100%; overflow-y: auto; padding: 24px 32px;
+  font-family: var(--font);
+}
+.ip-root::-webkit-scrollbar { width: 6px; }
+.ip-root::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+.ip-loading { padding: 60px; text-align: center; color: var(--text-4); font-size: 13px; }
+.ip-empty {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center; height: 60vh; text-align: center; gap: 12px;
+}
+.ip-empty-icon { font-size: 40px; opacity: 0.3; }
+.ip-empty-title { font-size: 18px; font-weight: 700; color: var(--text-1); }
+.ip-empty-desc { font-size: 13px; color: var(--text-3); max-width: 300px; }
+
+.ip-header { margin-bottom: 20px; }
+.ip-title { font-size: 22px; font-weight: 800; color: var(--text-1); letter-spacing: -0.02em; margin: 0 0 16px; }
+.ip-hero-stats { display: flex; gap: 24px; }
+.ip-hero-stat { text-align: center; }
+.ip-hero-num {
+  font-size: 24px; font-weight: 800; color: var(--text-1);
+  letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+}
+.ip-hero-label { font-size: 10px; font-weight: 600; color: var(--text-4); text-transform: uppercase; letter-spacing: 0.08em; margin-top: 2px; }
+
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.ip-card {
+  padding: 18px; border-radius: 14px;
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+}
+.ip-card-wide { grid-column: span 2; }
+.ip-card-title {
+  font-size: 11px; font-weight: 700; color: var(--text-3);
+  text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 14px;
+}
+
+/* Genre bars */
+.ip-genre-bars { display: flex; flex-direction: column; gap: 6px; }
+.ip-genre-row { display: flex; align-items: center; gap: 8px; }
+.ip-genre-name { width: 100px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.ip-genre-bar-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.04); overflow: hidden; }
+.ip-genre-bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, rgba(102,86,178,0.6), rgba(196,122,172,0.6)); transition: width 0.5s; }
+.ip-genre-count { font-size: 11px; font-weight: 600; color: var(--text-4); min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* BPM histogram */
+.ip-bpm-chart { display: flex; align-items: flex-end; gap: 1px; height: 80px; }
+.ip-bpm-bar-wrap { flex: 1; height: 100%; display: flex; align-items: flex-end; }
+.ip-bpm-bar { width: 100%; background: rgba(232,169,62,0.5); border-radius: 2px 2px 0 0; min-height: 1px; transition: height 0.5s; }
+.ip-bpm-labels { display: flex; justify-content: space-between; font-size: 9px; color: var(--text-4); margin-top: 4px; }
+
+/* Key distribution */
+.ip-key-wheel { display: flex; gap: 3px; align-items: flex-end; }
+.ip-key-labels { display: flex; margin-top: 4px; }
+
+/* Quality */
+.ip-quality-bars { display: flex; flex-direction: column; gap: 8px; }
+.ip-quality-row { display: flex; align-items: center; gap: 8px; }
+.ip-quality-label { width: 80px; font-size: 11px; font-weight: 600; color: var(--text-3); flex-shrink: 0; }
+.ip-quality-bar-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.04); overflow: hidden; }
+.ip-quality-bar { height: 100%; border-radius: 4px; transition: width 0.5s; }
+.ip-quality-lossless { background: #22c55e; }
+.ip-quality-high { background: #E8A93E; }
+.ip-quality-low { background: #ef4444; }
+.ip-quality-count { font-size: 11px; font-weight: 600; color: var(--text-4); min-width: 28px; text-align: right; }
+
+/* Completeness */
+.ip-completeness { display: flex; flex-direction: column; gap: 10px; }
+.ip-comp-row { display: flex; align-items: center; gap: 8px; }
+.ip-comp-label { width: 50px; font-size: 12px; font-weight: 600; color: var(--text-2); flex-shrink: 0; }
+.ip-comp-bar-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.04); overflow: hidden; }
+.ip-comp-bar { height: 100%; border-radius: 4px; transition: width 0.5s; }
+.ip-comp-great { background: #22c55e; }
+.ip-comp-ok { background: #E8A93E; }
+.ip-comp-low { background: #ef4444; }
+.ip-comp-pct { font-size: 12px; font-weight: 700; color: var(--text-2); min-width: 32px; text-align: right; }
+
+/* Sources */
+.ip-sources { display: flex; flex-direction: column; gap: 10px; }
+.ip-source-row { display: flex; align-items: center; gap: 10px; }
+.ip-source-badge {
+  font-size: 9px; font-weight: 800; padding: 3px 8px; border-radius: 4px;
+  letter-spacing: 0.05em;
+}
+.ip-source-rb { color: #E8A93E; background: rgba(232,169,62,0.1); }
+.ip-source-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
+.ip-source-name { font-size: 13px; font-weight: 600; color: var(--text-2); flex: 1; }
+.ip-source-count { font-size: 14px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
+
+/* Decade distribution */
+.ip-decade-bars { display: flex; flex-direction: column; gap: 6px; }
+.ip-decade-row { display: flex; align-items: center; gap: 8px; }
+.ip-decade-label { font-size: 12px; font-weight: 600; color: var(--text-2); min-width: 40px; }
+.ip-decade-bar-track {
+  flex: 1; height: 14px; border-radius: 7px;
+  background: rgba(255,255,255,0.04);
+}
+.ip-decade-bar-fill {
+  height: 100%; border-radius: 7px;
+  background: linear-gradient(90deg, var(--accent-orchid, #C47AAC), var(--accent-indigo, #6656B2));
+  min-width: 2px; transition: width 0.4s ease;
+}
+.ip-decade-count { font-size: 11px; font-weight: 600; color: var(--text-3); min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Light theme */
+[data-theme="light"] .ip-card { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ip-decade-bar-track { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .ip-decade-label { color: rgba(0,0,0,0.6); }
+[data-theme="light"] .ip-decade-count { color: rgba(0,0,0,0.4); }
+[data-theme="light"] .ip-genre-bar-track { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .ip-quality-bar-track { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .ip-comp-bar-track { background: rgba(0,0,0,0.04); }

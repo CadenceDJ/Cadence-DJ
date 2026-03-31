@@ -123,7 +123,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     });
 
     if (!res.ok) {
-      clearRefreshToken().catch(e => console.error("[auth] clearRefreshToken failed:", e));
+      clearRefreshToken().catch(e => { if (import.meta.env.DEV) console.error("[auth] clearRefreshToken failed:", e); });
       return false;
     }
 
@@ -148,7 +148,7 @@ async function doRefreshAccessToken(): Promise<boolean> {
     const activeRefreshToken = data.refreshToken ?? refreshToken;
     persistProfile(profile);
     // Don't block on keychain — persist in background
-    persistRefreshToken(activeRefreshToken).catch(e => console.error("[auth] persist refresh token failed:", e));
+    persistRefreshToken(activeRefreshToken).catch(e => { if (import.meta.env.DEV) console.error("[auth] persist refresh token failed:", e); });
 
     setState({
       status: "signedIn",
@@ -156,10 +156,10 @@ async function doRefreshAccessToken(): Promise<boolean> {
       profile,
     });
 
-    fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after refresh:", e));
+    fetchEntitlements().catch(e => { if (import.meta.env.DEV) console.error("[auth] fetchEntitlements failed after refresh:", e); });
     return true;
   } catch (e) {
-    console.error("[auth] token refresh failed:", e);
+    if (import.meta.env.DEV) console.error("[auth] token refresh failed:", e);
     return false;
   }
 }
@@ -236,8 +236,8 @@ async function handleDeepLink(url: string) {
         setState({ status: "signedIn", token, profile });
 
         // Persist refresh token and fetch entitlements
-        persistRefreshToken(data.refresh_token).catch(e => console.error("[auth] persist refresh token failed:", e));
-        fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after sign-in:", e));
+        persistRefreshToken(data.refresh_token).catch(e => { if (import.meta.env.DEV) console.error("[auth] persist refresh token failed:", e); });
+        fetchEntitlements().catch(e => { if (import.meta.env.DEV) console.error("[auth] fetchEntitlements failed after sign-in:", e); });
 
         // Close the browser auth tab and bring app to front
         invoke("close_browser_auth_tab").catch(() => {});
@@ -288,8 +288,8 @@ async function handleDeepLink(url: string) {
         setState({ status: "signedIn", token, profile });
 
         // Persist refresh token in background — don't block sign-in on keychain
-        persistRefreshToken(refreshToken).catch(e => console.error("[auth] persist refresh token failed:", e));
-        fetchEntitlements().catch(e => console.error("[auth] fetchEntitlements failed after sign-in:", e));
+        persistRefreshToken(refreshToken).catch(e => { if (import.meta.env.DEV) console.error("[auth] persist refresh token failed:", e); });
+        fetchEntitlements().catch(e => { if (import.meta.env.DEV) console.error("[auth] fetchEntitlements failed after sign-in:", e); });
 
         // Close the browser auth tab and bring app to front
         invoke("close_browser_auth_tab").catch(() => {}); // best-effort
@@ -341,7 +341,7 @@ export function initAuthListener() {
           setState({ status: "signedOut", profile: cached });
         });
       }
-    }).catch(e => console.error("[auth] loadRefreshToken failed:", e));
+    }).catch(e => { if (import.meta.env.DEV) console.error("[auth] loadRefreshToken failed:", e); });
   } else {
     if (import.meta.env.DEV) console.log("[auth] no cached profile, user needs to sign in");
   }

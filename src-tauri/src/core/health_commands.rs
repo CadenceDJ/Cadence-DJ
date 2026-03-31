@@ -85,11 +85,15 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
         .collect();
 
     if !rb_items.is_empty() {
+        // Backup before writing
+        crate::core::backup::backup_rekordbox(&home)
+            .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
+
         let master_db = format!("{}/master.db", rb_dir(&home));
         if std::path::Path::new(&master_db).exists() {
             match crate::open_rb_master_db_readwrite(&master_db) {
                 Ok(conn) => {
-                    conn.execute("BEGIN", []).ok();
+                    conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
                     let mut any_error = false;
                     for item in &rb_items {
                         match resolve_sync_field_rb(&conn, &item.file_path, &item.field, &item.use_value) {
@@ -101,10 +105,10 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
                         }
                     }
                     if any_error {
-                        conn.execute("ROLLBACK", []).ok();
+                        conn.execute("ROLLBACK", []).map_err(|e| format!("rb ROLLBACK: {}", e))?;
                         resolved = 0;
                     } else {
-                        conn.execute("COMMIT", []).ok();
+                        conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
                     }
                 }
                 Err(e) => errors.push(format!("rb open: {}", e)),
@@ -112,11 +116,44 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
         }
     }
 
+    // Serato writes: group items by file_path and write via Serato binary tag rewriter
     let serato_items: Vec<&SyncConflictResolution> = items.iter()
         .filter(|i| i.target == "serato" || i.target == "both")
         .collect();
     if !serato_items.is_empty() {
-        errors.push("Serato field-level sync: write file tags instead (Serato reads from tags on next scan)".into());
+        // Group by file_path — each file gets one PublishTagsRequest with all fields
+        let mut by_path: std::collections::HashMap<String, crate::core::tag_commands::PublishTagsRequest> = std::collections::HashMap::new();
+        for item in &serato_items {
+            let req = by_path.entry(item.file_path.clone()).or_insert_with(|| {
+                crate::core::tag_commands::PublishTagsRequest {
+                    file_paths: vec![item.file_path.clone()],
+                    title: None, artist: None, album: None, genre: None,
+                    bpm: None, key: None, comment: None, label: None,
+                    remixer: None, year: None, rating: None,
+                }
+            });
+            match item.field.as_str() {
+                "title"  => req.title  = Some(item.use_value.clone()),
+                "artist" => req.artist = Some(item.use_value.clone()),
+                "bpm"    => req.bpm    = Some(item.use_value.clone()),
+                "key"    => req.key    = Some(item.use_value.clone()),
+                "genre"  => req.genre  = Some(item.use_value.clone()),
+                _ => errors.push(format!("Unsupported Serato field: {} for {}", item.field, item.file_path)),
+            }
+        }
+        // Write all grouped requests — backup is handled inside publish_tags_to_serato_inner
+        for (path, req) in &by_path {
+            match crate::core::tag_commands::publish_tags_to_serato_inner(req) {
+                Ok(res) => {
+                    resolved += res.updated;
+                    if res.not_found > 0 {
+                        errors.push(format!("{}: not found in Serato database", path));
+                    }
+                    errors.extend(res.errors);
+                }
+                Err(e) => errors.push(format!("{}: {}", path, e)),
+            }
+        }
     }
 
     crate::clear_rb_cache();
@@ -173,7 +210,7 @@ pub fn batch_flag_tracks_inner(paths: &[String], flag_value: bool) -> Result<ser
     let mut updated = 0usize;
     let mut errors: Vec<String> = Vec::new();
 
-    conn.execute("BEGIN", []).ok();
+    conn.execute("BEGIN", []).map_err(|e| format!("BEGIN: {}", e))?;
     for p in paths {
         match conn.execute(
             "UPDATE health_tracks SET flagged = ?1 WHERE file_path = ?2 COLLATE NOCASE",
@@ -183,7 +220,11 @@ pub fn batch_flag_tracks_inner(paths: &[String], flag_value: bool) -> Result<ser
             Err(e) => errors.push(format!("{}: {}", p, e)),
         }
     }
-    conn.execute("COMMIT", []).ok();
+    if errors.is_empty() {
+        conn.execute("COMMIT", []).map_err(|e| format!("COMMIT: {}", e))?;
+    } else {
+        let _ = conn.execute("ROLLBACK", []);
+    }
 
     // Invalidate cached health tracks so drilldowns reflect the new flag state
     crate::clear_health_track_cache();
@@ -219,7 +260,7 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
         }
         match crate::open_rb_master_db_readwrite(&master_db) {
             Ok(conn) => {
-                conn.execute("BEGIN", []).ok();
+                conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
                 let mut any_error = false;
                 for (old_path, new_path) in relocations {
                     match conn.execute(
@@ -234,10 +275,10 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
                     }
                 }
                 if any_error {
-                    conn.execute("ROLLBACK", []).ok();
+                    conn.execute("ROLLBACK", []).map_err(|e| format!("rb ROLLBACK: {}", e))?;
                     rb_updated = 0;
                 } else {
-                    conn.execute("COMMIT", []).ok();
+                    conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
                 }
             }
             Err(e) => errors.push(format!("rb open: {}", e)),
@@ -249,14 +290,32 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
 
     let db_path = analysis_db_path();
     if let Ok(conn) = rusqlite::Connection::open(&db_path) {
-        conn.execute("BEGIN", []).ok();
-        for (old_path, _) in relocations {
-            conn.execute(
-                "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
-                [old_path],
-            ).ok();
+        if let Err(e) = conn.execute("BEGIN", []) {
+            errors.push(format!("analysis BEGIN: {}", e));
+        } else {
+            let mut analysis_err = false;
+            for (old_path, _) in relocations {
+                if let Err(e) = conn.execute(
+                    "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
+                    [old_path],
+                ) {
+                    errors.push(format!("analysis delete {}: {}", old_path, e));
+                    analysis_err = true;
+                }
+            }
+            if analysis_err {
+                let _ = conn.execute("ROLLBACK", []);
+            } else if let Err(e) = conn.execute("COMMIT", []) {
+                errors.push(format!("analysis COMMIT: {}", e));
+            }
         }
-        conn.execute("COMMIT", []).ok();
+    }
+
+    // Store relocate history for undo
+    if errors.is_empty() && (rb_updated > 0 || sr_updated > 0) {
+        if let Err(e) = save_relocate_history(relocations) {
+            errors.push(format!("Failed to save undo history: {}", e));
+        }
     }
 
     crate::clear_rb_cache();
@@ -265,6 +324,255 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
     Ok(serde_json::json!({
         "rbUpdated": rb_updated,
         "srUpdated": sr_updated,
+        "errors": errors,
+    }))
+}
+
+// ── Replace Audio File (HQ Upgrade) ───────────────────────
+
+/// Replace a low-quality audio file with a higher-quality version.
+/// Archives the old file to macOS Trash, then updates library references
+/// to point to the new file's location.
+pub fn replace_audio_file_inner(old_path: &str, new_path: &str) -> Result<serde_json::Value, String> {
+    let old = std::path::Path::new(old_path);
+    let new = std::path::Path::new(new_path);
+
+    if !new.exists() {
+        return Err(format!("Replacement file not found: {}", new_path));
+    }
+    if old_path == new_path {
+        return Err("Old and new paths are the same".into());
+    }
+
+    // Validate the new file is an audio file
+    let ext = new.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
+    let audio_exts = ["mp3", "flac", "wav", "aiff", "aif", "m4a", "aac", "ogg", "opus", "wma", "alac"];
+    if !audio_exts.contains(&ext.as_str()) {
+        return Err(format!("Not a recognized audio file: .{}", ext));
+    }
+
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut errors: Vec<String> = Vec::new();
+
+    // Backup databases before any writes
+    if let Err(e) = crate::core::backup::backup_rekordbox(&home) {
+        errors.push(format!("RB backup warning: {}", e));
+    }
+    if let Err(e) = crate::core::backup::backup_serato(&home) {
+        errors.push(format!("Serato backup warning: {}", e));
+    }
+
+    // Trash the old file (if it still exists)
+    let old_trashed = if old.exists() {
+        match trash::delete(old) {
+            Ok(()) => true,
+            Err(e) => {
+                errors.push(format!("Could not trash old file: {}", e));
+                false
+            }
+        }
+    } else {
+        true // already gone
+    };
+
+    // Update library references: old_path → new_path
+    let path_map = vec![(old_path.to_string(), new_path.to_string())];
+    let mut rb_updated = 0usize;
+    let sr_updated;
+
+    // Rekordbox
+    let master_db = format!("{}/master.db", rb_dir(&home));
+    if std::path::Path::new(&master_db).exists() {
+        match crate::open_rb_master_db_readwrite(&master_db) {
+            Ok(conn) => {
+                match conn.execute(
+                    "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                    rusqlite::params![new_path, old_path],
+                ) {
+                    Ok(n) => rb_updated = n,
+                    Err(e) => errors.push(format!("RB update: {}", e)),
+                }
+            }
+            Err(e) => errors.push(format!("RB open: {}", e)),
+        }
+    }
+
+    // Serato
+    sr_updated = crate::update_serato_paths(&home, &path_map);
+
+    // Clean up health cache
+    let db_path = analysis_db_path();
+    if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+        conn.execute(
+            "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
+            [old_path],
+        ).ok();
+    }
+
+    crate::clear_rb_cache();
+    crate::clear_health_track_cache();
+
+    Ok(serde_json::json!({
+        "oldTrashed": old_trashed,
+        "rbUpdated": rb_updated,
+        "srUpdated": sr_updated,
+        "errors": errors,
+    }))
+}
+
+// ── Relocate Undo ──────────────────────────────────────────
+
+fn ensure_relocate_history_table(conn: &rusqlite::Connection) -> Result<(), String> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS relocate_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            old_path TEXT NOT NULL,
+            new_path TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_relocate_history_created ON relocate_history (created_at);"
+    ).map_err(|e| format!("create relocate_history: {}", e))
+}
+
+fn save_relocate_history(relocations: &[(String, String)]) -> Result<(), String> {
+    let db_path = analysis_db_path();
+    let conn = rusqlite::Connection::open(&db_path)
+        .map_err(|e| format!("open analysis db: {}", e))?;
+    ensure_relocate_history_table(&conn)?;
+    conn.execute("BEGIN", []).map_err(|e| format!("BEGIN: {}", e))?;
+    for (old_path, new_path) in relocations {
+        conn.execute(
+            "INSERT INTO relocate_history (old_path, new_path) VALUES (?1, ?2)",
+            rusqlite::params![old_path, new_path],
+        ).map_err(|e| {
+            let _ = conn.execute("ROLLBACK", []);
+            format!("insert: {}", e)
+        })?;
+    }
+    conn.execute("COMMIT", []).map_err(|e| format!("COMMIT: {}", e))?;
+    Ok(())
+}
+
+/// Get the most recent relocate batch for undo preview.
+pub fn get_last_relocate_batch_inner() -> Result<serde_json::Value, String> {
+    let db_path = analysis_db_path();
+    if !db_path.exists() {
+        return Ok(serde_json::json!({ "entries": [], "timestamp": null }));
+    }
+    let conn = rusqlite::Connection::open(&db_path)
+        .map_err(|e| format!("open analysis db: {}", e))?;
+    ensure_relocate_history_table(&conn)?;
+
+    // Get the most recent timestamp
+    let latest_ts: Option<String> = conn.query_row(
+        "SELECT created_at FROM relocate_history ORDER BY id DESC LIMIT 1",
+        [],
+        |row| row.get(0),
+    ).ok();
+
+    let ts = match latest_ts {
+        Some(t) => t,
+        None => return Ok(serde_json::json!({ "entries": [], "timestamp": null })),
+    };
+
+    // Get all entries from that same batch (same timestamp)
+    let mut stmt = conn.prepare(
+        "SELECT old_path, new_path FROM relocate_history WHERE created_at = ?1 ORDER BY id"
+    ).map_err(|e| format!("prepare: {}", e))?;
+    let entries: Vec<(String, String)> = stmt.query_map([&ts], |row| {
+        Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+    }).map_err(|e| format!("query: {}", e))?
+    .filter_map(|r| r.ok())
+    .collect();
+
+    Ok(serde_json::json!({
+        "entries": entries.iter().map(|(o, n)| serde_json::json!({"oldPath": o, "newPath": n})).collect::<Vec<_>>(),
+        "timestamp": ts,
+    }))
+}
+
+/// Undo the most recent relocate batch — reverses path updates in both DBs.
+pub fn undo_last_relocate_inner() -> Result<serde_json::Value, String> {
+    let batch = get_last_relocate_batch_inner()?;
+    let entries = batch["entries"].as_array()
+        .ok_or("No relocate history to undo")?;
+    if entries.is_empty() {
+        return Err("No relocate history to undo".into());
+    }
+
+    // Build reversed relocations: new_path → old_path
+    let reversed: Vec<(String, String)> = entries.iter().filter_map(|e| {
+        let old = e["oldPath"].as_str()?;
+        let new = e["newPath"].as_str()?;
+        Some((new.to_string(), old.to_string()))
+    }).collect();
+
+    if reversed.is_empty() {
+        return Err("Could not parse relocate history".into());
+    }
+
+    // Execute the reverse relocate (reuses existing infrastructure)
+    // Note: we skip the "new path exists" check since old paths may not exist on disk
+    // (relocate only changes DB references, not file locations)
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut rb_updated = 0usize;
+    let mut sr_updated = 0usize;
+    let mut errors: Vec<String> = Vec::new();
+
+    let master_db = format!("{}/master.db", rb_dir(&home));
+    if std::path::Path::new(&master_db).exists() {
+        if let Err(e) = crate::core::backup::backup_rekordbox(&home) {
+            errors.push(format!("rb backup warning: {}", e));
+        }
+        match crate::open_rb_master_db_readwrite(&master_db) {
+            Ok(conn) => {
+                conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
+                let mut any_error = false;
+                for (current_path, original_path) in &reversed {
+                    match conn.execute(
+                        "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                        rusqlite::params![original_path, current_path],
+                    ) {
+                        Ok(n) => rb_updated += n,
+                        Err(e) => {
+                            errors.push(format!("rb undo {}: {}", current_path, e));
+                            any_error = true;
+                        }
+                    }
+                }
+                if any_error {
+                    conn.execute("ROLLBACK", []).map_err(|e| format!("rb ROLLBACK: {}", e))?;
+                    rb_updated = 0;
+                } else {
+                    conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
+                }
+            }
+            Err(e) => errors.push(format!("rb open: {}", e)),
+        }
+    }
+
+    sr_updated = crate::update_serato_paths(&home, &reversed);
+
+    // Remove the undone batch from history
+    if errors.is_empty() {
+        let ts = batch["timestamp"].as_str().unwrap_or("");
+        if !ts.is_empty() {
+            let db_path = analysis_db_path();
+            if let Ok(conn) = rusqlite::Connection::open(&db_path) {
+                conn.execute(
+                    "DELETE FROM relocate_history WHERE created_at = ?1",
+                    [ts],
+                ).ok();
+            }
+        }
+    }
+
+    crate::clear_rb_cache();
+    crate::clear_health_track_cache();
+
+    Ok(serde_json::json!({
+        "rbReverted": rb_updated,
+        "srReverted": sr_updated,
         "errors": errors,
     }))
 }

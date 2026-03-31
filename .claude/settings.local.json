@@ -52,5 +52,9 @@
       "Bash(npm ls typescript)",
       "Bash(npm install)"
     ]
-  }
+  },
+  "enabledMcpjsonServers": [
+    "playwright",
+    "claude-flow"
+  ]
 }

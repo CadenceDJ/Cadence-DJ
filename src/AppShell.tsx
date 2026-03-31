@@ -7,6 +7,7 @@ import { useAuth } from "./auth/useAuth.ts";
 import { useEntitlements } from "./auth/useEntitlements.ts";
 import { getAccessToken } from "./auth/authClient.ts";
 import { API_BASE } from "./config.ts";
+import { changelog } from "./changelog";
 import HealthPanel from "./panels/HealthPanel";
 import LibraryHealth from "./health-next/LibraryHealth";
 import LibraryPanel from "./panels/LibraryPanel";
@@ -17,6 +18,10 @@ import PrepPanel from "./panels/PrepPanel";
 import BackupsPanel from "./panels/BackupsPanel";
 import SettingsPanel from "./panels/SettingsPanel";
 import FeedbackPanel from "./panels/FeedbackPanel";
+import CommunityPanel from "./panels/CommunityPanel";
+import InsightsPanel from "./panels/InsightsPanel";
+import PracticePanel from "./panels/PracticePanel";
+import ExportPanel from "./panels/ExportPanel";
 import AccountPanel from "./panels/AccountPanel";
 import { useToast, NotificationBell } from "./components/Toast";
 import UpdateBanner from "./components/UpdateBanner";
@@ -45,7 +50,7 @@ export type ActiveView =
   | "health-overview" | "health-duplicates" | "health-quality"
   | "health-missing-tags" | "health-missing-files" | "health-orphans"
   | "health-metadata" | "library-health"
-  | "organize" | "sync" | "backups" | "stores" | "feedback" | "account" | "settings";
+  | "organize" | "sync" | "backups" | "stores" | "export" | "community" | "insights" | "practice" | "feedback" | "account" | "settings";
 
 export type ActiveLibrary = "all" | "rekordbox" | "serato";
 
@@ -102,13 +107,14 @@ const NAV_HEALTH_SUB: NavItem[] = [
 ];
 
 const NAV_TOOLS: NavItem[] = [
-  { id: "stores",              label: "Music Stores",      icon: "♪",  iconColor: "#E8A93E" },
-  { id: "organize",            label: "File Consolidator", icon: "⊞",  iconColor: "#34d399" },
-  { id: "sync",                label: "Library Sync",      icon: "⇄",  iconColor: "#60a5fa" },
+  { id: "stores",              label: "Stores",            icon: "♪",  iconColor: "#E8A93E" },
+  { id: "organize",            label: "Organize",          icon: "⊞",  iconColor: "#34d399" },
+  { id: "sync",                label: "Sync",              icon: "⇄",  iconColor: "#60a5fa" },
   { id: "backups",             label: "Backups",           icon: "◈",  iconColor: "#a78bfa" },
+  { id: "export",              label: "USB Export",        icon: "⏏",  iconColor: "#fb923c" },
 ];
 
-// Hidden for beta — all Prep features are Coming Soon
+// Prep sub-nav (available since v0.9.2)
 // const NAV_PREP: NavItem[] = [
 //   { id: "prep-sets",        label: "AI Set Builder",    icon: "◉" },
 //   { id: "prep-suggestions", label: "AI Suggestions",   icon: "✦" },
@@ -219,6 +225,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   interface CadencePlaylist { id: string; name: string; tracks: string[]; created_at: string; smart_rules: SmartRule[]; match_mode: string; }
   const [cadencePlaylists, setCadencePlaylists] = useState<CadencePlaylist[]>([]);
   const [renamingPlaylistId, setRenamingPlaylistId] = useState<string | null>(null);
+  const [dragOverPlaylist, setDragOverPlaylist] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState("");
   const [smartEditor, setSmartEditor] = useState<{ id: string | null; name: string; rules: SmartRule[]; matchMode: string } | null>(null);
 
@@ -335,10 +342,38 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Check sqlcipher availability for rekordbox writes
   const [sqlcipherMissing, setSqlcipherMissing] = useState(false);
+  const [rbLockWarning, setRbLockWarning] = useState(false);
+
+  // What's New — show changelog highlights when version changes
+  const [whatsNew, setWhatsNew] = useState<string[] | null>(() => {
+    try {
+      const lastSeen = localStorage.getItem("cadence_last_version");
+      const current = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0";
+      if (lastSeen !== current && changelog.length > 0) {
+        return changelog[0].highlights.slice(0, 5);
+      }
+    } catch {}
+    return null;
+  });
+  const dismissWhatsNew = useCallback(() => {
+    setWhatsNew(null);
+    try {
+      const current = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0";
+      localStorage.setItem("cadence_last_version", current);
+    } catch {}
+  }, []);
   useEffect(() => {
     invoke<{ available: boolean; rekordboxFound: boolean }>("check_sqlcipher_status")
-      .then(s => { if (!s.available && s.rekordboxFound) setSqlcipherMissing(true); })
-      .catch(() => {}); // best-effort
+      .then(s => {
+        if (!s.available && s.rekordboxFound) setSqlcipherMissing(true);
+      })
+      .catch((e) => {
+        // If the error mentions "locked", rekordbox is likely open
+        const msg = e instanceof Error ? e.message : String(e);
+        if (msg.toLowerCase().includes("locked") || msg.toLowerCase().includes("rekordbox running")) {
+          setRbLockWarning(true);
+        }
+      });
   }, []);
 
   const menuRef = useRef<HTMLDivElement>(null);
@@ -516,7 +551,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       refreshCadencePlaylists();
       setRenamingPlaylistId(pl.id);
       setRenameValue(pl.name);
-    } catch (e) { console.error("[playlists] create playlist failed:", e); }
+    } catch (e) { if (import.meta.env.DEV) console.error("[playlists] create playlist failed:", e); toast.error("Could not create playlist"); }
   }, [refreshCadencePlaylists]);
 
   const handleRenamePlaylist = useCallback(async (id: string, name: string) => {
@@ -524,7 +559,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     try {
       await invoke("rename_cadence_playlist", { playlistId: id, newName: name.trim() });
       refreshCadencePlaylists();
-    } catch (e) { console.error("[playlists] rename playlist failed:", e); }
+    } catch (e) { if (import.meta.env.DEV) console.error("[playlists] rename playlist failed:", e); toast.error("Could not rename playlist"); }
     setRenamingPlaylistId(null);
   }, [refreshCadencePlaylists]);
 
@@ -536,7 +571,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         setActivePlaylistId(null);
         setView("library-all");
       }
-    } catch (e) { console.error("[playlists] delete playlist failed:", e); }
+    } catch (e) { if (import.meta.env.DEV) console.error("[playlists] delete playlist failed:", e); toast.error("Could not delete playlist"); }
   }, [refreshCadencePlaylists, activePlaylistId]);
 
   // Fetch playlist membership on-demand when a playlist is selected
@@ -787,8 +822,73 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [quickOpen, healthOpen, search, isLibraryView, isHealthView, handleStartScan]);
 
+  // ── Shortcut overlay — hold Cmd ALONE for 1.5s to show (cancelled if any other key pressed) ──
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  const shortcutTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shortcutCancelledRef = useRef(false);
+  useEffect(() => {
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "Meta" || e.key === "Control") {
+        if (!shortcutTimerRef.current) {
+          shortcutCancelledRef.current = false;
+          shortcutTimerRef.current = setTimeout(() => {
+            if (!shortcutCancelledRef.current) setShowShortcuts(true);
+          }, 1500);
+        }
+      } else {
+        // Any other key pressed while Cmd is held — cancel the overlay
+        shortcutCancelledRef.current = true;
+        if (shortcutTimerRef.current) { clearTimeout(shortcutTimerRef.current); shortcutTimerRef.current = null; }
+        setShowShortcuts(false);
+      }
+    };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === "Meta" || e.key === "Control") {
+        if (shortcutTimerRef.current) { clearTimeout(shortcutTimerRef.current); shortcutTimerRef.current = null; }
+        setShowShortcuts(false);
+      }
+    };
+    document.addEventListener("keydown", down);
+    document.addEventListener("keyup", up);
+    return () => { document.removeEventListener("keydown", down); document.removeEventListener("keyup", up); };
+  }, []);
+
   return (
     <div className="shell">
+
+      {/* ── Keyboard shortcut overlay ── */}
+      {showShortcuts && (
+        <div className="shortcut-overlay">
+          <div className="shortcut-grid">
+            <div className="shortcut-section">
+              <div className="shortcut-section-title">Navigation</div>
+              <div className="shortcut-row"><kbd>⌘K</kbd><span>Command Palette</span></div>
+              <div className="shortcut-row"><kbd>⌘,</kbd><span>Settings</span></div>
+              <div className="shortcut-row"><kbd>⌘L</kbd><span>All Tracks</span></div>
+              <div className="shortcut-row"><kbd>⌘⇧H</kbd><span>Health</span></div>
+              <div className="shortcut-row"><kbd>⌘⇧S</kbd><span>Stores</span></div>
+              <div className="shortcut-row"><kbd>⌘⇧B</kbd><span>Backups</span></div>
+              <div className="shortcut-row"><kbd>⌘1/2/3</kbd><span>Source</span></div>
+            </div>
+            <div className="shortcut-section">
+              <div className="shortcut-section-title">Library</div>
+              <div className="shortcut-row"><kbd>⌘F</kbd><span>Search</span></div>
+              <div className="shortcut-row"><kbd>⌘A</kbd><span>Select All</span></div>
+              <div className="shortcut-row"><kbd>↑↓</kbd><span>Navigate</span></div>
+              <div className="shortcut-row"><kbd>Enter</kbd><span>Load in Deck</span></div>
+              <div className="shortcut-row"><kbd>I</kbd><span>Track Info</span></div>
+              <div className="shortcut-row"><kbd>Delete</kbd><span>Remove</span></div>
+            </div>
+            <div className="shortcut-section">
+              <div className="shortcut-section-title">Deck</div>
+              <div className="shortcut-row"><kbd>Space</kbd><span>Play / Pause</span></div>
+              <div className="shortcut-row"><kbd>←→</kbd><span>Seek ±5s</span></div>
+              <div className="shortcut-row"><kbd>+/−</kbd><span>Zoom Waveform</span></div>
+              <div className="shortcut-row"><kbd>Esc</kbd><span>Close / Deselect</span></div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Sidebar ── */}
       <nav className="sidebar" style={{ width: sidebarWidth }}>
@@ -940,31 +1040,59 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                       </button>
                       {!plCollapsed && (
                         <>
-                          {displayed.map(node => {
-                            const isFolder = node.kind === "folder";
-                            const open = isFolder && isFolderOpen(node.id, node.depth);
-                            const pl = playlists.find(p => p.id === node.id);
-                            const trackCount = pl ? pl.trackIds.length : 0;
-                            return (
-                              <button
-                                key={node.id}
-                                className={`nav-item nav-item-playlist${isFolder ? " nav-item-folder" : ""}${!isFolder && view === "library-playlist" && activePlaylistId === node.id ? " active" : ""}`}
-                                style={node.depth > 0 ? { paddingLeft: `${12 + node.depth * 14}px` } : undefined}
-                                onClick={() => {
-                                  if (isFolder) { toggleFolder(node.source || activeLib, node.id, open); }
-                                  else { setView("library-playlist"); setActivePlaylistId(node.id); }
-                                }}
-                                onContextMenu={(e) => {
-                                  e.preventDefault();
-                                  setPlCtxMenu({ x: e.clientX, y: e.clientY, node, trackCount });
-                                }}
-                              >
-                                <span className="nav-icon">{isFolder ? (open ? "\u25BE" : "\u25B8") : "\u25B6"}</span>
-                                {node.name}
-                                {!isFolder && trackCount > 0 && <span className="nav-count">{trackCount}</span>}
-                              </button>
-                            );
-                          })}
+                          {(() => {
+                            // When showing all libraries, render with source section headers
+                            const showSourceHeaders = activeLib === "all" && playlistTree.rekordbox.length > 0 && playlistTree.serato.length > 0;
+                            let lastSource = "";
+
+                            return displayed.map(node => {
+                              const isFolder = node.kind === "folder";
+                              const open = isFolder && isFolderOpen(node.id, node.depth);
+                              const pl = playlists.find(p => p.id === node.id);
+                              const trackCount = pl ? pl.trackIds.length : 0;
+                              const nodeSource = node.source || activeLib;
+
+                              // Insert source section header when source changes
+                              let header: React.ReactNode = null;
+                              if (showSourceHeaders && nodeSource !== lastSource) {
+                                lastSource = nodeSource;
+                                header = (
+                                  <div key={`hdr-${nodeSource}`} className="nav-source-header">
+                                    <span className={`nav-source-badge nav-source-badge-${nodeSource === "rekordbox" ? "rb" : "sr"}`}>
+                                      {nodeSource === "rekordbox" ? "rekordbox" : "Serato"}
+                                    </span>
+                                  </div>
+                                );
+                              }
+
+                              const btn = (
+                                <button
+                                  key={node.id}
+                                  className={`nav-item nav-item-playlist${isFolder ? " nav-item-folder" : ""}${!isFolder && view === "library-playlist" && activePlaylistId === node.id ? " active" : ""}`}
+                                  style={node.depth > 0 ? { paddingLeft: `${12 + node.depth * 14}px` } : undefined}
+                                  onClick={() => {
+                                    if (isFolder) { toggleFolder(nodeSource, node.id, open); }
+                                    else { setView("library-playlist"); setActivePlaylistId(node.id); }
+                                  }}
+                                  onContextMenu={(e) => {
+                                    e.preventDefault();
+                                    setPlCtxMenu({ x: e.clientX, y: e.clientY, node, trackCount });
+                                  }}
+                                >
+                                  <span className="nav-icon">{isFolder ? (open ? "\u25BE" : "\u25B8") : "\u25B6"}</span>
+                                  {node.name}
+                                  {!isFolder && trackCount > 0 && <span className="nav-count">{trackCount}</span>}
+                                  {showSourceHeaders && !isFolder && (
+                                    <span className={`nav-pl-source nav-pl-source-${nodeSource === "rekordbox" ? "rb" : "sr"}`}>
+                                      {nodeSource === "rekordbox" ? "RB" : "SR"}
+                                    </span>
+                                  )}
+                                </button>
+                              );
+
+                              return header ? <>{header}{btn}</> : btn;
+                            });
+                          })()}
                           {visibleNodes.length > 12 && !showAllPlaylists && (
                             <button className="nav-item nav-item-viewall" onClick={() => setShowAllPlaylists(true)}>
                               View All...
@@ -981,7 +1109,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                           {cadencePlaylists.map(cp => (
                             <button
                               key={cp.id}
-                              className={`nav-item nav-item-playlist${view === "library-playlist" && activePlaylistId === cp.id ? " active" : ""}`}
+                              className={`nav-item nav-item-playlist${view === "library-playlist" && activePlaylistId === cp.id ? " active" : ""}${dragOverPlaylist === cp.id ? " nav-item-drop-target" : ""}`}
                               onClick={() => {
                                 if (renamingPlaylistId === cp.id) return;
                                 setView("library-playlist"); setActivePlaylistId(cp.id);
@@ -993,6 +1121,21 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                                   node: { id: cp.id, name: cp.name, source: "cadence", parent_id: null, kind: "playlist", depth: 0 },
                                   trackCount: cp.tracks.length,
                                 });
+                              }}
+                              onDragOver={(e) => { e.preventDefault(); setDragOverPlaylist(cp.id); }}
+                              onDragLeave={() => setDragOverPlaylist(null)}
+                              onDrop={async (e) => {
+                                e.preventDefault();
+                                setDragOverPlaylist(null);
+                                const data = e.dataTransfer.getData("application/x-cadence-track");
+                                if (!data) return;
+                                try {
+                                  const track = JSON.parse(data);
+                                  const fp = track.file_path || track.filePath || "";
+                                  if (!fp) return;
+                                  const added = await invoke<number>("add_tracks_to_cadence_playlist", { playlistId: cp.id, filePaths: [fp] });
+                                  if (added > 0) { refreshCadencePlaylists(); toast.success(`Added to ${cp.name}`); }
+                                } catch {}
                               }}
                             >
                               <span className="nav-icon">{cp.smart_rules?.length > 0 ? "⚡" : "♫"}</span>
@@ -1032,7 +1175,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </div>
           </div>
 
-          {/* ═══ Prep — hidden for beta (all features are Coming Soon) ═══ */}
+          {/* ═══ Set Builder + Practice ═══ */}
+          <div className="nav-group">
+            <button
+              className={`nav-item${view === "prep-sets" ? " active" : ""}`}
+              onClick={() => setView("prep-sets" as ActiveView)}
+            >
+              <span className="nav-icon" style={{ color: "#E8A93E" }}>✦</span>
+              Set Builder
+            </button>
+            <button
+              className={`nav-item${view === "practice" ? " active" : ""}`}
+              onClick={() => setView("practice" as ActiveView)}
+            >
+              <span className="nav-icon" style={{ color: "#22c55e" }}>⟁</span>
+              Practice
+            </button>
+          </div>
 
           {/* ═══ Tools — top-level section ═══ */}
           <div className="nav-group">
@@ -1051,6 +1210,17 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* ═══ Community ═══ */}
+          <div className="nav-group">
+            <button
+              className={`nav-item${view === "community" ? " active" : ""}`}
+              onClick={() => setView("community" as ActiveView)}
+            >
+              <span className="nav-icon" style={{ color: "#a78bfa" }}>◉</span>
+              Community
+            </button>
           </div>
 
         </div>
@@ -1196,6 +1366,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             onReportBug={() => {
               setFeedbackInitCat("bug");
               setView("feedback");
+            }}
+            tracks={preloadedTracks?.map(t => ({ title: t.title, artist: t.artist, file_path: t.file_path }))}
+            onSelectTrack={(fp) => {
+              setSearch(fp.split("/").pop()?.replace(/\.[^.]+$/, "") || "");
+              setView("library-all");
             }}
           />
 
@@ -1377,6 +1552,32 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </div>
         )}
 
+        {/* rekordbox database lock warning */}
+        {rbLockWarning && (
+          <div className="fb-nudge" style={{ borderColor: "rgba(239,68,68,0.2)", background: "rgba(239,68,68,0.04)" }}>
+            <span className="fb-nudge-icon">🔒</span>
+            <span className="fb-nudge-text">
+              <strong>rekordbox appears to be running.</strong> Close rekordbox before making changes to avoid database corruption. Reading is safe.
+            </span>
+            <button className="fb-nudge-btn" style={{ background: "rgba(239,68,68,0.15)", color: "#ef4444" }} onClick={() => setRbLockWarning(false)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {/* What's New banner */}
+        {whatsNew && (
+          <div className="fb-nudge" style={{ borderColor: "rgba(102,86,178,0.2)", background: "rgba(102,86,178,0.04)" }}>
+            <span className="fb-nudge-icon">✦</span>
+            <span className="fb-nudge-text">
+              <strong>What's new in Cadence</strong> — {whatsNew.slice(0, 3).join(" · ")}
+            </span>
+            <button className="fb-nudge-btn" style={{ background: "rgba(102,86,178,0.15)", color: "#a78bfa" }} onClick={dismissWhatsNew}>
+              Got it
+            </button>
+          </div>
+        )}
+
         {/* ── Content routing ── */}
         {isLibraryView ? (
           <div className="content-bleed" key="panel-library">
@@ -1532,6 +1733,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
             {/* Feedback */}
             {view === "feedback" && <FeedbackPanel initialCategory={feedbackInitCat} />}
+            {view === "community" && <CommunityPanel />}
+            {view === "insights" && <InsightsPanel />}
+            {view === "export" && <ExportPanel playlists={playlists.map(p => ({ id: p.id, name: p.name, source: p.source, trackCount: p.trackIds.length }))} />}
+            {view === "practice" && <PracticePanel libraryTracks={preloadedTracks?.map(t => ({ title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, genre: t.genre, file_path: t.file_path })) || []} />}
 
             {/* Settings */}
             {view === "settings" && (
@@ -1667,6 +1872,36 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               }}>
                 Export as CSV
               </button>
+              <button className="pl-ctx-item" onClick={async () => {
+                const { node } = plCtxMenu;
+                setPlCtxMenu(null);
+                try {
+                  const pl = playlists.find(p => p.id === node.id);
+                  if (!pl || pl.trackIds.length === 0) { toast.error("No tracks to share"); return; }
+                  const token = await getAccessToken();
+                  if (!token) { toast.error("Sign in to share playlists"); return; }
+                  const tracks = pl.trackIds.map(fp => {
+                    const t = preloadedTracks?.find(tr => tr.file_path === fp);
+                    return t ? { title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, genre: t.genre } : { title: fp.split("/").pop() || "", artist: "" };
+                  });
+                  const res = await fetch(`${API_BASE}/social/playlists`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+                    body: JSON.stringify({ title: node.name, tracks }),
+                  });
+                  const data = await res.json();
+                  if (res.ok && data.url) {
+                    navigator.clipboard.writeText(data.url).catch(() => {});
+                    toast.success("Playlist shared — link copied!", data.url);
+                  } else {
+                    toast.error(data.error || "Share failed");
+                  }
+                } catch (e) {
+                  toast.error("Could not share playlist");
+                }
+              }}>
+                Share as Link
+              </button>
               <div className="pl-ctx-divider"/>
               <div className="pl-ctx-meta">{plCtxMenu.trackCount} track{plCtxMenu.trackCount !== 1 ? "s" : ""} · {plCtxMenu.node.source === "cadence" ? "Cadence" : plCtxMenu.node.source}</div>
             </>
@@ -1735,6 +1970,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     <option value="label">Label</option>
                     <option value="year">Year</option>
                     <option value="rating">Rating</option>
+                    <option value="bitrate">Bitrate</option>
+                    <option value="comment">Comment</option>
                     <option value="source">Source</option>
                   </select>
                   <select value={rule.op} onChange={e => {
@@ -1775,7 +2012,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     await invoke<CadencePlaylist>("create_smart_playlist", { name: smartEditor.name.trim(), rules: smartEditor.rules, matchMode: smartEditor.matchMode });
                   }
                   refreshCadencePlaylists();
-                } catch (e) { console.error("[playlists] save smart playlist failed:", e); }
+                } catch (e) { if (import.meta.env.DEV) console.error("[playlists] save smart playlist failed:", e); toast.error("Could not save smart playlist"); }
                 setSmartEditor(null);
               }}>Save</button>
             </div>

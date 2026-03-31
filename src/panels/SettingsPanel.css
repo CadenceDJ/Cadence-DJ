@@ -122,6 +122,22 @@
 }
 .sp-secondary-btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); }
 
+/* ── Search roots editor ── */
+.sp-search-roots { padding: 4px 0 8px; }
+.sp-search-root-item {
+  display: flex; align-items: center; gap: 8px;
+  padding: 4px 0; font-size: 11px;
+}
+.sp-search-root-path {
+  flex: 1; color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.sp-search-root-remove {
+  background: none; border: none; color: var(--text-4); cursor: pointer;
+  font-size: 14px; padding: 0 4px; line-height: 1;
+}
+.sp-search-root-remove:hover { color: #ef4444; }
+
 .sp-row-path { flex-wrap: wrap; }
 .sp-path-value {
   max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;

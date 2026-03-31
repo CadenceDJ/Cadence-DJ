@@ -1,0 +1,358 @@
+/**
+ * WaveformRenderer — Lexicon-quality waveform with continuous frequency coloring.
+ *
+ * Single mirrored waveform rendered as filled paths (not individual bars).
+ * Color segments blend green→yellow→red based on frequency energy.
+ * Retina-aware, 60fps playback via offscreen canvas blit.
+ */
+import { useRef, useEffect, useState, useCallback } from "react";
+
+// ── Types ──
+
+export interface WaveformData {
+  bass: number[]; mid: number[]; high: number[];
+  duration_secs: number;
+  source?: string;
+  sub_bass?: number[];
+  bass_narrow?: number[];
+  low_mid?: number[];
+  high_mid?: number[];
+  high_narrow?: number[];
+  spectral_centroid?: number[];
+  rms_db?: number[];
+  v2_slices?: number;
+  peak?: number[];
+  cache_version?: number;
+}
+
+export interface CuePoint {
+  hot_cue: number;
+  time_ms: number;
+  loop_end_ms: number;
+  kind: "cue" | "loop";
+  color: string;
+  label: string;
+}
+
+// ── Helpers ──
+
+function prng(seed: number) {
+  let s = seed;
+  return () => { s = (s * 1664525 + 1013904223) & 0xffffffff; return (s >>> 0) / 4294967296; };
+}
+
+const CUE_COLORS = ["#28c840","#00c8ff","#ff2800","#ffa500","#c800ff","#ff00ff","#00ff80","#ffff00"];
+
+/** Continuous RGB blend: bass→green, mid→amber, high→red */
+function freqRGB(b: number, m: number, h: number): string {
+  const sum = b + m + h + 1e-6;
+  const bw = b / sum, mw = m / sum, hw = h / sum;
+  const r = Math.round(34 * bw + 234 * mw + 239 * hw);
+  const g = Math.round(197 * bw + 179 * mw + 68 * hw);
+  const bv = Math.round(94 * bw + 8 * mw + 68 * hw);
+  return `rgb(${r},${g},${bv})`;
+}
+
+function freqRGBA(b: number, m: number, h: number, a: number): string {
+  const sum = b + m + h + 1e-6;
+  const bw = b / sum, mw = m / sum, hw = h / sum;
+  const r = Math.round(34 * bw + 234 * mw + 239 * hw);
+  const g = Math.round(197 * bw + 179 * mw + 68 * hw);
+  const bv = Math.round(94 * bw + 8 * mw + 68 * hw);
+  return `rgba(${r},${g},${bv},${a})`;
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  WaveformBar — Lexicon-style continuous filled wave
+// ═══════════════════════════════════════════════════════════════
+
+export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
+  seed: number;
+  data?: WaveformData | null;
+  zoom?: number;
+  zoomCenter?: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setCanvasSize({ w: Math.round(width), h: Math.round(height) });
+    });
+    ro.observe(container);
+    return () => ro.disconnect();
+  }, []);
+
+  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const lastDataRef = useRef<WaveformData | null>(null);
+  const lastDprRef = useRef(0);
+
+  // ── Pre-render full waveform ──
+  useEffect(() => {
+    if (!data || data.bass.length === 0 || canvasSize.h === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    if (lastDataRef.current === data && offscreenRef.current && lastDprRef.current === dpr) return;
+
+    const numPts = data.bass.length;
+    const physH = Math.round(canvasSize.h * dpr);
+    // 2 physical pixels per data point — dense enough for smooth fills
+    const pxPerPt = Math.max(1, Math.round(dpr));
+    const physW = numPts * pxPerPt;
+
+    const offscreen = document.createElement("canvas");
+    offscreen.width = physW;
+    offscreen.height = physH;
+    const ctx = offscreen.getContext("2d");
+    if (!ctx) return;
+
+    // Resolve band data
+    const hasV2 = data.v2_slices && data.v2_slices > 0 && data.sub_bass && data.sub_bass.length > 0;
+    const bassArr = hasV2
+      ? data.sub_bass!.map((v, i) => Math.min(1, v * 0.55 + (data.bass_narrow![i] ?? 0) * 0.45))
+      : data.bass;
+    const midArr = hasV2
+      ? data.low_mid!.map((v, i) => Math.min(1, v * 0.5 + (data.high_mid![i] ?? 0) * 0.5))
+      : data.mid;
+    const highArr = hasV2 ? data.high_narrow! : data.high;
+    const peakArr = data.peak && data.peak.length === numPts ? data.peak : null;
+
+    const midY = physH >> 1;
+    const halfH = midY - 1;
+    ctx.clearRect(0, 0, physW, physH);
+
+    // ── Draw as colored segments using filled rectangles ──
+    // Each data point → one filled column. Dense packing = continuous wave look.
+    // Color changes per-bar based on frequency content.
+
+    for (let i = 0; i < numPts; i++) {
+      const b = bassArr[i], m = midArr[i], h = highArr[i];
+      let amp = Math.min(1, b + m * 0.7 + h * 0.45);
+      if (peakArr) amp = Math.min(1, amp * 0.7 + peakArr[i] * 0.3);
+      if (amp < 0.003) continue;
+
+      const barH = Math.round(amp * halfH);
+      const x = i * pxPerPt;
+
+      // Top half — full color
+      ctx.fillStyle = freqRGB(b, m, h);
+      ctx.fillRect(x, midY - barH, pxPerPt, barH);
+
+      // Bottom mirror — 85% height, 40% opacity (Lexicon-style big mirror)
+      const mirrorH = Math.round(barH * 0.85);
+      ctx.fillStyle = freqRGBA(b, m, h, 0.4);
+      ctx.fillRect(x, midY + 1, pxPerPt, mirrorH);
+    }
+
+    // Subtle center line
+    ctx.fillStyle = "rgba(255,255,255,0.05)";
+    ctx.fillRect(0, midY, physW, 1);
+
+    offscreenRef.current = offscreen;
+    lastDataRef.current = data;
+    lastDprRef.current = dpr;
+  }, [data, canvasSize.h]);
+
+  // ── Blit visible portion ──
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const { w, h } = canvasSize;
+    if (!canvas || w === 0 || h === 0) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const physW = Math.round(w * dpr);
+    const physH = Math.round(h * dpr);
+    canvas.width = physW;
+    canvas.height = physH;
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, physW, physH);
+
+    if (offscreenRef.current && data && data.bass.length > 0) {
+      const off = offscreenRef.current;
+      const visibleFrac = 1 / zoom;
+      const halfVisible = visibleFrac / 2;
+      const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
+      const startFrac = center - halfVisible;
+
+      const srcX = Math.round(startFrac * off.width);
+      const srcW = Math.max(1, Math.round(visibleFrac * off.width));
+
+      // Smooth downsampling when zoomed out, crisp when zoomed in
+      ctx.imageSmoothingEnabled = srcW > physW * 1.2;
+      ctx.imageSmoothingQuality = "high";
+
+      ctx.drawImage(off, srcX, 0, srcW, off.height, 0, 0, physW, physH);
+    } else {
+      // Placeholder
+      const midY = Math.round(physH / 2);
+      const halfH = midY - 2;
+      const rand = prng(seed);
+      const numPts = 800;
+      const gen = (base: number, ps: number, as2: number) =>
+        Array.from({ length: numPts }, (_, i) => {
+          const r = rand();
+          return Math.min(1, Math.max(0.02, base + r * 0.5 + Math.sin((i / numPts) * Math.PI * (ps + r * 2)) * as2));
+        });
+      const bass = gen(0.3, 1.5, 0.4);
+      const mid = gen(0.2, 3.0, 0.3);
+      const high = gen(0.1, 5.0, 0.25);
+
+      for (let i = 0; i < numPts; i++) {
+        const x = Math.round((i / numPts) * physW);
+        const amp = Math.min(1, bass[i] + mid[i] * 0.65 + high[i] * 0.4);
+        const barH = Math.round(amp * halfH);
+        if (barH < 1) continue;
+        const bw = Math.max(1, Math.ceil(physW / numPts));
+        ctx.fillStyle = "rgba(80,100,140,0.4)";
+        ctx.fillRect(x, midY - barH, bw, barH);
+        ctx.fillStyle = "rgba(80,100,140,0.22)";
+        ctx.fillRect(x, midY + 1, bw, Math.round(barH * 0.7));
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.04)";
+      ctx.fillRect(0, midY, physW, 1);
+    }
+  }, [data, zoom, zoomCenter, seed, canvasSize]);
+
+  return (
+    <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>
+      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, display: "block" }} />
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  WaveformOverview — thin energy strip
+// ═══════════════════════════════════════════════════════════════
+
+export function WaveformOverview({ data, zoom, position, onClick }: {
+  data: WaveformData;
+  zoom: number;
+  position: number;
+  onClick: (pct: number) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      setSize({ w: Math.round(entry.contentRect.width), h: Math.round(entry.contentRect.height) });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const { w, h } = size;
+    if (!canvas || w === 0 || h === 0 || data.bass.length === 0) return;
+
+    const dpr = window.devicePixelRatio || 1;
+    const physW = Math.round(w * dpr);
+    const physH = Math.round(h * dpr);
+    canvas.width = physW;
+    canvas.height = physH;
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, physW, physH);
+
+    const n = data.bass.length;
+    const midY = physH >> 1;
+    const halfH = midY - 1;
+    const ptsPerPx = n / physW;
+
+    for (let px = 0; px < physW; px++) {
+      const i0 = Math.floor(px * ptsPerPx);
+      const i1 = Math.min(n - 1, Math.floor((px + 1) * ptsPerPx));
+
+      let maxAmp = 0, sumB = 0, sumM = 0, sumH = 0, cnt = 0;
+      for (let j = i0; j <= i1; j++) {
+        const b = data.bass[j], m = data.mid[j] ?? 0, hi = data.high[j] ?? 0;
+        const amp = Math.min(1, b + m * 0.65 + hi * 0.4);
+        if (amp > maxAmp) maxAmp = amp;
+        sumB += b; sumM += m; sumH += hi; cnt++;
+      }
+
+      const barH = Math.round(maxAmp * halfH);
+      if (barH < 1) continue;
+
+      ctx.fillStyle = freqRGBA(sumB / cnt, sumM / cnt, sumH / cnt, 0.7);
+      ctx.fillRect(px, midY - barH, 1, barH);
+      ctx.fillStyle = freqRGBA(sumB / cnt, sumM / cnt, sumH / cnt, 0.35);
+      ctx.fillRect(px, midY + 1, 1, Math.round(barH * 0.6));
+    }
+
+    // Playhead
+    const ppx = Math.round(position * physW);
+    ctx.fillStyle = "rgba(255,255,255,0.9)";
+    ctx.fillRect(ppx, 0, Math.max(1, dpr), physH);
+
+    // Viewport
+    const visibleFrac = 1 / zoom;
+    const halfVisible = visibleFrac / 2;
+    const center = Math.max(halfVisible, Math.min(1 - halfVisible, position));
+    const vpLeft = Math.round((center - halfVisible) * physW);
+    const vpWidth = Math.round(visibleFrac * physW);
+
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(0, 0, vpLeft, physH);
+    ctx.fillRect(vpLeft + vpWidth, 0, physW - vpLeft - vpWidth, physH);
+    ctx.strokeStyle = "rgba(255,255,255,0.4)";
+    ctx.lineWidth = dpr;
+    ctx.strokeRect(vpLeft, 0, vpWidth, physH);
+
+  }, [data, zoom, position, size]);
+
+  const handleClick = useCallback((e: React.MouseEvent) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    onClick(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+  }, [onClick]);
+
+  return (
+    <div ref={containerRef} className="lp-deck-overview" onClick={handleClick}>
+      <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, display: "block" }} />
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  HotCueRow
+// ═══════════════════════════════════════════════════════════════
+
+export function HotCueRow({ cues, duration, onSeek }: {
+  cues?: CuePoint[];
+  duration: number;
+  onSeek: (timeSec: number) => void;
+}) {
+  if (!cues || cues.length === 0 || duration <= 0) return null;
+  const hotCues = cues.filter(c => c.hot_cue >= 0).slice(0, 8);
+  if (hotCues.length === 0) return null;
+
+  return (
+    <div className="wf-hotcue-row">
+      {Array.from({ length: 8 }, (_, i) => {
+        const cue = hotCues.find(c => c.hot_cue === i);
+        if (!cue) return <button key={i} className="wf-hotcue-btn wf-hotcue-empty" disabled>{i + 1}</button>;
+        const color = cue.color || CUE_COLORS[i % CUE_COLORS.length];
+        return (
+          <button key={i} className="wf-hotcue-btn" style={{ borderColor: color, color }}
+            title={cue.label || `Hot Cue ${i + 1}`} aria-label={`Hot cue ${i + 1}`}
+            onClick={() => onSeek(cue.time_ms / 1000)}>{i + 1}</button>
+        );
+      })}
+    </div>
+  );
+}

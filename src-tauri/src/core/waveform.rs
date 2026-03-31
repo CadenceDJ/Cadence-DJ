@@ -50,6 +50,14 @@ pub struct WaveformData {
     /// Number of analysis slices (for V2 detection: >0 means V2 data present)
     #[serde(default)]
     pub v2_slices: u32,
+
+    // ── V3 fields (10K resolution + peak transients) ──
+    /// Raw time-domain peak amplitude per slice (max |sample|, preserves transient spikes)
+    #[serde(default)]
+    pub peak: Vec<f32>,
+    /// Cache format version. V3 = 3 (10K resolution + peak). Older entries are re-analyzed.
+    #[serde(default)]
+    pub cache_version: u32,
 }
 
 impl WaveformData {
@@ -62,6 +70,7 @@ impl WaveformData {
             sub_bass: vec![], bass_narrow: vec![], low_mid: vec![],
             high_mid: vec![], high_narrow: vec![],
             spectral_centroid: vec![], rms_db: vec![], v2_slices: 0,
+            peak: vec![], cache_version: 0,
         }
     }
 }
@@ -95,18 +104,26 @@ pub fn waveform_cache_key(file_path: &str) -> Option<(std::path::PathBuf, String
     let hash = hasher.finalize();
     let key = format!(
         "{:016x}.json",
-        u64::from_le_bytes(hash[..8].try_into().unwrap())
+        u64::from_le_bytes(hash[..8].try_into().map_err(|_| ()).ok()?)
     );
 
     Some((cache_dir, key))
 }
 
-/// Load cached waveform data for a file, if fresh.
+/// Current cache format version. Increment when analysis output changes.
+const CACHE_VERSION: u32 = 3;
+
+/// Load cached waveform data for a file, if fresh and version-compatible.
 pub fn load_cached_waveform(file_path: &str) -> Option<WaveformData> {
     let (dir, key) = waveform_cache_key(file_path)?;
     let cache_path = dir.join(&key);
     let data = std::fs::read(&cache_path).ok()?;
-    serde_json::from_slice(&data).ok()
+    let wf: WaveformData = serde_json::from_slice(&data).ok()?;
+    // Reject stale cache entries (pre-V3 resolution or missing peak data)
+    if wf.cache_version < CACHE_VERSION {
+        return None;
+    }
+    Some(wf)
 }
 
 /// Save waveform data to the cache directory.
@@ -119,10 +136,55 @@ pub fn save_cached_waveform(file_path: &str, wf: &WaveformData) {
     }
 }
 
-/// Perform 3-band FFT waveform analysis on an audio file.
+/// Clear waveform cache — removes all cached waveform files.
+/// Returns the number of files removed.
+pub fn clear_waveform_cache() -> usize {
+    let Some(dir) = waveform_cache_dir() else { return 0; };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return 0; };
+    let mut count = 0;
+    for entry in entries.flatten() {
+        if entry.path().extension().map_or(false, |e| e == "json") {
+            if std::fs::remove_file(entry.path()).is_ok() {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// Purge only stale (pre-V3) waveform cache entries, keeping current ones.
+/// Returns the number of files removed.
+pub fn purge_stale_waveform_cache() -> usize {
+    let Some(dir) = waveform_cache_dir() else { return 0; };
+    let Ok(entries) = std::fs::read_dir(&dir) else { return 0; };
+    let mut count = 0;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().map_or(true, |e| e != "json") { continue; }
+        // Try to read and check version
+        if let Ok(data) = std::fs::read(&path) {
+            if let Ok(wf) = serde_json::from_slice::<WaveformData>(&data) {
+                if wf.cache_version < CACHE_VERSION {
+                    if std::fs::remove_file(&path).is_ok() {
+                        count += 1;
+                    }
+                }
+            } else {
+                // Invalid JSON — remove
+                if std::fs::remove_file(&path).is_ok() {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
+/// Perform V3 waveform analysis on an audio file.
 ///
-/// Decodes to mono, runs windowed FFT in ~1200 slices, extracts
-/// bass (0-250 Hz), mid (250-4000 Hz), and high (4000+ Hz) energy.
+/// Decodes to mono, runs windowed FFT in ~10,000 slices (2048-sample window),
+/// extracts 5-band energy (sub-bass/bass/low-mid/high-mid/high), raw peak
+/// amplitude per frame, spectral centroid, and RMS energy.
 /// Results are percentile-normalized to [0.0, 1.0].
 pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
     // Decode audio to mono samples via the shared pipeline
@@ -130,11 +192,11 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
     let sample_rate = sample_rate_u32 as f32;
     let duration_secs = mono_samples.len() as f32 / sample_rate;
 
-    // V2: higher resolution — ~3200 slices for detailed waveform
-    let target_slices = 3200usize;
-    let fft_size = 4096usize;
+    // V3: high resolution — ~10000 slices for transient-level detail
+    let target_slices = 10000usize;
+    let fft_size = 2048usize; // Smaller FFT for better time resolution at high slice counts
     let hop = (mono_samples.len() / target_slices).max(fft_size / 4);
-    let actual_slices = (mono_samples.len() / hop).min(6000);
+    let actual_slices = (mono_samples.len() / hop).min(15000);
 
     let mut planner = FftPlanner::<f32>::new();
     let fft = planner.plan_fft_forward(fft_size);
@@ -166,12 +228,14 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
     let mut high_narrow_out = Vec::with_capacity(actual_slices);
     let mut centroid_out = Vec::with_capacity(actual_slices);
     let mut rms_db_out = Vec::with_capacity(actual_slices);
+    let mut peak_out = Vec::with_capacity(actual_slices);
 
     for s in 0..actual_slices {
         let start = s * hop;
 
-        // Compute time-domain RMS for this frame
+        // Compute time-domain RMS and peak for this frame
         let mut frame_rms = 0.0f32;
+        let mut frame_peak = 0.0f32;
         let mut frame_count = 0usize;
 
         let mut buf: Vec<Complex<f32>> = (0..fft_size)
@@ -182,6 +246,8 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
                     0.0
                 };
                 frame_rms += sample * sample;
+                let abs_sample = sample.abs();
+                if abs_sample > frame_peak { frame_peak = abs_sample; }
                 frame_count += 1;
                 Complex {
                     re: sample * window[i],
@@ -190,7 +256,7 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
             })
             .collect();
 
-        // RMS in dB (normalized later)
+        // RMS (normalized later)
         frame_rms = (frame_rms / frame_count.max(1) as f32).sqrt();
 
         fft.process(&mut buf);
@@ -236,8 +302,9 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
         };
         centroid_out.push(centroid);
 
-        // RMS dB (raw, normalized later)
+        // RMS and peak (raw, normalized later)
         rms_db_out.push(frame_rms);
+        peak_out.push(frame_peak);
     }
 
     // Normalize all bands with percentile normalization
@@ -252,6 +319,8 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
     // Centroid is already 0-1 (normalized to nyquist)
     // RMS dB: normalize to 0-1 range
     normalize_percentile(&mut rms_db_out);
+    // Peak: normalize to 0-1
+    normalize_percentile(&mut peak_out);
 
     Ok(WaveformData {
         bass: bass_out,
@@ -267,6 +336,8 @@ pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
         spectral_centroid: centroid_out,
         rms_db: rms_db_out,
         v2_slices: actual_slices as u32,
+        peak: peak_out,
+        cache_version: CACHE_VERSION,
     })
 }
 

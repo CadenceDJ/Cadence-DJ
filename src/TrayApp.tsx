@@ -47,7 +47,7 @@ export default function TrayApp() {
       try {
         const libs = await invoke<DetectedLibrary[]>("detect_libraries");
         setState(s => ({ ...s, detected: libs ?? [] }));
-      } catch (e) { console.error("[tray] detect_libraries failed:", e); }
+      } catch (e) { if (import.meta.env.DEV) console.error("[tray] detect_libraries failed:", e); }
     };
     refresh();
 

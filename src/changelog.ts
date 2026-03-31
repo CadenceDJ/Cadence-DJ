@@ -7,6 +7,57 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.3",
+    date: "2026-03-31",
+    highlights: [
+      "Waveform v3 — vertically separated frequency bands with 10,000+ point resolution",
+      "Drum hits and transients now visible as sharp spikes in the waveform",
+      "Hot cue buttons below the waveform — click to jump to any cue point",
+      "Waveform overview strip uses real energy data with frequency-based coloring",
+      "Smarter waveform caching — old analysis auto-refreshes to the new format",
+      "Toast notifications pause when you hover over them",
+      "Stronger batch delete confirmation — file preview and typed safety for large batches",
+      "File conflict resolution now shows the full destination path",
+      "Improved error feedback across Stores, Export, and Beatport panels",
+      "USB export validates the target drive before starting",
+    ],
+  },
+  {
+    version: "0.9.2",
+    date: "2026-03-30",
+    highlights: [
+      "Track Analysis — BPM detection, key detection, energy analysis, and smart cue generation",
+      "AI Set Builder — generate DJ sets with harmonic mixing and energy flow control",
+      "Practice Mode — two-track comparison with transition compatibility scoring",
+      "Community — profiles, set sharing, follows, and discover feed",
+      "Library Insights dashboard with collection stats and trends",
+      "USB Export for CDJs with folder structure options",
+      "Track Notes, Gig History, and Star Ratings",
+      "Harmonic mixing helper and BPM range filter",
+      "Track Color Tags and inline cell editing",
+      "Playlist tree with drag-to-playlist and source headers",
+      "Track artwork display and global search in Commander",
+      "Keyboard shortcut overlay and Quick Preview on hover",
+    ],
+  },
+  {
+    version: "0.9.0",
+    date: "2026-03-30",
+    highlights: [
+      "Professional multi-band waveform display — frequency-colored rendering",
+      "Waveform overview strip shows full track at a glance when zoomed in",
+      "Sync Conflicts now write to both rekordbox and Serato databases",
+      "Missing Files undo — revert any relocate operation with one click",
+      "Missing Tags undo — revert enriched metadata back to original values",
+      "Replace low-quality files with better versions while keeping all library references",
+      "Configurable search locations for finding missing files on disk",
+      "Fuzzy search in the Command Palette with keyboard shortcut hints",
+      "Feedback submissions now work reliably",
+      "Improved error messages throughout — clear notifications instead of silent failures",
+      "Universal build — runs on Intel and Apple Silicon Macs, macOS 10.15 and later",
+    ],
+  },
+  {
     version: "0.8.3",
     date: "2026-03-12",
     highlights: [

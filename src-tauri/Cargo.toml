@@ -1,6 +1,6 @@
 [package]
 name = "Cadence"
-version = "0.8.0-alpha"
+version = "0.9.2"
 description = "A NadUka Company"
 authors = ["Nadim Ukani"]
 edition = "2021"
@@ -50,6 +50,6 @@ tauri-plugin-single-instance = "2"
 
 [profile.release]
 strip = true        # strip debug symbols from binary
-lto = true           # link-time optimization (smaller + faster)
+lto = "thin"         # thin LTO (avoids bitcode conflicts with native crates)
 codegen-units = 1    # single codegen unit for better optimization
 opt-level = 3        # maximum optimization

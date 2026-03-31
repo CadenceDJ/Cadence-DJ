@@ -126,3 +126,61 @@ export function camelotColor(key: string): string {
   return "#ff9f0a";
 }
 
+/** Parse any key string to Camelot number + mode (A/B). Returns null if unparseable. */
+function parseCamelot(key: string): { num: number; mode: "A" | "B" } | null {
+  if (!key) return null;
+  const k = key.trim();
+
+  // Direct Camelot format
+  const cam = k.match(/^(\d{1,2})([AB])$/i);
+  if (cam) return { num: parseInt(cam[1]), mode: cam[2].toUpperCase() as "A" | "B" };
+
+  // Open Key → Camelot
+  const ok = k.match(/^(\d{1,2})([md])$/i);
+  if (ok) return { num: parseInt(ok[1]), mode: ok[2].toLowerCase() === "m" ? "A" : "B" };
+
+  // Musical → Camelot
+  const camelot = KEY_TO_CAMELOT[k];
+  if (camelot) {
+    const m = camelot.match(/^(\d{1,2})([AB])$/i);
+    if (m) return { num: parseInt(m[1]), mode: m[2].toUpperCase() as "A" | "B" };
+  }
+
+  return null;
+}
+
+/** Get set of Camelot keys compatible for harmonic mixing.
+ * Returns keys as "8A", "9A", "7A", "8B" format strings. */
+export function getCompatibleKeys(key: string): Set<string> {
+  const parsed = parseCamelot(key);
+  if (!parsed) return new Set();
+
+  const { num, mode } = parsed;
+  const results = new Set<string>();
+
+  // Same key
+  results.add(`${num}${mode}`);
+
+  // +1 on wheel
+  const next = num === 12 ? 1 : num + 1;
+  results.add(`${next}${mode}`);
+
+  // -1 on wheel
+  const prev = num === 1 ? 12 : num - 1;
+  results.add(`${prev}${mode}`);
+
+  // Relative major/minor (same number, other mode)
+  results.add(`${num}${mode === "A" ? "B" : "A"}`);
+
+  return results;
+}
+
+/** Check if two keys are harmonically compatible. */
+export function isKeyCompatible(keyA: string, keyB: string): boolean {
+  if (!keyA || !keyB) return false;
+  const compatible = getCompatibleKeys(keyA);
+  const parsedB = parseCamelot(keyB);
+  if (!parsedB) return false;
+  return compatible.has(`${parsedB.num}${parsedB.mode}`);
+}
+

@@ -1863,32 +1863,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     return () => { unlistenPromise.then(fn => fn()); };
   }, []);
 
-  // ── Background auto-analysis ──
-  // Silently build V3 waveform cache for visible tracks while the DJ browses.
-  // Processes chunks of 5 unanalyzed tracks every 8 seconds. Non-blocking.
-  const analyzedRef = useRef(new Set<string>());
-  const analyzeQueueRef = useRef(false); // prevent overlapping invocations
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      if (analyzeQueueRef.current) return; // already running a batch
-      const visible = filteredRef.current.slice(0, 50); // first 50 visible tracks
-      const batch: string[] = [];
-      for (const t of visible) {
-        const fp = t.file_path || (t as any).filePath || "";
-        if (!fp || analyzedRef.current.has(fp)) continue;
-        analyzedRef.current.add(fp); // mark as queued
-        batch.push(fp);
-        if (batch.length >= 5) break;
-      }
-      if (batch.length === 0) return;
-      analyzeQueueRef.current = true;
-      invoke("batch_analyze_tracks", { filePaths: batch })
-        .catch(() => {}) // best-effort background work
-        .finally(() => { analyzeQueueRef.current = false; });
-    }, 8000);
-    return () => clearInterval(timer);
-  }, []);
+  // Background auto-analysis disabled — was causing CPU saturation on large libraries.
+  // Use the manual "Analyze" button in the status bar or keyboard shortcut A instead.
 
 
   // Deck resize — drag the bar between deck and column headers
@@ -2467,7 +2443,6 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   onDoubleClick={() => loadTrackIntoDeck(t)}
                   draggable
                   onDragStart={e => handleRowDragStart(e, t)}
-                  onMouseEnter={() => previewMgr.play(t.file_path || (t as any).filePath || "")}
                   onMouseLeave={() => previewMgr.stop()}
                 >
                   {activeCols.map(col => {

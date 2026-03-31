@@ -354,13 +354,11 @@ pub fn replace_audio_file_inner(old_path: &str, new_path: &str) -> Result<serde_
     let home = std::env::var("HOME").unwrap_or_default();
     let mut errors: Vec<String> = Vec::new();
 
-    // Backup databases before any writes
-    if let Err(e) = crate::core::backup::backup_rekordbox(&home) {
-        errors.push(format!("RB backup warning: {}", e));
-    }
-    if let Err(e) = crate::core::backup::backup_serato(&home) {
-        errors.push(format!("Serato backup warning: {}", e));
-    }
+    // Backup databases before any writes — abort if backup fails
+    crate::core::backup::backup_rekordbox(&home)
+        .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
+    crate::core::backup::backup_serato(&home)
+        .map_err(|e| format!("Serato backup failed — aborting: {}", e))?;
 
     // Trash the old file (if it still exists)
     let old_trashed = if old.exists() {
@@ -380,17 +378,24 @@ pub fn replace_audio_file_inner(old_path: &str, new_path: &str) -> Result<serde_
     let mut rb_updated = 0usize;
     let sr_updated;
 
-    // Rekordbox
+    // Rekordbox — transactional path update
     let master_db = format!("{}/master.db", rb_dir(&home));
     if std::path::Path::new(&master_db).exists() {
         match crate::open_rb_master_db_readwrite(&master_db) {
             Ok(conn) => {
+                conn.execute("BEGIN", []).map_err(|e| format!("RB BEGIN: {}", e))?;
                 match conn.execute(
                     "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
                     rusqlite::params![new_path, old_path],
                 ) {
-                    Ok(n) => rb_updated = n,
-                    Err(e) => errors.push(format!("RB update: {}", e)),
+                    Ok(n) => {
+                        conn.execute("COMMIT", []).map_err(|e| format!("RB COMMIT: {}", e))?;
+                        rb_updated = n;
+                    }
+                    Err(e) => {
+                        let _ = conn.execute("ROLLBACK", []);
+                        errors.push(format!("RB update: {}", e));
+                    }
                 }
             }
             Err(e) => errors.push(format!("RB open: {}", e)),

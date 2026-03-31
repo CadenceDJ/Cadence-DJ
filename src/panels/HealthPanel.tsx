@@ -3,6 +3,7 @@ import { camelotColor } from "../camelot";
 import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { DuplicateCluster, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
@@ -634,6 +635,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [batchRemoving, setBatchRemoving] = useState(false);
   const [pendingBatchAction, setPendingBatchAction] = useState<PendingBatchAction | null>(null);
   const [batchRelocating, setBatchRelocating] = useState(false);
+  const [analysisProgress, setAnalysisProgress] = useState<{ current: number; total: number; track: string } | null>(null);
   const [relocatePreview, setRelocatePreview] = useState<{ relocations: [string, string][]; commonPrefix: string; newFolder: string; shortPrefix: boolean } | null>(null);
   // Folder-move detection for Missing Files
   const [folderGroups, setFolderGroups] = useState<{ old_prefix: string; track_count: number }[]>([]);
@@ -1409,10 +1411,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                         if (drilldownCache[activeView]) delete drilldownCache[activeView];
                       }} />
                   </UpgradeGate>
-                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={async () => {
+                  <button className="hp-drill-btn hp-drill-btn-secondary" disabled={!!analysisProgress} onClick={async () => {
                     // Batch analyze: run BPM + Key detection on all selected tracks
                     const paths = [...selectedPaths];
-                    toast.info(`Analyzing ${paths.length} tracks...`);
+                    setAnalysisProgress({ current: 0, total: paths.length, track: "" });
+                    const unlisten = await listen<{ current: number; total: number; track: string }>("batch-analyze-progress", (e) => {
+                      setAnalysisProgress({ current: e.payload.current, total: e.payload.total, track: e.payload.track });
+                    });
                     try {
                       const result = await invoke<{ analyzed: number; bpmFilled: number; keyFilled: number; errors: number; total: number }>(
                         "batch_analyze_tracks", { filePaths: paths }
@@ -1430,8 +1435,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                     } catch (e) {
                       toast.error("Batch analysis failed", e instanceof Error ? e.message : String(e));
                     }
+                    unlisten();
+                    setAnalysisProgress(null);
                   }}>
-                    Analyze ({selectedPaths.size})
+                    {analysisProgress
+                      ? `Analyzing ${analysisProgress.current}/${analysisProgress.total}`
+                      : `Analyze (${selectedPaths.size})`}
                   </button>
                 </>
               )}
@@ -1518,6 +1527,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setSelectedPaths(new Set())}>
                 Clear
               </button>
+            </div>
+          )}
+
+          {/* Analysis progress bar */}
+          {analysisProgress && (
+            <div className="hp-analysis-progress">
+              <div className="hp-analysis-progress-bar">
+                <div className="hp-analysis-progress-fill" style={{ width: `${analysisProgress.total > 0 ? (analysisProgress.current / analysisProgress.total) * 100 : 0}%` }} />
+              </div>
+              <span className="hp-analysis-progress-text">
+                Analyzing {analysisProgress.current}/{analysisProgress.total}
+                {analysisProgress.track && <span className="hp-analysis-progress-track"> — {analysisProgress.track}</span>}
+              </span>
             </div>
           )}
 

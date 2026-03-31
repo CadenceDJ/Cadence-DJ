@@ -596,6 +596,29 @@
   font-weight: 600; color: var(--text-2); margin-right: auto;
 }
 
+/* Analysis progress bar */
+.hp-analysis-progress {
+  padding: 6px 20px 8px;
+  background: rgba(102,86,178,0.04);
+  border-bottom: 1px solid rgba(102,86,178,0.1);
+}
+.hp-analysis-progress-bar {
+  height: 3px; border-radius: 2px;
+  background: rgba(255,255,255,0.06);
+  overflow: hidden; margin-bottom: 4px;
+}
+.hp-analysis-progress-fill {
+  height: 100%; border-radius: 2px;
+  background: linear-gradient(90deg, #6656B2, #C47AAC);
+  transition: width 0.3s ease;
+}
+.hp-analysis-progress-text {
+  font-size: 11px; color: var(--text-3, rgba(255,255,255,0.45));
+}
+.hp-analysis-progress-track {
+  color: var(--text-2, rgba(255,255,255,0.6));
+}
+
 /* Columns */
 .hp-drill-col { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hp-drill-col-title { flex: 3; min-width: 0; font-weight: 600; color: var(--text-1); padding-right: 12px; }

@@ -1,98 +1,55 @@
-# QA Report — Phase 2 Verification
+# QA Status
 
 **Agent:** qa
-**Status:** COMPLETE
-**Date:** 2026-03-27
+**Status:** WAIT
+**Last active:** 2026-03-27 (Phase 2 verification)
+**Updated:** 2026-03-31
 
 ---
 
-## Build Verification
+## Current State
 
-| Check | Result |
-|-------|--------|
-| `cargo check` | **PASS** (22 warnings, 0 errors) |
-| `npx tsc --noEmit` | **PASS** (0 errors) |
-| `npx vite build` | **PASS** (built in 906ms) |
+Awaiting assignment. No ACTIVE task from orchestrator.
 
----
+## Unvalidated Work (since last QA pass)
 
-## Task 2.1: Missing Tags Field Indicators
+The v0.9 build session (2026-03-30) landed 29 files, 1,571 insertions across 8 tracks. **None verified by QA.**
 
-| Item | Status | Evidence |
-|------|--------|----------|
-| `missingFields` property on track type | **PASS** | Line 280 — `missingFields: string[]` |
-| Per-field colored pills rendered in drilldown rows | **PASS** | Lines 367-368 — `<span className="hp-drill-pill hp-pill-${f.toLowerCase()...}">{f}</span>` |
-| Pills rendered in expanded detail view | **PASS** | Line 412 — same pill rendering in detail section |
-| Tag filter counts computed from missingFields | **PASS** | Line 992 — `t.missingFields.forEach(f => { m[f] = (m[f] || 0) + 1; })` |
-| Filter by specific missing field works | **PASS** | Line 1025 — `list.filter(t => t.missingFields.some(f => tagFilters.has(f)))` |
-| Sort by missing fields supported | **PASS** | Line 1047 — `key = (t.missingFields || []).join(",")` |
+### High-risk unvalidated changes
 
-**Verdict: PASS** — DJs can now see exactly which fields are missing per track.
+| Track | What changed | Risk level | Why |
+|-------|-------------|------------|-----|
+| 1: Sync Conflicts | Serato binary writes implemented, RB backup added, stale error handlers removed | **CRITICAL** | Writes to DJ production databases. Wrong write = corrupted library. |
+| 2: Missing Files | Relocate undo system, configurable search roots, deeper search | **HIGH** | Undo stores old->new path map. If map is wrong, undo destroys paths. |
+| 3: Low Quality | HQ file replacement (pick->trash old->update refs) | **HIGH** | Trashes original file. If ref update fails, track is orphaned. |
+| 4: Missing Tags | Enrichment undo via context menu (reverts tags+RB+Serato) | **HIGH** | Multi-target revert. Partial failure = split truth. |
+| 5: Consolidation | Confirmation dialog verified (no code change) | LOW | Audit only. |
+| 6: Waveform | Multi-band blue/green/orange stacked rendering | LOW | Read-only renderer. No data writes. |
+| 7: Write Integrity | 6 Serato binary round-trip tests added | MEDIUM | Tests themselves need verification — do they actually assert correctness? |
+| 8: Category Sweep | Commander fuzzy search, waveform renderer upgrade, Track Info cue points, changelog, error handling | MEDIUM | Broad surface area, mostly read-only. |
 
----
+### Previously flagged items still open
 
-## Task 2.2: Stale Tracks 30-Day Rule Visibility
+- Sync Conflicts frontend fix (line 378 canResolve) — frontend says COMPLETE but QA has not re-verified
+- 23 manual desktop checks from Lanes 1-3 still unexecuted
 
-| Item | Status | Evidence |
-|------|--------|----------|
-| Overview card reason mentions 30 days | **PASS** | Line 267 — `reason: "Never-played tracks older than 30 days — safe to trim"` |
-| Drilldown description explains the rule | **PASS** | Line 926 — `description: "Tracks added more than 30 days ago with zero plays. Recently added tracks are excluded."` |
+## Recommended QA Sequence (when activated)
 
-**Verdict: PASS** — The 30-day rule is now visible in both the overview card and the drilldown header.
+1. **Sync Conflicts write path** — most dangerous, verify Serato binary writes + RB backup
+2. **Relocate undo** — verify path map storage and reversal
+3. **HQ replacement** — verify trash + ref update atomicity
+4. **Enrichment undo** — verify multi-target revert
+5. **Write integrity tests** — verify test assertions are meaningful
+6. **Frontend canResolve fix** — re-verify the one-liner
+7. **Category sweep spot checks** — Commander, waveform, cue points
 
----
+## Deferred checks
 
-## Task 2.4: Show Flagged Toggle
+- Multi-step write atomicity (enrichment apply: tags->RB->Serato not transactional)
+- Entitlement enforcement (client-only, no backend gating)
+- PrepPanel still a stub
+- 23 manual desktop checks
 
-| Item | Status | Evidence |
-|------|--------|----------|
-| `flaggedTracks` state stores dismissed tracks | **PASS** | Lines 728-729 — `const [flaggedTracks, setFlaggedTracks] = useState<HealthTrack[]>([])` |
-| `showFlagged` toggle state | **PASS** | Line 730 — `const [showFlagged, setShowFlagged] = useState(false)` |
-| Toggle merges flagged tracks back into list | **PASS** | Line 1018 — `showFlagged && hasFlaggedToggle ? [...tracks, ...flaggedTracks] : tracks` |
-| Toggle only appears when flagged tracks exist | **PASS** | Line 1202 — `hasFlaggedToggle && flaggedTracks.length > 0` |
-| Toggle label shows count | **PASS** | Line 1205 — `Show dismissed ({flaggedTracks.length})` |
+## Likely next lane
 
-**Verdict: PASS** — DJs can now review and recover dismissed tracks.
-
----
-
-## Task 2.3: Sync Conflicts Resolve for All Fields
-
-| Item | Status | Evidence |
-|------|--------|----------|
-| Backend supports all 5 fields (title, bpm, artist, key, genre) | **PASS** | Backend `resolve_sync_field_rb` handles all fields; genre detection added in this phase |
-| Frontend resolve buttons rendered for title | **PASS** | Line 378 `canResolve` includes `"title"` |
-| Frontend resolve buttons rendered for bpm | **PASS** | Line 378 `canResolve` includes `"bpm"` |
-| Frontend resolve buttons rendered for artist | **FAIL** | Line 378 — `canResolve = c.field === "title" \|\| c.field === "bpm"` — artist NOT included |
-| Frontend resolve buttons rendered for key | **FAIL** | Same line — key NOT included |
-| Frontend resolve buttons rendered for genre | **FAIL** | Same line — genre NOT included |
-
-**What happens for artist/key/genre conflicts:**
-- Line 390: Falls through to `<span>RB: {c.rb_value.slice(0, 20)}</span>` — plain text, no button
-- Line 401: Falls through to `<span>SR: {c.sr_value.slice(0, 20)}</span>` — plain text, no button
-- The DJ sees the conflict values but has NO way to resolve them inline
-
-**The fix is a one-line change:**
-```
-Line 378: const canResolve = c.field === "title" || c.field === "bpm";
-→ change to: const canResolve = true;
-```
-Or if selective: `const canResolve = ["title", "bpm", "artist", "key", "genre"].includes(c.field);`
-
-**Verdict: FAIL** — Frontend still gates resolve buttons to title/BPM only. Backend is ready for all fields. This is a Phase 2 follow-up for frontend.
-
----
-
-## Summary
-
-| Task | Status |
-|------|--------|
-| 2.1: Missing Tags field pills | **PASS** |
-| 2.2: Stale Tracks 30-day visibility | **PASS** |
-| 2.3: Sync Conflicts all-field resolve | **FAIL** — frontend line 378 limits to title/BPM only |
-| 2.4: Show Flagged toggle | **PASS** |
-| Build (cargo/tsc/vite) | **PASS** |
-
-**One follow-up needed:** Frontend must update `HealthPanel.tsx` line 378 to include artist, key, and genre in `canResolve`. The backend already supports all 5 fields. This is a one-line fix.
-
-**Phase 2 is 3/4 verified. Baton ready to pass with the Sync Conflicts frontend gap flagged.**
+Sync Conflicts write path verification (Track 1) — highest consequence if wrong.

@@ -2619,12 +2619,18 @@ async fn get_audio_data(file_path: String) -> Result<Vec<u8>, String> {
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
+/// Global counter for waveform requests — background FFT checks this before
+/// doing expensive work. If a newer request arrived, the old FFT bails early.
+static WAVEFORM_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 #[tauri::command]
 async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<WaveformData, String> {
     validate_file_path(&file_path)?;
 
+    // Increment request counter — any in-flight background FFT with an older ID will bail
+    let req_id = WAVEFORM_REQUEST_ID.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+
     // ── WATERFALL RESOLUTION STRATEGY ──
-    // Priority: V3 cache (0ms) → ANLZ instant + background FFT → pending + background FFT
 
     // 1. Check local V3 cache (0ms — instant)
     if let Some(mut cached) = load_cached_waveform(&file_path) {
@@ -2638,13 +2644,21 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
     if let Some(mut anlz_wf) = load_anlz_waveform(&file_path) {
         anlz_wf.source = "anlz".into();
 
-        // SILENT UPGRADE: Return ANLZ instantly so the DJ sees a waveform.
-        // Spawn background FFT to produce 10K V3 data. When done, emit event
-        // so the frontend swaps in the high-res version seamlessly.
+        // SILENT UPGRADE: Return ANLZ instantly, run FFT in background
         let fp_clone = file_path.clone();
         let app_clone = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
+            // Bail if a newer track was loaded while we were queued
+            if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
+                return;
+            }
             if let Ok(wf) = analyze_waveform_sync(&fp_clone) {
+                // Check again after FFT — user may have clicked another track
+                if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
+                    // Still cache it for future use, just don't emit event
+                    save_cached_waveform(&fp_clone, &wf);
+                    return;
+                }
                 save_cached_waveform(&fp_clone, &wf);
                 let _ = app_clone.emit("waveform_ready", serde_json::json!({
                     "file_path": fp_clone,
@@ -2656,17 +2670,21 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
         return Ok(anlz_wf);
     }
 
-    // 3. No cache, no ANLZ (Serato-only or brand new track)
-    // Return empty "pending" stub instantly, run FFT in background
+    // 3. No cache, no ANLZ — run FFT in background, return pending stub
     let fp_clone = file_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
+        if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
+            return;
+        }
         match analyze_waveform_sync(&fp_clone) {
             Ok(wf) => {
                 save_cached_waveform(&fp_clone, &wf);
-                let _ = app.emit("waveform_ready", serde_json::json!({
-                    "file_path": fp_clone,
-                    "waveform": wf
-                }));
+                if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) == req_id {
+                    let _ = app.emit("waveform_ready", serde_json::json!({
+                        "file_path": fp_clone,
+                        "waveform": wf
+                    }));
+                }
             }
             Err(e) => eprintln!("[waveform] Background FFT failed for {}: {}", fp_clone, e),
         }

@@ -133,10 +133,13 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
 
     // ═══════════════════════════════════════════════════════════════
     //  PHASE 1: DRAW THE SHAPE ENVELOPE (MASK)
-    //  Two continuous paths — ONE draw call each. Zero gaps.
+    //  Dual-mode: smooth filled envelope + dense vertical strokes.
+    //  At zoom-out the smooth fill dominates. At zoom-in (>4x) the
+    //  individual vertical strokes become visible — creating the raw,
+    //  scratchy oscilloscope texture of Lexicon/Serato/rekordbox.
     // ═══════════════════════════════════════════════════════════════
 
-    // Top half: single continuous path
+    // Layer A: Smooth filled polygon envelope (visible at zoom-out)
     ctx.beginPath();
     ctx.moveTo(0, midY);
     for (let i = 0; i < numPts; i++) {
@@ -147,7 +150,23 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.fillStyle = "#ffffff";
     ctx.fill();
 
-    // Bottom mirror: single continuous path, 40% opacity
+    // Layer B: Dense vertical strokes per data point (the "scribble" texture)
+    // These are drawn ON TOP of the smooth fill. At zoom-out they merge into
+    // the fill. At zoom-in (>4x) they become individually visible as sharp
+    // vertical audio-like spikes — exactly like Lexicon's beatgrid view.
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < numPts; i++) {
+      const x = i * pxPerPt + 0.5; // +0.5 for crisp single-pixel lines
+      const h = amps[i] * halfH;
+      if (h < 1) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, midY);
+      ctx.lineTo(x, midY - h);
+      ctx.stroke();
+    }
+
+    // Bottom mirror: smooth fill + vertical strokes
     ctx.beginPath();
     ctx.moveTo(0, midY + 1);
     for (let i = 0; i < numPts; i++) {
@@ -157,6 +176,19 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.closePath();
     ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
     ctx.fill();
+
+    // Mirror vertical strokes
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < numPts; i++) {
+      const x = i * pxPerPt + 0.5;
+      const h = amps[i] * halfH * 0.85;
+      if (h < 1) continue;
+      ctx.beginPath();
+      ctx.moveTo(x, midY + 1);
+      ctx.lineTo(x, midY + 1 + h);
+      ctx.stroke();
+    }
 
     // ═══════════════════════════════════════════════════════════════
     //  PHASE 2: APPLY THE COLOR MAP (source-atop compositing)

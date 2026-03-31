@@ -1872,6 +1872,34 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     return () => { unlistenPromise.then(fn => fn()); };
   }, []);
 
+  // ── Background auto-analysis ──
+  // Silently build V3 waveform cache for visible tracks while the DJ browses.
+  // Processes chunks of 5 unanalyzed tracks every 8 seconds. Non-blocking.
+  const analyzedRef = useRef(new Set<string>());
+  const analyzeQueueRef = useRef(false); // prevent overlapping invocations
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (analyzeQueueRef.current) return; // already running a batch
+      const visible = filteredRef.current.slice(0, 50); // first 50 visible tracks
+      const batch: string[] = [];
+      for (const t of visible) {
+        const fp = t.file_path || (t as any).filePath || "";
+        if (!fp || analyzedRef.current.has(fp)) continue;
+        analyzedRef.current.add(fp); // mark as queued
+        batch.push(fp);
+        if (batch.length >= 5) break;
+      }
+      if (batch.length === 0) return;
+      analyzeQueueRef.current = true;
+      invoke("batch_analyze_tracks", { filePaths: batch })
+        .catch(() => {}) // best-effort background work
+        .finally(() => { analyzeQueueRef.current = false; });
+    }, 8000);
+    return () => clearInterval(timer);
+  }, []);
+
+
   // Deck resize — drag the bar between deck and column headers
   const handleDeckResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -2324,25 +2352,6 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 })()
               )}
             </div>
-
-            {/* Waveform overview strip — full-track mini view when zoomed in */}
-            {waveZoom > 1.05 && deck.waveform && (
-              <div className="lp-deck-overview" onClick={(e) => {
-                if (!deck.waveform || !audioRef.current) return;
-                const rect = e.currentTarget.getBoundingClientRect();
-                const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-                audioRef.current.currentTime = pct * deck.waveform.duration_secs;
-              }}>
-                <WaveformBar seed={deck.track.seed} data={deck.waveform} zoom={1} zoomCenter={0.5} />
-                {/* Playhead on overview */}
-                <div className="lp-deck-overview-playhead" style={{ left: `${deckProgress * 100}%` }} />
-                {/* Visible region indicator */}
-                <div className="lp-deck-overview-region" style={{
-                  left: `${(deckProgress - 0.5 / waveZoom) * 100}%`,
-                  width: `${(1 / waveZoom) * 100}%`,
-                }} />
-              </div>
-            )}
 
             {/* Hot cue buttons */}
             {deck.waveform && deck.cues && (

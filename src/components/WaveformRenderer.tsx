@@ -313,14 +313,17 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
 //  WaveformOverview — thin energy strip
 // ═══════════════════════════════════════════════════════════════
 
-export function WaveformOverview({ data, zoom, position, onClick }: {
+export function WaveformOverview({ data, zoom, position, onClick, playing = false, progressRef }: {
   data: WaveformData;
   zoom: number;
   position: number;
   onClick: (pct: number) => void;
+  playing?: boolean;
+  progressRef?: React.RefObject<number>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
@@ -333,22 +336,20 @@ export function WaveformOverview({ data, zoom, position, onClick }: {
     return () => ro.disconnect();
   }, []);
 
+  // Pre-render energy bars (doesn't change with playback position)
   useEffect(() => {
-    const canvas = canvasRef.current;
     const { w, h } = size;
-    if (!canvas || w === 0 || h === 0 || data.bass.length === 0) return;
+    if (w === 0 || h === 0 || data.bass.length === 0) { offscreenRef.current = null; return; }
 
     const dpr = window.devicePixelRatio || 1;
     const physW = Math.round(w * dpr);
     const physH = Math.round(h * dpr);
-    canvas.width = physW;
-    canvas.height = physH;
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
 
-    const ctx = canvas.getContext("2d");
+    const off = document.createElement("canvas");
+    off.width = physW;
+    off.height = physH;
+    const ctx = off.getContext("2d");
     if (!ctx) return;
-    ctx.clearRect(0, 0, physW, physH);
 
     const n = data.bass.length;
     const midY = physH >> 1;
@@ -358,7 +359,6 @@ export function WaveformOverview({ data, zoom, position, onClick }: {
     for (let px = 0; px < physW; px++) {
       const i0 = Math.floor(px * ptsPerPx);
       const i1 = Math.min(n - 1, Math.floor((px + 1) * ptsPerPx));
-
       let maxAmp = 0, sumB = 0, sumM = 0, sumH = 0, cnt = 0;
       for (let j = i0; j <= i1; j++) {
         const b = data.bass[j], m = data.mid[j] ?? 0, hi = data.high[j] ?? 0;
@@ -366,36 +366,91 @@ export function WaveformOverview({ data, zoom, position, onClick }: {
         if (amp > maxAmp) maxAmp = amp;
         sumB += b; sumM += m; sumH += hi; cnt++;
       }
-
       const barH = Math.round(maxAmp * halfH);
       if (barH < 1) continue;
-
       ctx.fillStyle = freqRGBA(sumB / cnt, sumM / cnt, sumH / cnt, 0.7);
       ctx.fillRect(px, midY - barH, 1, barH);
       ctx.fillStyle = freqRGBA(sumB / cnt, sumM / cnt, sumH / cnt, 0.35);
       ctx.fillRect(px, midY + 1, 1, Math.round(barH * 0.6));
     }
+    offscreenRef.current = off;
+  }, [data, size]);
+
+  // Draw overlay (playhead + viewport indicator) — called at 60fps during playback
+  const drawOverlay = useCallback((pos: number) => {
+    const canvas = canvasRef.current;
+    const off = offscreenRef.current;
+    if (!canvas || !off) return;
+    const { w, h } = { w: canvas.width, h: canvas.height };
+    if (w === 0) return;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    // Blit pre-rendered energy bars
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(off, 0, 0);
+
+    const dpr = window.devicePixelRatio || 1;
 
     // Playhead
-    const ppx = Math.round(position * physW);
+    const ppx = Math.round(pos * w);
     ctx.fillStyle = "rgba(255,255,255,0.9)";
-    ctx.fillRect(ppx, 0, Math.max(1, dpr), physH);
+    ctx.fillRect(ppx, 0, Math.max(1, dpr), h);
 
-    // Viewport
+    // Viewport indicator
     const visibleFrac = 1 / zoom;
     const halfVisible = visibleFrac / 2;
-    const center = Math.max(halfVisible, Math.min(1 - halfVisible, position));
-    const vpLeft = Math.round((center - halfVisible) * physW);
-    const vpWidth = Math.round(visibleFrac * physW);
-
+    const center = Math.max(halfVisible, Math.min(1 - halfVisible, pos));
+    const vpLeft = Math.round((center - halfVisible) * w);
+    const vpWidth = Math.round(visibleFrac * w);
     ctx.fillStyle = "rgba(0,0,0,0.45)";
-    ctx.fillRect(0, 0, vpLeft, physH);
-    ctx.fillRect(vpLeft + vpWidth, 0, physW - vpLeft - vpWidth, physH);
+    ctx.fillRect(0, 0, vpLeft, h);
+    ctx.fillRect(vpLeft + vpWidth, 0, w - vpLeft - vpWidth, h);
     ctx.strokeStyle = "rgba(255,255,255,0.4)";
     ctx.lineWidth = dpr;
-    ctx.strokeRect(vpLeft, 0, vpWidth, physH);
+    ctx.strokeRect(vpLeft, 0, vpWidth, h);
+  }, [zoom]);
 
-  }, [data, zoom, position, size]);
+  // Initialize canvas size
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const { w, h } = size;
+    if (!canvas || w === 0 || h === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    canvas.style.width = `${w}px`;
+    canvas.style.height = `${h}px`;
+  }, [size]);
+
+  // Static update when not playing
+  useEffect(() => {
+    if (playing) return;
+    drawOverlay(position);
+  }, [position, playing, drawOverlay]);
+
+  // 60fps rAF loop during playback
+  useEffect(() => {
+    if (!playing || !progressRef) return;
+    let lastPos = -1;
+    let rafId = 0;
+    const tick = () => {
+      const pos = progressRef.current ?? position;
+      if (Math.abs(pos - lastPos) > 0.0001) {
+        drawOverlay(pos);
+        lastPos = pos;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, progressRef, position, drawOverlay]);
+
+  // Initial draw when offscreen is ready
+  useEffect(() => {
+    if (offscreenRef.current) drawOverlay(position);
+  }, [offscreenRef.current, drawOverlay, position]);
 
   const handleClick = useCallback((e: React.MouseEvent) => {
     const rect = containerRef.current?.getBoundingClientRect();

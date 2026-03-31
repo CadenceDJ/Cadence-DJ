@@ -2165,6 +2165,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             {/* Overview strip — thin full-track waveform with viewport indicator */}
             {deck.waveform && waveZoom > 1 && (
               <WaveformOverview data={deck.waveform} zoom={waveZoom} position={deckProgress}
+                playing={deck.playing} progressRef={waveProgressRef}
                 onClick={(pct) => {
                   const audio = audioRef.current;
                   const dur = deck.waveform?.duration_secs ?? audio?.duration ?? 0;

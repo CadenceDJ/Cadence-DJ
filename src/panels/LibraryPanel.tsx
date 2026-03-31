@@ -856,6 +856,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioEndedRef = useRef<(() => void) | null>(null);
   const animRef  = useRef<number>(0);
+  const waveProgressRef = useRef<number>(0); // 60fps progress for waveform viewport scrolling
   const playheadRef = useRef<HTMLDivElement>(null);
   const waveClickRef = useRef<HTMLDivElement>(null);
   const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
@@ -1159,6 +1160,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         return;
       }
       const progress = Math.min(1, audio.currentTime / wf.duration_secs);
+      waveProgressRef.current = progress;
 
       // GPU-composited playhead update at 60fps (bypasses React)
       if (playheadRef.current && waveClickRef.current) {
@@ -2195,7 +2197,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   return (
                     <>
                       <WaveformBar seed={deck.track.seed} data={deck.waveform}
-                        zoom={waveZoom} zoomCenter={deckProgress} />
+                        zoom={waveZoom} zoomCenter={deckProgress}
+                        playing={deck.playing} progressRef={waveProgressRef} />
 
                       {/* Dev-mode waveform source indicator — helps validate ANLZ reuse quality */}
                       {import.meta.env.DEV && deck.waveform?.source && (

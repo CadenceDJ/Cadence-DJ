@@ -3,7 +3,7 @@
  * Load tracks A and B, see compatibility, get mix point suggestions.
  */
 import { useState, useMemo, useRef, useCallback, useEffect } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { loadAudioBlob } from "../lib/loadAudioBlob";
 import { camelotColor, isKeyCompatible, toCamelot, getCompatibleKeys } from "../camelot";
 import "./PracticePanel.css";
 
@@ -103,7 +103,7 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
     if (audioBRef.current) audioBRef.current.volume = Math.max(0, Math.min(1, crossfade / 100));
   }, [crossfade]);
 
-  const togglePlayA = useCallback(() => {
+  const togglePlayA = useCallback(async () => {
     if (!trackA?.filePath) return;
     if (playingA) {
       audioARef.current?.pause();
@@ -111,7 +111,8 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
     } else {
       try {
         if (!audioARef.current) {
-          const audio = new Audio(convertFileSrc(trackA.filePath));
+          const blobUrl = await loadAudioBlob(trackA.filePath);
+          const audio = new Audio(blobUrl);
           audio.volume = (100 - crossfade) / 100;
           audio.onended = () => setPlayingA(false);
           audio.onerror = () => { setPlayingA(false); };
@@ -125,7 +126,7 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
     }
   }, [trackA, playingA, crossfade]);
 
-  const togglePlayB = useCallback(() => {
+  const togglePlayB = useCallback(async () => {
     if (!trackB?.filePath) return;
     if (playingB) {
       audioBRef.current?.pause();
@@ -133,7 +134,8 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
     } else {
       try {
         if (!audioBRef.current) {
-          const audio = new Audio(convertFileSrc(trackB.filePath));
+          const blobUrl = await loadAudioBlob(trackB.filePath);
+          const audio = new Audio(blobUrl);
           audio.volume = crossfade / 100;
           audio.onended = () => setPlayingB(false);
           audio.onerror = () => { setPlayingB(false); };

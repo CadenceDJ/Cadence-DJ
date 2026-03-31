@@ -3,10 +3,10 @@
  *
  * - 300ms debounce: hover must last 300ms before audio starts
  * - Safe stop: waits for pending play() promise before pausing
- * - Uses Tauri's convertFileSrc for asset protocol URLs
+ * - Uses Rust get_audio_data → blob URL for reliable Tauri 2 playback
  * - Global singleton — no orphaned Audio elements
  */
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { loadAudioBlob } from "./loadAudioBlob";
 
 class AudioPreviewManager {
   private static instance: AudioPreviewManager;
@@ -14,6 +14,7 @@ class AudioPreviewManager {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private playPromise: Promise<void> | null = null;
   private currentPath: string = "";
+  private blobUrl: string = "";
 
   static getInstance(): AudioPreviewManager {
     if (!AudioPreviewManager.instance) {
@@ -26,11 +27,17 @@ class AudioPreviewManager {
     if (!filePath || this.currentPath === filePath) return;
     this.stop(); // kill any existing preview
 
-    this.timer = setTimeout(() => {
+    this.timer = setTimeout(async () => {
       this.timer = null;
       try {
-        const url = convertFileSrc(filePath);
-        const audio = new Audio(url);
+        const blobUrl = await loadAudioBlob(filePath);
+        // Check if we were stopped while loading
+        if (this.currentPath !== filePath) {
+          URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        this.blobUrl = blobUrl;
+        const audio = new Audio(blobUrl);
         audio.volume = 0.35;
         // Start at 30% for the interesting part
         audio.addEventListener("loadedmetadata", () => {
@@ -40,7 +47,6 @@ class AudioPreviewManager {
         audio.onended = () => this.cleanup();
 
         this.audio = audio;
-        this.currentPath = filePath;
         this.playPromise = audio.play().catch(() => this.cleanup());
 
         // Auto-stop after 10 seconds
@@ -51,6 +57,8 @@ class AudioPreviewManager {
         this.cleanup();
       }
     }, 300); // 300ms debounce — prevents ghost audio on fast scrolling
+
+    this.currentPath = filePath;
   }
 
   stop() {
@@ -85,6 +93,10 @@ class AudioPreviewManager {
       this.audio.pause();
       this.audio.src = "";
       this.audio = null;
+    }
+    if (this.blobUrl) {
+      URL.revokeObjectURL(this.blobUrl);
+      this.blobUrl = "";
     }
     this.currentPath = "";
     this.playPromise = null;

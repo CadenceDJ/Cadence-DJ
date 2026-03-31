@@ -4,7 +4,7 @@
  */
 import { useState, useRef, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { loadAudioBlob } from "../lib/loadAudioBlob";
 import { useToast } from "../components/Toast";
 import { camelotColor, isKeyCompatible } from "../camelot";
 import "./PrepPanel.css";
@@ -56,15 +56,15 @@ export default function PrepPanel() {
   const previewRef = useRef<HTMLAudioElement | null>(null);
   const [previewIdx, setPreviewIdx] = useState<number | null>(null);
 
-  const playPreview = useCallback((filePath: string, idx: number) => {
+  const playPreview = useCallback(async (filePath: string, idx: number) => {
     // Stop current preview
     if (previewRef.current) { previewRef.current.pause(); previewRef.current = null; }
     if (previewIdx === idx) { setPreviewIdx(null); return; } // toggle off
 
     try {
-      const url = convertFileSrc(filePath);
-      const audio = new Audio(url);
-      audio.currentTime = 30; // skip to 30s in (likely past intro)
+      const blobUrl = await loadAudioBlob(filePath);
+      const audio = new Audio(blobUrl);
+      audio.addEventListener("loadedmetadata", () => { audio.currentTime = Math.min(30, audio.duration * 0.3); }, { once: true });
       audio.onerror = () => { previewRef.current = null; setPreviewIdx(null); toast.error("Could not play preview"); };
       audio.play().catch(() => { setPreviewIdx(null); toast.error("Could not play preview"); });
       // Stop after 10s preview

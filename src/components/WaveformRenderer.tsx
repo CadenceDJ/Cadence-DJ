@@ -78,11 +78,15 @@ function freqRGBA(b: number, m: number, h: number, a: number): string {
 //  WaveformBar — Lexicon-style continuous filled wave
 // ═══════════════════════════════════════════════════════════════
 
-export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
+export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = false, progressRef }: {
   seed: number;
   data?: WaveformData | null;
   zoom?: number;
   zoomCenter?: number;
+  /** When true, uses progressRef for 60fps viewport scrolling instead of zoomCenter prop */
+  playing?: boolean;
+  /** Ref updated at 60fps during playback — used instead of zoomCenter when playing */
+  progressRef?: React.RefObject<number>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -205,11 +209,15 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     lastDprRef.current = dpr;
   }, [data, canvasSize.h]);
 
-  // ── Blit visible portion ──
+  // ── Blit helper: draws visible waveform portion to the on-screen canvas ──
+  const blitRef = useRef<(center: number) => void>(() => {});
+  const lastBlitCenter = useRef(-1);
+
+  // Rebuild blit function when offscreen/canvas/size changes
   useEffect(() => {
     const canvas = canvasRef.current;
     const { w, h } = canvasSize;
-    if (!canvas || w === 0 || h === 0) return;
+    if (!canvas || w === 0 || h === 0) { blitRef.current = () => {}; return; }
 
     const dpr = window.devicePixelRatio || 1;
     const physW = Math.round(w * dpr);
@@ -220,26 +228,25 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     canvas.style.height = `${h}px`;
 
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.clearRect(0, 0, physW, physH);
+    if (!ctx) { blitRef.current = () => {}; return; }
 
     if (offscreenRef.current && data && data.bass.length > 0) {
       const off = offscreenRef.current;
-      const visibleFrac = 1 / zoom;
-      const halfVisible = visibleFrac / 2;
-      const center = Math.max(halfVisible, Math.min(1 - halfVisible, zoomCenter));
-      const startFrac = center - halfVisible;
-
-      const srcX = Math.round(startFrac * off.width);
-      const srcW = Math.max(1, Math.round(visibleFrac * off.width));
-
-      // Smooth downsampling when zoomed out, crisp when zoomed in
-      ctx.imageSmoothingEnabled = srcW > physW * 1.2;
-      ctx.imageSmoothingQuality = "high";
-
-      ctx.drawImage(off, srcX, 0, srcW, off.height, 0, 0, physW, physH);
+      blitRef.current = (center: number) => {
+        const visibleFrac = 1 / zoom;
+        const halfVisible = visibleFrac / 2;
+        const c = Math.max(halfVisible, Math.min(1 - halfVisible, center));
+        const startFrac = c - halfVisible;
+        const srcX = Math.round(startFrac * off.width);
+        const srcW = Math.max(1, Math.round(visibleFrac * off.width));
+        ctx.clearRect(0, 0, physW, physH);
+        ctx.imageSmoothingEnabled = srcW > physW * 1.2;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(off, srcX, 0, srcW, off.height, 0, 0, physW, physH);
+      };
     } else {
-      // Placeholder
+      // Placeholder — draw once
+      ctx.clearRect(0, 0, physW, physH);
       const midY = Math.round(physH / 2);
       const halfH = midY - 2;
       const rand = prng(seed);
@@ -252,7 +259,6 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       const bass = gen(0.3, 1.5, 0.4);
       const mid = gen(0.2, 3.0, 0.3);
       const high = gen(0.1, 5.0, 0.25);
-
       for (let i = 0; i < numPts; i++) {
         const x = Math.round((i / numPts) * physW);
         const amp = Math.min(1, bass[i] + mid[i] * 0.65 + high[i] * 0.4);
@@ -266,8 +272,35 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
       }
       ctx.fillStyle = "rgba(255,255,255,0.04)";
       ctx.fillRect(0, midY, physW, 1);
+      blitRef.current = () => {};
     }
-  }, [data, zoom, zoomCenter, seed, canvasSize]);
+    // Initial blit with current center
+    lastBlitCenter.current = -1;
+  }, [data, zoom, seed, canvasSize]);
+
+  // ── Static blit: when not playing, blit on zoomCenter prop change ──
+  useEffect(() => {
+    if (playing) return; // rAF loop handles it
+    blitRef.current(zoomCenter);
+    lastBlitCenter.current = zoomCenter;
+  }, [zoomCenter, playing]);
+
+  // ── 60fps blit loop during playback: reads progressRef directly ──
+  useEffect(() => {
+    if (!playing || !progressRef) return;
+    let rafId = 0;
+    const tick = () => {
+      const center = progressRef.current ?? zoomCenter;
+      // Only re-blit if center actually moved (saves GPU when paused at a position)
+      if (Math.abs(center - lastBlitCenter.current) > 0.00005) {
+        blitRef.current(center);
+        lastBlitCenter.current = center;
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [playing, progressRef, zoomCenter]);
 
   return (
     <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>

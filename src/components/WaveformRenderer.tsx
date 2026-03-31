@@ -103,7 +103,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     return () => ro.disconnect();
   }, []);
 
-  const offscreenRef = useRef<HTMLCanvasElement | null>(null);
+  const [offscreenCanvas, setOffscreenCanvas] = useState<HTMLCanvasElement | null>(null);
   const lastDataRef = useRef<WaveformData | null>(null);
   const lastDprRef = useRef(0);
 
@@ -111,7 +111,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
   useEffect(() => {
     if (!data || data.bass.length === 0 || canvasSize.h === 0) return;
     const dpr = window.devicePixelRatio || 1;
-    if (lastDataRef.current === data && offscreenRef.current && lastDprRef.current === dpr) return;
+    if (lastDataRef.current === data && offscreenCanvas && lastDprRef.current === dpr) return;
 
     const numPts = data.bass.length;
     const physH = Math.round(canvasSize.h * dpr);
@@ -204,7 +204,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     ctx.fillStyle = "rgba(255,255,255,0.05)";
     ctx.fillRect(0, midY, physW, 1);
 
-    offscreenRef.current = offscreen;
+    setOffscreenCanvas(offscreen);
     lastDataRef.current = data;
     lastDprRef.current = dpr;
   }, [data, canvasSize.h]);
@@ -230,8 +230,8 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     const ctx = canvas.getContext("2d");
     if (!ctx) { blitRef.current = () => {}; return; }
 
-    if (offscreenRef.current && data && data.bass.length > 0) {
-      const off = offscreenRef.current;
+    if (offscreenCanvas && data && data.bass.length > 0) {
+      const off = offscreenCanvas;
       blitRef.current = (center: number) => {
         const visibleFrac = 1 / zoom;
         const halfVisible = visibleFrac / 2;
@@ -276,7 +276,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     }
     // Initial blit with current center
     lastBlitCenter.current = -1;
-  }, [data, zoom, seed, canvasSize]);
+  }, [data, zoom, seed, canvasSize, offscreenCanvas]);
 
   // ── Static blit: when not playing, blit on zoomCenter prop change ──
   useEffect(() => {

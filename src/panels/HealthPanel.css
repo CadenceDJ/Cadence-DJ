@@ -1685,6 +1685,29 @@
 .hp-modal-preview-more {
   color: rgba(255,255,255,0.3); font-style: italic; padding-top: 2px;
 }
+.hp-modal-preview-track {
+  display: flex; align-items: center; gap: 6px;
+  padding: 3px 0; color: rgba(255,255,255,0.7);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.hp-modal-preview-title {
+  font-weight: 600; color: rgba(255,255,255,0.85);
+  overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0;
+}
+.hp-modal-preview-sep {
+  color: rgba(255,255,255,0.2); flex-shrink: 0;
+}
+.hp-modal-preview-artist {
+  color: rgba(255,255,255,0.5);
+  overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0;
+}
+.hp-modal-preview-badge {
+  flex-shrink: 0; font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
+  padding: 1px 5px; border-radius: 3px; text-transform: uppercase;
+}
+.hp-badge-rb { background: rgba(100,86,178,0.25); color: #9b8fe0; }
+.hp-badge-sr { background: rgba(232,169,62,0.2); color: #e8a93e; }
+.hp-badge-both { background: rgba(196,122,172,0.2); color: #c47aac; }
 .hp-modal-confirm-input {
   margin: 10px 0; display: flex; flex-direction: column; gap: 6px;
 }

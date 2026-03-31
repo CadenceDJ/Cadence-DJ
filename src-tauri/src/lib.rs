@@ -4924,11 +4924,14 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         });
     }
 
-    // 2. Backup
+    // 2. Backup — abort on failure (no safety net = no file moves)
     let affected_paths: Vec<String> = preview.moves.iter().map(|m| m.current_path.clone()).collect();
-    let backup_path = backup_cadence_snapshot(&home, "file_consolidation", &affected_paths).ok();
+    let backup_path = backup_cadence_snapshot(&home, "file_consolidation", &affected_paths)
+        .map_err(|e| format!("Snapshot backup failed — aborting consolidation: {}", e))?;
+    let backup_path = Some(backup_path);
     if request.source == "serato" {
-        let _ = backup_serato(&home);
+        backup_serato(&home)
+            .map_err(|e| format!("Serato backup failed — aborting consolidation: {}", e))?;
     }
 
     // 3. Execute file moves with per-file progress events

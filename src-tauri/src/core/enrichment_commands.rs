@@ -98,86 +98,117 @@ pub fn apply_enrichment_inner(
         let home = std::env::var("HOME").unwrap_or_default();
         let master_db = format!("{}/master.db", rb_dir(&home));
         if std::path::Path::new(&master_db).exists() {
-            if let Err(e) = crate::core::backup::backup_rekordbox(&home) {
-                result.errors.push(format!("rb backup: {}", e));
+            // Abort RB write if backup fails — never mutate without a safety net
+            match crate::core::backup::backup_rekordbox(&home) {
+                Ok(_) => {},
+                Err(e) => {
+                    result.errors.push(format!("RB backup failed — skipping RB write: {}", e));
+                    // Skip entire RB write block; file tags (if written) remain,
+                    // RB stays at old values. User sees the error, can retry.
+                    return Ok(result);
+                }
             }
             match crate::open_rb_master_db_readwrite(&master_db) {
                 Ok(conn) => {
-                    // FK lookup inserts
-                    if let Some(v) = fields.get("artist") {
-                        if !v.is_empty() { let _ = crate::ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("album") {
-                        if !v.is_empty() { let _ = crate::ensure_rb_lookup_param(&conn, "djmdAlbum", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("genre") {
-                        if !v.is_empty() { let _ = crate::ensure_rb_lookup_param(&conn, "djmdGenre", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("key") {
-                        if !v.is_empty() { let _ = crate::ensure_rb_lookup_param(&conn, "djmdKey", "ScaleName", v); }
-                    }
-                    if let Some(v) = fields.get("label") {
-                        if !v.is_empty() { let _ = crate::ensure_rb_lookup_param(&conn, "djmdLabel", "Name", v); }
-                    }
-                    if let Some(v) = fields.get("remixer") {
-                        if !v.is_empty() { let _ = crate::ensure_rb_lookup_param(&conn, "djmdArtist", "Name", v); }
+                    // Wrap all RB mutations in a transaction
+                    if let Err(e) = conn.execute("BEGIN", []) {
+                        result.errors.push(format!("RB BEGIN: {}", e));
+                        return Ok(result);
                     }
 
-                    let mut set_parts: Vec<String> = Vec::new();
-                    let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
-                    let mut idx = 1usize;
+                    let mut rb_failed = false;
 
-                    if let Some(v) = fields.get("title") {
-                        set_parts.push(format!("Title = ?{}", idx));
-                        params.push(Box::new(v.clone())); idx += 1;
-                    }
-                    if let Some(v) = fields.get("bpm") {
-                        let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
-                        set_parts.push(format!("BPM = ?{}", idx));
-                        params.push(Box::new(bpm_val)); idx += 1;
-                    }
-                    if let Some(v) = fields.get("comment") {
-                        set_parts.push(format!("Commnt = ?{}", idx));
-                        params.push(Box::new(v.clone())); idx += 1;
-                    }
-                    if let Some(v) = fields.get("year") {
-                        let yr: i64 = v.parse::<i64>().unwrap_or(0);
-                        set_parts.push(format!("ReleaseYear = ?{}", idx));
-                        params.push(Box::new(yr)); idx += 1;
-                    }
-
-                    // FK fields
-                    for (field_name, col, table, name_col) in &[
-                        ("artist", "ArtistID", "djmdArtist", "Name"),
-                        ("album", "AlbumID", "djmdAlbum", "Name"),
-                        ("genre", "GenreID", "djmdGenre", "Name"),
-                        ("key", "KeyID", "djmdKey", "ScaleName"),
-                        ("label", "LabelID", "djmdLabel", "Name"),
-                        ("remixer", "RemixerID", "djmdArtist", "Name"),
+                    // FK lookup inserts — surface errors instead of swallowing
+                    for (field_name, table, name_col) in &[
+                        ("artist", "djmdArtist", "Name"),
+                        ("album", "djmdAlbum", "Name"),
+                        ("genre", "djmdGenre", "Name"),
+                        ("key", "djmdKey", "ScaleName"),
+                        ("label", "djmdLabel", "Name"),
+                        ("remixer", "djmdArtist", "Name"),
                     ] {
                         if let Some(v) = fields.get(*field_name) {
-                            if v.is_empty() {
-                                set_parts.push(format!("{} = ''", col));
-                            } else {
-                                set_parts.push(format!("{} = COALESCE((SELECT ID FROM {} WHERE {} = ?{} LIMIT 1), {})", col, table, name_col, idx, col));
-                                params.push(Box::new(v.clone())); idx += 1;
+                            if !v.is_empty() {
+                                if let Err(e) = crate::ensure_rb_lookup_param(&conn, table, name_col, v) {
+                                    result.errors.push(format!("RB FK {}.{}: {}", table, name_col, e));
+                                    rb_failed = true;
+                                }
                             }
                         }
                     }
 
-                    if !set_parts.is_empty() {
-                        set_parts.push(format!("updated_at = ?{}", idx));
-                        params.push(Box::new(crate::rb_datetime_now())); idx += 1;
+                    if !rb_failed {
+                        let mut set_parts: Vec<String> = Vec::new();
+                        let mut params: Vec<Box<dyn rusqlite::types::ToSql>> = Vec::new();
+                        let mut idx = 1usize;
 
-                        let sql = format!(
-                            "UPDATE djmdContent SET {} WHERE FolderPath = ?{} COLLATE NOCASE",
-                            set_parts.join(", "), idx
-                        );
-                        params.push(Box::new(file_path.to_string()));
-                        let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-                        match conn.execute(&sql, param_refs.as_slice()) {
-                            Ok(_) => result.rekordbox_updated = true,
-                            Err(e) => result.errors.push(format!("Rekordbox: {}", e)),
+                        if let Some(v) = fields.get("title") {
+                            set_parts.push(format!("Title = ?{}", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                        if let Some(v) = fields.get("bpm") {
+                            let bpm_val: f64 = v.parse::<f64>().unwrap_or(0.0) * 100.0;
+                            set_parts.push(format!("BPM = ?{}", idx));
+                            params.push(Box::new(bpm_val)); idx += 1;
+                        }
+                        if let Some(v) = fields.get("comment") {
+                            set_parts.push(format!("Commnt = ?{}", idx));
+                            params.push(Box::new(v.clone())); idx += 1;
+                        }
+                        if let Some(v) = fields.get("year") {
+                            let yr: i64 = v.parse::<i64>().unwrap_or(0);
+                            set_parts.push(format!("ReleaseYear = ?{}", idx));
+                            params.push(Box::new(yr)); idx += 1;
+                        }
+
+                        // FK fields
+                        for (field_name, col, table, name_col) in &[
+                            ("artist", "ArtistID", "djmdArtist", "Name"),
+                            ("album", "AlbumID", "djmdAlbum", "Name"),
+                            ("genre", "GenreID", "djmdGenre", "Name"),
+                            ("key", "KeyID", "djmdKey", "ScaleName"),
+                            ("label", "LabelID", "djmdLabel", "Name"),
+                            ("remixer", "RemixerID", "djmdArtist", "Name"),
+                        ] {
+                            if let Some(v) = fields.get(*field_name) {
+                                if v.is_empty() {
+                                    set_parts.push(format!("{} = ''", col));
+                                } else {
+                                    set_parts.push(format!("{} = COALESCE((SELECT ID FROM {} WHERE {} = ?{} LIMIT 1), {})", col, table, name_col, idx, col));
+                                    params.push(Box::new(v.clone())); idx += 1;
+                                }
+                            }
+                        }
+
+                        if !set_parts.is_empty() {
+                            set_parts.push(format!("updated_at = ?{}", idx));
+                            params.push(Box::new(crate::rb_datetime_now())); idx += 1;
+
+                            let sql = format!(
+                                "UPDATE djmdContent SET {} WHERE FolderPath = ?{} COLLATE NOCASE",
+                                set_parts.join(", "), idx
+                            );
+                            params.push(Box::new(file_path.to_string()));
+                            let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
+                            match conn.execute(&sql, param_refs.as_slice()) {
+                                Ok(_) => result.rekordbox_updated = true,
+                                Err(e) => {
+                                    result.errors.push(format!("Rekordbox UPDATE: {}", e));
+                                    rb_failed = true;
+                                }
+                            }
+                        }
+                    }
+
+                    // Commit or rollback the entire RB write as one unit
+                    if rb_failed {
+                        let _ = conn.execute("ROLLBACK", []);
+                        result.rekordbox_updated = false;
+                    } else {
+                        if let Err(e) = conn.execute("COMMIT", []) {
+                            result.errors.push(format!("RB COMMIT: {}", e));
+                            let _ = conn.execute("ROLLBACK", []);
+                            result.rekordbox_updated = false;
                         }
                     }
                 }

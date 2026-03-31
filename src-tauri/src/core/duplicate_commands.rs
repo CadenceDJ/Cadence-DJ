@@ -231,7 +231,10 @@ pub fn export_rekordbox_cleanup_xml_inner(paths_to_remove: Vec<String>) -> Resul
 
     match crate::core::backup::backup_rekordbox(&home) {
         Ok(dir) => result.backup_path = Some(dir),
-        Err(e) => result.errors.push(format!("Backup warning: {}", e)),
+        Err(e) => {
+            result.errors.push(format!("RB backup failed — aborting: {}", e));
+            return Ok(result);
+        }
     }
 
     let content = std::fs::read_to_string(&xml_path)

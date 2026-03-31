@@ -131,6 +131,10 @@ pub fn get_sync_conflicts_detailed_inner() -> Vec<SyncConflictTrack> {
 }
 
 /// Resolve a single sync conflict (inner logic, no Tauri State).
+///
+/// Write-safety: When target is "both", RB is written inside a transaction
+/// that only commits after Serato also succeeds. This prevents split truth
+/// where one DB is updated but the other isn't.
 pub fn resolve_sync_conflict_inner(
     file_path: &str,
     field: &str,
@@ -140,26 +144,9 @@ pub fn resolve_sync_conflict_inner(
     let home = std::env::var("HOME").unwrap_or_default();
     let mut errors: Vec<String> = Vec::new();
 
-    if target == "rekordbox" || target == "both" {
-        // Backup before writing
-        crate::core::backup::backup_rekordbox(&home)
-            .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
-
-        let master_db = format!("{}/master.db", rb_dir(&home));
-        if std::path::Path::new(&master_db).exists() {
-            match crate::open_rb_master_db_readwrite(&master_db) {
-                Ok(conn) => {
-                    if let Err(e) = crate::core::health_commands::resolve_sync_field_rb(&conn, file_path, field, use_value) {
-                        errors.push(format!("rb: {}", e));
-                    }
-                }
-                Err(e) => errors.push(format!("rb open: {}", e)),
-            }
-        }
-    }
-
-    if target == "serato" || target == "both" {
-        // Write to Serato binary DB via the existing tag rewriter
+    // Build the Serato request up front (used for "serato" and "both")
+    let needs_serato = target == "serato" || target == "both";
+    let serato_request = if needs_serato {
         let mut request = super::tag_commands::PublishTagsRequest {
             file_paths: vec![file_path.to_string()],
             title: None, artist: None, album: None, genre: None,
@@ -172,18 +159,94 @@ pub fn resolve_sync_conflict_inner(
             "bpm"    => request.bpm    = Some(use_value.to_string()),
             "key"    => request.key    = Some(use_value.to_string()),
             "genre"  => request.genre  = Some(use_value.to_string()),
-            _ => errors.push(format!("Unsupported field for Serato write: {}", field)),
+            _ => {
+                return Ok(serde_json::json!({
+                    "ok": false,
+                    "errors": [format!("Unsupported field for Serato write: {}", field)],
+                }));
+            }
         }
-        if errors.is_empty() {
-            match super::tag_commands::publish_tags_to_serato_inner(&request) {
+        Some(request)
+    } else {
+        None
+    };
+
+    if target == "both" {
+        // ── Atomic "both" path: RB in transaction, commit only if Serato succeeds ──
+        crate::core::backup::backup_rekordbox(&home)
+            .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
+
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if !std::path::Path::new(&master_db).exists() {
+            return Ok(serde_json::json!({
+                "ok": false,
+                "errors": ["rekordbox master.db not found"],
+            }));
+        }
+
+        let conn = crate::open_rb_master_db_readwrite(&master_db)
+            .map_err(|e| format!("rb open: {}", e))?;
+
+        // Begin RB transaction — do NOT commit until Serato also succeeds
+        conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
+
+        if let Err(e) = crate::core::health_commands::resolve_sync_field_rb(&conn, file_path, field, use_value) {
+            conn.execute("ROLLBACK", []).map_err(|e2| format!("rb ROLLBACK: {}", e2))?;
+            errors.push(format!("rb: {}", e));
+        } else {
+            // RB write succeeded inside transaction — now attempt Serato
+            // (publish_tags_to_serato_inner handles its own backup internally)
+            let serato_ok = match super::tag_commands::publish_tags_to_serato_inner(serato_request.as_ref().unwrap()) {
                 Ok(res) => {
                     if res.not_found > 0 {
-                        errors.push(format!("Track not found in Serato database"));
+                        errors.push("Track not found in Serato database".to_string());
                     }
                     errors.extend(res.errors);
+                    errors.is_empty()
                 }
-                Err(e) => errors.push(format!("serato: {}", e)),
+                Err(e) => {
+                    errors.push(format!("serato: {}", e));
+                    false
+                }
+            };
+
+            if serato_ok {
+                conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
+            } else {
+                // Serato failed — rollback RB to prevent split truth
+                conn.execute("ROLLBACK", []).map_err(|e| format!("rb ROLLBACK: {}", e))?;
             }
+        }
+    } else if target == "rekordbox" {
+        // ── RB-only path: backup, transaction, write, commit ──
+        crate::core::backup::backup_rekordbox(&home)
+            .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
+
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if std::path::Path::new(&master_db).exists() {
+            match crate::open_rb_master_db_readwrite(&master_db) {
+                Ok(conn) => {
+                    conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
+                    if let Err(e) = crate::core::health_commands::resolve_sync_field_rb(&conn, file_path, field, use_value) {
+                        conn.execute("ROLLBACK", []).map_err(|e2| format!("rb ROLLBACK: {}", e2))?;
+                        errors.push(format!("rb: {}", e));
+                    } else {
+                        conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
+                    }
+                }
+                Err(e) => errors.push(format!("rb open: {}", e)),
+            }
+        }
+    } else if target == "serato" {
+        // ── Serato-only path: publish_tags_to_serato_inner handles its own backup ──
+        match super::tag_commands::publish_tags_to_serato_inner(serato_request.as_ref().unwrap()) {
+            Ok(res) => {
+                if res.not_found > 0 {
+                    errors.push("Track not found in Serato database".to_string());
+                }
+                errors.extend(res.errors);
+            }
+            Err(e) => errors.push(format!("serato: {}", e)),
         }
     }
 

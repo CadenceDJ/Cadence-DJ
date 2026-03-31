@@ -1,50 +1,62 @@
-# Backend Status — Task 2.3
+# Backend Status — B3 Write Safety Audit
 
 **Agent:** backend (cadence:1.3)
-**Status:** COMPLETE
-**Date:** 2026-03-27
+**Status:** COMPLETE → WAIT
+**Date:** 2026-04-01
 
 ---
 
-## Task 2.3: Expand Sync Conflicts Resolvable Fields
+## Task: B3 — Audit + fix write paths in duplicate_commands.rs and consolidation_commands.rs
 
-**Problem:** The orchestrator report said only title/BPM were resolvable. Investigation revealed:
+### Audit Summary
 
-- **Backend resolve (`resolve_sync_field_rb`)**: Already supports all 5 fields — title, bpm, artist, key, genre — with proper FK lookups via `ensure_rb_lookup_param`. No changes needed here.
-- **Conflict detection (`get_sync_conflicts_detailed_inner`)**: Was comparing title, artist, bpm, and key — but **missing genre**. This was the actual gap.
+| File | Write Path | Backup? | Backup Abort? | Transaction? | Rating | Fixed? |
+|------|-----------|---------|---------------|-------------|--------|--------|
+| `duplicate_commands.rs` | `export_rekordbox_cleanup_xml_inner` — writes new XML export | Yes (backup_rekordbox) | **NO** — continued on failure | N/A (new file) | **HIGH** | **YES** |
+| `consolidation_commands.rs` | `execute_file_moves` — moves/copies audio files | Caller responsibility | N/A | N/A (per-file) | OK | — |
+| `lib.rs:4929` | `consolidation_execute` — Cadence snapshot backup | Yes | **NO** — `.ok()` silently dropped failure | N/A | **HIGH** | **YES** |
+| `lib.rs:4931` | `consolidation_execute` — Serato backup | Yes | **NO** — `let _` silently dropped failure | N/A | **HIGH** | **YES** |
+| `lib.rs:4964` | `consolidation_execute` — RB backup before path update | Yes | Yes — skips RB update on failure | Yes (with_transaction) | OK | — |
+| `lib.rs:5013-5028` | Serato DB path rewrite | N/A (backup done earlier) | N/A | Atomic rename (.tmp) | OK | — |
 
-**Fix:** Added genre comparison to `sync_commands.rs:114`:
-```rust
-if !rb.4.is_empty() && !sr.genre.is_empty() && rb.4.trim() != sr.genre.trim() {
-    conflicts.push(FieldConflict { field: "genre".into(), rb_value: rb.4.clone(), sr_value: sr.genre.clone() });
-}
-```
+### Bugs Found and Fixed
+
+**1. duplicate_commands.rs:232-234 — backup failure continued (HIGH)**
+- `backup_rekordbox` failure pushed a warning but continued to generate the cleanup XML
+- If user later imports that XML with no backup, data loss is possible
+- **Fix:** Abort early with error on backup failure, return result with the error
+
+**2. lib.rs:4929 — snapshot backup silently dropped (HIGH)**
+- `backup_cadence_snapshot(...).ok()` discarded the error
+- Consolidation (which moves hundreds of audio files) proceeded with no safety net
+- **Fix:** Propagate error with `?` — abort consolidation if snapshot fails
+
+**3. lib.rs:4931 — Serato backup silently dropped (HIGH)**
+- `let _ = backup_serato(&home)` discarded the error
+- Serato DB paths would be rewritten with no backup
+- **Fix:** Propagate error with `?` — abort consolidation if Serato backup fails
+
+### Known Remaining Risk (documented, not blocking)
+
+- **Files moved but DB update fails = split truth (CRITICAL conceptual risk):** `execute_file_moves` moves files first, then `consolidation_execute` updates DB paths. If the DB update fails mid-way, some files are at new locations but DB still points to old paths. True fix would require: (a) update DB paths first in a transaction, (b) move files, (c) rollback DB if any file move fails. This is a deeper architectural change — the current backup-before-write + per-file error reporting is the pragmatic safety net.
 
 ### Files Changed
 
-- `src-tauri/src/core/sync_commands.rs` — Added genre field comparison in `get_sync_conflicts_detailed_inner()` (1 block, 3 lines)
+- `src-tauri/src/core/duplicate_commands.rs` — `export_rekordbox_cleanup_xml_inner()` backup failure now aborts
+- `src-tauri/src/lib.rs` — `consolidation_execute()` backup failures now abort (snapshot + Serato)
 
-### Field Support Summary
+### Verification
 
-| Field | Detection | Resolve (RB) | Resolve (Serato) |
-|-------|-----------|-------------|-----------------|
-| title | Yes | Yes (direct) | Not supported (returns Err) |
-| bpm | Yes | Yes (×100 conversion) | Not supported (returns Err) |
-| artist | Yes | Yes (FK lookup) | Not supported (returns Err) |
-| key | Yes | Yes (FK lookup) | Not supported (returns Err) |
-| genre | **Yes (NEW)** | Yes (FK lookup) | Not supported (returns Err) |
+- `cargo check` — clean (28 pre-existing warnings, 0 errors)
+- `cargo test` — 56 passed, 0 failed
 
-### Frontend Note
+### Write-Safety Phase Summary (B1 + B2 + B3)
 
-The frontend Sync Conflicts drilldown needs to render resolve buttons for artist, key, and genre fields — not just title/BPM. The backend data already includes these conflicts (artist/key were already detected, genre is now added). The frontend agent should verify that `SyncConflictsPanel` renders action buttons for all conflict fields, not just a hardcoded subset.
+| Task | File | Risk Found | Status |
+|------|------|-----------|--------|
+| B1 | enrichment_commands.rs | CRITICAL (3 bugs) | FIXED |
+| B2 | sync_commands.rs | HIGH (2 bugs) | FIXED |
+| B3 | duplicate_commands.rs | HIGH (1 bug) | FIXED |
+| B3 | lib.rs (consolidation) | HIGH (2 bugs) | FIXED |
 
----
-
-## Verification
-
-- `cargo check` — clean (0 errors)
-- `cargo test` — 38 passed, 0 failed
-
-## Next Task
-
-QA: Verify all Phase 2 changes together.
+All CRITICAL and HIGH write-safety bugs across the codebase are now fixed. Ready for QA verification and commit checkpoint.

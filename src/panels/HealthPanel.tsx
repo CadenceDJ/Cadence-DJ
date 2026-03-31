@@ -241,15 +241,20 @@ function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {
 
 // ── Batch action confirmation modal ───────────────────────
 type PendingBatchAction =
-  | { kind: "remove"; view: string; count: number }
-  | { kind: "resolve"; source: "rekordbox" | "serato"; count: number };
+  | { kind: "remove"; view: string; count: number; previews: { title: string; artist: string; source: string }[] }
+  | { kind: "resolve"; source: "rekordbox" | "serato"; count: number; previews: { title: string; artist: string; source: string }[] };
 
 function BatchConfirmModal({ action, onConfirm, onCancel }: {
   action: PendingBatchAction;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const [confirmText, setConfirmText] = useState("");
   const isSerato = action.kind === "resolve" && action.source === "serato";
+  const needsTypedConfirm = action.kind === "remove" && action.count > 10;
+  const previews = action.previews || [];
+  const remaining = action.count - previews.length;
+
   let title = "Confirm Action";
   let description = "";
   let warning = "";
@@ -257,9 +262,9 @@ function BatchConfirmModal({ action, onConfirm, onCancel }: {
   let confirmClass = "hp-drill-btn hp-drill-btn-primary";
 
   if (action.kind === "remove") {
-    title = "Remove Tracks";
-    description = `${action.count} track${action.count !== 1 ? "s" : ""} will be removed from your library databases.`;
-    warning = "This removes references from rekordbox and Serato. Files on disk are not affected.";
+    title = `Remove ${action.count} Track${action.count !== 1 ? "s" : ""}`;
+    description = `${action.count} track${action.count !== 1 ? "s" : ""} will be permanently removed from your library databases.`;
+    warning = "This removes references from rekordbox and Serato. Files on disk are not affected. This action cannot be undone.";
     confirmLabel = `Remove ${action.count} Track${action.count !== 1 ? "s" : ""}`;
     confirmClass = "hp-drill-btn hp-drill-btn-danger";
   } else if (action.kind === "resolve") {
@@ -280,16 +285,54 @@ function BatchConfirmModal({ action, onConfirm, onCancel }: {
           <div className="hp-modal-summary">
             <div className="hp-modal-line">{description}</div>
           </div>
+
+          {/* Track preview list */}
+          {previews.length > 0 && (
+            <div className="hp-modal-preview">
+              {previews.map((t, i) => (
+                <div key={i} className="hp-modal-preview-track">
+                  <span className="hp-modal-preview-title">{t.title || "(untitled)"}</span>
+                  <span className="hp-modal-preview-sep">—</span>
+                  <span className="hp-modal-preview-artist">{t.artist || "(unknown)"}</span>
+                  <span className={`hp-modal-preview-badge ${t.source === "both" ? "hp-badge-both" : t.source === "rekordbox" ? "hp-badge-rb" : "hp-badge-sr"}`}>
+                    {t.source === "both" ? "RB + SR" : t.source === "rekordbox" ? "RB" : "SR"}
+                  </span>
+                </div>
+              ))}
+              {remaining > 0 && <div className="hp-modal-preview-more">...and {remaining} more</div>}
+            </div>
+          )}
+
           <div className="hp-modal-hint">{warning}</div>
           {isSerato && (
             <div className="hp-modal-hint" style={{ marginTop: 8 }}>
               A backup of your Serato database is created automatically before any changes.
             </div>
           )}
+
+          {/* Typed confirmation for large destructive batches */}
+          {needsTypedConfirm && (
+            <div className="hp-modal-confirm-input">
+              <label>Type <strong>REMOVE</strong> to confirm removal of {action.count} tracks:</label>
+              <input
+                type="text"
+                value={confirmText}
+                onChange={e => setConfirmText(e.target.value)}
+                placeholder="REMOVE"
+                autoFocus
+              />
+            </div>
+          )}
         </div>
         <div className="hp-modal-footer">
           <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
-          <button className={confirmClass} onClick={onConfirm}>{confirmLabel}</button>
+          <button
+            className={confirmClass}
+            onClick={onConfirm}
+            disabled={needsTypedConfirm && confirmText !== "REMOVE"}
+          >
+            {confirmLabel}
+          </button>
         </div>
       </div>
     </div>
@@ -634,6 +677,14 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   const [batchRemoving, setBatchRemoving] = useState(false);
   const [pendingBatchAction, setPendingBatchAction] = useState<PendingBatchAction | null>(null);
+
+  // Build track preview list for confirmation modals (first 6 selected tracks)
+  const buildPreviews = useCallback((paths: Set<string>) => {
+    return tracks
+      .filter(t => paths.has(t.filePath))
+      .slice(0, 6)
+      .map(t => ({ title: t.title, artist: t.artist, source: t.source }));
+  }, [tracks]);
   const [batchRelocating, setBatchRelocating] = useState(false);
   const [analysisProgress, setAnalysisProgress] = useState<{ current: number; total: number; track: string } | null>(null);
   const [relocatePreview, setRelocatePreview] = useState<{ relocations: [string, string][]; commonPrefix: string; newFolder: string; shortPrefix: boolean } | null>(null);
@@ -1454,7 +1505,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
                         Dismiss ({selectedPaths.size})
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-quality", count: selectedPaths.size })} disabled={batchRemoving}>
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-quality", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchRemoving}>
                         {batchRemoving ? "Removing…" : `Remove (${selectedPaths.size})`}
                       </button>
                     </>
@@ -1466,7 +1517,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
                         Dismiss ({selectedPaths.size})
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-orphans", count: selectedPaths.size })} disabled={batchRemoving}>
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-orphans", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchRemoving}>
                         {batchRemoving ? "Removing…" : `Remove (${selectedPaths.size})`}
                       </button>
                     </>
@@ -1478,7 +1529,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating}>
                         {batchRelocating ? "Relocating…" : `Relocate (${selectedPaths.size})`}
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: selectedPaths.size })} disabled={batchRemoving}>
+                      <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchRemoving}>
                         {batchRemoving ? "Removing…" : `Remove (${selectedPaths.size})`}
                       </button>
                       {relocateUndoCount > 0 && (
@@ -1513,10 +1564,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {/* Sync Conflicts actions */}
                   {activeView === "health-metadata" && (
                     <>
-                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => setPendingBatchAction({ kind: "resolve", source: "rekordbox", count: selectedPaths.size })} disabled={batchResolving}>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => setPendingBatchAction({ kind: "resolve", source: "rekordbox", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchResolving}>
                         {batchResolving ? "Resolving…" : `Use Rekordbox (${selectedPaths.size})`}
                       </button>
-                      <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => setPendingBatchAction({ kind: "resolve", source: "serato", count: selectedPaths.size })} disabled={batchResolving}>
+                      <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => setPendingBatchAction({ kind: "resolve", source: "serato", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchResolving}>
                         {batchResolving ? "Resolving…" : `Use Serato (${selectedPaths.size})`}
                       </button>
                     </>

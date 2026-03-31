@@ -43,22 +43,34 @@ function prng(seed: number) {
 
 const CUE_COLORS = ["#28c840","#00c8ff","#ff2800","#ffa500","#c800ff","#ff00ff","#00ff80","#ffff00"];
 
-/** Continuous RGB blend: bass→green, mid→amber, high→red */
+/**
+ * Cadence brand color blend with squared weights to prevent muddy mixing.
+ * Bass → Brand Pink (216, 92, 116)
+ * Mid  → Brand Orange (232, 169, 62)
+ * High → Brand Cyan (0, 212, 255)
+ */
 function freqRGB(b: number, m: number, h: number): string {
   const sum = b + m + h + 1e-6;
   const bw = b / sum, mw = m / sum, hw = h / sum;
-  const r = Math.round(34 * bw + 234 * mw + 239 * hw);
-  const g = Math.round(197 * bw + 179 * mw + 68 * hw);
-  const bv = Math.round(94 * bw + 8 * mw + 68 * hw);
+  // Square weights to sharpen color separation — prevents muddy brown
+  const bw2 = bw * bw, mw2 = mw * mw, hw2 = hw * hw;
+  const sum2 = bw2 + mw2 + hw2 + 1e-6;
+  const bN = bw2 / sum2, mN = mw2 / sum2, hN = hw2 / sum2;
+  const r = Math.round(216 * bN + 232 * mN + 0 * hN);
+  const g = Math.round(92 * bN + 169 * mN + 212 * hN);
+  const bv = Math.round(116 * bN + 62 * mN + 255 * hN);
   return `rgb(${r},${g},${bv})`;
 }
 
 function freqRGBA(b: number, m: number, h: number, a: number): string {
   const sum = b + m + h + 1e-6;
   const bw = b / sum, mw = m / sum, hw = h / sum;
-  const r = Math.round(34 * bw + 234 * mw + 239 * hw);
-  const g = Math.round(197 * bw + 179 * mw + 68 * hw);
-  const bv = Math.round(94 * bw + 8 * mw + 68 * hw);
+  const bw2 = bw * bw, mw2 = mw * mw, hw2 = hw * hw;
+  const sum2 = bw2 + mw2 + hw2 + 1e-6;
+  const bN = bw2 / sum2, mN = mw2 / sum2, hN = hw2 / sum2;
+  const r = Math.round(216 * bN + 232 * mN + 0 * hN);
+  const g = Math.round(92 * bN + 169 * mN + 212 * hN);
+  const bv = Math.round(116 * bN + 62 * mN + 255 * hN);
   return `rgba(${r},${g},${bv},${a})`;
 }
 
@@ -150,23 +162,22 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.fillStyle = "#ffffff";
     ctx.fill();
 
-    // Layer B: Dense vertical strokes per data point (the "scribble" texture)
-    // These are drawn ON TOP of the smooth fill. At zoom-out they merge into
-    // the fill. At zoom-in (>4x) they become individually visible as sharp
-    // vertical audio-like spikes — exactly like Lexicon's beatgrid view.
-    ctx.strokeStyle = "#ffffff";
-    ctx.lineWidth = 1;
+    // Layer B: Dense vertical strokes — ONE batched path for all points.
+    // At zoom-out they merge with the fill. At zoom-in (>4x) they become
+    // individually visible as sharp oscilloscope-like spikes.
+    ctx.beginPath();
     for (let i = 0; i < numPts; i++) {
-      const x = i * pxPerPt + 0.5; // +0.5 for crisp single-pixel lines
+      const x = i * pxPerPt + 0.5;
       const h = amps[i] * halfH;
       if (h < 1) continue;
-      ctx.beginPath();
       ctx.moveTo(x, midY);
       ctx.lineTo(x, midY - h);
-      ctx.stroke();
     }
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    ctx.stroke(); // ONE stroke call for all 10K lines
 
-    // Bottom mirror: smooth fill + vertical strokes
+    // Bottom mirror: smooth fill + batched vertical strokes
     ctx.beginPath();
     ctx.moveTo(0, midY + 1);
     for (let i = 0; i < numPts; i++) {
@@ -177,18 +188,18 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
     ctx.fill();
 
-    // Mirror vertical strokes
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
-    ctx.lineWidth = 1;
+    // Mirror vertical strokes — ONE batched path
+    ctx.beginPath();
     for (let i = 0; i < numPts; i++) {
       const x = i * pxPerPt + 0.5;
       const h = amps[i] * halfH * 0.85;
       if (h < 1) continue;
-      ctx.beginPath();
       ctx.moveTo(x, midY + 1);
       ctx.lineTo(x, midY + 1 + h);
-      ctx.stroke();
     }
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.lineWidth = 1;
+    ctx.stroke(); // ONE stroke call
 
     // ═══════════════════════════════════════════════════════════════
     //  PHASE 2: APPLY THE COLOR MAP (source-atop compositing)

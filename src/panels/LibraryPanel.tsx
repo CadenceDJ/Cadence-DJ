@@ -8,6 +8,7 @@ import type { RawLibraryTrack } from "../App";
 import { camelotColor, toCamelot, toMusical, isKeyCompatible, getCompatibleKeys } from "../camelot";
 import { normalizePath } from "../lib/normalizePath";
 import { useToast } from "../components/Toast";
+import AudioPreviewManager from "../lib/AudioPreviewManager";
 import { WaveformBar, WaveformOverview, HotCueRow } from "../components/WaveformRenderer";
 import CamelotWheel from "../components/CamelotWheel";
 import "../components/CamelotWheel.css";
@@ -733,18 +734,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const [colPickerPos, setColPickerPos] = useState<{x:number,y:number}|null>(null);
   const handleColPickerClose = useCallback(() => setColPickerPos(null), []);
 
-  // Quick preview — stopped on mouse leave, available for future explicit trigger
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
-  const previewPathRef = useRef<string>("");
-
-  const stopPreview = useCallback(() => {
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-      if (previewAudioRef.current.src.startsWith("blob:")) URL.revokeObjectURL(previewAudioRef.current.src);
-      previewAudioRef.current = null;
-    }
-    previewPathRef.current = "";
-  }, []);
+  // Quick preview — AudioPreviewManager singleton handles debounce + cleanup
+  const previewMgr = useMemo(() => AudioPreviewManager.getInstance(), []);
 
   // Track notes (loaded from analysis.db)
   const [trackNotes, setTrackNotes] = useState<Record<string, string>>({});
@@ -2476,7 +2467,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   onDoubleClick={() => loadTrackIntoDeck(t)}
                   draggable
                   onDragStart={e => handleRowDragStart(e, t)}
-                  onMouseLeave={() => { stopPreview(); }}
+                  onMouseEnter={() => previewMgr.play(t.file_path || (t as any).filePath || "")}
+                  onMouseLeave={() => previewMgr.stop()}
                 >
                   {activeCols.map(col => {
                     const isEditing = editingCell?.trackIdx === i && editingCell?.colId === col.id;

@@ -102,7 +102,7 @@ const NAV_HEALTH_SUB: NavItem[] = [
   { id: "health-duplicates",    label: "Duplicates",       icon: "⧉",  iconColor: "#E8A93E" },
   { id: "health-quality",       label: "Low Quality",      icon: "▽",  iconColor: "#D85C74" },
   { id: "health-missing-tags",  label: "Missing Tags",          icon: "⊘",  iconColor: "#6656B2" },
-  { id: "health-orphans",       label: "Stale Tracks",     icon: "⧖",  iconColor: "#00d4ff" },
+  { id: "health-orphans",       label: "Unplayed in Software", icon: "⧖", iconColor: "#00d4ff" },
   { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄",  iconColor: "#C47AAC" },
 ];
 
@@ -140,7 +140,7 @@ const VIEW_TITLES: Record<string, string> = {
   "health-quality": "Low Quality",
   "health-missing-tags": "Missing Tags",
   "health-missing-files": "Missing Files",
-  "health-orphans": "Stale Tracks",
+  "health-orphans": "Unplayed in Software",
   "health-metadata": "Sync Conflicts",
   "feedback": "Feedback",
   "account": "Account",
@@ -154,7 +154,7 @@ const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: key
   { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "#D85C74" },
   { label: "Missing Tags",      id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
   { label: "Missing Files", id: "health-missing-files", icon: "⚠", key: "missingFiles",  color: "#ef4444" },
-  { label: "Stale",         id: "health-orphans",       icon: "⧖", key: "orphans",       color: "#00d4ff" },
+  { label: "Unplayed",      id: "health-orphans",       icon: "⧖", key: "orphans",       color: "#00d4ff" },
   { label: "Sync",          id: "health-metadata",      icon: "⇄", key: "metadata",      color: "#C47AAC" },
 ];
 

@@ -811,6 +811,20 @@
   line-height: 1.5;
 }
 
+/* Hardware DJ disclaimer */
+.hp-drill-disclaimer {
+  padding: 6px 20px;
+  font-size: 11px;
+  color: rgba(255, 212, 100, 0.6);
+  background: rgba(255, 212, 100, 0.04);
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  line-height: 1.4;
+}
+[data-theme="light"] .hp-drill-disclaimer {
+  color: rgba(160, 120, 0, 0.6);
+  background: rgba(200, 160, 0, 0.04);
+}
+
 /* Sortable column headers */
 .hp-drill-sortable {
   cursor: pointer; user-select: none;

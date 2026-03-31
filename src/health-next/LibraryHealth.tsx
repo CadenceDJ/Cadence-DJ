@@ -61,11 +61,11 @@ const MODULES: Module[] = [
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged",
   },
   {
-    key: "orphans", label: "Stale Tracks", desc: "Find tracks no longer in any playlist or crate",
+    key: "orphans", label: "Unplayed in Software", desc: "Tracks with zero software plays — CDJ/XDJ plays not counted",
     icon: "\u29D6", color: "#00d4ff",
-    view: "health-orphans", scanLabel: "Checking for stale tracks...",
+    view: "health-orphans", scanLabel: "Checking for unplayed tracks...",
     action: "Review",
-    resultFn: (n) => n > 0 ? `${n.toLocaleString()} stale` : "No stale tracks",
+    resultFn: (n) => n > 0 ? `${n.toLocaleString()} unplayed` : "All tracks played",
   },
   {
     key: "metadata", label: "Sync Conflicts", desc: "Compare metadata between rekordbox and Serato",

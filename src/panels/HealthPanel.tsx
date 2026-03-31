@@ -347,7 +347,7 @@ const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; 
   { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", reason: "Complete identity so search, sort, and dedup work correctly",                resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
   { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", reason: "Safe to clean once identity is solid — reclaim space",                      resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
   { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review",   reason: "Upgrade files once the library is clean",                                   resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
-  { view: "health-orphans",       label: "Stale Tracks",     key: "orphans",       color: "#00d4ff", icon: "⧖", action: "Review",   reason: "Never-played tracks older than 30 days — safe to trim",                     resultFn: (n) => n > 0 ? "Trim the dead weight" : "No stale tracks" },
+  { view: "health-orphans",       label: "Unplayed in Software", key: "orphans",    color: "#00d4ff", icon: "⧖", action: "Review",   reason: "Zero software plays after 30+ days — CDJ/XDJ plays not counted",           resultFn: (n) => n > 0 ? "Review unplayed" : "All tracks played" },
 ];
 
 // ── Health track type from Rust backend ──────────────────────
@@ -891,7 +891,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     setBatchResolving(false);
   }, [selectedPaths, tracks, syncDetails, toast]);
 
-  // Flag for replacement (Low Quality + Stale Tracks)
+  // Flag for replacement (Low Quality + Unplayed in Software)
   const [flaggedPaths, setFlaggedPaths] = useState<Set<string>>(new Set());
   // Tracks that were flagged/dismissed — kept for "Show Flagged" toggle
   const [flaggedTracks, setFlaggedTracks] = useState<HealthTrack[]>([]);
@@ -1109,7 +1109,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
     "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
     "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks in your library that point to files no longer on disk." },
-    "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",             icon: "\u29D6", color: "#00d4ff", emptyTitle: "No dead weight", emptyMsg: "Every track in your library has been played at least once, or was added recently. Nothing is gathering dust.", description: "Tracks added more than 30 days ago with zero plays. Recently added tracks are excluded." },
+    "health-orphans":      { command: "get_stale_tracks",        title: "Unplayed in Software",     icon: "\u29D6", color: "#00d4ff", emptyTitle: "All tracks have software plays", emptyMsg: "Every track in your library has been played at least once in rekordbox or Serato, or was added recently.", description: "Tracks with zero software plays after 30+ days. Plays on CDJs/XDJs via USB export are not counted." },
     "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
 
@@ -1290,6 +1290,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         <div className="hp-drill-desc">{cfg.description}</div>
       )}
 
+      {/* Hardware DJ disclaimer — Stale/Unplayed tracks only */}
+      {activeView === "health-orphans" && !loading && !error && tracks.length > 0 && (
+        <div className="hp-drill-disclaimer">
+          Play counts reflect software plays only. Tracks played on CDJs/XDJs via USB export may show zero plays here.
+        </div>
+      )}
+
       {/* Folder-move suggestion banners for Missing Files */}
       {activeView === "health-missing-files" && folderGroups.length > 0 && !loading && (
         <div className="hp-folder-groups">
@@ -1384,7 +1391,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             </div>
           )}
 
-          {/* Show Flagged toggle (Low Quality + Stale Tracks) */}
+          {/* Show Flagged toggle (Low Quality + Unplayed in Software) */}
           {hasFlaggedToggle && flaggedTracks.length > 0 && (
             <label className="hp-drill-flagged-toggle">
               <input type="checkbox" checked={showFlagged} onChange={e => setShowFlagged(e.target.checked)} />
@@ -1515,7 +1522,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                     </>
                   )}
 
-                  {/* Stale Tracks actions */}
+                  {/* Unplayed in Software actions */}
                   {activeView === "health-orphans" && (
                     <>
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
@@ -2805,7 +2812,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
             {/* What gets checked — 3x2 balanced grid */}
             <div className="hp-welcome-checks">
-              {["Missing Files", "Duplicates", "Low Quality", "Missing Tags", "Stale Tracks", "Sync Conflicts"].map(label => (
+              {["Missing Files", "Duplicates", "Low Quality", "Missing Tags", "Unplayed in Software", "Sync Conflicts"].map(label => (
                 <div key={label} className="hp-check-row">
                   <div className="hp-check-dot" />
                   <span>{label}</span>

@@ -91,7 +91,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
   const lastDataRef = useRef<WaveformData | null>(null);
   const lastDprRef = useRef(0);
 
-  // ── Pre-render full waveform ──
+  // ── Pre-render full waveform (source-atop compositing) ──
   useEffect(() => {
     if (!data || data.bass.length === 0 || canvasSize.h === 0) return;
     const dpr = window.devicePixelRatio || 1;
@@ -99,8 +99,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
 
     const numPts = data.bass.length;
     const physH = Math.round(canvasSize.h * dpr);
-    // 2 physical pixels per data point — dense enough for smooth fills
-    const pxPerPt = Math.max(1, Math.round(dpr));
+    const pxPerPt = 2;
     const physW = numPts * pxPerPt;
 
     const offscreen = document.createElement("canvas");
@@ -124,30 +123,65 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5 }: {
     const halfH = midY - 1;
     ctx.clearRect(0, 0, physW, physH);
 
-    // ── Draw as colored segments using filled rectangles ──
-    // Each data point → one filled column. Dense packing = continuous wave look.
-    // Color changes per-bar based on frequency content.
-
+    // ── Compute total amplitude per point ──
+    const amps = new Float32Array(numPts);
     for (let i = 0; i < numPts; i++) {
-      const b = bassArr[i], m = midArr[i], h = highArr[i];
-      let amp = Math.min(1, b + m * 0.7 + h * 0.45);
+      let amp = Math.min(1, bassArr[i] + midArr[i] * 0.7 + highArr[i] * 0.45);
       if (peakArr) amp = Math.min(1, amp * 0.7 + peakArr[i] * 0.3);
-      if (amp < 0.003) continue;
-
-      const barH = Math.round(amp * halfH);
-      const x = i * pxPerPt;
-
-      // Top half — full color
-      ctx.fillStyle = freqRGB(b, m, h);
-      ctx.fillRect(x, midY - barH, pxPerPt, barH);
-
-      // Bottom mirror — 85% height, 40% opacity (Lexicon-style big mirror)
-      const mirrorH = Math.round(barH * 0.85);
-      ctx.fillStyle = freqRGBA(b, m, h, 0.4);
-      ctx.fillRect(x, midY + 1, pxPerPt, mirrorH);
+      amps[i] = amp;
     }
 
-    // Subtle center line
+    // ═══════════════════════════════════════════════════════════════
+    //  PHASE 1: DRAW THE SHAPE ENVELOPE (MASK)
+    //  Two continuous paths — ONE draw call each. Zero gaps.
+    // ═══════════════════════════════════════════════════════════════
+
+    // Top half: single continuous path
+    ctx.beginPath();
+    ctx.moveTo(0, midY);
+    for (let i = 0; i < numPts; i++) {
+      ctx.lineTo(i * pxPerPt, midY - (amps[i] * halfH));
+    }
+    ctx.lineTo((numPts - 1) * pxPerPt, midY);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+
+    // Bottom mirror: single continuous path, 40% opacity
+    ctx.beginPath();
+    ctx.moveTo(0, midY + 1);
+    for (let i = 0; i < numPts; i++) {
+      ctx.lineTo(i * pxPerPt, midY + 1 + (amps[i] * halfH * 0.85));
+    }
+    ctx.lineTo((numPts - 1) * pxPerPt, midY + 1);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.4)";
+    ctx.fill();
+
+    // ═══════════════════════════════════════════════════════════════
+    //  PHASE 2: APPLY THE COLOR MAP (source-atop compositing)
+    //  Color strips only stick to non-transparent pixels = the wave mask
+    // ═══════════════════════════════════════════════════════════════
+
+    ctx.globalCompositeOperation = "source-atop";
+
+    const COLOR_CHUNK = 8;
+    for (let i = 0; i < numPts; i += COLOR_CHUNK) {
+      const chunkEnd = Math.min(numPts, i + COLOR_CHUNK);
+      let sumB = 0, sumM = 0, sumH = 0;
+      for (let j = i; j < chunkEnd; j++) {
+        sumB += bassArr[j]; sumM += midArr[j]; sumH += highArr[j];
+      }
+      const cnt = chunkEnd - i;
+      ctx.fillStyle = freqRGB(sumB / cnt, sumM / cnt, sumH / cnt);
+      ctx.fillRect(i * pxPerPt, 0, COLOR_CHUNK * pxPerPt, physH);
+    }
+
+    // ═══════════════════════════════════════════════════════════════
+    //  PHASE 3: CLEANUP
+    // ═══════════════════════════════════════════════════════════════
+
+    ctx.globalCompositeOperation = "source-over";
     ctx.fillStyle = "rgba(255,255,255,0.05)";
     ctx.fillRect(0, midY, physW, 1);
 

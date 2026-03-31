@@ -2620,35 +2620,67 @@ async fn get_audio_data(file_path: String) -> Result<Vec<u8>, String> {
 }
 
 #[tauri::command]
-async fn analyze_waveform(file_path: String) -> Result<WaveformData, String> {
+async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<WaveformData, String> {
     validate_file_path(&file_path)?;
+
+    // ── WATERFALL RESOLUTION STRATEGY ──
+    // Priority: V3 cache (0ms) → ANLZ instant + background FFT → pending + background FFT
+
+    // 1. Check local V3 cache (0ms — instant)
+    if let Some(mut cached) = load_cached_waveform(&file_path) {
+        if cached.source.is_empty() {
+            cached.source = "cache".into();
+        }
+        return Ok(cached);
+    }
+
+    // 2. Check rekordbox ANLZ data (5ms — instant for the DJ)
+    if let Some(mut anlz_wf) = load_anlz_waveform(&file_path) {
+        anlz_wf.source = "anlz".into();
+
+        // SILENT UPGRADE: Return ANLZ instantly so the DJ sees a waveform.
+        // Spawn background FFT to produce 10K V3 data. When done, emit event
+        // so the frontend swaps in the high-res version seamlessly.
+        let fp_clone = file_path.clone();
+        let app_clone = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            if let Ok(wf) = analyze_waveform_sync(&fp_clone) {
+                save_cached_waveform(&fp_clone, &wf);
+                let _ = app_clone.emit("waveform_ready", serde_json::json!({
+                    "file_path": fp_clone,
+                    "waveform": wf
+                }));
+            }
+        });
+
+        return Ok(anlz_wf);
+    }
+
+    // 3. No cache, no ANLZ (Serato-only or brand new track)
+    // Return empty "pending" stub instantly, run FFT in background
+    let fp_clone = file_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        // 1. Check local waveform cache (V3 cache version check rejects old/ANLZ entries)
-        if let Some(mut cached) = load_cached_waveform(&file_path) {
-            if cached.source.is_empty() {
-                cached.source = "cache".into();
-            }
-            return Ok(cached);
-        }
-        // 2. Always use FFT analysis for V3 quality (10K+ points, peak transients)
-        //    ANLZ data from rekordbox is only ~400 points — too low-res for v3 waveform.
-        //    FFT takes ~2-5s but produces dramatically better results.
-        match analyze_waveform_sync(&file_path) {
+        match analyze_waveform_sync(&fp_clone) {
             Ok(wf) => {
-                save_cached_waveform(&file_path, &wf);
-                Ok(wf)
+                save_cached_waveform(&fp_clone, &wf);
+                let _ = app.emit("waveform_ready", serde_json::json!({
+                    "file_path": fp_clone,
+                    "waveform": wf
+                }));
             }
-            Err(fft_err) => {
-                // 3. If FFT fails (e.g. unsupported format), fall back to ANLZ
-                if let Some(anlz_wf) = load_anlz_waveform(&file_path) {
-                    return Ok(anlz_wf);
-                }
-                Err(fft_err)
-            }
+            Err(e) => eprintln!("[waveform] Background FFT failed for {}: {}", fp_clone, e),
         }
+    });
+
+    Ok(WaveformData {
+        bass: vec![], mid: vec![], high: vec![],
+        duration_secs: 0.0,
+        source: "pending".into(),
+        sub_bass: vec![], bass_narrow: vec![], low_mid: vec![],
+        high_mid: vec![], high_narrow: vec![],
+        spectral_centroid: vec![], rms_db: vec![], v2_slices: 0,
+        peak: vec![], cache_version: 0,
     })
-    .await
-    .map_err(|e| format!("Task join error: {}", e))?
 }
 
 // analyze_waveform_sync has been extracted to core::waveform module.

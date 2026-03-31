@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, useCallback, useMemo, startTransition, Fragment } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
 import { UserPreferences } from "../Onboarding";
@@ -1856,6 +1857,20 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
   }, [activeView, rowH, scrollToIdx]);
+
+  // ── Waveform silent upgrade listener ──
+  // When background FFT finishes, swap in the high-res V3 waveform
+  useEffect(() => {
+    const unlistenPromise = listen<{ file_path: string; waveform: WaveformData }>("waveform_ready", (event) => {
+      const deckTrack = deckRef.current?.track;
+      if (!deckTrack) return;
+      const deckPath = deckTrack.file_path || (deckTrack as any).filePath || "";
+      if (event.payload.file_path === deckPath) {
+        setDeck(prev => prev ? { ...prev, waveform: event.payload.waveform } : prev);
+      }
+    });
+    return () => { unlistenPromise.then(fn => fn()); };
+  }, []);
 
   // Deck resize — drag the bar between deck and column headers
   const handleDeckResizeStart = useCallback((e: React.MouseEvent) => {

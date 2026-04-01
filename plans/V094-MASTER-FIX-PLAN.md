@@ -1,0 +1,180 @@
+# v0.9.4 Master Fix Plan
+
+**Created:** 2026-04-01
+**Sources:** 8-agent deep audit, runtime validation notes, display quality assessment, product direction
+**Planning model:** Grouped root problems, not flat task list
+
+---
+
+## Consolidated Truth
+
+### What the deep audits found
+- Engineering foundation is solid: 119 Tauri commands, virtual scrolling works, Activity wired 8/8
+- All previously-identified critical/high audit items (C1-C3, H1-H9) were resolved
+- Design system tokens exist but values are too conservative (too dim, too small, too blurry)
+- Backend lib.rs at 5549 lines is sustainable but monolithic
+- HealthPanel extraction reduced it from 2939 → 2464 lines
+
+### What runtime validation found
+- App launches, loads 23K tracks fast, scan works, Activity works, Commander works
+- Audio playback broken (asset protocol fallback was missing — fix committed, needs re-test)
+- Waveform barely visible (canvas rendering issue)
+- Enrichment matching quality poor (wrong matches, famous tracks not found, path resolution broken)
+- Light theme unreachable (toggle missing)
+- Source preference doesn't persist
+- EVERY panel has text too small, contrast too weak, space wasted, hierarchy unclear
+- Display-quality issues on non-retina monitors (blur stacking, subpixel artifacts)
+
+### What Nadim's notes say
+- The app feels engineered but not designed
+- Text is universally too small and too dim
+- Space is universally wasted
+- Users wouldn't know where to look or how to flow
+- Several panels need concept-level redesigns (Set Builder, Practice, Community, Stores)
+- Backups handling is safety-critical and needs more care
+- CleanMyMac is the UX reference for flow and organization
+- Viotek monitors expose visual quality issues that retina screens hide
+
+### Where they agree
+All three sources agree: the engineering works but the visual layer is systemically inadequate. The root cause is in the design system tokens, not in individual panels.
+
+### Where they conflict
+- Deep audit said Library virtual rendering was missing — runtime proved it already exists and works at 21K tracks. Audit was wrong on this specific point.
+- Deep audit rated several panels 7/10 — runtime testing showed them much weaker in actual use.
+
+---
+
+## Master Root Problem Model
+
+### 1. Functional Blockers
+Things that don't work correctly and must be fixed before beta.
+
+**1a. Audio playback** — asset protocol fallback fix committed, needs runtime re-test
+**1b. Waveform visibility** — canvas renders but is barely visible; normalization or opacity issue
+**1c. File path resolution** — enrichment apply fails with "No such file or directory"
+**1d. Enrichment matching quality** — `&` breaks MusicBrainz queries, scoring produces wrong matches, high-confidence threshold too low
+**1e. Light theme unreachable** — Settings shows "Dark" only, no toggle
+**1f. Source preference not persisting** — "All" reverts to "rekordbox" on relaunch
+
+### 2. Systemic Design Problems
+The design system itself is wrong for real-world use on real monitors.
+
+**2a. Typography too small** — base sizes 10-13px are below comfortable desktop reading
+**2b. Contrast too weak** — text opacities 0.28-0.60 are too dim, especially on non-ideal displays
+**2c. Space misused** — max-width constraints (640-780px) waste screen, cards too small, panels sparse
+**2d. No visual hierarchy** — no consistent system for guiding the eye to primary/secondary/tertiary content
+**2e. Display robustness** — 60+ backdrop-blur declarations, 0.5px subpixel borders, 2% opacity layers produce artifacts on non-retina displays. Glass effects too fragile across monitor types.
+
+### 3. Product Flow / UX Problems
+Panels that are mechanically functional but conceptually wrong or confusing.
+
+**3a. Set Builder** — emoji categories, no AI vision input, no seed tracks, preset energy arcs don't match DJ thinking
+**3b. Practice Mode** — two empty search boxes, no track browser, no dual-deck, no transition testing
+**3c. Community** — profile setup looks like a plain HTML form, no premium branding, no social proof
+**3d. Stores** — empty search box with no default content, no browsable charts/releases
+**3e. Backups** — safety not prominent enough, no "Create Backup Now" button, backup contents unclear
+**3f. Export** — clunky grid, no safety assurance about not damaging existing USB content
+**3g. Sync** — functional but needs clearer "what will change" preview and stronger safety messaging
+**3h. Start view** — always Library Health; should consider starting on Library or remembering last view
+
+### 4. Naming / Labels
+**4a. "Unplayed in Software"** — rename back to "Stale Tracks" with in-panel disclaimer explaining what it means
+**4b. Splash** — missing animated wave bar Cadence logo
+**4c. Activity panel text** — redundant labels, overwhelming raw issue count
+
+### 5. Architecture / Maintainability
+Not blocking beta but affect long-term velocity.
+
+**5a. LibraryPanel** — 3051 lines, LibraryColumns extraction started but not consumed
+**5b. HealthPanel** — 2464 lines, HealthDrilldown still >1000 lines inline
+**5c. lib.rs** — 5549 lines, 119 commands, analysis pipeline could be extracted
+
+---
+
+## Master Fix Plan
+
+### Must Fix Now (blocks beta credibility)
+
+| # | Root Problem | What | Why Now |
+|---|-------------|------|---------|
+| 1 | 2a-2e | **Systemic design token overhaul** | Fixes the most visible problems across ALL panels in one change. Typography, contrast, blur, borders, space. |
+| 2 | 1b | **Waveform visibility fix** | Deck is a flagship surface — faint waveform kills premium impression |
+| 3 | 1c-1d | **File path resolution + enrichment quality** | Missing Tags is the flagship health feature — if it returns wrong matches and can't apply, it's broken |
+| 4 | 1e | **Light theme toggle** | Unreachable feature = broken feature |
+| 5 | 1f | **Source preference persistence** | User explicitly called this out as annoying |
+| 6 | 4a | **Rename "Unplayed in Software" → "Stale Tracks"** | User explicitly dislikes current name |
+| 7 | 1a | **Runtime re-test audio playback** | Fix committed, needs verification |
+
+### Should Fix Now (materially improves beta quality)
+
+| # | Root Problem | What | Why |
+|---|-------------|------|-----|
+| 8 | 4b | **Splash animated logo** | First impression surface |
+| 9 | 4c | **Activity panel text cleanup** | Already partially fixed, needs finishing |
+| 10 | 3h | **Start view decision** | Should start on Library or remember last view |
+| 11 | 2d | **Per-panel hardcoded value fixes** after global token pass | Health cards, Activity, batch toolbar, enrichment review |
+
+### Major Opportunities (improve significantly but are larger scope)
+
+| # | Root Problem | What | When |
+|---|-------------|------|------|
+| 12 | 3c | Community profile redesign | After systemic design pass |
+| 13 | 3d | Stores browsable content | After systemic design pass |
+| 14 | 3e | Backups safety UX | After systemic design pass |
+| 15 | 3a | Set Builder AI redesign | v0.9.5 — needs product rethink |
+| 16 | 3b | Practice dual-deck | v0.9.5 — needs product rethink |
+| 17 | 3f | Export safety assurance | After systemic design pass |
+
+### Manual/Runtime Re-Test Required
+- Audio playback after fallback fix
+- Waveform after visibility fix
+- Enrichment after path/scoring fix
+- Light theme after toggle fix
+- Source persistence after fix
+- ALL panels after systemic design token overhaul (hot reload check)
+
+### Release Gating
+- `NEXT_PUBLIC_APP_URL=https://cadencedj.com` confirmed on Vercel
+- All functional blockers resolved
+- Systemic design pass applied and visually verified
+- At least one full walkthrough after all fixes
+
+---
+
+## Proposed Execution Order
+
+```
+1. Systemic design token overhaul (solves ~70% of visual issues globally)
+   → runtime hot-reload check on all panels
+
+2. Waveform visibility fix (canvas/normalization)
+   → runtime re-test
+
+3. File path resolution + enrichment quality fixes
+   → runtime re-test with known tracks
+
+4. Light theme toggle + source persistence
+   → runtime re-test
+
+5. Naming fixes (Stale Tracks, splash logo, Activity text)
+
+6. Per-panel hardcoded value fixes (what remains after global pass)
+   → identify which panels still need work after token overhaul
+
+7. Panel concept improvements (Community, Stores, Backups, Export, Sync)
+   → each evaluated after the systemic pass makes them more readable
+
+8. Full manual validation walkthrough
+
+9. Beta ship preparation
+```
+
+---
+
+## What Gets Removed From The Old Task List
+The entire flat list of 37 individual tasks (#14-#50) has been deleted. They are superseded by:
+- This master plan (grouped root problems)
+- `plans/V094-RUNTIME-VALIDATION-NOTES.md` (preserved findings)
+- The root problem model in active working memory
+
+No individual task from the old list is lost — every finding is captured in the runtime notes and regrouped here into root causes.

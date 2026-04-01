@@ -2573,6 +2573,54 @@
   text-decoration: underline;
 }
 
+/* ── Batch apply confirmation gate ── */
+.hp-enrich-confirm {
+  margin: 0 0 10px;
+  padding: 16px 20px;
+  background: rgba(232,169,62,0.06);
+  border: 1px solid rgba(232,169,62,0.25);
+  border-radius: 10px;
+}
+.hp-enrich-confirm-icon {
+  font-size: 18px;
+  margin-bottom: 6px;
+}
+.hp-enrich-confirm-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-1);
+  margin-bottom: 6px;
+}
+.hp-enrich-confirm-body {
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+.hp-enrich-confirm-body strong {
+  color: var(--text-1);
+  font-weight: 700;
+}
+.hp-enrich-confirm-detail {
+  font-size: 10px;
+  color: var(--text-3);
+  margin-top: 6px;
+  line-height: 1.4;
+}
+.hp-enrich-confirm-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.hp-enrich-confirm-apply {
+  background: linear-gradient(135deg, #E8A93E, #D85C74) !important;
+  color: #fff !important;
+  font-weight: 700 !important;
+}
+[data-theme="light"] .hp-enrich-confirm {
+  background: rgba(232,169,62,0.04);
+  border-color: rgba(232,169,62,0.18);
+}
+
 /* ── Folder-move detection banners ── */
 .hp-folder-groups {
   display: flex; flex-direction: column; gap: 4px;

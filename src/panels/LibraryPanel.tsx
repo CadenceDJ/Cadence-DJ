@@ -1520,7 +1520,17 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       invoke<WaveformData>("analyze_waveform", { filePath })
         .then(wf => {
           if (deckRequestRef.current !== reqId) return;  // stale
-          setDeck(prev => prev ? { ...prev, waveform: wf, loading: false } : prev);
+          // "pending" means FFT is running in background — keep loading spinner
+          // visible until waveform_ready event fires with real data.
+          const isPending = wf.source === "pending" || wf.bass.length === 0;
+          setDeck(prev => prev ? { ...prev, waveform: isPending ? null : wf, loading: isPending } : prev);
+          // Safety timeout: if background FFT doesn't deliver within 30s, stop spinner
+          if (isPending) {
+            setTimeout(() => {
+              if (deckRequestRef.current !== reqId) return;
+              setDeck(prev => prev?.loading ? { ...prev, loading: false } : prev);
+            }, 30_000);
+          }
         })
         .catch(() => {
           if (deckRequestRef.current !== reqId) return;
@@ -1859,7 +1869,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       if (!deckTrack) return;
       const deckPath = deckTrack.file_path || (deckTrack as any).filePath || "";
       if (event.payload.file_path === deckPath) {
-        setDeck(prev => prev ? { ...prev, waveform: event.payload.waveform } : prev);
+        setDeck(prev => prev ? { ...prev, waveform: event.payload.waveform, loading: false } : prev);
       }
     });
     return () => { unlistenPromise.then(fn => fn()); };

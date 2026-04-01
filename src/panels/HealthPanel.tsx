@@ -903,9 +903,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     const filename = track.filePath.split("/").pop() || "";
     if (!filename) { toast.error("No filename to search"); return; }
     try {
-      // Use stored search roots from prefs, or fall back to defaults
+      // Use stored search roots from prefs, or fall back to common macOS music locations
       const prefs = JSON.parse(localStorage.getItem("cadence_prefs") || "{}");
-      const searchRoots: string[] = Array.isArray(prefs.scanSearchRoots) ? prefs.scanSearchRoots : [];
+      let searchRoots: string[] = Array.isArray(prefs.scanSearchRoots) && prefs.scanSearchRoots.length > 0
+        ? prefs.scanSearchRoots
+        : [];
+      if (searchRoots.length === 0) {
+        // Infer home dir from the track's own path (e.g. /Users/dj/Music/... → /Users/dj)
+        const parts = track.filePath.split("/");
+        const homeDir = parts.length >= 3 && parts[1] === "Users" ? `/${parts[1]}/${parts[2]}` : "";
+        searchRoots = homeDir
+          ? [`${homeDir}/Music`, `${homeDir}/Downloads`, "/Volumes"]
+          : ["/Users", "/Volumes"];
+      }
       const paths = await invoke<string[]>("scan_for_file", { filename, searchRoots });
       if (paths.length === 0) {
         toast.info("Not found on disk", `"${filename}" was not found in common locations.`);

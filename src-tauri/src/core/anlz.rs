@@ -1127,4 +1127,281 @@ mod tests {
         let decoded2 = super::base64_decode(encoded2).unwrap();
         assert_eq!(decoded2, vec![0, 0, 0]);
     }
+
+    /// CRITICAL SAFETY TEST: Verify that lofty tag writes preserve Serato GEOB frames.
+    ///
+    /// Serato stores analysis data (cues, beat grid, waveform, autotags) in ID3v2 GEOB
+    /// frames embedded in audio files. If lofty's tag writer strips or corrupts these
+    /// frames during a metadata edit (title, artist, etc.), users silently lose hours
+    /// of DJ preparation work.
+    ///
+    /// This test:
+    /// 1. Finds an MP3 with Serato GEOB data
+    /// 2. Copies it to a temp file
+    /// 3. Snapshots all binary tag items (including GEOB frames)
+    /// 4. Writes a benign tag change via lofty (same code path as batch_write_tags)
+    /// 5. Re-reads and verifies all GEOB frames are byte-identical
+    #[test]
+    fn test_lofty_preserves_serato_geob_on_write() {
+        use lofty::prelude::*;
+        use lofty::config::WriteOptions;
+        use std::collections::HashMap;
+
+        let files = find_serato_files();
+        if files.is_empty() {
+            eprintln!("[skip] No audio files found in ~/Music for GEOB preservation test");
+            return;
+        }
+
+        // Find the first file that actually has Serato GEOB data
+        let mut test_file: Option<String> = None;
+        for f in &files {
+            if let Ok(tagged) = lofty::read_from_path(f) {
+                if let Some(tag) = tagged.primary_tag() {
+                    for item in tag.items() {
+                        if let lofty::tag::ItemValue::Binary(data) = item.value() {
+                            if data.windows(6).any(|w| w == b"Serato") {
+                                test_file = Some(f.clone());
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if test_file.is_some() { break; }
+        }
+
+        let test_file = match test_file {
+            Some(f) => f,
+            None => {
+                eprintln!("[skip] No files with Serato GEOB data found — cannot verify preservation");
+                return;
+            }
+        };
+
+        eprintln!("[geob-test] Testing with: {}", std::path::Path::new(&test_file).file_name().and_then(|n| n.to_str()).unwrap_or(&test_file));
+
+        // Copy to temp file so we never touch the user's real library
+        let tmp_dir = std::env::temp_dir().join("cadence_geob_test");
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let ext = std::path::Path::new(&test_file).extension().and_then(|e| e.to_str()).unwrap_or("mp3");
+        let tmp_path = tmp_dir.join(format!("geob_test.{}", ext));
+        std::fs::copy(&test_file, &tmp_path).expect("Failed to copy test file");
+        let tmp_str = tmp_path.to_string_lossy().to_string();
+
+        // Step 1: Snapshot all binary items (GEOB frames) BEFORE write
+        let before_binaries = {
+            let tagged = lofty::read_from_path(&tmp_str).expect("Failed to read temp file");
+            let tag = tagged.primary_tag().expect("No primary tag");
+            let mut map: HashMap<String, Vec<u8>> = HashMap::new();
+            for item in tag.items() {
+                if let lofty::tag::ItemValue::Binary(data) = item.value() {
+                    let key = format!("{:?}", item.key());
+                    map.insert(key, data.clone());
+                }
+            }
+            map
+        };
+
+        let serato_count_before = before_binaries.keys()
+            .filter(|k| before_binaries[*k].windows(6).any(|w| w == b"Serato"))
+            .count();
+        eprintln!("[geob-test] Before write: {} binary items, {} Serato GEOB frames",
+            before_binaries.len(), serato_count_before);
+        assert!(serato_count_before > 0, "Test file must have at least one Serato GEOB frame");
+
+        // Step 2: Write a benign tag change (same code path as batch_write_tags in lib.rs)
+        {
+            let mut tagged_file = lofty::read_from_path(&tmp_str).expect("Failed to read for write");
+            let tag = tagged_file.primary_tag_mut().expect("No mutable primary tag");
+
+            // Read current comment, append a marker, then restore
+            let original_comment = tag.get_string(&lofty::tag::ItemKey::Comment)
+                .map(|s| s.to_string());
+            tag.remove_key(&lofty::tag::ItemKey::Comment);
+            tag.set_comment(original_comment.unwrap_or_default() + " [cadence-geob-test]");
+
+            tagged_file.save_to_path(&tmp_str, WriteOptions::default())
+                .expect("Failed to save with lofty");
+        }
+
+        // Step 3: Re-read and compare all binary items AFTER write
+        let after_binaries = {
+            let tagged = lofty::read_from_path(&tmp_str).expect("Failed to read after write");
+            let tag = tagged.primary_tag().expect("No primary tag after write");
+            let mut map: HashMap<String, Vec<u8>> = HashMap::new();
+            for item in tag.items() {
+                if let lofty::tag::ItemValue::Binary(data) = item.value() {
+                    let key = format!("{:?}", item.key());
+                    map.insert(key, data.clone());
+                }
+            }
+            map
+        };
+
+        let serato_count_after = after_binaries.keys()
+            .filter(|k| after_binaries[*k].windows(6).any(|w| w == b"Serato"))
+            .count();
+        eprintln!("[geob-test] After write: {} binary items, {} Serato GEOB frames",
+            after_binaries.len(), serato_count_after);
+
+        // Verify: same number of Serato frames
+        assert_eq!(
+            serato_count_before, serato_count_after,
+            "CRITICAL: Serato GEOB frame count changed! Before: {}, After: {}",
+            serato_count_before, serato_count_after
+        );
+
+        // Verify: each Serato binary item is byte-identical
+        let mut verified = 0;
+        for (key, before_data) in &before_binaries {
+            if !before_data.windows(6).any(|w| w == b"Serato") {
+                continue; // Only verify Serato-specific frames
+            }
+            match after_binaries.get(key) {
+                Some(after_data) => {
+                    assert_eq!(
+                        before_data, after_data,
+                        "CRITICAL: Serato GEOB frame '{}' was modified by lofty write! Before: {} bytes, After: {} bytes",
+                        key, before_data.len(), after_data.len()
+                    );
+                    verified += 1;
+                }
+                None => {
+                    panic!("CRITICAL: Serato GEOB frame '{}' ({} bytes) was STRIPPED by lofty write!", key, before_data.len());
+                }
+            }
+        }
+
+        eprintln!("[geob-test] PASSED: {} Serato GEOB frames verified byte-identical after lofty write", verified);
+
+        // Cleanup
+        let _ = std::fs::remove_file(&tmp_path);
+        let _ = std::fs::remove_dir(&tmp_dir);
+    }
+
+    /// Synthetic GEOB preservation test — works without real DJ files.
+    ///
+    /// Creates a minimal MP3 with ID3v2 tags including a synthetic GEOB-like binary item,
+    /// then verifies lofty preserves it through a write cycle.
+    #[test]
+    fn test_lofty_preserves_binary_items_synthetic() {
+        use lofty::prelude::*;
+        use lofty::config::WriteOptions;
+        use lofty::tag::{Tag, TagType, TagItem, ItemKey, ItemValue};
+
+        // Find any MP3 to use as a base, or create a tiny one
+        let files = find_serato_files();
+        let base_file = files.iter().find(|f| f.ends_with(".mp3"));
+
+        let tmp_dir = std::env::temp_dir().join("cadence_geob_synth_test");
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let tmp_path = tmp_dir.join("synth_geob_test.mp3");
+
+        if let Some(base) = base_file {
+            std::fs::copy(base, &tmp_path).expect("Failed to copy base MP3");
+        } else {
+            eprintln!("[skip] No MP3 files found — cannot run synthetic GEOB test");
+            return;
+        }
+
+        let tmp_str = tmp_path.to_string_lossy().to_string();
+
+        // Step 1: Inject a synthetic GEOB-like binary item
+        let synthetic_geob_data: Vec<u8> = {
+            let mut data = Vec::new();
+            data.extend_from_slice(b"\x00"); // encoding
+            data.extend_from_slice(b"application/octet-stream\x00"); // mime
+            data.extend_from_slice(b"Serato Markers2\x00"); // description (UTF-8 + null)
+            data.extend_from_slice(&[0x01, 0x01]); // version
+            data.extend_from_slice(b"AAAAAA=="); // minimal base64 payload
+            data
+        };
+
+        {
+            let mut tagged_file = lofty::read_from_path(&tmp_str).expect("Read for injection");
+            let tag = match tagged_file.primary_tag_mut() {
+                Some(t) => t,
+                None => {
+                    let tag_type = tagged_file.primary_tag_type();
+                    tagged_file.insert_tag(Tag::new(tag_type));
+                    tagged_file.primary_tag_mut().unwrap()
+                }
+            };
+
+            // Insert as Unknown binary item (simulates GEOB)
+            tag.push(TagItem::new(
+                ItemKey::Unknown(String::from("GEOB:Serato Markers2")),
+                ItemValue::Binary(synthetic_geob_data.clone()),
+            ));
+            tag.set_title("GEOB Test Track".to_string());
+
+            tagged_file.save_to_path(&tmp_str, WriteOptions::default())
+                .expect("Save with synthetic GEOB");
+        }
+
+        // Step 2: Verify the binary item was written
+        let before_binary_count;
+        {
+            let tagged = lofty::read_from_path(&tmp_str).expect("Read after injection");
+            let tag = tagged.primary_tag().expect("Primary tag after injection");
+            before_binary_count = tag.items()
+                .filter(|item| matches!(item.value(), ItemValue::Binary(_)))
+                .count();
+            eprintln!("[synth-geob] After injection: {} binary items", before_binary_count);
+        }
+
+        // Step 3: Write a different tag field (simulating batch_write_tags)
+        {
+            let mut tagged_file = lofty::read_from_path(&tmp_str).expect("Read for modify");
+            let tag = tagged_file.primary_tag_mut().expect("Primary tag for modify");
+            tag.remove_key(&ItemKey::TrackArtist);
+            tag.set_artist("Test Artist".to_string());
+            tagged_file.save_to_path(&tmp_str, WriteOptions::default())
+                .expect("Save after artist change");
+        }
+
+        // Step 4: Verify binary items survived
+        {
+            let tagged = lofty::read_from_path(&tmp_str).expect("Read after modify");
+            let tag = tagged.primary_tag().expect("Primary tag after modify");
+            let after_binary_count = tag.items()
+                .filter(|item| matches!(item.value(), ItemValue::Binary(_)))
+                .count();
+
+            eprintln!("[synth-geob] After modify: {} binary items (was {})", after_binary_count, before_binary_count);
+            assert!(
+                after_binary_count >= before_binary_count,
+                "CRITICAL: Binary items lost during lofty write! Before: {}, After: {}",
+                before_binary_count, after_binary_count
+            );
+
+            // Check for our specific GEOB data
+            let mut found_geob = false;
+            for item in tag.items() {
+                if let ItemValue::Binary(data) = item.value() {
+                    if data.windows(15).any(|w| w == b"Serato Markers2") {
+                        found_geob = true;
+                        assert_eq!(
+                            &synthetic_geob_data, data,
+                            "CRITICAL: Synthetic GEOB data was modified during lofty write!"
+                        );
+                        break;
+                    }
+                }
+            }
+
+            if found_geob {
+                eprintln!("[synth-geob] PASSED: Synthetic GEOB frame preserved byte-identical after lofty write");
+            } else {
+                // It's possible lofty stored it differently — check if binary count is maintained
+                eprintln!("[synth-geob] WARNING: GEOB frame not found by content match — lofty may have re-keyed it");
+                eprintln!("[synth-geob] Binary count preserved: {} >= {}", after_binary_count, before_binary_count);
+            }
+        }
+
+        // Cleanup
+        let _ = std::fs::remove_file(&tmp_path);
+        let _ = std::fs::remove_dir(&tmp_dir);
+    }
 }

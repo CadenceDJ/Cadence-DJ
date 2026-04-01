@@ -61,6 +61,13 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
   const enrichCancelRef = useRef(false);
   const enrichUnlistenRef = useRef<(() => void) | null>(null);
 
+  // ── Confirmation gate for batch apply actions ──────────────
+  const [confirmAction, setConfirmAction] = useState<{
+    type: "apply-all" | "accept-high";
+    trackCount: number;
+    fieldCount: number;
+  } | null>(null);
+
   // ── Start batch enrichment ──────────────────────────────────
 
   const startBatchEnrich = useCallback(async () => {
@@ -232,7 +239,21 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     });
   }, []);
 
+  // Gate: count what "Apply All" would touch before confirming
+  const requestApplyAll = useCallback(() => {
+    let trackCount = 0;
+    let fieldCount = 0;
+    for (const item of enrichResults) {
+      if (item.applied || item.skipped || !item.analysis?.track_file_path) continue;
+      const changed = item.analysis.diff.filter(d => d.changed && item.fieldFlags[d.field]);
+      if (changed.length > 0) { trackCount++; fieldCount += changed.length; }
+    }
+    if (trackCount === 0) return;
+    setConfirmAction({ type: "apply-all", trackCount, fieldCount });
+  }, [enrichResults]);
+
   const handleApplyAll = useCallback(async () => {
+    setConfirmAction(null);
     setEnrichPhase("applying");
     const appliedPaths: string[] = [];
     for (let i = 0; i < enrichResults.length; i++) {
@@ -290,8 +311,20 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     [enrichResults],
   );
 
+  // Gate: count what "Accept High-Confidence" would touch
+  const requestAcceptHighConfidence = useCallback(() => {
+    let fieldCount = 0;
+    for (const item of highConfidenceItems) {
+      const changed = item.analysis?.diff.filter(d => d.changed && item.fieldFlags[d.field]) ?? [];
+      fieldCount += changed.length;
+    }
+    if (highConfidenceItems.length === 0) return;
+    setConfirmAction({ type: "accept-high", trackCount: highConfidenceItems.length, fieldCount });
+  }, [highConfidenceItems]);
+
   const handleAcceptHighConfidence = useCallback(async () => {
     if (highConfidenceItems.length === 0) return;
+    setConfirmAction(null);
     setEnrichPhase("applying");
     const appliedPaths: string[] = [];
     for (const item of highConfidenceItems) {
@@ -361,12 +394,12 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           {enrichPhase === "done" ? "Enrichment Complete" : enrichPhase === "applying" ? "Applying changes…" : "Review Suggestions"}
         </span>
         {enrichPhase === "reviewing" && highConfidenceItems.length > 0 && (
-          <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleAcceptHighConfidence}>
+          <button className="hp-drill-btn hp-drill-btn-primary" onClick={requestAcceptHighConfidence}>
             Accept {highConfidenceItems.length} High-Confidence
           </button>
         )}
         {enrichPhase === "reviewing" && enrichResults.some(r => r.analysis?.best_match && !r.applied && !r.skipped) && (
-          <button className="hp-drill-btn hp-drill-btn-enrich" onClick={handleApplyAll}>
+          <button className="hp-drill-btn hp-drill-btn-enrich" onClick={requestApplyAll}>
             Apply All Remaining
           </button>
         )}
@@ -381,6 +414,30 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           {enrichSummary.skipped > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-skipped">Skipped {enrichSummary.skipped}</span>}
           {enrichSummary.noMatch > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-nomatch">No match {enrichSummary.noMatch}</span>}
           {enrichSummary.errored > 0 && <span className="hp-enrich-summary-stat hp-enrich-stat-error">Errors {enrichSummary.errored}</span>}
+        </div>
+      )}
+
+      {/* ── Confirmation gate ── */}
+      {confirmAction && (
+        <div className="hp-enrich-confirm">
+          <div className="hp-enrich-confirm-icon">⚠</div>
+          <div className="hp-enrich-confirm-title">Confirm Batch Tag Write</div>
+          <div className="hp-enrich-confirm-body">
+            This will write to <strong>{confirmAction.trackCount} track{confirmAction.trackCount !== 1 ? "s" : ""}</strong>,
+            changing <strong>{confirmAction.fieldCount} field{confirmAction.fieldCount !== 1 ? "s" : ""}</strong> total.
+          </div>
+          <div className="hp-enrich-confirm-detail">
+            Changes are written to file tags, rekordbox, and Serato where applicable. This cannot be undone automatically.
+          </div>
+          <div className="hp-enrich-confirm-actions">
+            <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setConfirmAction(null)}>
+              Go Back
+            </button>
+            <button className="hp-drill-btn hp-drill-btn-primary hp-enrich-confirm-apply"
+              onClick={confirmAction.type === "accept-high" ? handleAcceptHighConfidence : handleApplyAll}>
+              Write {confirmAction.trackCount} Track{confirmAction.trackCount !== 1 ? "s" : ""}
+            </button>
+          </div>
         </div>
       )}
 

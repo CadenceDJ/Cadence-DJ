@@ -53,7 +53,7 @@ All three sources agree: the engineering foundation works (launch, scan, Activit
 Things that don't work correctly and must be fixed before beta.
 
 **1a. Audio playback** — asset protocol fallback fix committed, needs runtime re-test
-**1b. Waveform visibility** — canvas renders but is barely visible; normalization or opacity issue
+**1b. Waveform blank on load** — waveform only appears after play action, not on track load. Root cause: React effect dependency bug in WaveformRenderer.tsx — the static blit effect depends on [zoomCenter, playing] but NOT on offscreenCanvas, so initial blit fires before offscreen is ready. The 60fps blit loop only starts when playing=true. Once playing, waveform is visible and looks correct. This is a render lifecycle bug, not a canvas visibility/opacity issue.
 **1c. File path resolution** — enrichment apply fails with "No such file or directory"
 **1d. Enrichment matching quality** — `&` breaks MusicBrainz queries, scoring produces wrong matches, high-confidence threshold too low
 **1e. Light theme unreachable** — Settings shows "Dark" only, no toggle
@@ -62,7 +62,7 @@ Things that don't work correctly and must be fixed before beta.
 ### 2. Systemic Design Problems
 The design system itself is wrong for real-world use on real monitors.
 
-**2a. Typography too small** — base sizes 10-13px are below comfortable desktop reading
+**2a. Typography too small** — base sizes 10-13px are below comfortable desktop reading. Global token pass completed (efb3af2) but most panels hardcode font sizes instead of using tokens, so typography bump had LIMITED propagation. Targeted hardcoded value pass completed for highest-impact surfaces (23c6a6c). Latest runtime screenshot confirms text is still too small in many areas — further per-panel work needed.
 **2b. Contrast too weak** — text opacities 0.28-0.60 are too dim, especially on non-ideal displays
 **2c. Space misused** — max-width constraints (640-780px) waste screen, cards too small, panels sparse. Changelog/feedback banners at top of every screen consume vertical space that should be content.
 **2d. No visual hierarchy** — no consistent system for guiding the eye to primary/secondary/tertiary content

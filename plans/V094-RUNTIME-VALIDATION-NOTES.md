@@ -55,9 +55,14 @@
 ### Test 6: Waveform / Playback — FAIL
 - Double-clicked "Dirty Cash (Money Talks)" by FAWSA
 - Deck loaded with track info (title, artist, BPM 132.00, key 6A)
-- Waveform area rendered but barely visible — extremely faint
+- **Waveform is BLANK on track load — only appears after play action (spacebar/play button)**
+- Once play is triggered, waveform becomes visible with frequency coloring
+- Zoom behavior also appears tied to the same issue
 - Audio failed: "Could not load audio — unknown error" toast
-- Root cause confirmed: convertFileSrc returns a URL that fails async, but the try/catch only caught sync errors. IPC blob fallback was unreachable. Fix committed (c242b0f) — needs runtime re-test.
+- Audio root cause confirmed: convertFileSrc async failure, IPC fallback unreachable. Fix committed (c242b0f).
+- **Waveform root cause: render lifecycle bug.** The static blit effect (WaveformRenderer.tsx:282) depends on [zoomCenter, playing] but NOT on offscreenCanvas. When offscreen renders asynchronously, the blit doesn't re-fire. The 60fps blit loop (line 290) only runs when playing=true, which is why waveform appears on play. This is a React effect dependency bug, not a canvas visibility/opacity issue.
+
+**UPDATE (second runtime test):** After play, waveform IS visible with good frequency coloring. This confirms the offscreen pre-render works correctly — the problem is purely the initial blit trigger timing.
 
 ### Test 7: Navigation + Beta Labels — PARTIAL PASS
 - All panels loaded without crashes (error boundaries working)

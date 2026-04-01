@@ -3,6 +3,7 @@
 **Created:** 2026-04-01
 **Sources:** 8-agent deep audit, runtime validation notes, display quality assessment, product direction
 **Planning model:** Grouped root problems, not flat task list
+**Beta product direction:** Activity Center is in v0.9.4 scope. It is wired to 8/8 workflows and should be a visible, functional part of the beta experience. Its UX (text, labels, readability) is part of Root Problem 2 and needs attention alongside the systemic design pass.
 
 ---
 
@@ -36,7 +37,9 @@
 - Viotek monitors expose visual quality issues that retina screens hide
 
 ### Where they agree
-All three sources agree: the engineering works but the visual layer is systemically inadequate. The root cause is in the design system tokens, not in individual panels.
+All three sources agree: the engineering foundation works (launch, scan, Activity, virtual scroll, Commander) but the product has two distinct classes of problems:
+1. **Functional blockers** — code bugs where features don't work (audio, path resolution, enrichment matching, preferences persistence). These are separate from the design system.
+2. **Systemic design inadequacy** — the design system tokens (text sizes, opacities, blur values, space constraints) are the dominant root cause of the readability/display/space problems visible across every panel. This is a design-system-level fix, not a panel-by-panel fix.
 
 ### Where they conflict
 - Deep audit said Library virtual rendering was missing — runtime proved it already exists and works at 21K tracks. Audit was wrong on this specific point.
@@ -85,7 +88,7 @@ Panels that are mechanically functional but conceptually wrong or confusing.
 **3h. Start view** — always Library Health; should consider starting on Library or remembering last view
 
 ### 4. Naming / Labels
-**4a. "Unplayed in Software"** — rename back to "Stale Tracks" with in-panel disclaimer explaining what it means
+**4a. "Unplayed in Software" → "Stale Tracks"** — user prefers the intuitive DJ term. Rename in nav/cards/references. Add honest in-panel disclaimer: "Tracks with zero plays in rekordbox or Serato software. CDJ/XDJ hardware plays are not tracked." This preserves accuracy while using the name DJs understand.
 **4b. Splash** — missing animated wave bar Cadence logo
 **4c. Activity panel text** — redundant labels, overwhelming raw issue count
 
@@ -146,9 +149,23 @@ Not blocking beta but affect long-term velocity.
 - `NEXT_PUBLIC_APP_URL=https://cadencedj.com` confirmed on Vercel
 - All functional blockers resolved
 - Systemic design pass applied and visually verified
+- **Backup restore confirmation dialog runtime-verified** (trust-critical — never tested at runtime)
+- Activity Center visible and functional during at least health scan + one other workflow
 - At least one full walkthrough after all fixes
 
 ---
+
+## What The Global Token Pass Does NOT Solve
+These require panel-specific or product-level work after the token overhaul:
+- Health overview cards: hardcoded `font-size: 9-12px` values, not tokens
+- Activity dropdown: hardcoded sizes and redundant label structure
+- Missing Tags batch toolbar: layout/spacing problem, not just font size
+- Enrichment review cards: layout density problem
+- Waveform canvas rendering: canvas API, not CSS
+- Panel concept problems (Set Builder, Practice, Community, Stores): product design, not tokens
+- Backup safety UX: interaction design, not typography
+- Error toast sizing: component-level change
+- Changelog/feedback banner vertical space: structural layout decision
 
 ## Protect What Works
 Do NOT break these during fixes — they are the premium foundation:

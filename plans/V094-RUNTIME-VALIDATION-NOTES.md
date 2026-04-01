@@ -70,9 +70,11 @@
 - Default list showed: All Tracks, Recently Added, AI Set Builder, Practice Mode, Library Health, Duplicates
 - Navigation worked correctly
 
-### Test 9: Backup Restore — NOT FORMALLY TESTED
+### Test 9: Backup Restore — NOT FORMALLY TESTED (TRUST-CRITICAL)
 - Backup panel loaded, showed 7 rekordbox + 2 Serato backups
-- Confirmation dialog was verified visually in code but not runtime-tested for restore
+- Confirmation dialog was verified visually in code but NEVER runtime-tested
+- This is a trust-critical surface — restore overwrites live library data
+- Must be runtime-verified before beta ship: does the confirmation dialog actually appear? Does Cancel work? Does the backup path display correctly?
 
 ### Test 10: Light Theme — FAIL
 - Settings panel only shows "Dark" as theme option

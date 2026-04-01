@@ -91,6 +91,7 @@ type NavItem = { id: ActiveView; label: string; icon: string; iconColor?: string
 const NAV_LIBRARY: NavItem[] = [
   { id: "library-recent",   label: "Recently Added",  icon: "◷",  iconColor: "#38bdf8" },
   { id: "library-all",      label: "All Tracks",      icon: "♫",  iconColor: "#a78bfa" },
+  { id: "stores",            label: "Music Stores",    icon: "♪",  iconColor: "#E8A93E" },
 ];
 
 const NAV_HEALTH_TOP: NavItem[] = [
@@ -105,15 +106,12 @@ const NAV_HEALTH_SUB: NavItem[] = [
   { id: "health-missing-tags",  label: "Missing Tags",          icon: "⊘",  iconColor: "#6656B2" },
   { id: "health-orphans",       label: "Unplayed in Software", icon: "⧖", iconColor: "#00d4ff" },
   { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄",  iconColor: "#C47AAC" },
+  { id: "organize",            label: "Organize Files",   icon: "⊞",  iconColor: "#34d399" },
 ];
 
-const NAV_TOOLS: NavItem[] = [
-  { id: "stores",              label: "Stores",            icon: "♪",  iconColor: "#E8A93E" },
-  { id: "organize",            label: "Organize",          icon: "⊞",  iconColor: "#34d399" },
-  { id: "sync",                label: "Sync",              icon: "⇄",  iconColor: "#60a5fa" },
-  { id: "backups",             label: "Backups",           icon: "◈",  iconColor: "#a78bfa" },
-  { id: "export",              label: "USB Export",        icon: "⏏",  iconColor: "#fb923c" },
-];
+// Tools section dissolved — items relocated to workflow-natural positions.
+// Stores → Library group, Organize → Health group, USB Export → Perform group,
+// Sync → top-level, Backups → bottom admin area.
 
 // Prep sub-nav (available since v0.9.2)
 // const NAV_PREP: NavItem[] = [
@@ -1176,41 +1174,43 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             </div>
           </div>
 
-          {/* ═══ Set Builder + Practice ═══ */}
+          {/* ═══ Perform — gig prep, practice, export ═══ */}
           <div className="nav-group">
-            <button
-              className={`nav-item${view === "prep-sets" ? " active" : ""}`}
-              onClick={() => setView("prep-sets" as ActiveView)}
-            >
-              <span className="nav-icon" style={{ color: "#E8A93E" }}>✦</span>
-              Set Builder
-            </button>
-            <button
-              className={`nav-item${view === "practice" ? " active" : ""}`}
-              onClick={() => setView("practice" as ActiveView)}
-            >
-              <span className="nav-icon" style={{ color: "#22c55e" }}>⟁</span>
-              Practice
-            </button>
+            <div className="nav-label">Perform</div>
+            <div className="nav-section-body">
+              <button
+                className={`nav-item${view === "prep-sets" ? " active" : ""}`}
+                onClick={() => setView("prep-sets" as ActiveView)}
+              >
+                <span className="nav-icon" style={{ color: "#E8A93E" }}>✦</span>
+                Set Builder
+              </button>
+              <button
+                className={`nav-item${view === "practice" ? " active" : ""}`}
+                onClick={() => setView("practice" as ActiveView)}
+              >
+                <span className="nav-icon" style={{ color: "#22c55e" }}>⟁</span>
+                Practice
+              </button>
+              <button
+                className={`nav-item${view === "export" ? " active" : ""}`}
+                onClick={() => setView("export" as ActiveView)}
+              >
+                <span className="nav-icon" style={{ color: "#fb923c" }}>⏏</span>
+                USB Export
+              </button>
+            </div>
           </div>
 
-          {/* ═══ Tools — top-level section ═══ */}
+          {/* ═══ Sync — top-level (important enough to surface) ═══ */}
           <div className="nav-group">
-            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Tools")}>
-              Tools
-              <span className={`nav-caret${collapsedSections.has("Tools") ? " collapsed" : ""}`}>›</span>
+            <button
+              className={`nav-item${view === "sync" ? " active" : ""}`}
+              onClick={() => setView("sync" as ActiveView)}
+            >
+              <span className="nav-icon" style={{ color: "#60a5fa" }}>⇄</span>
+              Library Sync
             </button>
-            <div className={`nav-section-body${collapsedSections.has("Tools") ? " collapsed" : ""}`}>
-              {NAV_TOOLS.map(it => (
-                <button key={it.id}
-                  data-nav-id={`nav-${it.id}`}
-                  className={`nav-item${view === it.id ? " active" : ""}`}
-                  onClick={() => selectNavItem(it.id, "Tools")}>
-                  <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
-                  {it.label}
-                </button>
-              ))}
-            </div>
           </div>
 
           {/* ═══ Community ═══ */}
@@ -1257,6 +1257,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               Sign in
             </button>
           )}
+          <button
+            className={`nav-item${view === "backups" ? " active" : ""}`}
+            onClick={() => setView("backups")}
+          >
+            <span className="nav-icon" style={{ color: "#a78bfa" }}>◈</span>
+            Backups
+          </button>
           <button
             className={`nav-item${view === "feedback" ? " active" : ""}`}
             onClick={() => setView("feedback")}

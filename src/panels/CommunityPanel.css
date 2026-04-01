@@ -241,3 +241,6 @@
 [data-theme="light"] .cp-tracklist-preview { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
 [data-theme="light"] .cp-profile-mini:hover { background: rgba(0,0,0,0.03); }
 [data-theme="light"] .cp-nav-btn:hover { background: rgba(0,0,0,0.03); }
+[data-theme="light"] .cp-handle-prefix { background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.08); }
+[data-theme="light"] .cp-header { border-bottom-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .cp-root::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }

@@ -92,4 +92,9 @@
 
 /* Light theme */
 [data-theme="light"] .ep-playlist-card { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ep-playlist-card.selected { background: rgba(102,86,178,0.06); border-color: rgba(102,86,178,0.2); }
 [data-theme="light"] .ep-structure-btn { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ep-structure-btn.active { background: rgba(102,86,178,0.06); border-color: rgba(102,86,178,0.2); }
+[data-theme="light"] .ep-progress-bar { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .ep-size-estimate { color: rgba(0,0,0,0.35); }
+[data-theme="light"] .ep-summary { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }

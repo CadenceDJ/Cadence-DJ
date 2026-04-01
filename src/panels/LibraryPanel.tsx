@@ -15,26 +15,10 @@ import "../components/CamelotWheel.css";
 import type { WaveformData, CuePoint } from "../components/WaveformRenderer";
 import "../components/WaveformRenderer.css";
 import "./LibraryPanel.css";
-
-// ═══════════════════════════════════════════════════════════════
-//  COLUMN DEFINITIONS — every DJ-relevant field
-//  Superset of rekordbox + Serato + Cadence analysis fields
-// ═══════════════════════════════════════════════════════════════
-interface ColumnDef {
-  id: string;
-  label: string;
-  shortLabel?: string;   // used in column picker when label is long
-  group: string;         // category in the column picker menu
-  init: number;          // default width px
-  min: number;
-  flex?: boolean;        // stretches with available space
-  defaultVisible: boolean;
-  sortable: boolean;
-  align?: "left" | "center" | "right";
-}
-
+import type { ColumnDef } from "./LibraryColumns";
+// Column definitions, ColumnPicker, SortArrow, BatchEditModal also available
+// from ./LibraryColumns.tsx for external consumers.
 const ALL_COLUMNS: ColumnDef[] = [
-  // ── Always visible (cannot be toggled off) ──
   { id: "status",      label: "",              group: "_fixed",   init: 22,  min: 22,  defaultVisible: true,  sortable: false, align: "center" },
   { id: "source",      label: "Src",           group: "Track",    init: 58,  min: 50,  defaultVisible: true,  sortable: true, align: "center" },
 

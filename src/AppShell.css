@@ -527,6 +527,26 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 
 /* ── Shared button styles ──────────────────────────────── */
+
+/* Solid CTA — brand gradient, pill shape, hover lift. Use for primary actions. */
+.btn-cta {
+  padding: 10px 28px; border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2);
+  color: #fff;
+  font-family: var(--font);
+  font-size: 13px; font-weight: 700;
+  cursor: pointer; letter-spacing: 0.02em;
+  box-shadow: 0 4px 16px rgba(216,92,116,0.2);
+  transition: transform 0.15s, box-shadow 0.2s, opacity 0.2s;
+}
+.btn-cta:hover { transform: translateY(-1px); box-shadow: 0 6px 24px rgba(216,92,116,0.35); }
+.btn-cta:active { transform: translateY(0); box-shadow: 0 2px 10px rgba(216,92,116,0.15); }
+.btn-cta:disabled { opacity: 0.35; cursor: default; transform: none; }
+.btn-cta:focus-visible { outline: 2px solid rgba(200,200,255,0.5); outline-offset: 2px; }
+[data-theme="light"] .btn-cta { box-shadow: 0 4px 16px rgba(216,92,116,0.15); }
+
+/* Glass primary — subtle gradient, pill, backdrop blur. Use for dialogs/modals. */
 .btn-primary {
   padding: 13px 44px; border-radius: 999px;
   border: 1px solid rgba(216,92,116,0.25);

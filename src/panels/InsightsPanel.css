@@ -113,3 +113,5 @@
 [data-theme="light"] .ip-genre-bar-track { background: rgba(0,0,0,0.04); }
 [data-theme="light"] .ip-quality-bar-track { background: rgba(0,0,0,0.04); }
 [data-theme="light"] .ip-comp-bar-track { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .ip-root::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .ip-bpm-chart { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }

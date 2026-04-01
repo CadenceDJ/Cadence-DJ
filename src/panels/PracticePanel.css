@@ -121,6 +121,10 @@
 }
 [data-theme="light"] .pr-deck-play:hover { background: rgba(0,0,0,0.06); color: #000; }
 [data-theme="light"] .pr-cf-slider { background: rgba(0,0,0,0.1); }
+[data-theme="light"] .pr-root::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .pr-deck-change { border-color: rgba(0,0,0,0.08); }
+[data-theme="light"] .pr-deck-change:hover { border-color: rgba(0,0,0,0.15); }
+[data-theme="light"] .pr-cf-label { color: rgba(0,0,0,0.35); }
 
 /* ── Audio Controls ── */
 .pr-deck-controls {

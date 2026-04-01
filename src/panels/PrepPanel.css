@@ -207,5 +207,9 @@
   border-color: rgba(0,0,0,0.12); background: rgba(0,0,0,0.03); color: rgba(0,0,0,0.5);
 }
 [data-theme="light"] .pp-track-preview:hover { background: rgba(0,0,0,0.06); color: #000; }
+[data-theme="light"] .pp-root::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .pp-track-drag-handle { color: rgba(0,0,0,0.15); }
+[data-theme="light"] .pp-track-drag-handle:hover { color: rgba(0,0,0,0.4); }
+[data-theme="light"] .pp-result-card { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
 [data-theme="light"] .pp-track-drag-handle { color: rgba(0,0,0,0.15); }
 [data-theme="light"] .pp-track-drag-handle:hover { color: rgba(0,0,0,0.4); }

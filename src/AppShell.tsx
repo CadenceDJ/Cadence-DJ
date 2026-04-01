@@ -25,6 +25,8 @@ import ExportPanel from "./panels/ExportPanel";
 import AccountPanel from "./panels/AccountPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useToast, NotificationBell } from "./components/Toast";
+import TaskCenter from "./components/TaskCenter";
+import { useTaskCenter } from "./lib/useTaskCenter";
 import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
 import TooltipSystem from "./components/TooltipSystem";
@@ -644,6 +646,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Toast
   const toast = useToast();
+  const taskCenter = useTaskCenter();
 
   // Welcome-back toast when user signs in from the main app
   const prevAuthStatus = useRef(auth.status);
@@ -688,6 +691,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     isScanningRef.current = true;
     trackEvent("scan_started", { source: activeLib });
     setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
+    const scanTaskId = taskCenter.addTask("health-scan", "Scanning library health");
     setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
 
     // Listen for real progress events from Rust backend
@@ -715,11 +719,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       // while the scan ring is still animating to completion
       setHealthCounts(finalCounts);
       setScanState({ status: "done", progress: 100, phase: "Complete" });
+      const total = Object.values(finalCounts).reduce((a, b) => a + b, 0);
+      if (total > 0) {
+        taskCenter.markNeedsReview(scanTaskId, `Review ${total} issues`, "health-overview", total);
+      } else {
+        taskCenter.markCompleted(scanTaskId);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       if (import.meta.env.DEV) console.error("Health scan failed:", msg);
       setScanState({ status: "idle", progress: 0, phase: msg });
       toast.error("Library scan failed", msg);
+      taskCenter.markFailed(scanTaskId, msg);
     } finally {
       isScanningRef.current = false;
       unlisten();
@@ -1520,6 +1531,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
           </div>
 
+          <TaskCenter
+            tasks={taskCenter.tasks}
+            badgeCount={taskCenter.badgeCount}
+            onNavigate={(v) => setView(v as ActiveView)}
+            onMarkCompleted={taskCenter.markCompleted}
+            onDismiss={taskCenter.dismissTask}
+            onClearCompleted={taskCenter.clearCompleted}
+          />
           <NotificationBell />
 
         </header>

@@ -1,142 +1,241 @@
-/* TaskCenter — top-nav dropdown for background task progress */
+/**
+ * Activity panel — studio-monitor aesthetic.
+ * Professional calm. Channel-strip density. Recording-light visibility.
+ */
 
-.tc-root { position: relative; }
+/* ── Trigger ────────────────────────────────────────────── */
 
-.tc-trigger {
+.ac-root { position: relative; }
+
+.ac-trigger {
   display: flex; align-items: center; justify-content: center;
-  width: 28px; height: 28px; border-radius: 6px;
+  width: 28px; height: 28px; border-radius: var(--radius-sm, 6px);
   border: none; background: transparent;
   color: var(--text-3); cursor: pointer;
   transition: background 0.15s, color 0.15s;
   position: relative;
 }
-.tc-trigger:hover { background: rgba(255,255,255,0.06); color: var(--text-1); }
+.ac-trigger:hover { background: rgba(255,255,255,0.06); color: var(--text-1); }
 
-.tc-badge {
-  position: absolute; top: -2px; right: -4px;
-  min-width: 16px; height: 16px;
-  border-radius: 8px; padding: 0 4px;
-  font-size: 9px; font-weight: 800; line-height: 16px; text-align: center;
-  background: var(--accent-orange); color: #fff;
+/* Badge — dot when running, dot+count when review */
+.ac-badge {
+  position: absolute; top: 1px; right: 0;
+  width: 7px; height: 7px; border-radius: 50%;
   pointer-events: none;
 }
-.tc-badge-review { background: #D85C74; }
+.ac-badge-running {
+  background: var(--accent-orange);
+  animation: acPulse 2s ease-in-out infinite;
+}
+.ac-badge-review {
+  background: #D85C74;
+  width: auto; height: 14px; min-width: 14px;
+  border-radius: 7px; padding: 0 3px;
+  top: -3px; right: -5px;
+  font-size: 9px; font-weight: 800; line-height: 14px; text-align: center;
+  color: #fff;
+  animation: none;
+}
+@keyframes acPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
 
-/* Dropdown panel */
-.tc-dropdown {
-  position: absolute; top: 36px; right: 0;
-  width: 340px; max-height: 420px; overflow-y: auto;
+/* ── Panel ──────────────────────────────────────────────── */
+
+.ac-panel {
+  position: absolute; top: 36px; right: -8px;
+  width: 360px; max-height: 460px; overflow-y: auto;
   background: var(--bg-surface, rgba(10,10,20,0.97));
   backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
   border: 1px solid var(--border-glass-strong, rgba(255,255,255,0.12));
-  border-radius: 12px;
-  box-shadow: 0 12px 48px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.04) inset;
+  border-radius: 14px;
+  box-shadow: 0 16px 64px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03) inset;
   z-index: 300;
-  animation: tcSlideIn 0.15s cubic-bezier(0.22,1,0.36,1);
+  animation: acSlideIn 0.18s cubic-bezier(0.22,1,0.36,1);
 }
-@keyframes tcSlideIn {
-  from { opacity: 0; transform: translateY(-4px) scale(0.98); }
+.ac-panel::-webkit-scrollbar { width: 4px; }
+.ac-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+
+@keyframes acSlideIn {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.tc-header {
+/* Header */
+.ac-header {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 14px 8px; border-bottom: 1px solid rgba(255,255,255,0.06);
+  padding: 14px 16px 10px;
 }
-.tc-title { font-size: 12px; font-weight: 700; color: var(--text-1); }
-.tc-clear {
-  font-size: 10px; font-weight: 600; color: var(--text-4);
+.ac-title {
+  font-size: 11px; font-weight: 700; color: var(--text-2);
+  text-transform: uppercase; letter-spacing: 0.08em;
+}
+.ac-clear {
+  font-size: 10px; font-weight: 500; color: var(--text-4);
   background: none; border: none; cursor: pointer; padding: 0;
-  font-family: var(--font);
+  font-family: var(--font); transition: color 0.15s;
 }
-.tc-clear:hover { color: var(--text-2); }
+.ac-clear:hover { color: var(--text-2); }
 
-.tc-empty {
-  padding: 28px 14px; text-align: center;
-  font-size: 11px; color: var(--text-4); line-height: 1.5;
+/* Empty state */
+.ac-empty {
+  display: flex; flex-direction: column; align-items: center;
+  padding: 32px 16px 28px; gap: 6px;
+}
+.ac-empty-title {
+  font-size: 13px; font-weight: 700; color: var(--text-2);
+  margin-top: 4px;
+}
+.ac-empty-sub {
+  font-size: 11px; color: var(--text-4); text-align: center; line-height: 1.5;
 }
 
-/* Sections */
-.tc-section { padding: 6px 0; }
-.tc-section + .tc-section { border-top: 1px solid rgba(255,255,255,0.04); }
-.tc-section-label {
-  display: flex; align-items: center; gap: 4px;
-  padding: 4px 14px; font-size: 9px; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-4);
-}
-.tc-section-review { color: #D85C74; }
-.tc-section-failed { color: var(--red); }
-.tc-section-toggle {
-  cursor: pointer; background: none; border: none; width: 100%;
-  text-align: left; font-family: var(--font);
-}
-.tc-section-toggle:hover { color: var(--text-2); }
-.tc-caret { transition: transform 0.15s; font-size: 11px; margin-left: auto; }
-.tc-caret-open { transform: rotate(90deg); }
+/* ── Sections ───────────────────────────────────────────── */
 
-/* Task cards */
-.tc-card {
-  margin: 2px 8px; padding: 8px 10px;
-  border-radius: 8px; background: rgba(255,255,255,0.02);
+.ac-section { padding: 4px 8px; }
+.ac-section + .ac-section { border-top: 1px solid rgba(255,255,255,0.04); }
+
+.ac-section-label {
+  padding: 6px 8px 4px; font-size: 9px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.06em; color: #D85C74;
+}
+
+.ac-section-done { padding: 4px 8px 8px; }
+
+/* ── Task cards ─────────────────────────────────────────── */
+
+.ac-card {
+  padding: 10px 12px; margin: 3px 0;
+  border-radius: 10px;
+  background: rgba(255,255,255,0.02);
   border: 1px solid rgba(255,255,255,0.04);
-}
-.tc-card-top {
-  display: flex; align-items: center; gap: 6px; font-size: 11px;
-}
-.tc-card-type { font-weight: 700; color: var(--text-2); flex-shrink: 0; }
-.tc-card-label { color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-card-detail { font-size: 10px; color: var(--text-4); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tc-card-error { font-size: 10px; color: var(--red); margin-top: 4px; }
-
-.tc-card-dot {
-  width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+  border-left: 3px solid transparent;
+  transition: background 0.15s;
 }
 
-.tc-card-action {
-  margin-top: 6px; padding: 4px 12px; border-radius: 6px;
+/* Running — amber accent, breathing glow */
+.ac-card-running {
+  border-left-color: var(--accent-orange);
+}
+
+/* Needs Review — rose accent */
+.ac-card-review {
+  border-left-color: #D85C74;
+  background: rgba(216,92,116,0.03);
+  border-color: rgba(216,92,116,0.08);
+  border-left-color: #D85C74;
+}
+
+/* Dangerous — shield border */
+.ac-card-dangerous {
+  border-color: rgba(232,169,62,0.15);
+}
+
+/* Failed — red accent */
+.ac-card-failed {
+  border-left-color: var(--red);
+  background: rgba(255,69,58,0.03);
+}
+
+/* Card row layout */
+.ac-card-row {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px;
+}
+.ac-card-icon {
+  color: var(--text-3); flex-shrink: 0;
+  width: 16px; display: flex; align-items: center; justify-content: center;
+}
+.ac-icon-review { color: #D85C74; }
+.ac-icon-failed { color: var(--red); }
+
+.ac-card-type { font-weight: 700; color: var(--text-2); flex-shrink: 0; }
+.ac-card-label {
+  color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1;
+}
+.ac-card-pct {
+  font-size: 10px; font-weight: 700; color: var(--accent-orange);
+  font-variant-numeric: tabular-nums; flex-shrink: 0;
+}
+
+.ac-card-detail {
+  font-size: 10px; color: var(--text-4); margin-top: 4px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding-left: 22px;
+}
+.ac-card-error {
+  font-size: 10px; color: var(--red); margin-top: 4px;
+  padding-left: 22px;
+}
+
+/* Progress bar — thin, gradient, smooth */
+.ac-progress {
+  height: 2px; border-radius: 1px; margin: 6px 0 0 22px;
+  background: rgba(255,255,255,0.06); overflow: hidden;
+}
+.ac-progress-fill {
+  height: 100%; border-radius: 1px;
+  background: linear-gradient(90deg, var(--accent-orange), #D85C74);
+  transition: width 0.4s cubic-bezier(0.22,1,0.36,1);
+}
+
+/* Action button */
+.ac-card-action {
+  margin: 8px 0 0 22px; padding: 5px 14px; border-radius: 6px;
   font-size: 10px; font-weight: 700; font-family: var(--font);
   color: #fff; background: linear-gradient(135deg, #D85C74, #C47AAC);
   border: none; cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+  letter-spacing: 0.01em;
+}
+.ac-card-action:hover { opacity: 0.88; transform: translateY(-0.5px); }
+.ac-card-action:active { transform: translateY(0); }
+
+/* Dismiss */
+.ac-card-dismiss {
+  margin-left: auto; font-size: 10px; font-weight: 500;
+  color: var(--text-4); background: none; border: none;
+  cursor: pointer; padding: 0 2px; font-family: var(--font);
+}
+.ac-card-dismiss:hover { color: var(--text-2); }
+
+/* ── Completed rows (compressed) ────────────────────────── */
+
+.ac-done-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 8px; font-size: 10px; color: var(--text-4);
+  border-radius: 4px;
+}
+.ac-done-row span:first-of-type { font-weight: 600; color: var(--text-3); }
+.ac-done-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ac-done-dismiss {
+  font-size: 11px; color: var(--text-4); background: none; border: none;
+  cursor: pointer; padding: 0 2px; opacity: 0;
   transition: opacity 0.15s;
 }
-.tc-card-action:hover { opacity: 0.85; }
+.ac-done-row:hover .ac-done-dismiss { opacity: 1; }
 
-.tc-card-dismiss {
-  margin-left: auto; font-size: 10px; font-weight: 600;
-  color: var(--text-4); background: none; border: none;
-  cursor: pointer; padding: 0; font-family: var(--font);
-}
-.tc-card-dismiss:hover { color: var(--text-2); }
+/* ── Light theme ────────────────────────────────────────── */
 
-/* Progress bar */
-.tc-progress {
-  height: 3px; border-radius: 2px; margin-top: 6px;
-  background: rgba(255,255,255,0.06); overflow: hidden;
-}
-.tc-progress-bar {
-  height: 100%; border-radius: 2px;
-  background: linear-gradient(90deg, var(--accent-orange), #D85C74);
-  transition: width 0.3s ease;
-}
-
-/* Spinner */
-.tc-spinner { animation: tcSpin 0.8s linear infinite; color: var(--accent-orange); }
-@keyframes tcSpin { to { transform: rotate(360deg); } }
-
-/* Running card accent */
-.tc-card-running { border-left: 2px solid var(--accent-orange); }
-.tc-card-review { border-left: 2px solid #D85C74; }
-.tc-card-failed { border-left: 2px solid var(--red); }
-.tc-card-completed { opacity: 0.6; }
-
-/* Light theme */
-[data-theme="light"] .tc-trigger:hover { background: rgba(0,0,0,0.04); }
-[data-theme="light"] .tc-dropdown {
-  background: rgba(245,245,250,0.97);
+[data-theme="light"] .ac-trigger:hover { background: rgba(0,0,0,0.04); }
+[data-theme="light"] .ac-panel {
+  background: rgba(248,248,252,0.97);
   border-color: rgba(0,0,0,0.1);
-  box-shadow: 0 12px 48px rgba(0,0,0,0.15);
+  box-shadow: 0 16px 64px rgba(0,0,0,0.12);
 }
-[data-theme="light"] .tc-card { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
-[data-theme="light"] .tc-progress { background: rgba(0,0,0,0.06); }
-[data-theme="light"] .tc-section + .tc-section { border-top-color: rgba(0,0,0,0.06); }
-[data-theme="light"] .tc-header { border-bottom-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ac-card { background: rgba(0,0,0,0.015); border-color: rgba(0,0,0,0.05); }
+[data-theme="light"] .ac-card-review { background: rgba(216,92,116,0.03); border-color: rgba(216,92,116,0.1); }
+[data-theme="light"] .ac-card-failed { background: rgba(255,69,58,0.03); }
+[data-theme="light"] .ac-progress { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .ac-section + .ac-section { border-top-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .ac-panel::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); }
+
+/* ── Reduced motion ─────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-badge-running { animation: none; }
+  .ac-panel { animation: none; }
+  .ac-progress-fill { transition: none; }
+}

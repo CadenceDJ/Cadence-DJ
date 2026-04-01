@@ -25,7 +25,7 @@ import ExportPanel from "./panels/ExportPanel";
 import AccountPanel from "./panels/AccountPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useToast, NotificationBell } from "./components/Toast";
-import TaskCenter from "./components/TaskCenter";
+import Activity from "./components/TaskCenter";
 import { useTaskCenter } from "./lib/useTaskCenter";
 import { TaskCenterProvider } from "./lib/TaskCenterContext";
 import UpdateBanner from "./components/UpdateBanner";
@@ -1540,9 +1540,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
           </div>
 
-          <TaskCenter
+          <Activity
             tasks={taskCenter.tasks}
             badgeCount={taskCenter.badgeCount}
+            reviewCount={taskCenter.reviewCount}
+            runningCount={taskCenter.runningCount}
             onNavigate={(v) => setView(v as ActiveView)}
             onMarkCompleted={taskCenter.markCompleted}
             onDismiss={taskCenter.dismissTask}

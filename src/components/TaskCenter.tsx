@@ -1,84 +1,81 @@
 /**
- * TaskCenter — top-nav dropdown showing background task progress.
+ * Activity — top-nav operational status center.
  *
- * Sections: Running, Needs Review, Completed (collapsed), Failed.
- * Each task card shows type, label, progress, and an action button.
- * "Review Results" navigates to the correct panel with results ready.
+ * Not a notification panel. A studio-monitor-style readout of background
+ * operations: scans, enrichments, analysis, exports, syncs. Grouped by
+ * state (running → needs review → completed → failed), not by time.
+ *
+ * Design language: professional audio equipment — VU meter calm, channel
+ * strip density, recording-light visibility.
  */
 import { useState, useRef, useEffect } from "react";
-import type { Task, TaskStatus } from "../lib/useTaskCenter";
+import type { Task } from "../lib/useTaskCenter";
 import "./TaskCenter.css";
 
-// ── Icons ─────────────────────────────────────────────────
+// ── Type icons (small, purpose-specific) ──────────────────
 
-const TaskIcon = () => (
-  <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-    <rect x="2" y="2" width="12" height="12" rx="2"/>
-    <path d="M5 8l2 2 4-4"/>
-  </svg>
-);
+function TypeIcon({ type }: { type: string }) {
+  const d: Record<string, string> = {
+    "health-scan":  "M8 1v3M8 12v3M1 8h3M12 8h3",
+    "enrich":       "M4 2v12M8 5v7M12 3v9",
+    "analyze":      "M2 13L5 7l3 4 2-6 4 8",
+    "dup-scan":     "M3 3h5v5H3zM8 8h5v5H8z",
+    "missing-scan": "M2 2h12v12H2zM7 6v5M5 8.5h4",
+    "consolidate":  "M3 4h4v8H3zM9 4h4v8H9z",
+    "sync":         "M2 5h4L8 2l2 3h4M14 11h-4l-2 3-2-3H2",
+    "export":       "M8 2v8M5 7l3 3 3-3M3 12h10",
+    "backup":       "M4 4h8v2l-2 2H6L4 6z M4 8h8v4H4z",
+  };
+  return (
+    <svg width="12" height="12" viewBox="0 0 16 16" fill="none"
+      stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+      <path d={d[type] || d["health-scan"]} />
+    </svg>
+  );
+}
 
-const SpinnerIcon = () => (
-  <svg width="12" height="12" viewBox="0 0 12 12" className="tc-spinner">
-    <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="20 8" strokeLinecap="round"/>
-  </svg>
-);
-
-// ── Type labels ───────────────────────────────────────────
+// ── Labels ────────────────────────────────────────────────
 
 const TYPE_LABELS: Record<string, string> = {
-  "health-scan": "Health Scan",
-  "enrich": "Enrichment",
-  "analyze": "Analysis",
-  "dup-scan": "Duplicate Scan",
-  "missing-scan": "Missing Files",
-  "consolidate": "Organize",
-  "sync": "Library Sync",
-  "export": "USB Export",
-  "backup": "Backup",
+  "health-scan": "Health Scan", "enrich": "Enrichment", "analyze": "Analysis",
+  "dup-scan": "Duplicate Scan", "missing-scan": "Missing Files",
+  "consolidate": "Organize", "sync": "Library Sync",
+  "export": "USB Export", "backup": "Backup",
 };
 
-const STATUS_COLORS: Record<TaskStatus, string> = {
-  queued: "var(--text-4)",
-  running: "var(--accent-orange)",
-  needs_review: "#D85C74",
-  completed: "#4ade80",
-  failed: "var(--red)",
-  cancelled: "var(--text-4)",
-};
+const DANGEROUS_TYPES = new Set(["consolidate", "sync", "backup"]);
 
 // ── Component ─────────────────────────────────────────────
 
 interface Props {
   tasks: Task[];
   badgeCount: number;
+  reviewCount: number;
+  runningCount: number;
   onNavigate: (view: string) => void;
   onMarkCompleted: (id: string) => void;
   onDismiss: (id: string) => void;
   onClearCompleted: () => void;
 }
 
-export default function TaskCenter({ tasks, badgeCount, onNavigate, onMarkCompleted, onDismiss, onClearCompleted }: Props) {
+export default function Activity({ tasks, reviewCount, runningCount, onNavigate, onMarkCompleted, onDismiss, onClearCompleted }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  // Close on click outside
   useEffect(() => {
     if (!open) return;
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
-    setTimeout(() => document.addEventListener("mousedown", handler), 10);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("mousedown", handler); document.removeEventListener("keydown", esc); };
+    const h = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    setTimeout(() => document.addEventListener("mousedown", h), 10);
+    document.addEventListener("keydown", k);
+    return () => { document.removeEventListener("mousedown", h); document.removeEventListener("keydown", k); };
   }, [open]);
 
-  const running = tasks.filter(t => t.status === "running" || t.status === "queued");
-  const review = tasks.filter(t => t.status === "needs_review");
+  const running   = tasks.filter(t => t.status === "running" || t.status === "queued");
+  const review    = tasks.filter(t => t.status === "needs_review");
   const completed = tasks.filter(t => t.status === "completed");
-  const failed = tasks.filter(t => t.status === "failed");
-  const hasAny = tasks.length > 0;
+  const failed    = tasks.filter(t => t.status === "failed");
+  const hasAny    = tasks.length > 0;
 
   const handleReview = (task: Task) => {
     if (task.reviewTarget) {
@@ -88,123 +85,120 @@ export default function TaskCenter({ tasks, badgeCount, onNavigate, onMarkComple
     setOpen(false);
   };
 
+  // Badge: dot only when running, dot+count when review needed
+  const showBadge = runningCount > 0 || reviewCount > 0;
+  const badgeIsReview = reviewCount > 0;
+
   return (
-    <div className="tc-root" ref={ref}>
-      <button className="tc-trigger" onClick={() => setOpen(!open)} title="Tasks">
-        <TaskIcon />
-        {badgeCount > 0 && (
-          <span className={`tc-badge${review.length > 0 ? " tc-badge-review" : ""}`}>
-            {badgeCount}
+    <div className="ac-root" ref={ref}>
+      <button className="ac-trigger" onClick={() => setOpen(!open)} title="Activity">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M2 13L5 7l3 4 2-6 4 8" />
+        </svg>
+        {showBadge && (
+          <span className={`ac-badge${badgeIsReview ? " ac-badge-review" : " ac-badge-running"}`}>
+            {badgeIsReview ? reviewCount : ""}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="tc-dropdown">
-          <div className="tc-header">
-            <span className="tc-title">Tasks</span>
+        <div className="ac-panel">
+          <div className="ac-header">
+            <span className="ac-title">Activity</span>
             {completed.length > 0 && (
-              <button className="tc-clear" onClick={onClearCompleted}>Clear completed</button>
+              <button className="ac-clear" onClick={onClearCompleted}>Clear</button>
             )}
           </div>
 
           {!hasAny && (
-            <div className="tc-empty">
-              No active tasks. Start a scan or enrichment to see progress here.
+            <div className="ac-empty">
+              <svg width="32" height="32" viewBox="0 0 20 20" fill="none" opacity="0.15">
+                <rect x="1" y="4" width="3" height="12" rx="1.5" fill="#E8A93E"/>
+                <rect x="6" y="7" width="3" height="7" rx="1.5" fill="#D85C74"/>
+                <rect x="11" y="2" width="3" height="16" rx="1.5" fill="#C47AAC"/>
+                <rect x="16" y="5" width="3" height="10" rx="1.5" fill="#6656B2"/>
+              </svg>
+              <span className="ac-empty-title">All clear</span>
+              <span className="ac-empty-sub">Start a scan or enrichment to see progress here.</span>
             </div>
           )}
 
-          {/* Running */}
+          {/* ── Running ── */}
           {running.length > 0 && (
-            <div className="tc-section">
-              <div className="tc-section-label">Running</div>
+            <div className="ac-section">
               {running.map(t => (
-                <div key={t.id} className="tc-card tc-card-running">
-                  <div className="tc-card-top">
-                    <SpinnerIcon />
-                    <span className="tc-card-type">{TYPE_LABELS[t.type] || t.type}</span>
-                    <span className="tc-card-label">{t.label}</span>
+                <div key={t.id} className={`ac-card ac-card-running${DANGEROUS_TYPES.has(t.type) ? " ac-card-dangerous" : ""}`}>
+                  <div className="ac-card-row">
+                    <span className="ac-card-icon"><TypeIcon type={t.type} /></span>
+                    <span className="ac-card-type">{TYPE_LABELS[t.type] || t.type}</span>
+                    <span className="ac-card-label">{t.label}</span>
+                    {t.progress != null && <span className="ac-card-pct">{t.progress}%</span>}
                   </div>
                   {t.progress != null && (
-                    <div className="tc-progress">
-                      <div className="tc-progress-bar" style={{ width: `${t.progress}%` }} />
+                    <div className="ac-progress">
+                      <div className="ac-progress-fill" style={{ width: `${t.progress}%` }} />
                     </div>
                   )}
-                  {t.detail && <div className="tc-card-detail">{t.detail}</div>}
+                  {t.detail && <div className="ac-card-detail">{t.detail}</div>}
                 </div>
               ))}
             </div>
           )}
 
-          {/* Needs Review */}
+          {/* ── Needs Review ── */}
           {review.length > 0 && (
-            <div className="tc-section">
-              <div className="tc-section-label tc-section-review">Needs Review</div>
+            <div className="ac-section ac-section-review">
+              <div className="ac-section-label">Needs your attention</div>
               {review.map(t => (
-                <div key={t.id} className="tc-card tc-card-review">
-                  <div className="tc-card-top">
-                    <span className="tc-card-dot" style={{ background: STATUS_COLORS.needs_review }} />
-                    <span className="tc-card-type">{TYPE_LABELS[t.type] || t.type}</span>
-                    <span className="tc-card-label">{t.label}</span>
+                <div key={t.id} className={`ac-card ac-card-review${DANGEROUS_TYPES.has(t.type) ? " ac-card-dangerous" : ""}`}>
+                  <div className="ac-card-row">
+                    <span className="ac-card-icon ac-icon-review"><TypeIcon type={t.type} /></span>
+                    <span className="ac-card-type">{TYPE_LABELS[t.type] || t.type}</span>
+                    <span className="ac-card-label">{t.label}</span>
                   </div>
                   {t.resultCount != null && (
-                    <div className="tc-card-detail">{t.resultCount} result{t.resultCount !== 1 ? "s" : ""} ready</div>
+                    <div className="ac-card-detail">{t.resultCount} result{t.resultCount !== 1 ? "s" : ""} ready</div>
                   )}
-                  <button className="tc-card-action" onClick={() => handleReview(t)}>
-                    {t.reviewAction || "Review Results"}
+                  <button className="ac-card-action" onClick={() => handleReview(t)}>
+                    {DANGEROUS_TYPES.has(t.type) ? "Review & Confirm →" : (t.reviewAction || "Review →")}
                   </button>
                 </div>
               ))}
             </div>
           )}
 
-          {/* Failed */}
+          {/* ── Failed ── */}
           {failed.length > 0 && (
-            <div className="tc-section">
-              <div className="tc-section-label tc-section-failed">Failed</div>
+            <div className="ac-section">
               {failed.map(t => (
-                <div key={t.id} className="tc-card tc-card-failed">
-                  <div className="tc-card-top">
-                    <span className="tc-card-dot" style={{ background: STATUS_COLORS.failed }} />
-                    <span className="tc-card-type">{TYPE_LABELS[t.type] || t.type}</span>
-                    <button className="tc-card-dismiss" onClick={() => onDismiss(t.id)}>Dismiss</button>
+                <div key={t.id} className="ac-card ac-card-failed">
+                  <div className="ac-card-row">
+                    <span className="ac-card-icon ac-icon-failed"><TypeIcon type={t.type} /></span>
+                    <span className="ac-card-type">{TYPE_LABELS[t.type] || t.type}</span>
+                    <button className="ac-card-dismiss" onClick={() => onDismiss(t.id)}>Dismiss</button>
                   </div>
-                  {t.error && <div className="tc-card-error">{t.error}</div>}
+                  {t.error && <div className="ac-card-error">{t.error}</div>}
                 </div>
               ))}
             </div>
           )}
 
-          {/* Completed (collapsed by default) */}
+          {/* ── Completed (compressed) ── */}
           {completed.length > 0 && (
-            <CompletedSection tasks={completed} onDismiss={onDismiss} />
+            <div className="ac-section ac-section-done">
+              {completed.map(t => (
+                <div key={t.id} className="ac-done-row">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#4ade80" strokeWidth="1.4" strokeLinecap="round"><path d="M2 5l2 2 4-4"/></svg>
+                  <span>{TYPE_LABELS[t.type] || t.type}</span>
+                  <span className="ac-done-label">{t.label}</span>
+                  <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
+                </div>
+              ))}
+            </div>
           )}
         </div>
       )}
-    </div>
-  );
-}
-
-// ── Completed section (expandable) ───────────────────────
-
-function CompletedSection({ tasks, onDismiss }: { tasks: Task[]; onDismiss: (id: string) => void }) {
-  const [expanded, setExpanded] = useState(false);
-  return (
-    <div className="tc-section">
-      <button className="tc-section-label tc-section-toggle" onClick={() => setExpanded(!expanded)}>
-        Completed ({tasks.length})
-        <span className={`tc-caret${expanded ? " tc-caret-open" : ""}`}>›</span>
-      </button>
-      {expanded && tasks.map(t => (
-        <div key={t.id} className="tc-card tc-card-completed">
-          <div className="tc-card-top">
-            <span className="tc-card-dot" style={{ background: STATUS_COLORS.completed }} />
-            <span className="tc-card-type">{TYPE_LABELS[t.type] || t.type}</span>
-            <span className="tc-card-label">{t.label}</span>
-            <button className="tc-card-dismiss" onClick={() => onDismiss(t.id)}>×</button>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }

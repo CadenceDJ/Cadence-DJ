@@ -27,6 +27,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { useToast, NotificationBell } from "./components/Toast";
 import TaskCenter from "./components/TaskCenter";
 import { useTaskCenter } from "./lib/useTaskCenter";
+import { TaskCenterProvider } from "./lib/TaskCenterContext";
 import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
 import TooltipSystem from "./components/TooltipSystem";
@@ -863,7 +864,15 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => { document.removeEventListener("keydown", down); document.removeEventListener("keyup", up); };
   }, []);
 
+  const taskCenterAPI = {
+    addTask: taskCenter.addTask,
+    markNeedsReview: taskCenter.markNeedsReview,
+    markCompleted: taskCenter.markCompleted,
+    markFailed: taskCenter.markFailed,
+  };
+
   return (
+    <TaskCenterProvider value={taskCenterAPI}>
     <div className="shell">
 
       {/* ── Keyboard shortcut overlay ── */}
@@ -2067,5 +2076,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         />
       )}
     </div>
+    </TaskCenterProvider>
   );
 }

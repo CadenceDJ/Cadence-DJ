@@ -5,13 +5,21 @@
  * State machine: idle → enriching → reviewing → applying → done
  * Handles: progress events, per-field toggles, apply/skip/apply-all, derivative warnings.
  */
-import { useState, useCallback, useMemo, useRef } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import {
   analyzeTrack, applyEnrichment, delay,
   primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks,
 } from "../lib/enrichment";
 import type { AnalysisResult, DiffField } from "../lib/enrichment";
+
+interface ProviderStatus {
+  musicbrainz: boolean;
+  beatport: boolean;
+  discogs: boolean;
+  acoustid: boolean;
+}
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -60,6 +68,13 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
   const [enrichStatus, setEnrichStatus] = useState("");
   const enrichCancelRef = useRef(false);
   const enrichUnlistenRef = useRef<(() => void) | null>(null);
+
+  // ── Provider availability ──────────────────────────────────
+  const [providers, setProviders] = useState<ProviderStatus | null>(null);
+  const [authLimited, setAuthLimited] = useState(false);
+  useEffect(() => {
+    invoke<ProviderStatus>("get_enrichment_provider_status").then(setProviders).catch(() => {});
+  }, []);
 
   // ── Confirmation gate for batch apply actions ──────────────
   const [confirmAction, setConfirmAction] = useState<{
@@ -144,7 +159,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
               const artist = t.artist.trim();
               if (!title && !artist) continue;
               const { analysis, error } = await analyzeTrack(title, artist, t.filePath);
-              if (error === "Sign in to use metadata lookup") { authFailed = true; break; }
+              if (error === "Sign in to use metadata lookup") { authFailed = true; setAuthLimited(true); break; }
               if (analysis) {
                 const fieldFlags: Record<string, boolean> = {};
                 analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
@@ -353,10 +368,22 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
   // ── Public trigger (exposed via the button) ─────────────────
 
   if (enrichPhase === "idle") {
+    const activeCount = providers ? [providers.musicbrainz, providers.beatport, providers.discogs, providers.acoustid].filter(Boolean).length : 0;
     return (
-      <button className="hp-drill-btn hp-drill-btn-enrich" onClick={startBatchEnrich}>
-        ✦ Enrich Selected ({selectedPaths.size})
-      </button>
+      <div className="hp-enrich-idle">
+        <button className="hp-drill-btn hp-drill-btn-enrich" onClick={startBatchEnrich}>
+          ✦ Enrich Selected ({selectedPaths.size})
+        </button>
+        {providers && (
+          <div className="hp-enrich-providers">
+            <span className={`hp-enrich-prov${providers.musicbrainz ? " active" : ""}`} title="MusicBrainz — always available">MB</span>
+            <span className={`hp-enrich-prov${providers.beatport ? " active" : ""}`} title={providers.beatport ? "Beatport — connected" : "Beatport — connect in Stores"}>BP</span>
+            <span className={`hp-enrich-prov${providers.discogs ? " active" : ""}`} title={providers.discogs ? "Discogs — connected" : "Discogs — add credentials in Settings"}>DC</span>
+            <span className={`hp-enrich-prov${providers.acoustid ? " active" : ""}`} title={providers.acoustid ? "AcoustID — API key configured" : "AcoustID — no API key (fingerprint matching unavailable)"}>AID</span>
+            {activeCount <= 1 && <span className="hp-enrich-prov-hint">Connect more providers for better results</span>}
+          </div>
+        )}
+      </div>
     );
   }
 
@@ -407,6 +434,14 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           {enrichPhase === "done" ? "Dismiss" : "Cancel"}
         </button>
       </div>
+
+      {/* Auth-limited banner — shown when API fallback was blocked */}
+      {authLimited && enrichSummary.noMatch > 0 && (enrichPhase === "reviewing" || enrichPhase === "done") && (
+        <div className="hp-enrich-auth-hint">
+          {enrichSummary.noMatch} track{enrichSummary.noMatch !== 1 ? "s" : ""} had no match.
+          Sign in to unlock additional metadata providers.
+        </div>
+      )}
 
       {enrichPhase === "done" && (
         <div className="hp-enrich-summary">

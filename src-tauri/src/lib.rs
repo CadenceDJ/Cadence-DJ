@@ -2806,6 +2806,24 @@ fn beatport_results_to_match(results: &serde_json::Value, title: &str, artist: &
 // BatchEnrichProgress type extracted to core::enrichment_commands
 use core::enrichment_commands::BatchEnrichProgress;
 
+#[derive(serde::Serialize)]
+struct EnrichmentProviderStatus {
+    musicbrainz: bool,
+    beatport: bool,
+    discogs: bool,
+    acoustid: bool,
+}
+
+#[tauri::command]
+fn get_enrichment_provider_status() -> EnrichmentProviderStatus {
+    EnrichmentProviderStatus {
+        musicbrainz: true, // always available, no auth needed
+        beatport: credential_has("beatport"),
+        discogs: credential_has("discogs"),
+        acoustid: core::acoustid::resolve_api_key().is_some(),
+    }
+}
+
 #[tauri::command]
 async fn batch_enrich_tracks(
     app: tauri::AppHandle,
@@ -5723,6 +5741,7 @@ pub fn run() {
             beatport_search,
             beatport_status,
             batch_enrich_tracks,
+            get_enrichment_provider_status,
             #[cfg(debug_assertions)]
             dev_eval_js,
         ])

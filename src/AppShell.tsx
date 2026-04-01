@@ -692,7 +692,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     isScanningRef.current = true;
     trackEvent("scan_started", { source: activeLib });
     setScanState({ status: "running", progress: 1, phase: "Starting analysis…" });
-    const scanTaskId = taskCenter.addTask("health-scan", "Scanning library health");
+    const scanTaskId = taskCenter.addTask("health-scan", "Library health scan");
     setHealthCounts({ duplicates: 0, quality: 0, missingTags: 0, missingFiles: 0, orphans: 0, unknownArtists: 0, metadata: 0 });
 
     // Listen for real progress events from Rust backend
@@ -722,7 +722,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       setScanState({ status: "done", progress: 100, phase: "Complete" });
       const total = Object.values(finalCounts).reduce((a, b) => a + b, 0);
       if (total > 0) {
-        taskCenter.markNeedsReview(scanTaskId, `Review ${total} issues`, "health-overview", total);
+        // Count distinct issue categories, not raw total (which can be overwhelming)
+        const issueAreas = Object.values(finalCounts).filter(v => v > 0).length;
+        taskCenter.markNeedsReview(scanTaskId, `Review ${issueAreas} health areas →`, "health-overview", issueAreas);
       } else {
         taskCenter.markCompleted(scanTaskId);
       }

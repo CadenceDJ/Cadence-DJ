@@ -131,7 +131,6 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
                 <div key={t.id} className={`ac-card ac-card-running${DANGEROUS_TYPES.has(t.type) ? " ac-card-dangerous" : ""}`}>
                   <div className="ac-card-row">
                     <span className="ac-card-icon"><TypeIcon type={t.type} /></span>
-                    <span className="ac-card-type">{TYPE_LABELS[t.type] || t.type}</span>
                     <span className="ac-card-label">{t.label}</span>
                     {t.progress != null && <span className="ac-card-pct">{t.progress}%</span>}
                   </div>
@@ -154,7 +153,6 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
                 <div key={t.id} className={`ac-card ac-card-review${DANGEROUS_TYPES.has(t.type) ? " ac-card-dangerous" : ""}`}>
                   <div className="ac-card-row">
                     <span className="ac-card-icon ac-icon-review"><TypeIcon type={t.type} /></span>
-                    <span className="ac-card-type">{TYPE_LABELS[t.type] || t.type}</span>
                     <span className="ac-card-label">{t.label}</span>
                   </div>
                   {t.resultCount != null && (

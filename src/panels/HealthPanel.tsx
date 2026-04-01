@@ -1331,7 +1331,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {/* Missing Files actions */}
                   {activeView === "health-missing-files" && (
                     <>
-                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating}>
+                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchRelocate} disabled={batchRelocating} title="Update library references to point to the files' new locations on disk">
                         {batchRelocating ? "Relocating…" : `Relocate (${selectedPaths.size})`}
                       </button>
                       <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchRemoving}>

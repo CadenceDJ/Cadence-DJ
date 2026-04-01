@@ -33,7 +33,7 @@
   padding: 10px 14px; border-radius: var(--radius-sm);
   background: rgba(239,68,68,0.08);
   border: 1px solid rgba(239,68,68,0.15);
-  font-size: 13px; color: #f87171;
+  font-size: 13px; color: var(--red);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }

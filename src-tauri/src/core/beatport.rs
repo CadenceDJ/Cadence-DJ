@@ -182,7 +182,9 @@ pub fn disconnect() -> Result<(), String> {
 /// Search Beatport API v4.
 pub async fn search(query: String, limit: Option<u32>) -> Result<serde_json::Value, String> {
     let limit = limit.unwrap_or(12).min(25);
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build().map_err(|e| format!("HTTP client error: {e}"))?;
     let token = get_token(&client).await?;
 
     let url = format!(

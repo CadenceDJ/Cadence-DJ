@@ -1814,9 +1814,10 @@
     animation-duration: 0s !important;
     transition-duration: 0s !important;
   }
-  /* Loading spinners must stay alive — use pulse instead of rotation */
+  /* Loading spinners: keep opacity pulse for progress indication, no motion */
   .hp-dup-spinner, .hp-drill-spinner {
-    animation: pulse 1.2s ease-in-out infinite !important;
+    animation: none !important;
+    opacity: 0.6;
   }
 }
 

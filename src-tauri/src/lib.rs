@@ -2832,7 +2832,9 @@ async fn batch_enrich_tracks(
     fields: Vec<String>,
     fill_mode: String,
 ) -> Result<Vec<BatchTrackResult>, String> {
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build().map_err(|e| format!("HTTP client error: {e}"))?;
     let use_beatport = providers.iter().any(|p| p == "beatport") && credential_has("beatport");
     let use_mb = providers.iter().any(|p| p == "musicbrainz");
     let use_discogs = providers.iter().any(|p| p == "discogs") && credential_has("discogs");
@@ -3364,7 +3366,9 @@ async fn upload_file_to_url(file_path: String, upload_url: String, entitlements:
     let file_len = data.len();
     let url_base = upload_url.split('?').next().unwrap_or(&upload_url);
     eprintln!("[cloud-upload] file={file_path} size={file_len} url_base={url_base}");
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(120)) // cloud uploads can be large
+        .build().map_err(|e| format!("HTTP client error: {e}"))?;
     let res = client.put(&upload_url).header("Content-Type", "application/zip").body(data).send().await
         .map_err(|e| format!("Upload failed: {e}"))?;
     if !res.status().is_success() {

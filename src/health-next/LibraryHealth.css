@@ -602,7 +602,7 @@
   padding: 9px 20px; border-radius: 999px;
   border: none;
   background: rgba(239,68,68,0.15);
-  color: #f87171; font-family: var(--font);
+  color: var(--red); font-family: var(--font);
   font-size: 13px; font-weight: 700;
   cursor: pointer; transition: all 0.15s;
 }

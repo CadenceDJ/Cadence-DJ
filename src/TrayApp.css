@@ -8,7 +8,7 @@ html, body, #root {
   overflow: hidden;
 }
 
-body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif; }
+body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif); }
 
 /* ── Root ── */
 .tray-root {

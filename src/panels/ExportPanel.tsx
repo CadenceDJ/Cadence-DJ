@@ -2,10 +2,11 @@
  * ExportPanel — USB Export for CDJ playback.
  * Select playlists, pick destination, export with progress.
  */
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useToast } from "../components/Toast";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import "./ExportPanel.css";
 import BetaNote from "../components/BetaNote";
 
@@ -18,6 +19,8 @@ interface PlaylistOption {
 
 export default function ExportPanel({ playlists }: { playlists: PlaylistOption[] }) {
   const toast = useToast();
+  const activity = useTaskCenterAPI();
+  const taskIdRef = useRef<string | null>(null);
   const [selectedPlaylists, setSelectedPlaylists] = useState<Set<string>>(new Set());
   const [structure, setStructure] = useState<"artist" | "genre" | "flat">("artist");
   const [exporting, setExporting] = useState(false);
@@ -61,6 +64,7 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
       setExporting(true);
       setResult(null);
       setProgress({ current: 0, total: 0, track: "" });
+      taskIdRef.current = activity.addTask("export", `Exporting ${selectedPlaylists.size} playlists`);
 
       // Gather all track paths from selected playlists
       const allPaths: string[] = [];
@@ -92,11 +96,14 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
       setResult(res);
       if (res.errors.length === 0) {
         toast.success(`Exported ${res.copied} tracks (${res.total_size_mb} MB)`, "USB is ready for CDJs");
+        if (taskIdRef.current) activity.markCompleted(taskIdRef.current);
       } else {
         toast.info(`Exported ${res.copied} tracks with ${res.errors.length} errors`);
+        if (taskIdRef.current) activity.markCompleted(taskIdRef.current);
       }
     } catch (e) {
       toast.error("Export failed", e instanceof Error ? e.message : String(e));
+      if (taskIdRef.current) activity.markFailed(taskIdRef.current, e instanceof Error ? e.message : String(e));
     }
     setExporting(false);
   };

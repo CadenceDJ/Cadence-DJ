@@ -8,6 +8,7 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import {
   analyzeTrack, applyEnrichment, delay,
   primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks,
@@ -83,12 +84,17 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     fieldCount: number;
   } | null>(null);
 
+  // ── Activity Center integration ─────────────────────────────
+  const activity = useTaskCenterAPI();
+  const taskIdRef = useRef<string | null>(null);
+
   // ── Start batch enrichment ──────────────────────────────────
 
   const startBatchEnrich = useCallback(async () => {
     const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
     if (selectedTracks.length === 0) return;
 
+    taskIdRef.current = activity.addTask("enrich", `Enriching ${selectedTracks.length} tracks`);
     enrichCancelRef.current = false;
     setEnrichPhase("enriching");
     setEnrichResults([]);
@@ -173,6 +179,11 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           setEnrichStatus("");
           setEnrichResults(results);
           setEnrichPhase("reviewing");
+          const matchCount = results.filter(r => r.analysis?.best_match).length;
+          if (taskIdRef.current) {
+            if (matchCount > 0) activity.markNeedsReview(taskIdRef.current, `Review ${matchCount} matches`, "health-missing-tags", matchCount);
+            else activity.markCompleted(taskIdRef.current);
+          }
           return;
         }
       } finally {
@@ -201,8 +212,14 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
       setEnrichResults(results);
       setEnrichPhase("reviewing");
+      const matchCount = results.filter(r => r.analysis?.best_match).length;
+      if (taskIdRef.current) {
+        if (matchCount > 0) activity.markNeedsReview(taskIdRef.current, `Review ${matchCount} matches`, "health-missing-tags", matchCount);
+        else activity.markCompleted(taskIdRef.current);
+      }
     } catch (err) {
       toast.error("Enrichment failed", err instanceof Error ? err.message : String(err));
+      if (taskIdRef.current) activity.markFailed(taskIdRef.current, err instanceof Error ? err.message : String(err));
       if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
       setEnrichPhase("idle");
       setEnrichStatus("");

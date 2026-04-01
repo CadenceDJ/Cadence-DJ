@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import "./OrganizePanel.css";
 import BetaNote from "../components/BetaNote";
 import UpgradeGate from "../components/UpgradeGate";
@@ -179,6 +180,8 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
 // ── Component ──────────────────────────────────────────────────────────────
 
 export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
+  const activity = useTaskCenterAPI();
+  const orgTaskRef = useRef<string | null>(null);
   const [stage,       setStage]       = useState<Stage>("pick");
   const [source,      setSource]      = useState<LibrarySource>("rekordbox");
   const sourceLabel = source === "both" ? "both libraries" : source === "rekordbox" ? "rekordbox" : "Serato";
@@ -300,6 +303,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   async function handleOrganize() {
     if (!summary) return;
     setStage("moving"); setProgress(0); setPhase("");
+    orgTaskRef.current = activity.addTask("consolidate", `Organizing ${summary.total} tracks`);
 
     // Listen for real progress from backend
     unlistenRef.current?.();
@@ -341,6 +345,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         };
         unlisten(); unlistenRef.current = null;
         setProgress(100); setResult(merged); setStage("done");
+        if (orgTaskRef.current) activity.markCompleted(orgTaskRef.current);
         if (merged.flagged_no_artist > 0) onUnknownArtistsFlagged(merged.flagged_no_artist);
       } else {
         const data = await invoke<OrgResult>("consolidation_execute", {
@@ -348,11 +353,13 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         });
         unlisten(); unlistenRef.current = null;
         setProgress(100); setResult(data); setStage("done");
+        if (orgTaskRef.current) activity.markCompleted(orgTaskRef.current);
         if (data.flagged_no_artist > 0) onUnknownArtistsFlagged(data.flagged_no_artist);
       }
     } catch (e) {
       unlisten();
       unlistenRef.current = null;
+      if (orgTaskRef.current) activity.markFailed(orgTaskRef.current, String(e));
       setErrMsg(String(e)); setStage("ready");
     }
   }

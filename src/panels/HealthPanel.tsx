@@ -14,6 +14,7 @@ import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal } from ".
 import type { PendingBatchAction } from "../components/HealthModals";
 import { DupClusterList, VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -154,6 +155,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
 }) {
   const toast = useToast();
+  const activity = useTaskCenterAPI();
+  const analyzeTaskRef = useRef<string | null>(null);
   const [tracks, setTracks] = useState<HealthTrack[]>([]);
   const [loading, setLoading] = useState(true);
   const [showSpinner, setShowSpinner] = useState(false);
@@ -1011,6 +1014,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   <button className="hp-drill-btn hp-drill-btn-secondary" disabled={!!analysisProgress} onClick={async () => {
                     // Batch analyze: run BPM + Key detection on all selected tracks
                     const paths = [...selectedPaths];
+                    analyzeTaskRef.current = activity.addTask("analyze", `Analyzing ${paths.length} tracks`);
                     setAnalysisProgress({ current: 0, total: paths.length, track: "" });
                     const unlisten = await listen<{ current: number; total: number; track: string }>("batch-analyze-progress", (e) => {
                       setAnalysisProgress({ current: e.payload.current, total: e.payload.total, track: e.payload.track });
@@ -1023,6 +1027,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                         `Analyzed ${result.analyzed} of ${result.total} tracks`,
                         `BPM: ${result.bpmFilled} · Key: ${result.keyFilled}${result.errors > 0 ? ` · ${result.errors} errors` : ""}`
                       );
+                      if (analyzeTaskRef.current) activity.markCompleted(analyzeTaskRef.current);
                       // Refresh drilldown to reflect new tag data
                       delete drilldownCache[activeView];
                       setLoading(true);
@@ -1031,6 +1036,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                       setLoading(false);
                     } catch (e) {
                       toast.error("Batch analysis failed", e instanceof Error ? e.message : String(e));
+                      if (analyzeTaskRef.current) activity.markFailed(analyzeTaskRef.current, e instanceof Error ? e.message : String(e));
                     }
                     unlisten();
                     setAnalysisProgress(null);
@@ -1329,6 +1335,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 // ── Main component ────────────────────────────────────────────
 export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, onEditTrackTags, onEnrichTrack }: Props) {
   const toast      = useToast();
+  const activity   = useTaskCenterAPI();
+  const dupTaskRef = useRef<string | null>(null);
   const isDone     = scan.status === "done";
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
@@ -1434,6 +1442,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   const startDupScan = useCallback(async () => {
     setDupPhase("scanning");
     setDupError(null);
+    dupTaskRef.current = activity.addTask("dup-scan", "Scanning for duplicates");
     if (import.meta.env.DEV) console.log("[dup-scan] starting invoke...");
     try {
       const r = await invoke<DuplicateResult>("detect_duplicates");
@@ -1458,8 +1467,13 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setDupActions(acts);
       setSelCluster(0);
       setDupPhase(r.clusters.length > 0 ? "review" : "done");
+      if (dupTaskRef.current) {
+        if (r.clusters.length > 0) activity.markNeedsReview(dupTaskRef.current, `Review ${r.clusters.length} duplicate groups`, "health-duplicates", r.clusters.length);
+        else activity.markCompleted(dupTaskRef.current);
+      }
     } catch (e: unknown) {
       if (import.meta.env.DEV) console.error("[dup-scan] error:", e);
+      if (dupTaskRef.current) activity.markFailed(dupTaskRef.current, e instanceof Error ? e.message : String(e));
       setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("idle");
     }

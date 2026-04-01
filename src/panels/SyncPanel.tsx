@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import UpgradeGate from "../components/UpgradeGate";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import "./SyncPanel.css";
 import BetaNote from "../components/BetaNote";
 
@@ -73,6 +74,8 @@ const CheckIcon = () => (
 // ── Component ──────────────────────────────────────────────────────────────
 
 export default function SyncPanel() {
+  const activity = useTaskCenterAPI();
+  const syncTaskRef = useRef<string | null>(null);
   const [stage, setStage] = useState<Stage>("pick");
   const [direction, setDirection] = useState<Direction>("bidirectional");
   const [syncPlaylists, setSyncPlaylists] = useState(true);
@@ -119,6 +122,7 @@ export default function SyncPanel() {
   async function handleSync() {
     if (!preview) return;
     setStage("syncing"); setProgress(0); setPhase("");
+    syncTaskRef.current = activity.addTask("sync", `Syncing ${direction === "bidirectional" ? "both directions" : direction === "serato_to_rb" ? "Serato → rekordbox" : "rekordbox → Serato"}`);
 
     // Listen for real progress from backend
     unlistenRef.current?.();
@@ -137,9 +141,11 @@ export default function SyncPanel() {
       setProgress(100);
       setResult(data);
       setStage("done");
+      if (syncTaskRef.current) activity.markCompleted(syncTaskRef.current);
     } catch (e: unknown) {
       unlisten();
       unlistenRef.current = null;
+      if (syncTaskRef.current) activity.markFailed(syncTaskRef.current, e instanceof Error ? e.message : String(e));
       setErrMsg(String(e));
       setStage("preview");
     }

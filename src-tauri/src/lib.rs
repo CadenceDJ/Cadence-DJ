@@ -2627,9 +2627,15 @@ async fn get_audio_data(file_path: String) -> Result<Vec<u8>, String> {
     .map_err(|e| format!("Task join error: {}", e))?
 }
 
-/// Global counter for waveform requests — background FFT checks this before
-/// doing expensive work. If a newer request arrived, the old FFT bails early.
+/// Global counter for waveform requests — background FFT checks this after
+/// completing to decide whether to emit the upgrade event. FFTs always run
+/// to completion and cache results, but only notify the frontend if the
+/// track is still active.
 static WAVEFORM_REQUEST_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Limits concurrent background FFT analyses to prevent CPU saturation
+/// during rapid track clicking. Queued FFTs beyond this limit are dropped.
+static FFT_ACTIVE_COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+const MAX_CONCURRENT_FFT: u32 = 2;
 
 #[tauri::command]
 async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<WaveformData, String> {
@@ -2656,28 +2662,32 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
         let fp_clone = file_path.clone();
         let app_clone = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            // Bail if a newer track was loaded while we were queued
-            if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
-                eprintln!("[waveform-upgrade] BAILED pre-FFT — request ID changed for: {}", fp_clone);
+            // Concurrency limit — drop if too many FFTs already running
+            if FFT_ACTIVE_COUNT.load(std::sync::atomic::Ordering::SeqCst) >= MAX_CONCURRENT_FFT {
+                eprintln!("[waveform-upgrade] SKIPPED — {} FFTs already running for: {}", MAX_CONCURRENT_FFT, fp_clone);
                 return;
             }
+            FFT_ACTIVE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+
             eprintln!("[waveform-upgrade] starting FFT for: {}", fp_clone);
-            match analyze_waveform_sync(&fp_clone) {
+            let result = analyze_waveform_sync(&fp_clone);
+            FFT_ACTIVE_COUNT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+
+            match result {
                 Ok(wf) => {
                     eprintln!("[waveform-upgrade] FFT complete: {} slices for: {}", wf.bass.len(), fp_clone);
-                    // Check again after FFT — user may have clicked another track
-                    if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
-                        // Still cache it for future use, just don't emit event
-                        save_cached_waveform(&fp_clone, &wf);
-                        eprintln!("[waveform-upgrade] BAILED post-FFT — request ID changed, cached only");
-                        return;
-                    }
+                    // Always cache — even if user moved on, next visit gets instant high quality
                     save_cached_waveform(&fp_clone, &wf);
-                    let _ = app_clone.emit("waveform_ready", serde_json::json!({
-                        "file_path": fp_clone,
-                        "waveform": wf
-                    }));
-                    eprintln!("[waveform-upgrade] emitted waveform_ready event");
+                    // Only emit event if this track is still active in the deck
+                    if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) == req_id {
+                        let _ = app_clone.emit("waveform_ready", serde_json::json!({
+                            "file_path": fp_clone,
+                            "waveform": wf
+                        }));
+                        eprintln!("[waveform-upgrade] emitted waveform_ready event");
+                    } else {
+                        eprintln!("[waveform-upgrade] cached only — user moved to different track");
+                    }
                 }
                 Err(e) => eprintln!("[waveform-upgrade] FFT FAILED: {} for: {}", e, fp_clone),
             }
@@ -2689,12 +2699,19 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
     // 3. No cache, no ANLZ — run FFT in background, return pending stub
     let fp_clone = file_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
+        // Concurrency limit
+        if FFT_ACTIVE_COUNT.load(std::sync::atomic::Ordering::SeqCst) >= MAX_CONCURRENT_FFT {
             return;
         }
-        match analyze_waveform_sync(&fp_clone) {
+        FFT_ACTIVE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let result = analyze_waveform_sync(&fp_clone);
+        FFT_ACTIVE_COUNT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+
+        match result {
             Ok(wf) => {
+                // Always cache
                 save_cached_waveform(&fp_clone, &wf);
+                // Only emit if track still active
                 if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) == req_id {
                     let _ = app.emit("waveform_ready", serde_json::json!({
                         "file_path": fp_clone,

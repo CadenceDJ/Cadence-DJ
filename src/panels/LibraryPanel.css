@@ -265,6 +265,19 @@
   border-top-color: rgba(99,102,241,0.6);
   border-radius: 50%; animation: vinylSpin 0.8s linear infinite;
 }
+.lp-deck-error {
+  flex-direction: column; gap: 6px;
+  color: var(--text-3);
+}
+.lp-deck-retry-btn {
+  padding: 4px 14px; font-size: 10px; font-weight: 600;
+  color: var(--text-1); background: rgba(255,255,255,0.06);
+  border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
+  cursor: pointer; transition: background 0.15s;
+}
+.lp-deck-retry-btn:hover {
+  background: rgba(255,255,255,0.1);
+}
 /* Dev-mode waveform source badge */
 .lp-deck-wf-source {
   position: absolute; top: 3px; right: 4px;

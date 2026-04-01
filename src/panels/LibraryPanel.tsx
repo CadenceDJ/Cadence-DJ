@@ -170,6 +170,7 @@ interface DeckState {
   loading: boolean; playing: boolean; currentTime: number;
   cues?: CuePoint[];
   beats?: BeatEntry[];
+  waveformError?: boolean;
 }
 
 interface CadencePlaylistRef { id: string; name: string; tracks: string[]; }
@@ -1524,17 +1525,17 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           // visible until waveform_ready event fires with real data.
           const isPending = wf.source === "pending" || wf.bass.length === 0;
           setDeck(prev => prev ? { ...prev, waveform: isPending ? null : wf, loading: isPending } : prev);
-          // Safety timeout: if background FFT doesn't deliver within 30s, stop spinner
+          // Safety timeout: if background FFT doesn't deliver within 30s, show error
           if (isPending) {
             setTimeout(() => {
               if (deckRequestRef.current !== reqId) return;
-              setDeck(prev => prev?.loading ? { ...prev, loading: false } : prev);
+              setDeck(prev => prev?.loading ? { ...prev, loading: false, waveformError: true } : prev);
             }, 30_000);
           }
         })
         .catch(() => {
           if (deckRequestRef.current !== reqId) return;
-          setDeck(prev => prev ? { ...prev, loading: false } : prev);
+          setDeck(prev => prev ? { ...prev, loading: false, waveformError: true } : prev);
         });
       invoke<AnlzData | null>("get_anlz_data", { filePath })
         .then(anlz => {
@@ -1869,7 +1870,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       if (!deckTrack) return;
       const deckPath = deckTrack.file_path || (deckTrack as any).filePath || "";
       if (event.payload.file_path === deckPath) {
-        setDeck(prev => prev ? { ...prev, waveform: event.payload.waveform, loading: false } : prev);
+        setDeck(prev => prev ? { ...prev, waveform: event.payload.waveform, loading: false, waveformError: false } : prev);
       }
     });
     return () => { unlistenPromise.then(fn => fn()); };
@@ -2189,6 +2190,28 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 <div className="lp-deck-loading">
                   <div className="lp-deck-spinner"/>
                   <span>Loading waveform…</span>
+                </div>
+              ) : deck.waveformError && !deck.waveform ? (
+                <div className="lp-deck-loading lp-deck-error">
+                  <span>Waveform analysis failed</span>
+                  <button className="lp-deck-retry-btn" onClick={() => {
+                    const fp = deck.track.file_path;
+                    if (!fp) return;
+                    setDeck(prev => prev ? { ...prev, loading: true, waveformError: false } : prev);
+                    invoke<WaveformData>("analyze_waveform", { filePath: fp })
+                      .then(wf => {
+                        const isPending = wf.source === "pending" || wf.bass.length === 0;
+                        setDeck(prev => prev ? { ...prev, waveform: isPending ? null : wf, loading: isPending } : prev);
+                        if (isPending) {
+                          setTimeout(() => {
+                            setDeck(prev => prev?.loading ? { ...prev, loading: false, waveformError: true } : prev);
+                          }, 30_000);
+                        }
+                      })
+                      .catch(() => {
+                        setDeck(prev => prev ? { ...prev, loading: false, waveformError: true } : prev);
+                      });
+                  }}>Retry</button>
                 </div>
               ) : (
                 (() => {

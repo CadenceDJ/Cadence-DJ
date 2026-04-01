@@ -61,9 +61,16 @@ The design system itself is wrong for real-world use on real monitors.
 
 **2a. Typography too small** — base sizes 10-13px are below comfortable desktop reading
 **2b. Contrast too weak** — text opacities 0.28-0.60 are too dim, especially on non-ideal displays
-**2c. Space misused** — max-width constraints (640-780px) waste screen, cards too small, panels sparse
+**2c. Space misused** — max-width constraints (640-780px) waste screen, cards too small, panels sparse. Changelog/feedback banners at top of every screen consume vertical space that should be content.
 **2d. No visual hierarchy** — no consistent system for guiding the eye to primary/secondary/tertiary content
 **2e. Display robustness** — 60+ backdrop-blur declarations, 0.5px subpixel borders, 2% opacity layers produce artifacts on non-retina displays. Glass effects too fragile across monitor types.
+
+#### Display Quality Policy (embedded from assessment)
+- **Blur:** `--blur: 12px` (was 20px), `--blur-dialog: 20px` (was 40px). Remove backdrop-filter from cards, list items, health overview cards. Keep only on true overlays (modals, Commander, Activity dropdown, dialog backdrops).
+- **Opacity:** `--bg-glass: rgba(255,255,255,0.05)` (was 0.02), `--bg-surface: rgba(10,10,20,0.98)` (was 0.95). Minimum 5% opacity for any intentional visual element.
+- **Borders:** Replace all `0.5px` subpixel box-shadows with `1px` at half opacity. Same visual weight on retina, crisp on non-retina.
+- **Ambient effects:** Background orb blur 60px (was 100px). Reduces GPU strain and gradient banding.
+- **Error toasts:** Must be large enough to show full error messages for critical operations (tag writes, sync, restore).
 
 ### 3. Product Flow / UX Problems
 Panels that are mechanically functional but conceptually wrong or confusing.
@@ -109,21 +116,23 @@ Not blocking beta but affect long-term velocity.
 
 | # | Root Problem | What | Why |
 |---|-------------|------|-----|
-| 8 | 4b | **Splash animated logo** | First impression surface |
-| 9 | 4c | **Activity panel text cleanup** | Already partially fixed, needs finishing |
-| 10 | 3h | **Start view decision** | Should start on Library or remember last view |
-| 11 | 2d | **Per-panel hardcoded value fixes** after global token pass | Health cards, Activity, batch toolbar, enrichment review |
+| 8 | 3e | **Backups safety UX** | "This is peoples data" — Restore is too easy to trigger, no Create Backup button, backup contents unclear. Safety-critical surface. |
+| 9 | 4b | **Splash animated logo** | First impression surface |
+| 10 | 4c | **Activity panel text cleanup** | Already partially fixed, needs finishing |
+| 11 | 3h | **Start view: remember last view or default to Library** | Library Health is maintenance, not home. Fix, not decision. |
+| 12 | 2d | **Per-panel hardcoded value fixes** after global token pass | Health cards, Activity, batch toolbar, enrichment review |
+| 13 | 3a+3b | **Set Builder + Practice: add "Early Preview" treatment** | Don't defer entirely — these panels damage impressions. Add clear "this is an early preview" state with honest scope labeling. Not a full redesign, just an honest frame. |
 
 ### Major Opportunities (improve significantly but are larger scope)
 
 | # | Root Problem | What | When |
 |---|-------------|------|------|
-| 12 | 3c | Community profile redesign | After systemic design pass |
-| 13 | 3d | Stores browsable content | After systemic design pass |
-| 14 | 3e | Backups safety UX | After systemic design pass |
-| 15 | 3a | Set Builder AI redesign | v0.9.5 — needs product rethink |
-| 16 | 3b | Practice dual-deck | v0.9.5 — needs product rethink |
-| 17 | 3f | Export safety assurance | After systemic design pass |
+| 14 | 3c | Community profile redesign | After systemic design pass |
+| 15 | 3d | Stores browsable content | After systemic design pass |
+| 16 | 3f | Export safety assurance | After systemic design pass |
+| 17 | 3g | Sync clearer preview + safety messaging | After systemic design pass |
+| 18 | 3a | Set Builder full AI redesign | v0.9.5 — needs product rethink |
+| 19 | 3b | Practice full dual-deck | v0.9.5 — needs product rethink |
 
 ### Manual/Runtime Re-Test Required
 - Audio playback after fallback fix
@@ -141,32 +150,52 @@ Not blocking beta but affect long-term velocity.
 
 ---
 
+## Protect What Works
+Do NOT break these during fixes — they are the premium foundation:
+- Health scan animation (rotating ring, phase progression)
+- Library table virtual scrolling at 21K+ tracks
+- Activity Center concept (grouped states, amber/rose badge)
+- Camelot key coloring on tracks
+- Health overview repair-queue ordering (3x2 numbered grid)
+- Commander palette navigation
+- Sidebar nav reorganization
+
 ## Proposed Execution Order
 
 ```
-1. Systemic design token overhaul (solves ~70% of visual issues globally)
+1. Systemic design token overhaul
+   - Typography, contrast, blur, borders, opacity, space, ambient effects
+   - Changelog/feedback banner space reduction
    → runtime hot-reload check on all panels
 
-2. Waveform visibility fix (canvas/normalization)
+2. Runtime re-test audio playback (fix already committed)
+
+3. Waveform visibility fix (canvas rendering/normalization)
    → runtime re-test
 
-3. File path resolution + enrichment quality fixes
-   → runtime re-test with known tracks
+4. File path resolution + enrichment quality
+   - Fix path encoding/normalization for tag writes
+   - Fix `&` character handling in MusicBrainz queries
+   - Raise high-confidence threshold from current level
+   → runtime re-test with known tracks (&ME, Bel Mercy)
 
-4. Light theme toggle + source persistence
+5. Light theme toggle + source preference persistence
    → runtime re-test
 
-5. Naming fixes (Stale Tracks, splash logo, Activity text)
+6. Backups safety UX (Restore prominence, Create Backup, content clarity)
 
-6. Per-panel hardcoded value fixes (what remains after global pass)
-   → identify which panels still need work after token overhaul
+7. Naming + labels (Stale Tracks rename, splash logo, Activity text, Start view)
 
-7. Panel concept improvements (Community, Stores, Backups, Export, Sync)
-   → each evaluated after the systemic pass makes them more readable
+8. Set Builder + Practice "Early Preview" treatment
 
-8. Full manual validation walkthrough
+9. Per-panel hardcoded value fixes (evaluate what remains after token overhaul)
 
-9. Beta ship preparation
+10. Panel concept improvements (Community, Stores, Export, Sync)
+    → each evaluated after the systemic pass
+
+11. Full manual validation walkthrough
+
+12. Beta ship preparation
 ```
 
 ---

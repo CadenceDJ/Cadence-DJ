@@ -16,6 +16,8 @@
 - Sidebar loaded with all sections: Health, Library, Playlists, Perform, Sync, Community
 - Library switcher showed: All Libraries 23,618 / rekordbox 21,808 / Serato 19,061
 - v0.9.4 changelog banner visible at top
+- Version display in status bar shows "v.9.4" not "v0.9.4" — leading zero stripped (minor)
+- Changelog + feedback banners at top of every screen consume significant vertical space
 
 ### Test 2: Onboarding — SKIPPED (already completed)
 
@@ -55,12 +57,13 @@
 - Deck loaded with track info (title, artist, BPM 132.00, key 6A)
 - Waveform area rendered but barely visible — extremely faint
 - Audio failed: "Could not load audio — unknown error" toast
-- Asset protocol URL likely failing, IPC fallback was not executing (bug found and fixed)
+- Root cause confirmed: convertFileSrc returns a URL that fails async, but the try/catch only caught sync errors. IPC blob fallback was unreachable. Fix committed (c242b0f) — needs runtime re-test.
 
 ### Test 7: Navigation + Beta Labels — PARTIAL PASS
 - All panels loaded without crashes (error boundaries working)
-- BetaNote banners visible on some panels but NOT on Music Stores
+- BetaNote banners visible on most panels but NOT visible on Music Stores
 - Every panel has readability/layout/space issues (see notes below)
+- Changelog + feedback banners consume vertical space on every screen, competing with actual content
 
 ### Test 8: Commander — PASS
 - Cmd+K opened Commander palette
@@ -135,9 +138,11 @@
 - Tons of unused space
 
 ### Library Sync
-- "it's not functional after scan?" — actually it is functional, showing real sync preview data
+- Initial reaction was "it's not functional after scan?" — but it IS functional and more complete than expected
+- Shows real data: 17,591 synced / 290 to RB / 2,636 to Serato / 106 playlist diffs / 3,293 missing
+- Three working tabs (To rekordbox, To Serato, Playlists) with track-level preview
 - "we need to make sure that this is also clear easy to read etc. this needs to be very well thought out"
-- Shows 17,591 synced / 290 to RB / 2,636 to Serato / 106 playlist diffs / 3,293 missing
+- Sync is further along than most panels — needs design polish and safety messaging, not a rebuild
 
 ### Community
 - "wtf is this page dude. it's ugly as fuck"
@@ -176,12 +181,19 @@
 - Health overview 3x2 card grid concept (repair-queue ordering is novel)
 - Sidebar nav reorganization (Health → Library → Perform → Sync → Community)
 
-## What Felt Broken
-- Audio playback (critical — deck is useless)
-- Enrichment apply (file path resolution)
-- Wrong enrichment matches (scoring)
-- Light theme unreachable
-- Source preference not persisting
+## What Is Actually Broken (code bugs)
+- Audio playback — asset protocol fallback was unreachable (fix committed, needs re-test)
+- Enrichment apply — file path resolution produces "No such file or directory"
+- Enrichment matching — `&` in artist names breaks MusicBrainz queries; scoring too permissive
+- Light theme toggle missing from Settings
+- Source preference doesn't persist across relaunches
+
+## What Feels Broken Because of Design (not code bugs)
+- Health overview cards too dim to read — functional data, invisible presentation
+- Activity panel text redundant and small — correct data, bad display
+- Missing Tags batch toolbar cramped — buttons work, layout doesn't
+- Enrichment review cards too small — diff data is there, can't read it
+- Error toasts tiny and truncated for critical operations
 
 ## What Felt Confusing
 - Empty search box on Stores (no default content)

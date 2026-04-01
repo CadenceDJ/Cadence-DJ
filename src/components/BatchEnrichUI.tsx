@@ -526,21 +526,29 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
               {changedFields.length > 0 && (
                 <div className="hp-enrich-card-fields">
-                  {changedFields.map(d => (
-                    <div key={d.field} className="hp-enrich-field-row">
-                      {isActionable && (
-                        <label className="hp-enrich-field-check">
-                          <input type="checkbox" checked={!!r.fieldFlags[d.field]}
-                            onChange={e => handleFieldToggle(idx, d.field, e.target.checked)} />
-                        </label>
-                      )}
-                      <span className="hp-enrich-field-name">{FIELD_LABELS[d.field] || d.field}</span>
-                      <span className="hp-enrich-field-current">{d.current !== null ? String(d.current) : <em>empty</em>}</span>
-                      <span className="hp-enrich-field-arrow">→</span>
-                      <span className="hp-enrich-field-suggested">{String(d.suggested)}</span>
-                      <span className="hp-enrich-field-confidence" title={`${d.confidence}% confidence from provider agreement for this field`}>{d.confidence}%</span>
-                    </div>
-                  ))}
+                  {changedFields.map(d => {
+                    const isEmpty = d.current === null || d.current === "" || d.current === "—";
+                    const confClass = d.confidence >= 80 ? "high" : d.confidence >= 50 ? "mid" : "low";
+                    return (
+                      <div key={d.field} className={`hp-enrich-field-row${isEmpty ? " hp-enrich-field-fill" : " hp-enrich-field-replace"}`}>
+                        {isActionable && (
+                          <label className="hp-enrich-field-check">
+                            <input type="checkbox" checked={!!r.fieldFlags[d.field]}
+                              onChange={e => handleFieldToggle(idx, d.field, e.target.checked)} />
+                          </label>
+                        )}
+                        <span className="hp-enrich-field-name">{FIELD_LABELS[d.field] || d.field}</span>
+                        <span className={`hp-enrich-field-current${!isEmpty ? " hp-enrich-field-overwrite" : ""}`}>
+                          {isEmpty ? <em>empty</em> : String(d.current)}
+                        </span>
+                        <span className="hp-enrich-field-arrow">→</span>
+                        <span className={`hp-enrich-field-suggested${isEmpty ? " hp-enrich-field-new" : ""}`}>{String(d.suggested)}</span>
+                        <span className={`hp-enrich-field-confidence hp-enrich-conf-${confClass}`}
+                          title={`${d.confidence}% — ${d.confidence >= 80 ? "high confidence" : d.confidence >= 50 ? "review recommended" : "low confidence, verify manually"}`}
+                        >{d.confidence}%</span>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

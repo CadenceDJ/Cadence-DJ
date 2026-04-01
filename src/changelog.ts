@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.4",
+    date: "2026-04-01",
+    highlights: [
+      "Redesigned navigation — Stores, Organize, Export, Sync, and Backups now live where you'd naturally look for them",
+      "Missing Tags now shows which metadata providers are available before you start enriching",
+      "Confirmation step before batch tag writes — see exactly what will change before applying",
+      "Waveform loading is smoother — clear feedback while analysis runs, with retry if it fails",
+      "Every panel now has honest beta labels explaining what's ready and what's still in progress",
+      "General stability improvements and crash protection across all panels",
+    ],
+  },
+  {
     version: "0.9.3",
     date: "2026-03-31",
     highlights: [

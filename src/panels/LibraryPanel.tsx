@@ -1536,42 +1536,49 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       audioEndedRef.current = onEnded;
       audioRef.current = audio;
       audio.preload = "auto";
-      // Error handler — surface load failures instead of silent nothing
+
+      // ── Audio loading with automatic fallback ──
+      // Strategy: try asset protocol URL first (zero IPC overhead).
+      // If the audio element fails to load (wrong scope, encoding, etc.),
+      // fall back to reading bytes via Rust IPC and creating a blob URL.
+      let triedFallback = false;
+
       audio.addEventListener("error", () => {
-        const code = audio.error?.code;
-        const msg = audio.error?.message || "unknown error";
-        if (import.meta.env.DEV) console.error(`[deck] audio load error (code ${code}): ${msg}`, filePath);
-        toast.error("Could not load audio", msg);
-        if (deckRequestRef.current === reqId) {
-          setDeck(prev => prev ? { ...prev, loading: false } : prev);
+        if (!triedFallback && deckRequestRef.current === reqId) {
+          // Asset protocol failed — try IPC blob fallback
+          triedFallback = true;
+          if (import.meta.env.DEV) console.warn("[deck] asset URL failed, trying IPC fallback for:", filePath);
+          invoke<number[]>("get_audio_data", { filePath })
+            .then(bytes => {
+              if (deckRequestRef.current !== reqId) return;
+              const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
+              const mime = ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", wav: "audio/wav", aiff: "audio/aiff", ogg: "audio/ogg", opus: "audio/opus" } as Record<string, string>)[ext] || "audio/mpeg";
+              const blob = new Blob([new Uint8Array(bytes)], { type: mime });
+              audio.src = URL.createObjectURL(blob);
+              audio.load();
+            })
+            .catch(err => {
+              if (import.meta.env.DEV) console.error("[deck] IPC fallback also failed:", err);
+              toast.error("Could not load audio", err instanceof Error ? err.message : String(err));
+              if (deckRequestRef.current === reqId) {
+                setDeck(prev => prev ? { ...prev, loading: false } : prev);
+              }
+            });
+        } else if (triedFallback) {
+          // Both paths failed
+          const msg = audio.error?.message || "unknown error";
+          toast.error("Could not load audio", msg);
+          if (deckRequestRef.current === reqId) {
+            setDeck(prev => prev ? { ...prev, loading: false } : prev);
+          }
         }
       });
-      // Load audio via Tauri asset protocol — direct file URL, zero IPC overhead.
-      // Falls back to blob URL via get_audio_data if asset protocol fails.
-      try {
-        const assetUrl = convertFileSrc(filePath);
-        audio.src = assetUrl;
-        audio.load();
-        if (import.meta.env.DEV) console.log("[deck] asset URL:", assetUrl);
-      } catch {
-        // Fallback: read file bytes via Rust IPC (slow for large files)
-        invoke<number[]>("get_audio_data", { filePath })
-          .then(bytes => {
-            if (deckRequestRef.current !== reqId) return;
-            const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
-            const mime = ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", wav: "audio/wav", aiff: "audio/aiff", ogg: "audio/ogg", opus: "audio/opus" } as Record<string, string>)[ext] || "audio/mpeg";
-            const blob = new Blob([new Uint8Array(bytes)], { type: mime });
-            audio.src = URL.createObjectURL(blob);
-            audio.load();
-          })
-          .catch(err => {
-            if (import.meta.env.DEV) console.error("[deck] audio load failed:", err);
-            toast.error("Could not read audio file", err instanceof Error ? err.message : String(err));
-            if (deckRequestRef.current === reqId) {
-              setDeck(prev => prev ? { ...prev, loading: false } : prev);
-            }
-          });
-      }
+
+      // Try asset protocol first
+      const assetUrl = convertFileSrc(filePath);
+      audio.src = assetUrl;
+      audio.load();
+      if (import.meta.env.DEV) console.log("[deck] asset URL:", assetUrl);
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }

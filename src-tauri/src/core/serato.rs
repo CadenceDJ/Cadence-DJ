@@ -220,7 +220,10 @@ pub fn count_serato_plays(sessions_dir: &str) -> HashMap<String, u32> {
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) == Some("session") {
             for fp in parse_serato_session(&path.to_string_lossy()) {
-                *counts.entry(fp).or_insert(0) += 1;
+                let normalized = super::utils::normalize_path(&fp);
+                if !normalized.is_empty() {
+                    *counts.entry(normalized).or_insert(0) += 1;
+                }
             }
         }
     }

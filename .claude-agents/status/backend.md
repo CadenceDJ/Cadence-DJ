@@ -1,23 +1,36 @@
-# Backend Status — B7 Stale Tracks date_added Fix
+# Backend Agent Status
 
 **Agent:** backend (cadence:1.3)
-**Status:** COMPLETE → WAIT
+**Status:** WAIT
 **Date:** 2026-04-01
+**HEAD:** 0d6266c
 
 ---
 
-## Task: B7 — Fix Serato date_added handling in get_stale_tracks
+## Completed Tasks
 
-**Problem:** `get_stale_tracks()` in lib.rs:1572 treated tracks with `None` date_added as old (`None => true`). Serato-only tracks have no date_added extracted from the binary DB, so all unplayed Serato tracks were incorrectly classified as stale regardless of when they were actually added.
+| Task | Scope | Risk Fixed | Committed |
+|------|-------|-----------|-----------|
+| B1 | enrichment_commands.rs — backup abort, transaction, FK errors | 3 CRITICAL | a73a63c |
+| B2 | sync_commands.rs — both-target atomicity, RB transaction | 2 HIGH | a73a63c |
+| B3 | duplicate_commands.rs + lib.rs consolidation — backup abort | 3 HIGH | a73a63c |
+| B4 | Enrichment pipeline end-to-end audit — no bugs found | audit only | — |
+| B5 | health_commands.rs — replace-audio backup abort, RB transaction | 2 HIGH | cb3d613 |
+| B6 | Stale tracks data source audit — misleading for hardware DJs | audit only | — |
+| B7 | lib.rs — exclude tracks with no date_added from stale list | 1 bug | 0d6266c |
+| B8 | serato.rs + lib.rs — normalize paths in play count matching | 1 bug | uncommitted |
 
-**Fix:** Changed `None => true` to `None => false` at lib.rs:1572. Tracks with unknown date_added are now excluded from the stale list — staleness cannot be determined without a date.
+**Total write-safety bugs fixed:** 12 across 6 files
 
-### Files Changed
+## Uncommitted Work
 
-- `src-tauri/src/lib.rs` — `get_stale_tracks()` line 1572: `None => false`
+- `src-tauri/src/core/serato.rs` — B8 path normalization in `count_serato_plays`
+- `src-tauri/src/lib.rs` — B8 normalized lookups at 2 call sites (health scan + top tracks)
+- Both pass `cargo check` (0 errors) and `cargo test` (56 pass)
 
-### Verification
+## Standing Context
 
-- `cargo check` — clean (28 pre-existing warnings, 0 errors)
-- `cargo test` — 56 passed, 0 failed
-- Not yet committed (awaiting orchestrator commit instruction)
+- All providers (AcoustID, MusicBrainz, Beatport, Discogs) are real implementations
+- `replace_audio_file_inner` exists for single-file HQ replacement (no batch variant)
+- Serato play counts derived from session files, RB from `DJPlayCount` — both software-only
+- 13 manual native validation items (M1–M13) still require human

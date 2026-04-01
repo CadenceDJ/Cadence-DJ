@@ -360,9 +360,15 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
             let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
             let mut track_map = parse_serato_main_db(&db_path);
             let play_counts = count_serato_plays(&sessions_dir);
-            for (fp, count) in &play_counts {
-                if let Some(t) = track_map.get_mut(fp) {
-                    t.play_count = *count;
+            // Build normalized lookup for track_map keys
+            let norm_to_raw: HashMap<String, String> = track_map.keys()
+                .map(|k| (normalize_path(k), k.clone()))
+                .collect();
+            for (norm_fp, count) in &play_counts {
+                if let Some(raw_key) = norm_to_raw.get(norm_fp) {
+                    if let Some(t) = track_map.get_mut(raw_key) {
+                        t.play_count = *count;
+                    }
                 }
             }
             let mut sorted: Vec<TopTrack> = track_map
@@ -1136,10 +1142,11 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
             HashMap::new()
         }
     };
-    // Apply session play counts to serato tracks
+    // Apply session play counts to serato tracks (normalized path lookup)
     for t in all_tracks.iter_mut() {
         if t.source == "serato" {
-            if let Some(&pc) = serato_play_counts.get(&t.file_path) {
+            let norm = normalize_path(&t.file_path);
+            if let Some(&pc) = serato_play_counts.get(&norm) {
                 t.play_count = pc;
             }
         }
@@ -1314,7 +1321,8 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
             HashMap::new()
         };
         for (fp, t) in &track_map {
-            let pc = play_counts.get(fp).copied().unwrap_or(0);
+            let norm_fp = normalize_path(fp);
+            let pc = play_counts.get(&norm_fp).copied().unwrap_or(0);
             all.push(HealthTrack {
                 title: t.title.clone(), artist: t.artist.clone(),
                 genre: String::new(), bpm: t.bpm.clone(), key: t.key.clone(),

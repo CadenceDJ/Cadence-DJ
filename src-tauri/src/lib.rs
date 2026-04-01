@@ -1569,7 +1569,7 @@ fn get_stale_tracks() -> Vec<HealthTrack> {
     tracks.retain(|t| {
         match &t.date_added {
             Some(d) => d.as_str() <= cutoff_str.as_str(),
-            None => true, // Keep tracks with unknown dates
+            None => false, // Exclude tracks with unknown dates — can't determine staleness
         }
     });
 

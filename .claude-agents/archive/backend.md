@@ -3,7 +3,7 @@
 **Agent:** backend (cadence:1.3)
 **Status:** WAIT
 **Date:** 2026-04-01
-**HEAD:** 0d6266c
+**HEAD:** 08c9e11
 
 ---
 
@@ -18,15 +18,13 @@
 | B5 | health_commands.rs — replace-audio backup abort, RB transaction | 2 HIGH | cb3d613 |
 | B6 | Stale tracks data source audit — misleading for hardware DJs | audit only | — |
 | B7 | lib.rs — exclude tracks with no date_added from stale list | 1 bug | 0d6266c |
-| B8 | serato.rs + lib.rs — normalize paths in play count matching | 1 bug | uncommitted |
+| B8 | serato.rs + lib.rs — normalize paths in play count matching | 1 bug | 08c9e11 |
 
 **Total write-safety bugs fixed:** 12 across 6 files
 
 ## Uncommitted Work
 
-- `src-tauri/src/core/serato.rs` — B8 path normalization in `count_serato_plays`
-- `src-tauri/src/lib.rs` — B8 normalized lookups at 2 call sites (health scan + top tracks)
-- Both pass `cargo check` (0 errors) and `cargo test` (56 pass)
+None.
 
 ## Standing Context
 

@@ -3,7 +3,141 @@
 **Agent:** qa
 **Status:** WAIT
 **Last active:** 2026-04-01
-**Task:** S5 F3 Health Drilldown UX Fix Verification
+**Task:** S10 F5 Default Scan Roots Verification
+
+---
+
+## S10: F5 Default Scan Roots Verification (2026-04-01)
+
+### Verdict: PASS — all 4 checks confirmed
+
+### Evidence
+
+| Check | Result | Detail |
+|-------|--------|--------|
+| `npx tsc --noEmit` | **PASS** | 0 errors |
+| `npx vite build` | **PASS** | built in 897ms |
+| Defaults when scanSearchRoots empty | **PASS** | L911-918: falls back to computed defaults |
+| Defaults include Music, Downloads, /Volumes | **PASS** | L915-917: `${homeDir}/Music`, `${homeDir}/Downloads`, `/Volumes`; fallback `/Users`, `/Volumes` |
+| User-configured roots take precedence | **PASS** | L908-909: `prefs.scanSearchRoots` checked first, used if non-empty array |
+
+### Risks
+
+- Home dir inference depends on track path matching `/Users/<name>/...` pattern. Non-standard paths (e.g. external volumes as primary library) fall back to `/Users` + `/Volumes` — reasonable but broader scan.
+
+### Deferred Checks
+
+- Runtime verification of scan-for-file with real missing files (manual M5)
+
+---
+
+## S9: B8 Path Normalization Verification (2026-04-01)
+
+### Verdict: PASS — all 4 checks confirmed
+
+### Evidence
+
+| Check | Result | Detail |
+|-------|--------|--------|
+| `cargo check` | **PASS** | 28 warnings, 0 errors |
+| `cargo test` | **PASS** | 56 passed, 0 failed |
+| serato.rs count_serato_plays normalizes before insert | **PASS** | L223-225: `normalize_path(&fp)` before `counts.entry(normalized)` |
+| lib.rs health scan normalizes before .get() | **PASS** | L1148-1149: `normalize_path(&t.file_path)` then `serato_play_counts.get(&norm)` |
+| lib.rs top tracks builds normalized lookup | **PASS** | L364-365: `norm_to_raw` map built with `normalize_path(k)`, L367-371: play_counts matched via normalized keys |
+
+### Risks
+
+- None new. All three sites now use consistent normalization — play counts should match correctly regardless of path casing/slashes.
+
+### Deferred Checks
+
+- Runtime verification with Serato library containing mixed-case paths (manual)
+
+---
+
+## S8: B7 Serato date_added Fix Verification (2026-04-01)
+
+### Verdict: PASS
+
+### Evidence
+
+| Check | Result | Detail |
+|-------|--------|--------|
+| `cargo check` | **PASS** | 28 warnings, 0 errors |
+| `cargo test` | **PASS** | 56 passed, 0 failed |
+| `None => false` for date_added | **PASS** | lib.rs L1572: `None => false` with comment "Exclude tracks with unknown dates — can't determine staleness" |
+
+### Risks
+
+- None new. Fix is correct — tracks without a date_added cannot be evaluated for staleness and are now excluded instead of defaulting into the stale list.
+
+### Deferred Checks
+
+- Runtime verification with Serato library containing tracks without date_added (manual)
+
+---
+
+## S7: F4 Stale Tracks Rename + Disclaimer Verification (2026-04-01)
+
+### Verdict: CONDITIONAL PASS — 1 missed rename site
+
+### Evidence
+
+| Check | Result | Detail |
+|-------|--------|--------|
+| `npx tsc --noEmit` | **PASS** | 0 errors |
+| `npx vite build` | **PASS** | built in 936ms |
+| No remaining "Stale Tracks" in src/ | **FAIL** | `src/lib/tooltips.ts:111` still reads `title: "Stale Tracks"` |
+| Disclaimer div exists for orphans drilldown | **PASS** | HealthPanel.tsx L1293-1296: disclaimer with correct text present |
+| Rename applied everywhere else | **PASS** | "Unplayed in Software" confirmed in AppShell, Commander, HelpPanel, Onboarding, HealthPanel, LibraryHealth (7+ files) |
+
+### Action Required
+
+Frontend must update `src/lib/tooltips.ts:111` — change `"Stale Tracks"` to `"Unplayed in Software"` and update the body text to mention software plays / CDJ caveat.
+
+### Risks
+
+- Tooltip is user-visible during onboarding flow — inconsistent naming could confuse new users
+
+### Deferred Checks
+
+- Runtime visual verification of disclaimer rendering (manual)
+- Tooltip rendering during onboarding (manual)
+
+### Likely Next Lane
+
+- Frontend fixes tooltips.ts, then commit F4
+- Backend: Serato date_added handling fix
+
+---
+
+## S6: B5 Low Quality Replace Write Safety Verification (2026-04-01)
+
+### Verdict: PASS — all 3 checks confirmed
+
+### Evidence
+
+| Check | Result | Detail |
+|-------|--------|--------|
+| `cargo check` | **PASS** | 28 warnings, 0 errors |
+| `cargo test` | **PASS** | 56 passed, 0 failed (19.95s) |
+| backup_rekordbox propagates with ? | **PASS** | L358-359: `.map_err()?` — hard abort on failure |
+| backup_serato propagates with ? | **PASS** | L360-361: `.map_err()?` — hard abort on failure |
+| RB UPDATE in BEGIN/COMMIT/ROLLBACK | **PASS** | BEGIN L386, COMMIT L392, ROLLBACK L396 |
+
+### Risks
+
+- None new from B5. Total write-safety bugs fixed: 10 across 5 files, all verified.
+
+### Deferred Checks
+
+- Runtime verification of replace_audio_file with real track swap (manual)
+- Serato path update post-replace (update_serato_paths uses atomic-rename internally)
+
+### Likely Next Lane
+
+- Commit B5 fix
+- Re-evaluate roadmap for next highest-value lane
 
 ---
 

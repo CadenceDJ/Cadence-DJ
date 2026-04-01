@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { invoke } from "@tauri-apps/api/core";
 import { useToast } from "../components/Toast";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
@@ -273,6 +274,8 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
 
 export default function BackupsPanel() {
   const toast = useToast();
+  const activity = useTaskCenterAPI();
+  const backupTaskRef = useRef<string | null>(null);
   const [tab, setTab] = useState<Tab>("local");
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -385,6 +388,7 @@ export default function BackupsPanel() {
   const handleUploadToCloud = async (entry: BackupEntry) => {
     setUploading(entry.id);
     uploadCancelledRef.current = false;
+    backupTaskRef.current = activity.addTask("backup", `Uploading ${entry.kind} backup to cloud`);
     setUploadStage("Preparing backup…");
     setUploadPct(5);
     // Let React render the banner before starting heavy work
@@ -421,11 +425,15 @@ export default function BackupsPanel() {
       setUploadPct(100);
       setUploadStage("Done!");
       toast.success("Backup uploaded to cloud", `${entry.kind} backup synced successfully`);
+      if (backupTaskRef.current) activity.markCompleted(backupTaskRef.current);
       setTab("cloud");
     } catch (e) {
       if (!uploadCancelledRef.current) {
         const msg = e instanceof Error ? e.message : String(e);
         toast.error("Cloud upload failed", `${msg} — tap the upload button to retry.`);
+        if (backupTaskRef.current) activity.markFailed(backupTaskRef.current, msg);
+      } else {
+        if (backupTaskRef.current) activity.markFailed(backupTaskRef.current, "Cancelled by user");
       }
     } finally {
       setUploading(null);

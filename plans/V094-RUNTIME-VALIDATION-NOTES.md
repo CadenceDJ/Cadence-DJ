@@ -62,7 +62,11 @@
 - Audio root cause confirmed: convertFileSrc async failure, IPC fallback unreachable. Fix committed (c242b0f).
 - **Waveform root cause: render lifecycle bug.** The static blit effect (WaveformRenderer.tsx:282) depends on [zoomCenter, playing] but NOT on offscreenCanvas. When offscreen renders asynchronously, the blit doesn't re-fire. The 60fps blit loop (line 290) only runs when playing=true, which is why waveform appears on play. This is a React effect dependency bug, not a canvas visibility/opacity issue.
 
-**UPDATE (second runtime test):** Waveform now renders on load after lifecycle fix (83c46a0). Audio playback working via IPC fallback. However, waveform quality is too blocky/chunky — color bands are visibly coarse, especially on non-retina Viotek displays. Root cause identified: COLOR_CHUNK=8 in WaveformRenderer.tsx creates 16px-wide color blocks, and conditional image smoothing disabling during blit creates pixelated downscale artifacts.
+**UPDATE (second runtime test):** Waveform renders on load after lifecycle fix (83c46a0). Audio playback working via IPC fallback. However, waveform quality is too blocky/chunky.
+
+**UPDATE (third runtime test):** Waveform still chunky after COLOR_CHUNK reduction (c7381a9). New diagnosis: the chunky waveform is likely ANLZ data (~400-800 points from rekordbox) being displayed at full deck width. The FFT background upgrade (10K points) should replace it via `waveform_ready` event but may not be arriving. The blockiness is a DATA RESOLUTION problem, not just a renderer problem. Need to verify: does the waveform get smoother after a few seconds (FFT upgrade landing)? Or does it stay chunky (FFT upgrade failing)?
+
+User asked: "how does Lexicon do it so fast and accurate?" — Lexicon likely reads rekordbox waveform data directly without re-analyzing, OR uses a different rendering approach that makes low-res data look smoother (interpolation, anti-aliasing, SVG paths instead of canvas).
 
 ### Test 7: Navigation + Beta Labels — PARTIAL PASS
 - All panels loaded without crashes (error boundaries working)

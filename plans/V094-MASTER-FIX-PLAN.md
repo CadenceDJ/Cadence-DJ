@@ -53,7 +53,15 @@ All three sources agree: the engineering foundation works (launch, scan, Activit
 Things that don't work correctly and must be fixed before beta.
 
 **1a. Audio playback** — asset protocol fallback fix committed, needs runtime re-test
-**1b. Waveform rendering fidelity** — waveform now renders on load (lifecycle fix committed 83c46a0) but looks too blocky/chunky/low-definition. Root cause: COLOR_CHUNK=8 in WaveformRenderer.tsx means frequency colors are painted in 16px-wide bands instead of per-point. When the 20,000px offscreen canvas is downscaled to fit the deck width, these color blocks become visibly chunky — especially on non-retina displays. Additionally, image smoothing is conditionally disabled during blit, causing pixelated edges on downscale. The envelope shape itself IS smooth; the data IS high-resolution (10K slices). The blockiness is purely in the color overlay chunking and blit smoothing.
+**1b. Waveform rendering fidelity** — waveform renders on load but looks chunky/blocky. TWO causes identified:
+
+**Cause A (renderer): COLOR_CHUNK and smoothing** — COLOR_CHUNK reduced 8→2, smoothing always enabled (committed c7381a9). This improves rendering of any data.
+
+**Cause B (data — likely dominant): ANLZ low-resolution data** — the waterfall strategy returns rekordbox ANLZ (PWV5) waveform instantly (~400-800 points) and starts background FFT (10K points) as a silent upgrade. The chunky waveform visible in runtime testing IS the low-res ANLZ preview. The FFT upgrade should replace it via `waveform_ready` event, but may be failing silently, arriving after the user has moved on, or the V3 cache may contain stale ANLZ-resolution data.
+
+**Investigation needed:** Check if the FFT background upgrade is actually completing and if the frontend is receiving and applying the `waveform_ready` event. If the upgrade works, the waveform should become smooth after a few seconds. If it doesn't, the FFT pipeline or cache system has a bug.
+
+**Your observation about "first 16 bars then next" is exactly right** — other apps show progressive analysis. Cadence's ANLZ-first-then-FFT-upgrade is the same concept but the upgrade may not be landing visually.
 **1c. File path resolution** — enrichment apply fails with "No such file or directory"
 **1d. Enrichment matching quality** — `&` breaks MusicBrainz queries, scoring produces wrong matches, high-confidence threshold too low
 **1e. Light theme unreachable** — Settings shows "Dark" only, no toggle

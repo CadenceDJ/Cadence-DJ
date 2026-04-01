@@ -21,8 +21,8 @@
 :root {
   --bg-base: #07070d;
   --bg-sidebar: rgba(12,12,20,0.95);
-  --bg-glass: rgba(255,255,255,0.03);
-  --bg-glass-hover: rgba(255,255,255,0.05);
+  --bg-glass: rgba(255,255,255,0.05);
+  --bg-glass-hover: rgba(255,255,255,0.08);
   --accent: #D85C74;
   --accent-orange: #E8A93E;
   --accent-pink: #D85C74;
@@ -36,12 +36,12 @@
   --amber: #ff9f0a;
   --yellow: #ffd60a;
   --orange: #ff9f0a;
-  --text-1: rgba(255,255,255,0.92);
-  --text-2: rgba(255,255,255,0.6);
-  --text-3: rgba(255,255,255,0.4);
-  --text-4: rgba(255,255,255,0.28);
-  --text-muted: rgba(255,255,255,0.15);
-  --bg-surface: rgba(10,10,20,0.95);
+  --text-1: rgba(255,255,255,0.95);
+  --text-2: rgba(255,255,255,0.72);
+  --text-3: rgba(255,255,255,0.52);
+  --text-4: rgba(255,255,255,0.36);
+  --text-muted: rgba(255,255,255,0.20);
+  --bg-surface: rgba(10,10,20,0.98);
   --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'SF Mono', 'Fira Code', ui-monospace, 'Menlo', monospace;
 
@@ -50,21 +50,21 @@
   --border-glass: rgba(255,255,255,0.08);
   --border-glass-strong: rgba(255,255,255,0.12);
 
-  /* Blur tiers */
-  --blur: 20px;
-  --blur-dialog: 40px;
+  /* Blur tiers — reduced for display robustness across non-retina monitors */
+  --blur: 12px;
+  --blur-dialog: 20px;
 
   /* Radius */
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 16px;
 
-  /* Typography scale */
-  --text-xs: 10px;
-  --text-sm: 12px;
-  --text-base: 13px;
-  --text-lg: 14px;
-  --text-xl: 15px;
+  /* Typography scale — bumped for comfortable desktop reading distance */
+  --text-xs: 11px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-lg: 16px;
+  --text-xl: 17px;
   --text-2xl: 17px;
   --text-3xl: 20px;
   --text-4xl: 24px;
@@ -91,15 +91,15 @@
   --cc: #D85C74;
   --cc-rgb: 216, 92, 116;
 
-  /* Glass material */
-  --glass-bg: rgba(255,255,255,0.02);
-  --glass-bg-hover: rgba(255,255,255,0.05);
+  /* Glass material — raised minimum opacity for display robustness */
+  --glass-bg: rgba(255,255,255,0.05);
+  --glass-bg-hover: rgba(255,255,255,0.08);
   --glass-shadow-sm: 0 1px 3px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
   --glass-shadow-md: 0 8px 32px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.04);
-  --glass-shadow-lg: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 0.5px rgba(255,255,255,0.05);
+  --glass-shadow-lg: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.025);
 
   /* Legacy compat — referenced in App.css track/playlist styles */
-  --hover-bg: rgba(255,255,255,0.04);
+  --hover-bg: rgba(255,255,255,0.06);
   --accent-dim: rgba(216,92,116,0.12);
   --row-height: 28px;
 }
@@ -114,11 +114,11 @@
   --border: rgba(0,0,0,0.06);
   --border-glass: rgba(0,0,0,0.08);
   --border-glass-strong: rgba(0,0,0,0.12);
-  --text-1: rgba(0,0,20,0.90);
-  --text-2: rgba(0,0,20,0.55);
-  --text-3: rgba(0,0,20,0.50);
-  --text-4: rgba(0,0,20,0.36);
-  --text-muted: rgba(0,0,20,0.25);
+  --text-1: rgba(0,0,20,0.92);
+  --text-2: rgba(0,0,20,0.65);
+  --text-3: rgba(0,0,20,0.55);
+  --text-4: rgba(0,0,20,0.42);
+  --text-muted: rgba(0,0,20,0.28);
   --hover-bg: rgba(0,0,0,0.04);
   --accent-dim: rgba(216,92,116,0.08);
   --glass-bg: rgba(255,255,255,0.55);
@@ -418,7 +418,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* Ambient background orbs */
 .orb {
   position: absolute; border-radius: 50%; pointer-events: none;
-  filter: blur(100px); z-index: 0;
+  filter: blur(60px); z-index: 0;
 }
 
 /* ── Topbar ────────────────────────────────────────────── */

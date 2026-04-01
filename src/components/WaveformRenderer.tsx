@@ -278,12 +278,12 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     lastBlitCenter.current = -1;
   }, [data, zoom, seed, canvasSize, offscreenCanvas]);
 
-  // ── Static blit: when not playing, blit on zoomCenter prop change ──
+  // ── Static blit: when not playing, blit on zoomCenter or offscreen change ──
   useEffect(() => {
     if (playing) return; // rAF loop handles it
     blitRef.current(zoomCenter);
     lastBlitCenter.current = zoomCenter;
-  }, [zoomCenter, playing]);
+  }, [zoomCenter, playing, offscreenCanvas]);
 
   // ── 60fps blit loop during playback: reads progressRef directly ──
   useEffect(() => {

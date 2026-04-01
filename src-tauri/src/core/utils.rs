@@ -111,6 +111,43 @@ pub fn csv_escape(s: &str) -> String {
     }
 }
 
+/// Decode a file:// URL to a filesystem path.
+/// Strips `file://localhost` or `file:///` prefix and percent-decodes.
+/// Preserves original case (unlike normalize_path which lowercases).
+/// Use this when you need a real filesystem path for I/O operations.
+pub fn decode_file_url(p: &str) -> String {
+    if p.is_empty() {
+        return String::new();
+    }
+    let s = p.trim();
+    let s = if let Some(rest) = s.strip_prefix("file://localhost") {
+        rest
+    } else if s.starts_with("file:///") {
+        &s[7..]
+    } else {
+        return s.to_string();
+    };
+    // Percent-decode
+    let bytes = s.as_bytes();
+    let mut buf: Vec<u8> = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(val) = u8::from_str_radix(
+                std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""),
+                16,
+            ) {
+                buf.push(val);
+                i += 3;
+                continue;
+            }
+        }
+        buf.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(buf).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+}
+
 /// Normalize a file path for consistent comparison.
 /// Handles URL decoding, backslash normalization, case folding.
 pub fn normalize_path(p: &str) -> String {
@@ -319,6 +356,33 @@ fn contains_protected_marker(s: &str) -> bool {
 /// - Protected version markers (edit, remix, mashup, bootleg, VIP, etc.)
 /// - Parenthesized/bracketed variants: (DJ Edit), [Club Mix], - Remix
 ///
+/// Derive search-input artist and title from a collapsed metadata string.
+///
+/// Used ONLY when the artist field is empty and the title appears to contain
+/// a combined "Artist – Title" structure. This is a search-input recovery
+/// heuristic — it improves provider query recall, but does NOT represent
+/// authoritative metadata reconstruction. The split is not written to stored tags.
+///
+/// High-signal patterns for common DJ-style collapsed metadata:
+/// - ` – ` (en-dash with spaces) — most common in DJ filenames
+/// - ` - ` (hyphen with spaces) — common in file-based imports
+/// - ` — ` (em-dash with spaces) — less common but unambiguous
+///
+/// Returns `None` if no safe split is found (no recognized separator, or
+/// either side would be trivially short).
+pub fn split_artist_title(collapsed: &str) -> Option<(String, String)> {
+    for sep in [" \u{2013} ", " - ", " \u{2014} "] { // en-dash, hyphen, em-dash
+        if let Some(pos) = collapsed.find(sep) {
+            let artist = collapsed[..pos].trim();
+            let title = collapsed[pos + sep.len()..].trim();
+            if artist.len() >= 2 && title.len() >= 2 {
+                return Some((artist.to_string(), title.to_string()));
+            }
+        }
+    }
+    None
+}
+
 /// Returns empty string if cleaning leaves < 2 chars (needs fingerprint identification).
 pub fn clean_track_title(title: &str) -> String {
     if title.trim().is_empty() {
@@ -546,6 +610,78 @@ mod tests {
         assert_eq!(clean_track_title("01_midnight_city_extended"), "Midnight City Extended");
         assert_eq!(clean_track_title("04 - Opus (Club Mix)"), "Opus (Club Mix)");
         assert_eq!(clean_track_title("STROBE (INTRO EDIT)"), "Strobe (Intro Edit)");
+    }
+
+    #[test]
+    fn test_decode_file_url() {
+        // rekordbox-style file://localhost URL
+        assert_eq!(
+            decode_file_url("file://localhost/Users/nadim/Music/DJ%20Music/track.mp3"),
+            "/Users/nadim/Music/DJ Music/track.mp3"
+        );
+        // file:/// URL
+        assert_eq!(
+            decode_file_url("file:///Users/nadim/Music/track.mp3"),
+            "/Users/nadim/Music/track.mp3"
+        );
+        // Already a filesystem path — returned unchanged
+        assert_eq!(
+            decode_file_url("/Users/nadim/Music/track.mp3"),
+            "/Users/nadim/Music/track.mp3"
+        );
+        // Preserves case (unlike normalize_path)
+        assert_eq!(
+            decode_file_url("file://localhost/Users/Nadim/Music/Track.mp3"),
+            "/Users/Nadim/Music/Track.mp3"
+        );
+        // Percent-encoded unicode
+        assert_eq!(
+            decode_file_url("file://localhost/Music/%E6%97%A5%E6%9C%AC%E8%AA%9E.mp3"),
+            "/Music/日本語.mp3"
+        );
+        // Percent-encoded ampersand
+        assert_eq!(
+            decode_file_url("file://localhost/Music/%26ME%20-%20Track.mp3"),
+            "/Music/&ME - Track.mp3"
+        );
+        // Empty
+        assert_eq!(decode_file_url(""), "");
+    }
+
+    #[test]
+    fn test_split_artist_title_positive() {
+        // En-dash — the known failing case
+        let r = split_artist_title("&ME, Black Coffee \u{2013} The Rapture Pt.III");
+        assert_eq!(r, Some(("&ME, Black Coffee".into(), "The Rapture Pt.III".into())));
+
+        // Hyphen
+        let r = split_artist_title("FAWSA - Dirty Cash (Money Talks)");
+        assert_eq!(r, Some(("FAWSA".into(), "Dirty Cash (Money Talks)".into())));
+
+        // Em-dash
+        let r = split_artist_title("Solomun \u{2014} After Rain Comes Sun");
+        assert_eq!(r, Some(("Solomun".into(), "After Rain Comes Sun".into())));
+    }
+
+    #[test]
+    fn test_split_artist_title_negative() {
+        // No separator at all
+        assert_eq!(split_artist_title("The Rapture Pt.III"), None);
+
+        // Empty string
+        assert_eq!(split_artist_title(""), None);
+
+        // Dash at very start — left side too short
+        assert_eq!(split_artist_title("A - Something Else"), None);
+
+        // No spaces around dash — not a safe separator
+        assert_eq!(split_artist_title("Run-DMC Greatest Hits"), None);
+
+        // Only whitespace
+        assert_eq!(split_artist_title("   "), None);
+
+        // Title with parenthetical dash (no space-dash-space at root)
+        assert_eq!(split_artist_title("Track Name (Re-Drum)"), None);
     }
 
     #[test]

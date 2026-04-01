@@ -63,11 +63,21 @@ Things that don't work correctly and must be fixed before beta.
 1. **FFT upgrade pipeline broken** — `waveform_ready` event either not firing, not being received, or data not being applied. Must debug the background FFT → event → frontend listener → re-render chain.
 2. **Even with correct data, the renderer produces hard-edge color bands** — `fillRect` creates pixel-perfect rectangles that don't interpolate between adjacent colors. Need gradient-based or interpolated color rendering for smooth Lexicon-quality output. This is a rendering architecture change, not a parameter tweak.
 
-**Status:** Three incremental fixes attempted (COLOR_CHUNK 8→2→1, smoothing always-on, per-point fillRect). None produced premium quality because the fundamental issue is hard-edge rectangular color application. This needs a proper plan-mode rendering architecture pass, not more parameter tweaks.
-**1c. File path resolution** — enrichment apply fails with "No such file or directory"
-**1d. Enrichment matching quality** — `&` breaks MusicBrainz queries, scoring produces wrong matches, high-confidence threshold too low
+**Status (updated 2026-04-01 session 2):**
+- Gradient-based renderer with source-atop compositing now in place — smooth color transitions ✓
+- ANLZ path mismatch FOUND AND FIXED: `load_anlz_waveform` was using `.to_lowercase()` instead of `normalize_path()` — ANLZ never matched library track paths (missing `file://localhost` strip + URL decode). Now uses `normalize_path()` for consistent comparison.
+- ANLZ resolution bumped from 1200 → up to 4000 points (full PWV5 resolution)
+- Active-track priority bypass: FFT for the currently selected track always runs regardless of concurrency cap
+- Race-free CAS replaces non-atomic load-then-add in concurrency gate
+- **Needs runtime verification** — all fixes committed but not yet tested in running app
+**1c. File path resolution** — ~~enrichment apply fails with "No such file or directory"~~ FIXED: added `decode_file_url()` to strip `file://localhost` and URL-decode before filesystem operations. Applied in `batch_write_tags_inner` and `apply_enrichment_inner`. Needs runtime verification.
+**1d. Enrichment matching quality** — ✓ DIAGNOSTICS LANE CLOSED. Lucene escaping fixed, website API trust filter (60%) working, Beatport comma retry (Option B) working, provider-path instrumentation resolved the comma-variant mystery. Root cause of remaining no-match cases: malformed metadata (empty artist, artist+collab collapsed into title). This is not a retry/threshold/query bug — it's an enrichment intelligence gap. Phase 2 scoring tuning still deferred.
+**1h. Malformed metadata recovery** — ✓ FIRST PASS COMPLETE. Derived search-input splitting for collapsed artist/title when artist is empty. Splits on spaced dash separators (en-dash, hyphen, em-dash). Known failing case `&ME, Black Coffee – The Rapture Pt.III` now matches at 97%. Search-input recovery only — no stored tags rewritten. Unit tests cover positive + negative cases. Broader recovery (feat/ft patterns, comma-based artist lists, more separator variants) remains for future passes.
+
+**Product direction (not immediate scope):** Missing Tags should eventually support richer corrections including title cleanup and album art, not just basic metadata fields. That broader enrichment surface expansion is separate from the immediate malformed-metadata recovery task.
 **1e. Light theme unreachable** — Settings shows "Dark" only, no toggle
 **1f. Source preference not persisting** — "All" reverts to "rekordbox" on relaunch
+**1g. Waveform zoom disappears** — ~~static blit effect missing `zoom` dep~~ FIXED: added `zoom` to deps of static blit effect in WaveformRenderer.tsx
 
 ### 2. Systemic Design Problems
 The design system itself is wrong for real-world use on real monitors.
@@ -96,6 +106,13 @@ Panels that are mechanically functional but conceptually wrong or confusing.
 **3f. Export** — clunky grid, no safety assurance about not damaging existing USB content
 **3g. Sync** — functional but needs clearer "what will change" preview and stronger safety messaging
 **3h. Start view** — always Library Health; should consider starting on Library or remembering last view
+**3i. Notification click-through UX** — routing IS correctly wired (`handleReview` → `onNavigate(reviewTarget)` → `setView`), but the UX is unclear. Badge click only opens dropdown; user must find "Review →" button inside. After clicking Review, task moves to completed — no way to re-navigate. Consider: badge click with single review → direct navigate; or make Review button more prominent. Not broken code, but a clarity/discoverability issue.
+**3j. Missing Tags UI hierarchy** — layout needs stronger structure, clearer visual hierarchy, better readability. The toolbar, filter pills, track table, and enrichment review cards all need a design pass. This is a product-flow + visual design issue, not just code.
+
+### 2f. Enrichment artwork + metadata richness
+`artwork_url`, `store_url`, `preview_url` fields exist in the `TrackResult` interface (enrichment.ts) but are hardcoded to `""` in `batchResultToAnalysis()`. Provider responses should pass artwork/store URLs when available. Display as thumbnail in enrichment review cards. Keep it simple — artwork as visual context, not clutter.
+
+**3k. Playlist navigation / sidebar IA** — ✓ RUNTIME VERIFIED & CLOSED. Source tabs [All | rekordbox | Serato] in All Libraries mode. Default "All" shows both with inline source headers. "My Playlists" replaces "Cadence". "New" dropdown fixed (overflow clipping root cause). Auto-scroll to new playlist. Single-source mode clean. UNKNOWN folder is pre-existing/separate.
 
 ### 4. Naming / Labels
 **4a. "Unplayed in Software" → "Stale Tracks"** — user prefers the intuitive DJ term. Rename in nav/cards/references. Add honest in-panel disclaimer: "Tracks with zero plays in rekordbox or Serato software. CDJ/XDJ hardware plays are not tracked." This preserves accuracy while using the name DJs understand.
@@ -115,15 +132,16 @@ Not blocking beta but affect long-term velocity.
 
 ### Must Fix Now (blocks beta credibility)
 
-| # | Root Problem | What | Why Now |
-|---|-------------|------|---------|
-| 1 | 2a-2e | **Systemic design token overhaul** | Fixes the most visible problems across ALL panels in one change. Typography, contrast, blur, borders, space. |
-| 2 | 1b | **Waveform visibility fix** | Deck is a flagship surface — faint waveform kills premium impression |
-| 3 | 1c-1d | **File path resolution + enrichment quality** | Missing Tags is the flagship health feature — if it returns wrong matches and can't apply, it's broken |
-| 4 | 1e | **Light theme toggle** | Unreachable feature = broken feature |
-| 5 | 1f | **Source preference persistence** | User explicitly called this out as annoying |
-| 6 | 4a | **Rename "Unplayed in Software" → "Stale Tracks"** | User explicitly dislikes current name |
-| 7 | 1a | **Runtime re-test audio playback** | Fix committed, needs verification |
+| # | Root Problem | What | Status |
+|---|-------------|------|--------|
+| 1 | 2a-2e | **Systemic design token overhaul** | ✓ Global pass done (efb3af2, 23c6a6c). Per-panel work remains. |
+| 2 | 1b | **Waveform** | ⏸ PAUSED — 5 fixes committed (ANLZ path, priority bypass, resolution, zoom, diagnostics). Improved but not fully premium. Needs runtime verification. Intentionally parked — not forgotten. |
+| 3 | 1c | **Enrichment file path resolution** | ✓ Fixed (`decode_file_url`). Needs runtime verification. |
+| 4 | 1e | **Light theme toggle** | ✓ Fixed — re-enabled Light + Auto options in SettingsPanel. 688 light-theme CSS rules already exist across 29 files. |
+| 5 | 1f | **Source preference persistence** | ✓ Fixed — prefs were loaded in useEffect (async) but consumed in useState initializer (sync). Moved to synchronous initialization in App.tsx. |
+| 6 | 1d | **Enrichment matching quality** | `&` breaks MusicBrainz, scoring too permissive |
+| 7 | 4a | **Rename "Unplayed in Software" → "Stale Tracks"** | User explicitly dislikes current name |
+| 8 | 1a | **Runtime re-test audio playback** | Fix committed, needs verification |
 
 ### Should Fix Now (materially improves beta quality)
 

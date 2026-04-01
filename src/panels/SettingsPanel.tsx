@@ -290,8 +290,8 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
             <SegmentedControl
               options={[
                 { value: "dark" as const, label: "Dark" },
-                // Light and Auto temporarily hidden — light theme has visual inconsistencies
-                // across panels. Re-enable after a full light-theme CSS audit.
+                { value: "light" as const, label: "Light" },
+                { value: "auto" as const, label: "Auto" },
               ]}
               value={theme}
               onChange={onThemeChange}
@@ -411,7 +411,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           <h3 className="sp-section-title">Known Issues (Beta)</h3>
           <div className="sp-known-issues">
             <ul className="sp-issues-list">
-              <li>Light theme is temporarily disabled while we improve visual consistency</li>
+              <li>Light theme may have minor visual inconsistencies on some panels</li>
             </ul>
           </div>
         </div>

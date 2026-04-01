@@ -2,9 +2,25 @@
 
 use super::enrichment::{ProviderMatch, score_match};
 
+/// Escape Lucene special characters in a query term.
+/// MusicBrainz uses Lucene query syntax — unescaped characters like &, +, :
+/// break searches (e.g., "&ME" fails without escaping the ampersand).
+fn escape_lucene(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        if matches!(c, '+' | '-' | '&' | '|' | '!' | '(' | ')' | '{' | '}' | '[' | ']' | '^' | '"' | '~' | '*' | '?' | ':' | '\\' | '/') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
 /// Search MusicBrainz for a track by title + artist. Returns best match fields.
 pub async fn search(client: &reqwest::Client, title: &str, artist: &str) -> Option<ProviderMatch> {
-    let query = format!("recording:\"{}\" AND artist:\"{}\"", title.replace('"', ""), artist.replace('"', ""));
+    let query = format!("recording:\"{}\" AND artist:\"{}\"",
+        escape_lucene(&title.replace('"', "")),
+        escape_lucene(&artist.replace('"', "")));
     let url = format!(
         "https://musicbrainz.org/ws/2/recording/?query={}&fmt=json&limit=5",
         urlencoding::encode(&query)

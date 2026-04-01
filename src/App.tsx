@@ -176,7 +176,13 @@ function AppInner() {
   const [, setPermGateReshow] = useState(false);
   const [permState,      setPermState]      = useState<null|"granted"|"skipped">(null);
   const [cameFromSplash, setCameFromSplash] = useState(false);
-  const [prefs,          setPrefs]          = useState<UserPreferences>(DEFAULT_PREFS);
+  const [prefs,          setPrefs]          = useState<UserPreferences>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+    } catch { /* corrupted prefs — use defaults */ }
+    return DEFAULT_PREFS;
+  });
   const [topFeatures,    setTopFeatures]    = useState<string[]>([]);
   const [detected,       setDetected]       = useState<DetectedLibrary[]>([]);
   const [sampleTracks,   setSampleTracks]   = useState<TopTrack[]>([]);

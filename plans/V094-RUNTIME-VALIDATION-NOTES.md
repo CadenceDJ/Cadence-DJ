@@ -214,10 +214,114 @@ User asked: "how does Lexicon do it so fast and accurate?" — Lexicon likely re
 - Activity panel text redundant and small
 - Export layout clunky
 
+## Session 2 Findings (2026-04-01)
+
+### Waveform — ANLZ never loaded (path mismatch)
+- `load_anlz_waveform` used `.to_lowercase()` instead of `normalize_path()` for track matching
+- Frontend sends normalized paths (lowered, decoded, no `file://localhost`), RB cache has raw `FolderPath`
+- ANLZ lookup failed for ALL library tracks — every track fell through to FFT
+- Users saw empty/loading → FFT (if it completed) or nothing (if FFT was dropped by concurrency limiter)
+- FIXED: now uses `normalize_path()` for consistent comparison
+- ANLZ resolution bumped from 1200 → up to 4000 points
+
+### Waveform — Active track FFT dropped
+- Concurrency limiter (MAX_CONCURRENT_FFT=2) used DROP pattern — silently skipped FFTs when 2 were running
+- No priority for the active track — the selected track could be dropped as easily as stale tracks
+- FIXED: active track bypasses concurrency limit; background tracks use race-free CAS
+
+### Waveform — Zoom disappears
+- Static blit effect deps missing `zoom` — when zoom changes, canvas clears but blit never re-fires
+- FIXED: added `zoom` to static blit effect deps
+
+### Playlist sidebar — Collapsible source sections
+- When `activeLib === "all"`, playlists are now shown as two independently collapsible source sections (rekordbox / Serato) instead of one flat concatenated list
+- Each section has a prominent toggle header with source dot, name, count, and caret
+- Serato playlists are now reachable without scrolling past all rekordbox playlists
+- "New Playlist" / "New Smart Playlist" actions moved to compact `+` / `✦` buttons in the Playlists header row — removed redundant bottom buttons
+- Single-source mode (activeLib = "rekordbox" or "serato") unchanged
+- Folder/crate nesting preserved within each section
+
+### Source preference persistence fix
+- Prefs were initialized as DEFAULT_PREFS (importSource: "none") then loaded async in useEffect
+- AppShell's useState initializer read prefs.importSource on first render — before async load completed
+- Result: activeLib defaulted to "rekordbox" regardless of saved preference
+- FIXED: prefs now loaded synchronously from localStorage in the useState initializer of App.tsx
+
+### Light theme toggle re-enabled
+- Light + Auto options were hidden in SettingsPanel with a comment about visual inconsistencies
+- 688 light-theme CSS rules already exist across 29 files — the theme is extensively built
+- Re-enabled by uncommenting the options; updated "Known Issues" note to mention minor inconsistencies
+
+### Playlist sidebar — RUNTIME VALIDATED & CLOSED
+- Source tabs [All | rekordbox | Serato] in All Libraries mode: "All" default shows both trees with inline source headers; rekordbox/Serato tabs show single source
+- Tab switching: pass. Tab persistence across navigation: pass. Default "All" matches user intent.
+- Single-source mode regression: pass (no tabs, flat tree)
+- "My Playlists" label replaces "Cadence": pass
+- "New" dropdown: fixed overflow clipping (root cause: dropdown was inside `overflow-y: auto` sidebar; moved to AppShell level with fixed positioning). Runtime-verified working.
+- Dismiss handler hardened (clearTimeout in cleanup) for reliability
+- Auto-scroll to newly created playlist via targeted `data-playlist-id` selector: runtime-verified
+- Inline create + rename flow: stays on current view, no unwanted navigation: pass
+- Empty playlist state improved: "Drag tracks here or right-click tracks to add them"
+- UNKNOWN rekordbox folder: pre-existing issue, not related to this work
+- **STATUS: Closed for now. No further work in this pass.**
+
+### Enrichment matching — Phase 1 trust hardening
+- **46% contradiction resolved**: The bad "Bel Mercy"→"Barbra Streisand" match came through the **website API fallback** path (`analyzeTrack`→`${API_BASE}/metadata/analyze`), NOT the Rust-side MusicBrainz threshold. The website API has its own scoring system with no local minimum threshold. Rust-side MusicBrainz threshold (0.7) was never the cause.
+- **Lucene escaping**: `&` and other Lucene special characters were not escaped in MusicBrainz queries. "&ME" searches would fail silently. Fixed with `escape_lucene()` helper.
+- **Website API trust filter**: Added conservative 60% threshold to suppress obviously wrong fallback matches. This is a pragmatic trust gate, not a proven scoring boundary — may need tuning based on runtime evidence. Filtered results log to dev console for diagnosis.
+- **Path-aware instrumentation**: Dev-mode console logs now distinguish `[enrich] BATCH:` (Rust providers) vs `[enrich] FALLBACK:` (website API) vs `[enrich-fallback] filtered:` (suppressed). This makes runtime diagnosis of which system produced which result unambiguous.
+- **Beatport comma-retry**: Option A (zero candidates only) proved too narrow. Widened to Option B (retry on no accepted match). Retry is now working correctly.
+- **Provider-path instrumentation**: Structured diagnostic logging at 10 decision points (`[enrich][T=filename]` prefix, key=value format). Resolved the comma-variant mystery definitively.
+- **Comma-variant diagnosis RESOLVED**: Full trace for `&ME, Black Coffee – The Rapture Pt.III.wav`:
+  - `raw_artist=""` — artist field is empty
+  - `raw_title="&ME, Black Coffee – The Rapture Pt.III"` — full artist+collab+title collapsed into title
+  - AcoustID did not recover an artist
+  - Beatport primary search: 5 candidates returned, all scored below 0.7 (empty artist kills score)
+  - Beatport comma-normalized retry: also ran, also no accepted match (same scoring issue)
+  - MusicBrainz: attempted, no accepted match
+  - Batch result: 0 matches, fallback_reason=no_batch_matches
+  - Website API fallback: ran, filtered by 60% trust gate
+  - **Root cause: malformed metadata (empty artist, collapsed title), NOT a retry/query/threshold bug**
+  - **Ruled out**: Beatport skip, retry not firing, MusicBrainz skip, Lucene escaping, comma normalization
+- **Enrichment diagnostics/query lane: CLOSED.** Retry is working. The remaining gap is enrichment intelligence (artist/title recovery from collapsed metadata), which is a separate class of problem.
+- **Phase 2 deferred**: Scoring weight tuning (remove +0.1 baseline, adjust thresholds, retune UI confidence tiers) deferred until Phase 1 is runtime-verified.
+- **Future enrichment scope**: Missing Tags should eventually support title correction and album art, not just basic metadata fields. This is a separate product expansion, not part of this query-quality patch.
+- **UX note**: Filtered fallback results are silently omitted (track shows as "no match"). This is intentional — showing a 46% wrong match is worse than showing nothing. The batch path already shows "no match" for tracks that don't match, so this is consistent behavior.
+
+### Malformed metadata recovery (1h) — FIRST PASS COMPLETE
+- Derived search-input splitting for collapsed artist/title metadata: RUNTIME VERIFIED
+- Known failing case `&ME, Black Coffee – The Rapture Pt.III` (empty artist, collapsed title): now matches at 97% confidence
+- Heuristic: split on first spaced dash separator (en-dash, hyphen, em-dash) when artist is empty
+- This is search-input recovery, not authoritative metadata reconstruction — no stored tags rewritten
+- Unit tests: 2 positive (en-dash, hyphen, em-dash splits) + 2 negative (no separator, too-short sides, unsupported patterns)
+- Tracks with populated artist fields: unaffected (split only runs when artist is empty)
+- **Status: First pass complete and closed. Broader Missing Tags trust/enrichment work remains open for future tasks.**
+
+### Waveform — INTENTIONALLY PAUSED
+All 5 fixes committed. Waveform is improved but not yet fully premium. Runtime verification still needed. Parked to focus on other functional blockers (light theme, source persistence, enrichment quality). Will revisit after those are resolved.
+
+### Enrichment — File path resolution
+- `batch_write_tags_inner` received `file://localhost/...` URLs but passed them to `std::fs::canonicalize()` which expected filesystem paths
+- FIXED: added `decode_file_url()` to strip URL scheme + percent-decode before filesystem operations
+
+### Notifications — Click-through works but UX unclear
+- Routing IS wired: `handleReview` → `onNavigate(reviewTarget)` → `setView`
+- But badge click only opens dropdown; user must find "Review →" button
+- After Review click, task moves to completed — no way to re-navigate
+- This is a UX clarity issue, not a code bug
+
+### Missing Tags — UI hierarchy still weak
+- Layout needs stronger structure and clearer hierarchy
+- Product-flow + visual design issue
+
+### Enrichment — Should include artwork
+- `artwork_url`, `store_url`, `preview_url` exist in TrackResult interface but hardcoded to ""
+- Need to pass from provider responses + display in review cards
+
 ## What Requires Runtime Re-Test After Fixes
 - Audio playback (after fallback fix)
-- Waveform visibility (after rendering fix)
-- Enrichment apply (after path resolution fix)
+- Waveform: instant ANLZ on track load, FFT upgrade within seconds, zoom works
+- Enrichment apply (after path resolution fix) — "No such file or directory" should be gone
 - Light theme (after toggle fix)
 - Source persistence (after preference fix)
 - All panels after systemic design token overhaul

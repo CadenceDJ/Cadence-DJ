@@ -294,7 +294,7 @@ pub fn parse_pwv5_to_waveform(wv_data: &[u8]) -> Option<WaveformData> {
     }
 
     let entry_count = wv_data.len() / 2;
-    let target_points = 1200usize;
+    let target_points = entry_count.min(4000); // Use full PWV5 resolution up to 4000 points
     let step = (entry_count as f32 / target_points as f32).max(1.0);
 
     let mut bass = Vec::with_capacity(target_points);

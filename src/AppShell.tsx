@@ -252,6 +252,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     if (saved) return new Set(saved);
     return new Set([]);
   });
+  // Playlist source tab — used in All Libraries mode to select which source's playlists to show
+  const [plSourceTab, setPlSourceTab] = useState<"all" | "rekordbox" | "serato">(() => {
+    const saved = prefs.playlistSourceTab;
+    if (saved === "all" || saved === "rekordbox" || saved === "serato") return saved;
+    return "all";
+  });
+  const handlePlSourceTab = useCallback((s: "all" | "rekordbox" | "serato") => {
+    setPlSourceTab(s);
+    updatePrefs(p => { p.playlistSourceTab = s; });
+  }, []);
 
   // (Section drag-and-drop removed — nav is now hierarchical under Library)
 
@@ -302,6 +312,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Playlist sidebar context menu
   const [plCtxMenu, setPlCtxMenu] = useState<{x:number,y:number,node:import("./types/playlist").PlaylistNode,trackCount:number}|null>(null);
+  // Playlist create dropdown — positioned outside sidebar to avoid overflow clipping
+  const [plCreateMenu, setPlCreateMenu] = useState<{x:number,y:number}|null>(null);
+  const plNewBtnRef = useRef<HTMLButtonElement>(null);
 
   // Topbar Health dropdown
   const [healthOpen, setHealthOpen] = useState(false);
@@ -494,6 +507,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     window.addEventListener("click", close);
     return () => window.removeEventListener("click", close);
   }, [plCtxMenu]);
+
+  // Close playlist create menu on any click outside
+  useEffect(() => {
+    if (!plCreateMenu) return;
+    const close = () => setPlCreateMenu(null);
+    const tid = setTimeout(() => window.addEventListener("click", close), 10);
+    return () => { clearTimeout(tid); window.removeEventListener("click", close); };
+  }, [plCreateMenu]);
+
+  // Auto-scroll sidebar to newly created playlist in rename mode
+  useEffect(() => {
+    if (!renamingPlaylistId) return;
+    requestAnimationFrame(() => {
+      const el = document.querySelector(`[data-playlist-id="${renamingPlaylistId}"]`);
+      el?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    });
+  }, [renamingPlaylistId]);
 
   // Clean up scan listener on unmount
   useEffect(() => {
@@ -1030,106 +1060,143 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 {/* ── Playlists subsection (under All Tracks) ── */}
                 {(() => {
                   const plCollapsed = collapsedSections.has("Playlists");
-                  const treeNodes = activeLib === "all"
-                    ? [...playlistTree.rekordbox, ...playlistTree.serato]
-                    : activeLib === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
-                  const activeNodes = treeNodes.filter(n => !SYSTEM_PLAYLIST_NAMES.has(n.name));
-                  const libFolderState = activeLib === "all"
-                    ? { ...folderOpen["rekordbox"], ...folderOpen["serato"] }
-                    : (folderOpen[activeLib] || {});
-                  const isFolderOpen = (id: string, depth: number) =>
-                    id in libFolderState ? libFolderState[id] : depth === 0;
 
-                  const closedAncestors = new Set<string>();
-                  const visibleNodes: typeof activeNodes = [];
-                  for (const node of activeNodes) {
-                    if (node.parent_id && closedAncestors.has(node.parent_id)) {
-                      if (node.kind === "folder") closedAncestors.add(node.id);
-                      continue;
+                  // Helper: compute visible nodes for a source's tree
+                  const computeVisible = (nodes: typeof playlistTree.rekordbox, source: string) => {
+                    const filtered = nodes.filter(n => !SYSTEM_PLAYLIST_NAMES.has(n.name));
+                    const fs = folderOpen[source] || {};
+                    const isFolderOpenFn = (id: string, depth: number) => id in fs ? fs[id] : depth === 0;
+                    const closedAncestors = new Set<string>();
+                    const visible: typeof filtered = [];
+                    for (const node of filtered) {
+                      if (node.parent_id && closedAncestors.has(node.parent_id)) {
+                        if (node.kind === "folder") closedAncestors.add(node.id);
+                        continue;
+                      }
+                      visible.push(node);
+                      if (node.kind === "folder" && !isFolderOpenFn(node.id, node.depth)) closedAncestors.add(node.id);
                     }
-                    visibleNodes.push(node);
-                    if (node.kind === "folder" && !isFolderOpen(node.id, node.depth)) {
-                      closedAncestors.add(node.id);
-                    }
-                  }
-                  const displayed = showAllPlaylists ? visibleNodes : visibleNodes.slice(0, 12);
+                    return { visible, isFolderOpen: isFolderOpenFn };
+                  };
+
+                  // Helper: render a playlist node button
+                  const renderNode = (node: typeof playlistTree.rekordbox[0], source: string, isFolderOpenFn: (id: string, depth: number) => boolean) => {
+                    const isFolder = node.kind === "folder";
+                    const open = isFolder && isFolderOpenFn(node.id, node.depth);
+                    const pl = playlists.find(p => p.id === node.id);
+                    const trackCount = pl ? pl.trackIds.length : 0;
+                    return (
+                      <button
+                        key={node.id}
+                        className={`nav-item nav-item-playlist${isFolder ? " nav-item-folder" : ""}${!isFolder && view === "library-playlist" && activePlaylistId === node.id ? " active" : ""}`}
+                        style={node.depth > 0 ? { paddingLeft: `${12 + node.depth * 14}px` } : undefined}
+                        onClick={() => {
+                          if (isFolder) { toggleFolder(source, node.id, open); }
+                          else { setView("library-playlist"); setActivePlaylistId(node.id); }
+                        }}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setPlCtxMenu({ x: e.clientX, y: e.clientY, node, trackCount });
+                        }}
+                      >
+                        <span className="nav-icon">{isFolder ? (open ? "\u25BE" : "\u25B8") : "\u25B6"}</span>
+                        {node.name}
+                        {!isFolder && trackCount > 0 && <span className="nav-count">{trackCount}</span>}
+                      </button>
+                    );
+                  };
+
+                  // Render the playlist tree for a given source
+                  const renderSourceTree = (source: "rekordbox" | "serato") => {
+                    const nodes = source === "rekordbox" ? playlistTree.rekordbox : playlistTree.serato;
+                    if (nodes.length === 0) return <div className="nav-item nav-item-empty">No playlists found</div>;
+                    const { visible, isFolderOpen: isFolderOpenFn } = computeVisible(nodes, source);
+                    const displayed = showAllPlaylists ? visible : visible.slice(0, 12);
+                    return (
+                      <>
+                        {displayed.map(node => renderNode(node, source, isFolderOpenFn))}
+                        {visible.length > 12 && !showAllPlaylists && (
+                          <button className="nav-item nav-item-viewall" onClick={() => setShowAllPlaylists(true)}>
+                            View All...
+                          </button>
+                        )}
+                      </>
+                    );
+                  };
+
+                  const hasAnyPlaylists = playlistTree.rekordbox.length > 0 || playlistTree.serato.length > 0;
+                  const hasBothSources = playlistTree.rekordbox.length > 0 && playlistTree.serato.length > 0;
+
                   return (
                     <>
-                      <button className="nav-label nav-label-toggle nav-sub-toggle" onClick={() => toggleSection("Playlists")}>
-                        Playlists{activePlaylistCount > 0 ? ` (${activePlaylistCount})` : ""}
+                      <div className="nav-label nav-label-toggle nav-sub-toggle" onClick={() => toggleSection("Playlists")} style={{ cursor: "pointer" }}>
+                        <span>Playlists{activePlaylistCount > 0 ? ` (${activePlaylistCount})` : ""}</span>
+                        <button ref={plNewBtnRef} className="nav-pl-new-btn" onClick={(e) => {
+                          e.stopPropagation();
+                          if (plCreateMenu) { setPlCreateMenu(null); return; }
+                          const rect = plNewBtnRef.current?.getBoundingClientRect();
+                          if (rect) setPlCreateMenu({ x: rect.left, y: rect.bottom + 4 });
+                        }}>New</button>
                         <span className={`nav-caret${plCollapsed ? " collapsed" : ""}`}>›</span>
-                      </button>
+                      </div>
                       {!plCollapsed && (
                         <>
-                          {(() => {
-                            // When showing all libraries, render with source section headers
-                            const showSourceHeaders = activeLib === "all" && playlistTree.rekordbox.length > 0 && playlistTree.serato.length > 0;
-                            let lastSource = "";
-
-                            return displayed.map(node => {
-                              const isFolder = node.kind === "folder";
-                              const open = isFolder && isFolderOpen(node.id, node.depth);
-                              const pl = playlists.find(p => p.id === node.id);
-                              const trackCount = pl ? pl.trackIds.length : 0;
-                              const nodeSource = node.source || activeLib;
-
-                              // Insert source section header when source changes
-                              let header: React.ReactNode = null;
-                              if (showSourceHeaders && nodeSource !== lastSource) {
-                                lastSource = nodeSource;
-                                header = (
-                                  <div key={`hdr-${nodeSource}`} className="nav-source-header">
-                                    <span className={`nav-source-badge nav-source-badge-${nodeSource === "rekordbox" ? "rb" : "sr"}`}>
-                                      {nodeSource === "rekordbox" ? "rekordbox" : "Serato"}
-                                    </span>
-                                  </div>
-                                );
-                              }
-
-                              const btn = (
-                                <button
-                                  key={node.id}
-                                  className={`nav-item nav-item-playlist${isFolder ? " nav-item-folder" : ""}${!isFolder && view === "library-playlist" && activePlaylistId === node.id ? " active" : ""}`}
-                                  style={node.depth > 0 ? { paddingLeft: `${12 + node.depth * 14}px` } : undefined}
-                                  onClick={() => {
-                                    if (isFolder) { toggleFolder(nodeSource, node.id, open); }
-                                    else { setView("library-playlist"); setActivePlaylistId(node.id); }
-                                  }}
-                                  onContextMenu={(e) => {
-                                    e.preventDefault();
-                                    setPlCtxMenu({ x: e.clientX, y: e.clientY, node, trackCount });
-                                  }}
-                                >
-                                  <span className="nav-icon">{isFolder ? (open ? "\u25BE" : "\u25B8") : "\u25B6"}</span>
-                                  {node.name}
-                                  {!isFolder && trackCount > 0 && <span className="nav-count">{trackCount}</span>}
-                                  {showSourceHeaders && !isFolder && (
-                                    <span className={`nav-pl-source nav-pl-source-${nodeSource === "rekordbox" ? "rb" : "sr"}`}>
-                                      {nodeSource === "rekordbox" ? "RB" : "SR"}
-                                    </span>
-                                  )}
-                                </button>
-                              );
-
-                              return header ? <>{header}{btn}</> : btn;
-                            });
-                          })()}
-                          {visibleNodes.length > 12 && !showAllPlaylists && (
-                            <button className="nav-item nav-item-viewall" onClick={() => setShowAllPlaylists(true)}>
-                              View All...
-                            </button>
+                          {/* Source tabs — only in All Libraries mode with both sources present */}
+                          {activeLib === "all" && hasBothSources && (
+                            <div className="nav-pl-tabs">
+                              <button className={`nav-pl-tab${plSourceTab === "all" ? " active" : ""}`} onClick={() => handlePlSourceTab("all")}>
+                                All
+                              </button>
+                              <button className={`nav-pl-tab nav-pl-tab-rb${plSourceTab === "rekordbox" ? " active" : ""}`} onClick={() => handlePlSourceTab("rekordbox")}>
+                                rekordbox
+                              </button>
+                              <button className={`nav-pl-tab nav-pl-tab-sr${plSourceTab === "serato" ? " active" : ""}`} onClick={() => handlePlSourceTab("serato")}>
+                                Serato
+                              </button>
+                            </div>
                           )}
-                          {activeNodes.length === 0 && cadencePlaylists.length === 0 && (
+
+                          {/* Playlist tree */}
+                          {activeLib === "all" && plSourceTab === "all" ? (
+                            <>
+                              {playlistTree.rekordbox.length > 0 && (
+                                <>
+                                  <div className="nav-source-header">
+                                    <span className="nav-source-badge nav-source-badge-rb">rekordbox</span>
+                                  </div>
+                                  {renderSourceTree("rekordbox")}
+                                </>
+                              )}
+                              {playlistTree.serato.length > 0 && (
+                                <>
+                                  <div className="nav-source-header">
+                                    <span className="nav-source-badge nav-source-badge-sr">Serato</span>
+                                  </div>
+                                  {renderSourceTree("serato")}
+                                </>
+                              )}
+                            </>
+                          ) : activeLib === "all" ? (
+                            renderSourceTree(plSourceTab as "rekordbox" | "serato")
+                          ) : (
+                            renderSourceTree(activeLib as "rekordbox" | "serato")
+                          )}
+
+                          {!hasAnyPlaylists && cadencePlaylists.length === 0 && (
                             <div className="nav-item nav-item-empty">No playlists found</div>
                           )}
 
-                          {/* Cadence-native playlists */}
-                          {cadencePlaylists.length > 0 && activeNodes.length > 0 && (
-                            <div className="nav-pl-divider" />
+                          {/* My Playlists — user-created playlists managed by Cadence */}
+                          {cadencePlaylists.length > 0 && (
+                            <div className="nav-my-playlists-header">
+                              My Playlists
+                              <span className="nav-count">{cadencePlaylists.length}</span>
+                            </div>
                           )}
                           {cadencePlaylists.map(cp => (
                             <button
                               key={cp.id}
+                              data-playlist-id={cp.id}
                               className={`nav-item nav-item-playlist${view === "library-playlist" && activePlaylistId === cp.id ? " active" : ""}${dragOverPlaylist === cp.id ? " nav-item-drop-target" : ""}`}
                               onClick={() => {
                                 if (renamingPlaylistId === cp.id) return;
@@ -1177,16 +1244,6 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                               {cp.tracks.length > 0 && <span className="nav-count">{cp.tracks.length}</span>}
                             </button>
                           ))}
-
-                          {/* New Playlist buttons */}
-                          <button className="nav-item nav-item-new-playlist" onClick={handleCreatePlaylist}>
-                            <span className="nav-icon">+</span>
-                            New Playlist
-                          </button>
-                          <button className="nav-item nav-item-new-playlist" onClick={() => setSmartEditor({ id: null, name: "Smart Playlist", rules: [{ field: "bpm", op: "range", value: "120-130" }], matchMode: "all" })}>
-                            <span className="nav-icon">✦</span>
-                            New Smart Playlist
-                          </button>
                         </>
                       )}
                     </>
@@ -1819,6 +1876,19 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </div>
         )}
       </div>
+
+      {/* ── Playlist create dropdown (rendered outside sidebar to avoid overflow clipping) ── */}
+      {plCreateMenu && (
+        <div className="nav-pl-create-menu" style={{ position: "fixed", top: plCreateMenu.y, left: plCreateMenu.x, zIndex: 200 }}
+          onClick={e => e.stopPropagation()}>
+          <button className="nav-pl-create-option" onClick={() => { handleCreatePlaylist(); setPlCreateMenu(null); }}>
+            <span className="nav-pl-create-icon">♫</span>New Playlist
+          </button>
+          <button className="nav-pl-create-option" onClick={() => { setSmartEditor({ id: null, name: "Smart Playlist", rules: [{ field: "bpm", op: "range", value: "120-130" }], matchMode: "all" }); setPlCreateMenu(null); }}>
+            <span className="nav-pl-create-icon">⚡</span>New Smart Playlist
+          </button>
+        </div>
+      )}
 
       {/* ── Playlist sidebar context menu ── */}
       {plCtxMenu && (

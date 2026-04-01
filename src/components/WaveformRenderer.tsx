@@ -113,6 +113,10 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     const dpr = window.devicePixelRatio || 1;
     if (lastDataRef.current === data && offscreenCanvas && lastDprRef.current === dpr) return;
 
+    if (import.meta.env.DEV) {
+      console.log(`[waveform] rendering: source=${data.source}, points=${data.bass.length}, v2=${data.v2_slices ?? 0}`);
+    }
+
     const numPts = data.bass.length;
     const physH = Math.round(canvasSize.h * dpr);
     const pxPerPt = 2;
@@ -283,7 +287,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     if (playing) return; // rAF loop handles it
     blitRef.current(zoomCenter);
     lastBlitCenter.current = zoomCenter;
-  }, [zoomCenter, playing, offscreenCanvas]);
+  }, [zoomCenter, playing, offscreenCanvas, zoom]);
 
   // ── 60fps blit loop during playback: reads progressRef directly ──
   useEffect(() => {

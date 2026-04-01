@@ -26,13 +26,24 @@ The beta-candidate build. Broad, real, and strong enough that beta testers evalu
 - Auth-limited messaging for unmatched tracks
 - Enrichment diff preview: fill vs replace, color-coded confidence badges
 
+### Session 2 — Enrichment Quality + Sidebar + Settings
+- **Enrichment file path fix:** `decode_file_url()` for `file://localhost` paths
+- **Lucene escaping:** `escape_lucene()` for MusicBrainz queries with `&`/special chars
+- **Website API trust filter:** Sub-60% fallback results suppressed
+- **Beatport comma retry:** Option B (retry on no accepted match with comma-normalized query)
+- **Provider-path instrumentation:** 10 structured decision-point logs
+- **Malformed metadata recovery:** `split_artist_title()` for collapsed artist/title when artist is empty. Runtime-verified at 97% on known failing case.
+- **Waveform:** ANLZ path fix, active-track priority, resolution bump, zoom fix (PAUSED — improved but not fully premium)
+- **Sidebar:** Source tabs [All | rekordbox | Serato], "My Playlists", "New" dropdown, auto-scroll (RUNTIME VERIFIED)
+- **Settings:** Light theme re-enabled, source preference sync init
+
 ### Activity Center (in progress)
 - useTaskCenter.ts: task model, 9 types, localStorage persistence, 6 event listeners
 - TaskCenter.tsx: "Activity" dropdown with studio-monitor aesthetic
 - TaskCenterContext.tsx: React context for panel access
 - AppShell: icon, badge, dropdown, context provider
 - Health scan wired (create → progress → needs_review/completed/failed)
-- **NOT YET WIRED: enrichment, analysis, dup scan, export, organize, sync, backup**
+- Activity Center 8/8 workflows wired (from session 1)
 
 ### Navigation & UX
 - Tools section dissolved into workflow-natural locations

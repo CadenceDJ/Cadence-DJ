@@ -2382,9 +2382,9 @@ fn load_anlz_waveform(file_path: &str) -> Option<WaveformData> {
     let analysis_path = {
         let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned"); e.into_inner() });
         let data = cache.as_ref()?;
-        let norm_fp = file_path.replace('\\', "/").to_lowercase();
+        let norm_fp = normalize_path(file_path);
         let found = match data.tracks.iter()
-            .find(|t| t.file_path.replace('\\', "/").to_lowercase() == norm_fp) {
+            .find(|t| normalize_path(&t.file_path) == norm_fp) {
             Some(t) => t,
             None => {
                 eprintln!("[anlz-wf] track not in RB cache (Serato-only or path mismatch): {}", file_path);
@@ -2662,14 +2662,25 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
         let fp_clone = file_path.clone();
         let app_clone = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
-            // Concurrency limit — drop if too many FFTs already running
-            if FFT_ACTIVE_COUNT.load(std::sync::atomic::Ordering::SeqCst) >= MAX_CONCURRENT_FFT {
-                eprintln!("[waveform-upgrade] SKIPPED — {} FFTs already running for: {}", MAX_CONCURRENT_FFT, fp_clone);
-                return;
+            // Priority bypass: active track always runs FFT regardless of concurrency cap.
+            // Background (stale) tracks respect the limit via atomic CAS.
+            let is_active = WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) == req_id;
+            if !is_active {
+                loop {
+                    let current = FFT_ACTIVE_COUNT.load(std::sync::atomic::Ordering::SeqCst);
+                    if current >= MAX_CONCURRENT_FFT {
+                        eprintln!("[waveform-upgrade] SKIPPED — not active track, {} FFTs running for: {}", MAX_CONCURRENT_FFT, fp_clone);
+                        return;
+                    }
+                    if FFT_ACTIVE_COUNT.compare_exchange(current, current + 1, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst).is_ok() {
+                        break;
+                    }
+                }
+            } else {
+                FFT_ACTIVE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             }
-            FFT_ACTIVE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
-            eprintln!("[waveform-upgrade] starting FFT for: {}", fp_clone);
+            eprintln!("[waveform-upgrade] starting FFT (active={}) for: {}", is_active, fp_clone);
             let result = analyze_waveform_sync(&fp_clone);
             FFT_ACTIVE_COUNT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
 
@@ -2699,11 +2710,24 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
     // 3. No cache, no ANLZ — run FFT in background, return pending stub
     let fp_clone = file_path.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        // Concurrency limit
-        if FFT_ACTIVE_COUNT.load(std::sync::atomic::Ordering::SeqCst) >= MAX_CONCURRENT_FFT {
-            return;
+        // Priority bypass: active track always runs FFT regardless of concurrency cap.
+        // Background (stale) tracks respect the limit via atomic CAS.
+        let is_active = WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) == req_id;
+        if !is_active {
+            loop {
+                let current = FFT_ACTIVE_COUNT.load(std::sync::atomic::Ordering::SeqCst);
+                if current >= MAX_CONCURRENT_FFT {
+                    eprintln!("[waveform] SKIPPED — not active track, {} FFTs running for: {}", MAX_CONCURRENT_FFT, fp_clone);
+                    return;
+                }
+                if FFT_ACTIVE_COUNT.compare_exchange(current, current + 1, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst).is_ok() {
+                    break;
+                }
+            }
+        } else {
+            FFT_ACTIVE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         }
-        FFT_ACTIVE_COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        eprintln!("[waveform] starting FFT (active={}) for: {}", is_active, fp_clone);
         let result = analyze_waveform_sync(&fp_clone);
         FFT_ACTIVE_COUNT.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
 
@@ -2954,27 +2978,93 @@ async fn batch_enrich_tracks(
             }
         }
 
+        // ── Derived search-input recovery ──
+        // When artist is empty and title contains a recognizable "Artist – Title"
+        // structure, derive search inputs from the collapsed string. This is a
+        // search-recall heuristic, not authoritative metadata — it is not written
+        // to stored tags.
+        let track_label = std::path::Path::new(&track.file_path)
+            .file_name().and_then(|n| n.to_str()).unwrap_or("?");
+
+        if search_artist.trim().is_empty() {
+            if let Some((derived_artist, derived_title)) = core::utils::split_artist_title(&search_title) {
+                eprintln!("[enrich][T={}] derived_search_split: \"{}\" → artist=\"{}\" title=\"{}\"",
+                    track_label, search_title, derived_artist, derived_title);
+                search_artist = derived_artist;
+                search_title = derived_title;
+            }
+        }
+
         let query = format!("{} {}", search_artist, search_title);
         let has_usable_query = !is_effectively_empty_title(search_title.trim())
             || !search_artist.trim().is_empty();
 
-        eprintln!("[enrich] {}/{} — {} - {}{}", idx + 1, total, search_artist, search_title,
-            if needs_fingerprint { " (fingerprint-assisted)" } else { "" });
+        eprintln!("[enrich][T={}] raw_artist=\"{}\" raw_title=\"{}\" search_artist=\"{}\" search_title=\"{}\" title_weak={} artist_weak={} needs_fp={}",
+            track_label, track.artist, track.title, search_artist, search_title, title_weak, artist_weak, needs_fingerprint);
+        eprintln!("[enrich][T={}] query=\"{}\" has_usable={} bp_enabled={} mb_enabled={}",
+            track_label, query, has_usable_query, use_beatport, use_mb);
 
-        // Run provider searches in parallel per track (tokio::join!).
-        // Rate-limit delay is applied AFTER all providers complete for this track,
-        // not between individual provider calls within the same track.
         if has_usable_query {
             let bp_fut = async {
-                if !use_beatport { return None; }
+                if !use_beatport {
+                    eprintln!("[enrich][T={}] beatport phase=skip reason=not_enabled", track_label);
+                    return None;
+                }
                 match core::beatport::search(query.clone(), Some(5)).await {
-                    Ok(bp_results) => beatport_results_to_match(&bp_results, &search_title, &search_artist),
-                    Err(e) => { eprintln!("[enrich] beatport error: {}", e); None }
+                    Ok(bp_results) => {
+                        let results_array = bp_results.get("results").and_then(|r| r.as_array());
+                        let candidate_count = results_array.map(|a| a.len()).unwrap_or(0);
+                        let has_results_field = bp_results.get("results").is_some();
+                        let pm_accepted = beatport_results_to_match(&bp_results, &search_title, &search_artist);
+
+                        eprintln!("[enrich][T={}] beatport phase=primary query=\"{}\" has_results_field={} candidates={} accepted={}",
+                            track_label, query, has_results_field, candidate_count, pm_accepted.is_some());
+
+                        if let Some(pm) = pm_accepted {
+                            return Some(pm);
+                        }
+
+                        // Comma-normalized retry
+                        let norm_query = query.replace(", ", " ");
+                        if norm_query != query {
+                            let trigger = if candidate_count == 0 {
+                                if !has_results_field { "missing_results" } else { "empty_results" }
+                            } else { "candidates_below_threshold" };
+                            eprintln!("[enrich][T={}] beatport phase=retry_decision eligible=true norm_query=\"{}\" trigger={}",
+                                track_label, norm_query, trigger);
+
+                            match core::beatport::search(norm_query.clone(), Some(5)).await {
+                                Ok(retry_results) => {
+                                    let retry_accepted = beatport_results_to_match(&retry_results, &search_title, &search_artist);
+                                    eprintln!("[enrich][T={}] beatport phase=retry_result query=\"{}\" accepted={}",
+                                        track_label, norm_query, retry_accepted.is_some());
+                                    if retry_accepted.is_some() { return retry_accepted; }
+                                }
+                                Err(e) => {
+                                    eprintln!("[enrich][T={}] beatport phase=retry_error query=\"{}\" err=\"{}\"",
+                                        track_label, norm_query, e);
+                                }
+                            }
+                        } else {
+                            eprintln!("[enrich][T={}] beatport phase=retry_decision eligible=false reason=query_unchanged",
+                                track_label);
+                        }
+                        None
+                    }
+                    Err(e) => {
+                        eprintln!("[enrich][T={}] beatport phase=error err=\"{}\"", track_label, e);
+                        None
+                    }
                 }
             };
             let mb_fut = async {
-                if !use_mb { return None; }
-                musicbrainz_search(&client, &search_title, &search_artist).await
+                if !use_mb {
+                    eprintln!("[enrich][T={}] musicbrainz phase=skip reason=not_enabled", track_label);
+                    return None;
+                }
+                let result = musicbrainz_search(&client, &search_title, &search_artist).await;
+                eprintln!("[enrich][T={}] musicbrainz phase=result accepted={}", track_label, result.is_some());
+                result
             };
             let dc_fut = async {
                 if !use_discogs { return None; }
@@ -2987,15 +3077,22 @@ async fn batch_enrich_tracks(
             if let Some(pm) = mb_result { matches.push(pm); }
             if let Some(pm) = dc_result { matches.push(pm); }
 
-            // Rate-limit between tracks (not between providers within a track).
-            // MusicBrainz requires 1 req/sec; Beatport is more lenient.
-            // Use the strictest provider's rate limit as the inter-track delay.
             if use_mb || use_discogs {
                 tokio::time::sleep(std::time::Duration::from_millis(1100)).await;
             } else if use_beatport {
                 tokio::time::sleep(std::time::Duration::from_millis(350)).await;
             }
+        } else {
+            eprintln!("[enrich][T={}] SKIP_ALL_PROVIDERS reason=has_usable_query_false", track_label);
         }
+
+        // ── Batch summary ──
+        let best_batch_score = matches.iter().map(|m| m.score).fold(0.0f64, f64::max);
+        let fallback_reason = if matches.is_empty() { "no_batch_matches" }
+            else if best_batch_score < 0.7 { "best_score_below_threshold" }
+            else { "none" };
+        eprintln!("[enrich][T={}] batch_done total_matches={} best_score={:.2} fallback_reason={}",
+            track_label, matches.len(), best_batch_score, fallback_reason);
 
         // If AcoustID flagged derivative, cap all provider match scores too.
         // North star: "preserve DJ derivative identity" — derivative tracks should
@@ -4669,20 +4766,23 @@ pub(crate) fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagRe
         return Ok(result);
     }
 
-    for lowered_path in &request.file_paths {
+    for raw_path in &request.file_paths {
+        // Decode file:// URLs to filesystem paths (rekordbox stores paths as file://localhost/...)
+        let decoded_path = core::utils::decode_file_url(raw_path);
+
         // Validate path is within allowed directories
-        if let Err(e) = validate_file_path(lowered_path) {
-            result.failed.push(lowered_path.clone());
-            result.errors.push(format!("{}: {}", lowered_path, e));
+        if let Err(e) = validate_file_path(&decoded_path) {
+            result.failed.push(raw_path.clone());
+            result.errors.push(format!("{}: {}", decoded_path, e));
             continue;
         }
 
-        // Resolve the real-case path via canonicalize (our paths are lowercased)
-        let real_path = match std::fs::canonicalize(lowered_path) {
+        // Resolve the real-case path via canonicalize (our paths may be lowercased)
+        let real_path = match std::fs::canonicalize(&decoded_path) {
             Ok(p) => p,
             Err(e) => {
-                result.failed.push(lowered_path.clone());
-                result.errors.push(format!("{}: canonicalize failed — {}", lowered_path, e));
+                result.failed.push(raw_path.clone());
+                result.errors.push(format!("{}: canonicalize failed — {}", decoded_path, e));
                 continue;
             }
         };
@@ -4690,7 +4790,7 @@ pub(crate) fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagRe
         let mut tagged_file = match lofty::read_from_path(&real_path) {
             Ok(f) => f,
             Err(e) => {
-                result.failed.push(lowered_path.clone());
+                result.failed.push(raw_path.clone());
                 result.errors.push(format!("{}: read failed — {}", real_path.display(), e));
                 continue;
             }
@@ -4706,7 +4806,7 @@ pub(crate) fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagRe
                 match tagged_file.primary_tag_mut() {
                     Some(t) => t,
                     None => {
-                        result.failed.push(lowered_path.clone());
+                        result.failed.push(raw_path.clone());
                         result.errors.push(format!("{}: could not create tag", real_path.display()));
                         continue;
                     }
@@ -4839,7 +4939,7 @@ pub(crate) fn batch_write_tags_inner(request: BatchTagEdit) -> Result<BatchTagRe
         match tagged_file.save_to_path(&real_path, WriteOptions::default()) {
             Ok(()) => result.succeeded += 1,
             Err(e) => {
-                result.failed.push(lowered_path.clone());
+                result.failed.push(raw_path.clone());
                 result.errors.push(format!("{}: write failed — {}", real_path.display(), e));
             }
         }

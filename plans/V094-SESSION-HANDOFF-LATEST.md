@@ -1,15 +1,47 @@
-# v0.9.4 Session Handoff — 2026-04-01
+# v0.9.4 Session Handoff — 2026-04-01 (Session 2)
 
 **Purpose:** Enable the next session to resume Cadence development with zero drift.
 
 ---
 
 ## Current Repo State
-- **Branch:** main
-- **Latest commit:** fd94c0f (outstanding changes committed)
-- **Build:** TypeScript clean, Vite clean, Cargo clean
-- **Tests:** 68/68 pass (10 vitest + 58 cargo test)
-- **Version:** 0.9.4 across all 4 locations (package.json, Cargo.toml, tauri.conf.json, VERSION)
+- **Branch:** `main`
+- **Latest commit:** `0bb488c` (docs: session handoff — complete resume state for next session)
+- **Working tree:** DIRTY — 18 modified files containing all session 2 code + doc changes (not yet committed)
+- **Build:** TypeScript clean, Cargo clean
+- **Tests:** 61 cargo tests pass (3 new this session: decode_file_url, split_artist_title positive/negative)
+- **Version:** 0.9.4
+
+## Session 2 Completed Work
+
+### Enrichment (Root Problem 1c, 1d, 1h)
+- **File path resolution (1c):** `decode_file_url()` strips `file://localhost` + URL-decodes before filesystem ops. Applied in `batch_write_tags_inner` and `apply_enrichment_inner`.
+- **Lucene escaping:** `escape_lucene()` for `&`/special chars in MusicBrainz queries. Runtime-verified.
+- **Website API trust filter:** Sub-60% fallback results suppressed. Prevents garbage matches like "Bel Mercy"→"Barbra Streisand" at 46%.
+- **Beatport comma retry (Option B):** Retries with comma-normalized query when no accepted match. Fires on zero candidates OR candidates below threshold.
+- **Provider-path instrumentation:** 10 structured decision-point logs (`[enrich][T=filename]` prefix). Resolved the comma-variant mystery.
+- **Malformed metadata recovery (1h):** `split_artist_title()` derives search inputs from collapsed "Artist – Title" when artist is empty. Known failing case now matches at 97%. First pass complete.
+
+### Waveform (Root Problem 1b, 1g — PAUSED)
+- ANLZ path mismatch: `normalize_path()` in ANLZ lookup
+- Active-track FFT priority bypass: bypasses concurrency limit
+- ANLZ resolution: 1200 → up to 4000 points
+- Zoom dep fix: `zoom` added to static blit effect deps
+- Dev diagnostic: console logs source + point count
+- **Status: 5 fixes committed. Improved but not fully premium. Intentionally paused.**
+
+### Sidebar / Playlist Navigation (Root Problem 3k — CLOSED)
+- Source tabs [All | rekordbox | Serato] in All Libraries mode
+- "My Playlists" replaces "Cadence" section label
+- "New" dropdown with fixed overflow clipping (rendered at AppShell level)
+- Auto-scroll to newly created playlist via targeted `data-playlist-id`
+- Empty playlist state: actionable guidance message
+- Single-source mode: unchanged, no regressions
+- **Status: Runtime-verified and closed.**
+
+### Settings / Preferences
+- Light theme toggle re-enabled (688 CSS rules already exist)
+- Source preference persistence: sync init from localStorage
 
 ## Key Commits This Session (chronological)
 | Hash | What |
@@ -105,23 +137,35 @@ Full notes in `plans/V094-RUNTIME-VALIDATION-NOTES.md`. Key themes from Nadim:
 ### Root Problem 1: Functional Blockers
 - [x] Audio playback (fixed)
 - [x] Waveform lifecycle (fixed)
-- [x] Waveform rendering quality (improved)
+- [x] Waveform rendering quality (improved, PAUSED — 5 fixes committed, needs runtime verification)
 - [x] Waveform caching architecture (improved)
-- [ ] Enrichment file path resolution
-- [ ] Enrichment matching quality (& character, scoring, threshold)
-- [ ] Light theme toggle missing
-- [ ] Source preference not persisting
+- [x] Waveform zoom fix (static blit dep)
+- [x] Enrichment file path resolution (decode_file_url)
+- [x] Enrichment matching quality — diagnostics lane CLOSED:
+  - Lucene escaping for &/special chars (confirmed bug, fixed)
+  - Website API trust filter at 60% (suppresses garbage fallback matches)
+  - Beatport comma-normalized retry Option B (working correctly)
+  - Provider-path instrumentation (10 decision points, resolved comma-variant mystery)
+  - Root cause of remaining no-match: malformed metadata (empty artist, collapsed title) — separate problem class
+- [x] Light theme toggle (re-enabled, 688 CSS rules already exist)
+- [x] Source preference persistence (sync init from localStorage)
+- [ ] **1h. Malformed metadata recovery** — ← NEXT. When artist is empty and title contains collapsed artist/collaborator/title structure, recover before provider search. Common patterns: dash, comma, ampersand, feat/ft separators. Narrow safe first pass.
 
 ### Root Problem 2: Systemic Design
 - [x] Global token overhaul (efb3af2)
 - [x] Targeted hardcoded fixes for Health/Activity/BetaNote (23c6a6c)
 - [ ] Library table, sidebar, remaining panels still too small
 - [ ] Display robustness needs Viotek re-test
+- [ ] Enrichment should show artwork when available (2f)
 
 ### Root Problem 3: Product Flow / UX
-- [ ] Backups safety UX
+- [x] Playlist navigation / sidebar IA — RUNTIME VERIFIED & CLOSED
+  - Source tabs [All | rekordbox | Serato], "My Playlists", "New" dropdown, auto-scroll
+- [ ] Notification click-through UX (3i)
+- [ ] Missing Tags UI hierarchy (3j)
+- [ ] Backups safety UX (3e)
 - [ ] Set Builder + Practice "Early Preview" treatment
-- [ ] Start view fix (Library instead of Library Health)
+- [ ] Start view fix
 - [ ] Community, Stores, Export, Sync improvements
 
 ### Root Problem 4: Naming / Labels
@@ -129,27 +173,43 @@ Full notes in `plans/V094-RUNTIME-VALIDATION-NOTES.md`. Key themes from Nadim:
 - [ ] Splash animated logo
 - [ ] Activity text content cleanup (partially done)
 
+### Product Direction (not immediate scope)
+- Missing Tags should eventually support title cleanup and album art, not just basic metadata fields
+- Broader enrichment surface expansion is separate from the immediate malformed-metadata recovery task
+
 ### Stale models retired:
 - Flat task list (#14-#50) — deleted
 - Old tmux/orchestrator session files — archived in .claude-agents/archive/
 
 ---
 
-## Exact Next Recommended Task
+## Recommended Next Task
 
-**Enrichment file path resolution** — Root Problem 1c.
+**3j. Missing Tags UI hierarchy** — Root Problem 3 (Product Flow / UX).
 
-**Why:** This is the highest-impact remaining functional blocker. Missing Tags is the flagship health feature. If enrichment can't apply results ("No such file or directory"), the entire Missing Tags workflow is broken. The matching quality issues (1d) are secondary — you can't evaluate match quality if apply doesn't work.
+**Why this is the recommended next move:**
+- The enrichment backend is now materially stronger (Lucene fix, trust filter, comma retry, artist/title splitting all verified). But the Missing Tags review UI is still weak — Nadim's feedback: "the bar is ugly hard to read small text buttons don't make sense."
+- Better matching means more results to review, making the review UI's quality more important.
+- Higher value than cosmetic items (Stale Tracks rename, splash logo) because it directly affects the flagship surface's usability during the enrichment flow we just improved.
+- Grouped bucket: Root Problem 3 (Product Flow / UX) → 3j.
 
 **What the next session should do:**
-1. Read `plans/V094-MASTER-FIX-PLAN.md` and this handoff
-2. Trace the file path from health scan → enrichment apply → lofty tag write
-3. The error is "No such file or directory" — likely a path encoding mismatch (rekordbox `file://localhost/` prefix not stripped, or unicode characters in path)
-4. Check `enrichment_commands.rs:apply_enrichment_inner` for how `file_path` is used
-5. Check if the path normalization (`validate_file_path`, `normalizePath`) handles the encoding correctly
-6. Fix the path resolution, then test with known tracks (&ME, Bel Mercy)
+1. Read this handoff and `V094-MASTER-FIX-PLAN.md`
+2. Audit the Missing Tags drilldown layout: toolbar, filter pills, track table, enrichment review cards
+3. Identify specific hierarchy/readability improvements (font sizes, spacing, contrast, visual weight)
+4. This is a product-flow + visual design task, not a code-only task
+5. Keep it targeted — improve hierarchy on the existing surface, not a full redesign
 
-**Files likely involved:** `src-tauri/src/core/enrichment_commands.rs`, `src-tauri/src/core/config.rs` (validate_file_path), `src-tauri/src/core/utils.rs` (path normalization)
+**Other queued candidates (not recommended first):**
+- 3i. Notification click-through UX — medium value, functional but unclear
+- 4a. Rename "Unplayed in Software" → "Stale Tracks" — low value, cosmetic
+- 1b. Waveform polish — paused, revisit after other blockers
+
+**Broader Missing Tags product direction (not immediate scope):**
+- Title cleanup/correction for tracks with junk titles
+- Album art retrieval and display in enrichment review
+- Broader enrichment intelligence (feat/ft parsing, more separator patterns)
+- Phase 2 scoring tuning
 
 ---
 

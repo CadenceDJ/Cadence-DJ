@@ -167,6 +167,17 @@ export async function analyzeTrack(
     if ("error" in (data as unknown as Record<string, unknown>)) {
       return { analysis: null, error: (data as unknown as Record<string, unknown>).error as string };
     }
+    // Conservative trust filter for website API fallback results.
+    // This API uses a separate scoring system we don't control in this repo.
+    // 60% is a pragmatic threshold to suppress obviously wrong matches (like
+    // "Bel Mercy" → "Barbra Streisand" at 46%). May need tuning based on
+    // runtime evidence — this is a trust gate, not a proven scoring boundary.
+    if (data.best_score < 0.6) {
+      if (import.meta.env.DEV) {
+        console.log(`[enrich-fallback] filtered: score=${data.best_score}, match="${data.best_match?.title}" for query "${effectiveTitle} - ${effectiveArtist}"`);
+      }
+      return { analysis: null, error: null }; // No reliable match — silently omit
+    }
     if (resolvedPath) data.track_file_path = resolvedPath;
     if (trackSource) data.track_source = trackSource;
     return { analysis: data, error: null };

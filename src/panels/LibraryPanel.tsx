@@ -2434,7 +2434,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         <div className="lp-empty-state">Loading playlist…</div>
       )}
       {!membershipLoading && activeView === "library-playlist" && membershipPaths && membershipPaths.size === 0 && (
-        <div className="lp-empty-state">No tracks found for this playlist.</div>
+        <div className="lp-empty-state">Drag tracks here or right-click tracks to add them to this playlist.</div>
       )}
       {libLoaded && filtered.length === 0 && activeView !== "library-playlist" && (
         <div className="lp-empty-state">

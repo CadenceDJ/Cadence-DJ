@@ -147,6 +147,9 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
             const { analysis, error } = batchResults[i];
             const fieldFlags: Record<string, boolean> = {};
             if (analysis) analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
+            if (import.meta.env.DEV && analysis?.best_match) {
+              console.log(`[enrich] BATCH: "${t.title}" → "${analysis.best_match.title}" score=${analysis.best_score}% provider=${analysis.best_match.source}`);
+            }
             return { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
           });
 
@@ -154,6 +157,10 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           const noMatchIndices = results
             .map((r, i) => (!r.analysis?.best_match && !r.error) ? i : -1)
             .filter(i => i >= 0);
+
+          if (import.meta.env.DEV && noMatchIndices.length > 0) {
+            console.log(`[enrich] ${noMatchIndices.length} tracks had no batch match — trying website API fallback`);
+          }
 
           if (noMatchIndices.length > 0 && noMatchIndices.length < selectedTracks.length) {
             setEnrichStatus("Trying additional providers for unmatched tracks…");
@@ -167,9 +174,14 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
               const { analysis, error } = await analyzeTrack(title, artist, t.filePath);
               if (error === "Sign in to use metadata lookup") { authFailed = true; setAuthLimited(true); break; }
               if (analysis) {
+                if (import.meta.env.DEV) {
+                  console.log(`[enrich] FALLBACK: "${t.title}" → "${analysis.best_match?.title}" score=${analysis.best_score}% provider=${analysis.best_match?.source}`);
+                }
                 const fieldFlags: Record<string, boolean> = {};
                 analysis.diff.forEach(d => { fieldFlags[d.field] = d.apply; });
                 results[idx] = { track: t, analysis, error, fieldFlags, applied: false, skipped: false };
+              } else if (import.meta.env.DEV) {
+                console.log(`[enrich] FALLBACK: "${t.title}" → no reliable match (filtered or empty)`);
               }
               if (noMatchIndices.indexOf(idx) < noMatchIndices.length - 1) await delay(500);
             }

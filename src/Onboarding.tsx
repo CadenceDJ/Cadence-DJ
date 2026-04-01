@@ -21,6 +21,7 @@ export interface UserPreferences {
   libraryLocation?: string;
   collapsedSections?: string[];   // sidebar sections that are collapsed
   displaySize?: "compact" | "default" | "large";
+  playlistSourceTab?: "all" | "rekordbox" | "serato";  // playlist source tab in All Libraries mode
 }
 
 export interface DetectedLibrary {

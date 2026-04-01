@@ -30,6 +30,10 @@ pub fn apply_enrichment_inner(
     targets: &enrichment::ApplyTargets,
     source_provider: &str,
 ) -> Result<enrichment::ApplyResult, String> {
+    // Decode file:// URLs to filesystem paths (rekordbox stores paths as file://localhost/...)
+    let decoded = super::utils::decode_file_url(file_path);
+    let file_path = decoded.as_str();
+
     let mut result = enrichment::ApplyResult {
         file_tags_updated: false,
         rekordbox_updated: false,

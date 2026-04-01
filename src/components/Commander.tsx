@@ -89,13 +89,6 @@ const IconRefresh = () => (
     <path d="M10 1.5v3h3"/>
   </svg>
 );
-const IconQueue = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-    <line x1="2" y1="4.5" x2="12" y2="4.5"/>
-    <line x1="2" y1="7" x2="12" y2="7"/>
-    <line x1="2" y1="9.5" x2="8" y2="9.5"/>
-  </svg>
-);
 const IconFolder = () => (
   <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
     <path d="M2 3.5h3.5l1.5 1.5H12a.5.5 0 01.5.5v5a.5.5 0 01-.5.5H2a.5.5 0 01-.5-.5V4a.5.5 0 01.5-.5z"/>
@@ -186,7 +179,7 @@ export default function Commander({
       id: "nav-health",    label: "Library Health",   subtitle: "Fix your library — ⌘⇧H",
       icon: <IconHeart />, iconColor: "amber", category: "Navigate",
       keywords: ["health","fix","issues","problems","clean"],
-      action: () => { onNavigate("health-overview"); onClose(); },
+      action: () => { onNavigate("library-health"); onClose(); },
     },
     {
       id: "nav-duplicates", label: "Duplicates",      subtitle: "Find and resolve duplicate tracks — ⌘⇧D",
@@ -255,6 +248,12 @@ export default function Commander({
       keywords: ["export","usb","cdj","pioneer","denon","drive"],
       action: () => { onNavigate("export" as ActiveView); onClose(); },
     },
+    {
+      id: "nav-sync",      label: "Library Sync",        subtitle: "Sync between rekordbox and Serato",
+      icon: <IconCopy />, iconColor: "blue", category: "Navigate",
+      keywords: ["sync","synchronize","rekordbox","serato","cross","merge"],
+      action: () => { onNavigate("sync" as ActiveView); onClose(); },
+    },
     // Sources
     ...(onSwitchSource ? [
       {
@@ -283,12 +282,7 @@ export default function Commander({
       keywords: ["scan","run","health","check","analyze","library"],
       action: () => { onStartScan(); onClose(); },
     },
-    {
-      id: "action-jobs",   label: "Job Queue",        subtitle: "View running and queued jobs",
-      icon: <IconQueue />, iconColor: "blue", category: "Actions",
-      keywords: ["jobs","queue","running","progress","tasks"],
-      action: () => { onOpenJobQueue(); onClose(); },
-    },
+    // Job Queue command removed — not yet wired to a real implementation
     {
       id: "action-settings", label: "Settings",       subtitle: "App preferences and configuration",
       icon: <IconGear />, iconColor: "neutral", category: "Actions",

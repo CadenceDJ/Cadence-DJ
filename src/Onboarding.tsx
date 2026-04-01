@@ -171,8 +171,6 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
     setTimeout(() => { setStep(next); setAnimating(false); }, 350);
   };
   const handleContinue = () => {
-    // Block advancing past the plans screen (step 1) without signing in
-    if (step === 2 && auth.status !== "signedIn") return;
     // Block advancing past connect library (step 3) without selecting a source
     if (step === 3 && !importSource) return;
     if (step < TOTAL_STEPS - 1) go(step + 1);
@@ -903,15 +901,34 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 )}
               </div>
 
+              {/* Skip sign-in for beta exploration */}
+              <button
+                onClick={() => go(step + 1)}
+                style={{
+                  width: "100%", marginTop: 12, padding: "12px 0", borderRadius: 12,
+                  border: `1px solid ${isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)"}`,
+                  background: "transparent", fontFamily: "inherit",
+                  color: c.sub, fontSize: 13, fontWeight: 600,
+                  cursor: "pointer", letterSpacing: "0.01em",
+                  transition: "background 0.15s, color 0.15s",
+                }}
+                onMouseEnter={e => { e.currentTarget.style.background = isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.03)"; e.currentTarget.style.color = c.text; }}
+                onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = c.sub; }}
+              >
+                Continue without signing in
+              </button>
+
               {/* Footer note */}
-              <p style={{ fontSize: 12, color: c.muted, margin: "20px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+              <p style={{ fontSize: 11, color: c.muted, margin: "16px 0 0", textAlign: "center", lineHeight: 1.6 }}>
                 Don't have an account?{" "}
                 <button
                   onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/login?client=cadence-desktop` })}
-                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 12, fontWeight: 600, color: "#E8A93E", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
+                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 11, fontWeight: 600, color: "#E8A93E", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
                 >
                   Create one
                 </button>
+                <span style={{ margin: "0 6px", opacity: 0.4 }}>·</span>
+                Signing in unlocks cloud backup, richer metadata, and more.
               </p>
             </div>
           );

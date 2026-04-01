@@ -672,12 +672,12 @@ function BeatportSection({ connected, query, loading, results, searchError, onRe
     setBpLogging(true); setBpError(null);
     try {
       await invoke("beatport_login", { username: bpUser.trim(), password: bpPass });
-      setBpPass(""); // clear password from memory
       onRefreshStatus();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setBpError(msg.includes("login failed") ? "Invalid username or password" : msg);
     } finally {
+      setBpPass(""); // always clear password from memory — success or failure
       setBpLogging(false);
     }
   }

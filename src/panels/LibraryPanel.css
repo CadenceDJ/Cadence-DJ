@@ -66,20 +66,7 @@
   flex-shrink: 0; overflow: hidden;
 }
 
-/* ── Waveform overview strip ── */
-.lp-deck-overview {
-  position: relative;
-  height: 28px;
-  border-top: 1px solid rgba(255,255,255,0.06);
-  cursor: pointer;
-  overflow: hidden;
-  flex-shrink: 0;
-  opacity: 0.6;
-}
-.lp-deck-overview canvas {
-  width: 100% !important;
-  height: 28px !important;
-}
+/* Overview strip sub-elements (main .lp-deck-overview rule is below near .lp-deck-wave) */
 .lp-deck-overview-playhead {
   position: absolute; top: 0; bottom: 0; width: 1px;
   background: #fff;
@@ -93,9 +80,6 @@
   background: rgba(255,255,255,0.04);
   pointer-events: none;
   z-index: 1;
-}
-[data-theme="light"] .lp-deck-overview {
-  border-top-color: rgba(0,0,0,0.06);
 }
 [data-theme="light"] .lp-deck-overview-playhead {
   background: #000;
@@ -203,12 +187,11 @@
   padding: 1px 6px; border-radius: 4px;
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
 }
-.lp-deck-energy { font-size: 10px; color: #22c55e; font-weight: 600; }
+.lp-deck-energy { font-size: 10px; color: var(--accent-orange); font-weight: 600; }
 .lp-deck-time {
   font-variant-numeric: tabular-nums; color: var(--text-3);
   font-weight: 500; font-size: 11px; letter-spacing: 0.02em;
 }
-.lp-deck-energy { color: var(--accent-orange); font-size: 10px; font-weight: 600; }
 
 .lp-deck-controls { display: flex; gap: 6px; flex-shrink: 0; }
 .lp-deck-btn {

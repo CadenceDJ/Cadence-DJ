@@ -43,6 +43,7 @@
   --text-muted: rgba(255,255,255,0.15);
   --bg-surface: rgba(10,10,20,0.95);
   --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'SF Mono', 'Fira Code', ui-monospace, 'Menlo', monospace;
 
   /* Border tiers (3 levels only) */
   --border: rgba(255,255,255,0.06);

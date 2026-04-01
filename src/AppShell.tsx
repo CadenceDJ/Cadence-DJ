@@ -247,7 +247,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => {
     const saved = prefs.collapsedSections;
     if (saved) return new Set(saved);
-    return new Set(["Prep", "Tools", "Playlists"]);
+    return new Set([]);
   });
 
   // (Section drag-and-drop removed — nav is now hierarchical under Library)

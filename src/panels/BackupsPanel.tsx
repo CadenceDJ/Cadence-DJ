@@ -278,6 +278,7 @@ export default function BackupsPanel() {
   const [loading, setLoading] = useState(true);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
   const [logContent, setLogContent] = useState<{ id: string; text: string } | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [uploadStage, setUploadStage] = useState("");
@@ -598,16 +599,28 @@ export default function BackupsPanel() {
                             >
                               {uploading === entry.id ? "…" : <CloudIcon />}
                             </button>
-                            <button
-                              className="bp-btn bp-btn--restore"
-                              disabled={restoring === entry.id}
-                              onClick={() => handleRestore(entry)}
-                            >
-                              {restoring === entry.id ? "Restoring..." : "Restore"}
-                            </button>
-                            <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
-                              Delete
-                            </button>
+                            {confirmRestore === entry.id ? (
+                              <>
+                                <span className="bp-confirm-label">Restore will replace your current {entry.kind} library. Continue?</span>
+                                <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
+                                <button className="bp-btn bp-btn--restore" disabled={restoring === entry.id} onClick={() => { setConfirmRestore(null); handleRestore(entry); }}>
+                                  {restoring === entry.id ? "Restoring..." : "Yes, Restore"}
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  className="bp-btn bp-btn--restore"
+                                  disabled={restoring === entry.id}
+                                  onClick={() => setConfirmRestore(entry.id)}
+                                >
+                                  {restoring === entry.id ? "Restoring..." : "Restore"}
+                                </button>
+                                <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
+                                  Delete
+                                </button>
+                              </>
+                            )}
                           </>
                         )}
                       </div>

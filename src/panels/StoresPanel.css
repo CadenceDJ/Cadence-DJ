@@ -72,7 +72,7 @@
 .stores-search-input::placeholder { color: var(--text-4); }
 .stores-search-input:focus {
   border-color: rgba(216,92,116,0.25);
-  background: var(--border);
+  background: var(--bg-glass-hover);
   box-shadow: 0 0 0 3px rgba(216,92,116,0.08);
 }
 .stores-search-btn {

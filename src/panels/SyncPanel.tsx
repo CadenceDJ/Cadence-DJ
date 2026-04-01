@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import UpgradeGate from "../components/UpgradeGate";
 import "./SyncPanel.css";
+import BetaNote from "../components/BetaNote";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -173,6 +174,7 @@ export default function SyncPanel() {
 
   return (
     <div className="sync-panel">
+      <BetaNote>Sync writes to both rekordbox and Serato. Create a backup before syncing. Report any issues — this feature is under active testing.</BetaNote>
       {/* Header */}
       <div className="sync-header">
         <div>

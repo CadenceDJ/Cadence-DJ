@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useToast } from "../components/Toast";
 import "./ExportPanel.css";
+import BetaNote from "../components/BetaNote";
 
 interface PlaylistOption {
   id: string;
@@ -102,6 +103,7 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
 
   return (
     <div className="ep-root">
+      <BetaNote>Creates a rekordbox-compatible USB structure. Test with your hardware before using at a live event.</BetaNote>
       <div className="ep-header">
         <h1 className="ep-title">Export to USB</h1>
         <p className="ep-subtitle">Prepare a USB drive for CDJ playback with rekordbox-compatible folder structure.</p>

@@ -9,6 +9,7 @@ import { getAccessToken } from "../auth/authClient";
 import { useAuth } from "../auth/useAuth";
 import { useToast } from "../components/Toast";
 import "./CommunityPanel.css";
+import BetaNote from "../components/BetaNote";
 
 interface DjProfile {
   id?: string;
@@ -295,6 +296,7 @@ export default function CommunityPanel() {
   // ── Main community view ──
   return (
     <div className="cp-root">
+      <BetaNote>Community is in preview. Create your profile — set sharing and discovery will grow as more DJs join the beta.</BetaNote>
       {/* Header with profile card + nav */}
       <div className="cp-header">
         <div className="cp-header-row">

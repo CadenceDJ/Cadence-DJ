@@ -6,6 +6,7 @@ import { useState, useMemo, useRef, useCallback, useEffect } from "react";
 import { loadAudioBlob } from "../lib/loadAudioBlob";
 import { camelotColor, isKeyCompatible, toCamelot, getCompatibleKeys } from "../camelot";
 import "./PracticePanel.css";
+import BetaNote from "../components/BetaNote";
 
 interface TrackSlot {
   title: string;
@@ -159,6 +160,7 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
 
   return (
     <div className="pr-root">
+      <BetaNote>Ear training and transition awareness exercises. Full dual-deck practice coming in a future update.</BetaNote>
       <div className="pr-header">
         <h1 className="pr-title">Practice Mode</h1>
         <p className="pr-subtitle">Compare two tracks and plan your transition.</p>

@@ -2,6 +2,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./OrganizePanel.css";
+import BetaNote from "../components/BetaNote";
 import UpgradeGate from "../components/UpgradeGate";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 
@@ -368,6 +369,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   return (
     <div className="org-panel">
+      <BetaNote>File consolidation moves audio files and updates library references. Back up your library before consolidating.</BetaNote>
 
       {/* Header */}
       <div className="org-header">

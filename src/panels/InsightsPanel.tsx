@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { camelotColor } from "../camelot";
 import "./InsightsPanel.css";
+import BetaNote from "../components/BetaNote";
 
 interface Analytics {
   trackCount: number;
@@ -52,6 +53,7 @@ export default function InsightsPanel() {
 
   return (
     <div className="ip-root">
+      <BetaNote>Library analytics based on your current scan. More detailed visualizations coming soon.</BetaNote>
       <div className="ip-header">
         <h1 className="ip-title">Library Insights</h1>
         <div className="ip-hero-stats">

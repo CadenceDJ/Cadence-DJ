@@ -6,6 +6,7 @@ import { API_BASE } from "../config";
 import { getAccessToken } from "../auth/authClient";
 import { clearLibraryCache } from "../lib/enrichment";
 import { useToast } from "../components/Toast";
+import BetaNote from "../components/BetaNote";
 import type { CSSCustomProperties } from "../types/css";
 import appleMusicLogo from "../assets/logos/apple-music.svg";
 import spotifyLogo from "../assets/logos/spotify.svg";
@@ -1019,6 +1020,7 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
 
   return (
     <div className="stores-panel">
+      <BetaNote>Store search requires a connected account. Connect Beatport or other services below to enable search and preview.</BetaNote>
 
       {/* Health return banner */}
       {healthReturnView && onReturnToHealth && (

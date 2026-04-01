@@ -8,6 +8,7 @@ import { loadAudioBlob } from "../lib/loadAudioBlob";
 import { useToast } from "../components/Toast";
 import { camelotColor, isKeyCompatible } from "../camelot";
 import "./PrepPanel.css";
+import BetaNote from "../components/BetaNote";
 
 interface SetTrack {
   file_path: string;
@@ -129,6 +130,7 @@ export default function PrepPanel() {
 
   return (
     <div className="pp-root">
+      <BetaNote>Set suggestions are based on BPM, key, and energy. Results improve as your library metadata improves.</BetaNote>
       {!result ? (
         <div className="pp-builder">
           {/* Hero */}

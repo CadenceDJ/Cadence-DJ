@@ -13,6 +13,7 @@ import {
 } from "../lib/cloudBackup";
 import { getAccessToken } from "../auth/authClient";
 import "./BackupsPanel.css";
+import BetaNote from "../components/BetaNote";
 
 const AUTO_CLOUD_KEY = "cadence-auto-cloud-backup";
 
@@ -478,6 +479,7 @@ export default function BackupsPanel() {
 
   return (
     <div className="bp-root">
+      <BetaNote>Restore replaces your current library metadata with the selected backup. Create a fresh backup of your current state first.</BetaNote>
       <div className="bp-header">
         <div>
           <h2 className="bp-title">Backups</h2>

@@ -184,16 +184,13 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
 
     ctx.globalCompositeOperation = "source-atop";
 
-    const COLOR_CHUNK = 2; // Per-point-pair coloring — eliminates visible color banding at all zoom levels
-    for (let i = 0; i < numPts; i += COLOR_CHUNK) {
-      const chunkEnd = Math.min(numPts, i + COLOR_CHUNK);
-      let sumB = 0, sumM = 0, sumH = 0;
-      for (let j = i; j < chunkEnd; j++) {
-        sumB += bassArr[j]; sumM += midArr[j]; sumH += highArr[j];
-      }
-      const cnt = chunkEnd - i;
-      ctx.fillStyle = freqRGB(sumB / cnt, sumM / cnt, sumH / cnt);
-      ctx.fillRect(i * pxPerPt, 0, COLOR_CHUNK * pxPerPt, physH);
+    // Per-point frequency coloring — each data point gets its own color strip.
+    // For 10K FFT data: 10K × 2px = smooth sub-pixel color transitions at any zoom.
+    // For ~400 ANLZ data: 400 × 2px = 800px total, browser interpolation smooths on blit.
+    // This eliminates the visible "chunky color banding" that appeared with larger chunks.
+    for (let i = 0; i < numPts; i++) {
+      ctx.fillStyle = freqRGB(bassArr[i], midArr[i], highArr[i]);
+      ctx.fillRect(i * pxPerPt, 0, pxPerPt, physH);
     }
 
     // ═══════════════════════════════════════════════════════════════

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback, useMemo, startTransition, Fragment } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { ActiveView, ActiveLibrary, TopTrack } from "../AppShell";
@@ -1546,26 +1546,32 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           setDeck(prev => prev ? { ...prev, loading: false } : prev);
         }
       });
-      // Load audio bytes via Rust command, create blob URL for reliable playback
-      invoke<number[]>("get_audio_data", { filePath })
-        .then(bytes => {
-          if (deckRequestRef.current !== reqId) return; // stale
-          // Detect MIME type from file extension
-          const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
-          const mime = ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", wav: "audio/wav", aiff: "audio/aiff", ogg: "audio/ogg", opus: "audio/opus" } as Record<string, string>)[ext] || "audio/mpeg";
-          const blob = new Blob([new Uint8Array(bytes)], { type: mime });
-          const blobUrl = URL.createObjectURL(blob);
-          audio.src = blobUrl;
-          if (import.meta.env.DEV) console.log("[deck] blob URL created, loading audio", { ext, mime, size: bytes.length });
-          audio.load();
-        })
-        .catch(err => {
-          if (import.meta.env.DEV) console.error("[deck] get_audio_data failed:", err);
-          toast.error("Could not read audio file", err instanceof Error ? err.message : String(err));
-          if (deckRequestRef.current === reqId) {
-            setDeck(prev => prev ? { ...prev, loading: false } : prev);
-          }
-        });
+      // Load audio via Tauri asset protocol — direct file URL, zero IPC overhead.
+      // Falls back to blob URL via get_audio_data if asset protocol fails.
+      try {
+        const assetUrl = convertFileSrc(filePath);
+        audio.src = assetUrl;
+        audio.load();
+        if (import.meta.env.DEV) console.log("[deck] asset URL:", assetUrl);
+      } catch {
+        // Fallback: read file bytes via Rust IPC (slow for large files)
+        invoke<number[]>("get_audio_data", { filePath })
+          .then(bytes => {
+            if (deckRequestRef.current !== reqId) return;
+            const ext = filePath.split(".").pop()?.toLowerCase() ?? "";
+            const mime = ({ mp3: "audio/mpeg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac", wav: "audio/wav", aiff: "audio/aiff", ogg: "audio/ogg", opus: "audio/opus" } as Record<string, string>)[ext] || "audio/mpeg";
+            const blob = new Blob([new Uint8Array(bytes)], { type: mime });
+            audio.src = URL.createObjectURL(blob);
+            audio.load();
+          })
+          .catch(err => {
+            if (import.meta.env.DEV) console.error("[deck] audio load failed:", err);
+            toast.error("Could not read audio file", err instanceof Error ? err.message : String(err));
+            if (deckRequestRef.current === reqId) {
+              setDeck(prev => prev ? { ...prev, loading: false } : prev);
+            }
+          });
+      }
     } else {
       setDeck(prev => prev ? { ...prev, loading: false } : prev);
     }

@@ -23,6 +23,7 @@ import InsightsPanel from "./panels/InsightsPanel";
 import PracticePanel from "./panels/PracticePanel";
 import ExportPanel from "./panels/ExportPanel";
 import AccountPanel from "./panels/AccountPanel";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { useToast, NotificationBell } from "./components/Toast";
 import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
@@ -1581,7 +1582,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {/* ── Content routing ── */}
         {isLibraryView ? (
           <div className="content-bleed" key="panel-library">
-            <LibraryPanel
+            <ErrorBoundary name="Library"><LibraryPanel
               activeView={view}
               search={search}
               prefs={prefs}
@@ -1604,20 +1605,20 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               onReturnToHealth={() => {
                 if (healthReturnView) { setView(healthReturnView); setHealthReturnView(null); }
               }}
-            />
+            /></ErrorBoundary>
           </div>
         ) : view === "library-health" ? (
           <div className="content-bleed" key="panel-library-health">
-            <LibraryHealth
+            <ErrorBoundary name="Health"><LibraryHealth
               counts={healthCounts}
               scan={scanState}
               onStartScan={handleStartScan}
               onNavigate={setView}
-            />
+            /></ErrorBoundary>
           </div>
         ) : isHealthView ? (
           <div className="content-bleed" key="panel-health">
-            <HealthPanel
+            <ErrorBoundary name="Health"><HealthPanel
               activeView={view}
               onNavigate={setView}
               counts={healthCounts}
@@ -1635,23 +1636,25 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 setHealthReturnView(view);
                 setView("stores");
               }}
-            />
+            /></ErrorBoundary>
           </div>
         ) : (
           <div className="content" key={`panel-${view}`}>
             {/* Organize — File Consolidator */}
             {view === "organize" && (
-              <OrganizePanel onUnknownArtistsFlagged={(n) => setHealthCounts(prev => ({ ...prev, unknownArtists: prev.unknownArtists + n }))} />
+              <ErrorBoundary name="Organize">
+                <OrganizePanel onUnknownArtistsFlagged={(n) => setHealthCounts(prev => ({ ...prev, unknownArtists: prev.unknownArtists + n }))} />
+              </ErrorBoundary>
             )}
 
             {/* Library Sync */}
-            {view === "sync" && <SyncPanel />}
+            {view === "sync" && <ErrorBoundary name="Sync"><SyncPanel /></ErrorBoundary>}
 
             {/* Backups */}
-            {view === "backups" && <BackupsPanel />}
+            {view === "backups" && <ErrorBoundary name="Backups"><BackupsPanel /></ErrorBoundary>}
 
             {/* Music Stores */}
-            {view === "stores" && <StoresPanel
+            {view === "stores" && <ErrorBoundary name="Stores"><StoresPanel
               prefillTitle={pendingEnrichTrack?.title}
               prefillArtist={pendingEnrichTrack?.artist}
               prefillFilePath={pendingEnrichTrack?.filePath}
@@ -1660,11 +1663,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               onReturnToHealth={() => {
                 if (healthReturnView) { setView(healthReturnView); setHealthReturnView(null); }
               }}
-            />}
+            /></ErrorBoundary>}
 
             {/* Prep */}
             {["prep-sets", "prep-suggestions", "prep-setlist"].includes(view) && (
-              <PrepPanel />
+              <ErrorBoundary name="Prep"><PrepPanel /></ErrorBoundary>
             )}
 
             {/* Account */}
@@ -1732,21 +1735,21 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
 
             {/* Feedback */}
-            {view === "feedback" && <FeedbackPanel initialCategory={feedbackInitCat} />}
-            {view === "community" && <CommunityPanel />}
-            {view === "insights" && <InsightsPanel />}
-            {view === "export" && <ExportPanel playlists={playlists.map(p => ({ id: p.id, name: p.name, source: p.source, trackCount: p.trackIds.length }))} />}
-            {view === "practice" && <PracticePanel libraryTracks={preloadedTracks?.map(t => ({ title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, genre: t.genre, file_path: t.file_path })) || []} />}
+            {view === "feedback" && <ErrorBoundary name="Feedback"><FeedbackPanel initialCategory={feedbackInitCat} /></ErrorBoundary>}
+            {view === "community" && <ErrorBoundary name="Community"><CommunityPanel /></ErrorBoundary>}
+            {view === "insights" && <ErrorBoundary name="Insights"><InsightsPanel /></ErrorBoundary>}
+            {view === "export" && <ErrorBoundary name="Export"><ExportPanel playlists={playlists.map(p => ({ id: p.id, name: p.name, source: p.source, trackCount: p.trackIds.length }))} /></ErrorBoundary>}
+            {view === "practice" && <ErrorBoundary name="Practice"><PracticePanel libraryTracks={preloadedTracks?.map(t => ({ title: t.title, artist: t.artist, bpm: t.bpm, key: t.key, genre: t.genre, file_path: t.file_path })) || []} /></ErrorBoundary>}
 
             {/* Settings */}
-            {view === "settings" && (
+            {view === "settings" && (<ErrorBoundary name="Settings">
               <SettingsPanel
                 theme={settingsTheme}
                 onThemeChange={handleThemeChange}
                 defaultSource={settingsSource}
                 onDefaultSourceChange={handleDefaultSourceChange}
               />
-            )}
+            </ErrorBoundary>)}
           </div>
         )}
 

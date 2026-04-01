@@ -84,7 +84,7 @@
 .hp-ov-allclear-check {
   width: 18px; height: 18px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-size: 10px; font-weight: 700;
+  font-size: 12px; font-weight: 700;
   background: rgba(74,222,128,0.10);
   color: rgba(74,222,128,0.8);
   flex-shrink: 0;
@@ -96,7 +96,7 @@
 
 /* Repair queue header */
 .hp-ov-queue-header {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 1.5px;
@@ -111,17 +111,17 @@
 .hp-ov-card-step {
   position: absolute;
   top: 6px; left: 8px;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
-  color: rgba(255,255,255,0.3);
+  color: rgba(255,255,255,0.4);
   line-height: 1;
 }
 
 /* Reason line — explains why this issue matters */
 .hp-ov-card-reason {
-  font-size: 9px;
-  line-height: 1.3;
-  color: var(--text-3, rgba(255,255,255,0.3));
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--text-3);
   margin-top: 2px;
   padding: 0 2px;
 }
@@ -130,8 +130,8 @@
 .hp-ov-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  width: 100%; max-width: 640px;
+  gap: 12px;
+  width: 100%; max-width: 780px;
   animation: fadeSlideUp 0.4s 0.08s ease both;
 }
 
@@ -143,13 +143,13 @@
   border: 1px solid var(--border);
   backdrop-filter: blur(var(--blur));
 
-  padding: 14px 12px 12px;
+  padding: 18px 14px 14px;
   cursor: pointer;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex; flex-direction: column;
   align-items: center; text-align: center;
-  gap: 5px;
-  min-height: 78px;
+  gap: 6px;
+  min-height: 90px;
   box-shadow:
     0 1px 2px rgba(0,0,0,0.15),
     inset 0 1px 0 rgba(255,255,255,0.04),
@@ -167,7 +167,7 @@
   box-shadow: 0 0 20px rgba(var(--cc-rgb), 0.10);
 }
 .hp-ov-card:hover .hp-ov-card-label {
-  color: rgba(255,255,255,0.55);
+  color: rgba(255,255,255,0.85);
 }
 
 /* Icon — stacked, same as idle */
@@ -185,8 +185,8 @@
 
 /* Label — stacked below icon */
 .hp-ov-card-label {
-  font-size: 11.5px; font-weight: 600;
-  color: rgba(255,255,255,0.38);
+  font-size: 13px; font-weight: 700;
+  color: rgba(255,255,255,0.75);
   letter-spacing: 0.01em;
   transition: color 0.3s;
 }
@@ -194,7 +194,7 @@
 
 /* Value — large number below label */
 .hp-ov-card-val {
-  font-size: 18px; font-weight: 800;
+  font-size: 22px; font-weight: 800;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   color: rgba(255,255,255,0.55);
@@ -204,20 +204,20 @@
 
 /* Description line */
 .hp-ov-card-desc {
-  font-size: 10.5px; font-weight: 500;
-  color: rgba(255,255,255,0.25);
+  font-size: 12px; font-weight: 500;
+  color: var(--text-3);
 }
 
 /* Action link — only on issue cards, very subtle */
 .hp-ov-card-action {
-  font-size: 10.5px; font-weight: 600;
-  color: rgba(var(--cc-rgb), 0.35);
+  font-size: 13px; font-weight: 700;
+  color: rgba(var(--cc-rgb), 0.7);
   margin-top: 2px;
   letter-spacing: 0.01em;
   transition: color 0.2s;
 }
 .hp-ov-card:hover .hp-ov-card-action {
-  color: rgba(var(--cc-rgb), 0.55);
+  color: rgba(var(--cc-rgb), 0.85);
 }
 
 /* Issue state — tinted border + subtle glow */
@@ -299,7 +299,7 @@
 }
 
 .hp-welcome-eyebrow {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.14em;
   background: linear-gradient(135deg, #E8A93E, #D85C74);
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;

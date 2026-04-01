@@ -2,7 +2,7 @@
 export default function BetaNote({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
-      padding: "6px 14px", margin: "0 0 2px", fontSize: 10, lineHeight: 1.5,
+      padding: "8px 14px", margin: "0 0 2px", fontSize: 12, lineHeight: 1.5,
       color: "var(--text-3)", background: "rgba(255,255,255,0.02)",
       borderBottom: "1px solid rgba(255,255,255,0.04)",
     }}>

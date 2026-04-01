@@ -97,7 +97,7 @@
 .ac-section + .ac-section { border-top: 1px solid rgba(255,255,255,0.04); }
 
 .ac-section-label {
-  padding: 6px 8px 4px; font-size: 9px; font-weight: 700;
+  padding: 6px 8px 4px; font-size: 10px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em; color: #D85C74;
 }
 
@@ -141,7 +141,7 @@
 /* Card row layout */
 .ac-card-row {
   display: flex; align-items: center; gap: 6px;
-  font-size: 11px;
+  font-size: 13px;
 }
 .ac-card-icon {
   color: var(--text-3); flex-shrink: 0;
@@ -156,17 +156,17 @@
   flex: 1;
 }
 .ac-card-pct {
-  font-size: 10px; font-weight: 700; color: var(--accent-orange);
+  font-size: 12px; font-weight: 700; color: var(--accent-orange);
   font-variant-numeric: tabular-nums; flex-shrink: 0;
 }
 
 .ac-card-detail {
-  font-size: 10px; color: var(--text-4); margin-top: 4px;
+  font-size: 11px; color: var(--text-4); margin-top: 4px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding-left: 22px;
 }
 .ac-card-error {
-  font-size: 10px; color: var(--red); margin-top: 4px;
+  font-size: 11px; color: var(--red); margin-top: 4px;
   padding-left: 22px;
 }
 
@@ -184,7 +184,7 @@
 /* Action button */
 .ac-card-action {
   margin: 8px 0 0 22px; padding: 5px 14px; border-radius: 6px;
-  font-size: 10px; font-weight: 700; font-family: var(--font);
+  font-size: 12px; font-weight: 700; font-family: var(--font);
   color: #fff; background: linear-gradient(135deg, #D85C74, #C47AAC);
   border: none; cursor: pointer;
   transition: opacity 0.15s, transform 0.1s;
@@ -195,7 +195,7 @@
 
 /* Dismiss */
 .ac-card-dismiss {
-  margin-left: auto; font-size: 10px; font-weight: 500;
+  margin-left: auto; font-size: 11px; font-weight: 500;
   color: var(--text-4); background: none; border: none;
   cursor: pointer; padding: 0 2px; font-family: var(--font);
 }

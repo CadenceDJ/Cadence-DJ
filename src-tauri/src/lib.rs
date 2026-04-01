@@ -2658,20 +2658,28 @@ async fn analyze_waveform(app: tauri::AppHandle, file_path: String) -> Result<Wa
         tauri::async_runtime::spawn_blocking(move || {
             // Bail if a newer track was loaded while we were queued
             if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
+                eprintln!("[waveform-upgrade] BAILED pre-FFT — request ID changed for: {}", fp_clone);
                 return;
             }
-            if let Ok(wf) = analyze_waveform_sync(&fp_clone) {
-                // Check again after FFT — user may have clicked another track
-                if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
-                    // Still cache it for future use, just don't emit event
+            eprintln!("[waveform-upgrade] starting FFT for: {}", fp_clone);
+            match analyze_waveform_sync(&fp_clone) {
+                Ok(wf) => {
+                    eprintln!("[waveform-upgrade] FFT complete: {} slices for: {}", wf.bass.len(), fp_clone);
+                    // Check again after FFT — user may have clicked another track
+                    if WAVEFORM_REQUEST_ID.load(std::sync::atomic::Ordering::SeqCst) != req_id {
+                        // Still cache it for future use, just don't emit event
+                        save_cached_waveform(&fp_clone, &wf);
+                        eprintln!("[waveform-upgrade] BAILED post-FFT — request ID changed, cached only");
+                        return;
+                    }
                     save_cached_waveform(&fp_clone, &wf);
-                    return;
+                    let _ = app_clone.emit("waveform_ready", serde_json::json!({
+                        "file_path": fp_clone,
+                        "waveform": wf
+                    }));
+                    eprintln!("[waveform-upgrade] emitted waveform_ready event");
                 }
-                save_cached_waveform(&fp_clone, &wf);
-                let _ = app_clone.emit("waveform_ready", serde_json::json!({
-                    "file_path": fp_clone,
-                    "waveform": wf
-                }));
+                Err(e) => eprintln!("[waveform-upgrade] FFT FAILED: {} for: {}", e, fp_clone),
             }
         });
 

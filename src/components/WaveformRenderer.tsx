@@ -184,14 +184,17 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
 
     ctx.globalCompositeOperation = "source-atop";
 
-    // Per-point frequency coloring — each data point gets its own color strip.
-    // For 10K FFT data: 10K × 2px = smooth sub-pixel color transitions at any zoom.
-    // For ~400 ANLZ data: 400 × 2px = 800px total, browser interpolation smooths on blit.
-    // This eliminates the visible "chunky color banding" that appeared with larger chunks.
+    // Gradient-based frequency coloring — creates a single smooth horizontal gradient
+    // with a color stop at every data point. The browser natively interpolates between
+    // stops, producing silky smooth color transitions with zero hard edges. Combined
+    // with source-atop compositing, it clips to the wave shape perfectly.
+    // This is how premium DJ apps achieve smooth waveform coloring from any data resolution.
+    const grad = ctx.createLinearGradient(0, 0, physW, 0);
     for (let i = 0; i < numPts; i++) {
-      ctx.fillStyle = freqRGB(bassArr[i], midArr[i], highArr[i]);
-      ctx.fillRect(i * pxPerPt, 0, pxPerPt, physH);
+      grad.addColorStop(i / (numPts - 1 || 1), freqRGB(bassArr[i], midArr[i], highArr[i]));
     }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, physW, physH);
 
     // ═══════════════════════════════════════════════════════════════
     //  PHASE 3: CLEANUP

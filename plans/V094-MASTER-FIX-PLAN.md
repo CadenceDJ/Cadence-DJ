@@ -57,11 +57,13 @@ Things that don't work correctly and must be fixed before beta.
 
 **Cause A (renderer): COLOR_CHUNK and smoothing** — COLOR_CHUNK reduced 8→2, smoothing always enabled (committed c7381a9). This improves rendering of any data.
 
-**Cause B (data — likely dominant): ANLZ low-resolution data** — the waterfall strategy returns rekordbox ANLZ (PWV5) waveform instantly (~400-800 points) and starts background FFT (10K points) as a silent upgrade. The chunky waveform visible in runtime testing IS the low-res ANLZ preview. The FFT upgrade should replace it via `waveform_ready` event, but may be failing silently, arriving after the user has moved on, or the V3 cache may contain stale ANLZ-resolution data.
+**Cause B (data + renderer): ANLZ low-resolution + hard-edge rendering** — the waterfall returns rekordbox ANLZ (~400 points) instantly. Background FFT (10K points) should upgrade it but IS NOT LANDING — confirmed in runtime testing. The waveform stays at ANLZ quality permanently.
 
-**Investigation needed:** Check if the FFT background upgrade is actually completing and if the frontend is receiving and applying the `waveform_ready` event. If the upgrade works, the waveform should become smooth after a few seconds. If it doesn't, the FFT pipeline or cache system has a bug.
+**Two sub-problems:**
+1. **FFT upgrade pipeline broken** — `waveform_ready` event either not firing, not being received, or data not being applied. Must debug the background FFT → event → frontend listener → re-render chain.
+2. **Even with correct data, the renderer produces hard-edge color bands** — `fillRect` creates pixel-perfect rectangles that don't interpolate between adjacent colors. Need gradient-based or interpolated color rendering for smooth Lexicon-quality output. This is a rendering architecture change, not a parameter tweak.
 
-**Your observation about "first 16 bars then next" is exactly right** — other apps show progressive analysis. Cadence's ANLZ-first-then-FFT-upgrade is the same concept but the upgrade may not be landing visually.
+**Status:** Three incremental fixes attempted (COLOR_CHUNK 8→2→1, smoothing always-on, per-point fillRect). None produced premium quality because the fundamental issue is hard-edge rectangular color application. This needs a proper plan-mode rendering architecture pass, not more parameter tweaks.
 **1c. File path resolution** — enrichment apply fails with "No such file or directory"
 **1d. Enrichment matching quality** — `&` breaks MusicBrainz queries, scoring produces wrong matches, high-confidence threshold too low
 **1e. Light theme unreachable** — Settings shows "Dark" only, no toggle

@@ -62,7 +62,7 @@
 - Audio root cause confirmed: convertFileSrc async failure, IPC fallback unreachable. Fix committed (c242b0f).
 - **Waveform root cause: render lifecycle bug.** The static blit effect (WaveformRenderer.tsx:282) depends on [zoomCenter, playing] but NOT on offscreenCanvas. When offscreen renders asynchronously, the blit doesn't re-fire. The 60fps blit loop (line 290) only runs when playing=true, which is why waveform appears on play. This is a React effect dependency bug, not a canvas visibility/opacity issue.
 
-**UPDATE (second runtime test):** After play, waveform IS visible with good frequency coloring. This confirms the offscreen pre-render works correctly — the problem is purely the initial blit trigger timing.
+**UPDATE (second runtime test):** Waveform now renders on load after lifecycle fix (83c46a0). Audio playback working via IPC fallback. However, waveform quality is too blocky/chunky — color bands are visibly coarse, especially on non-retina Viotek displays. Root cause identified: COLOR_CHUNK=8 in WaveformRenderer.tsx creates 16px-wide color blocks, and conditional image smoothing disabling during blit creates pixelated downscale artifacts.
 
 ### Test 7: Navigation + Beta Labels — PARTIAL PASS
 - All panels loaded without crashes (error boundaries working)

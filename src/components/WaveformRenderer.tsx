@@ -184,7 +184,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
 
     ctx.globalCompositeOperation = "source-atop";
 
-    const COLOR_CHUNK = 8;
+    const COLOR_CHUNK = 2; // Per-point-pair coloring — eliminates visible color banding at all zoom levels
     for (let i = 0; i < numPts; i += COLOR_CHUNK) {
       const chunkEnd = Math.min(numPts, i + COLOR_CHUNK);
       let sumB = 0, sumM = 0, sumH = 0;
@@ -240,7 +240,7 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
         const srcX = Math.round(startFrac * off.width);
         const srcW = Math.max(1, Math.round(visibleFrac * off.width));
         ctx.clearRect(0, 0, physW, physH);
-        ctx.imageSmoothingEnabled = srcW > physW * 1.2;
+        ctx.imageSmoothingEnabled = true; // Always smooth — prevents pixelated edges on downscale
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(off, srcX, 0, srcW, off.height, 0, 0, physW, physH);
       };

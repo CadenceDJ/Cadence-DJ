@@ -53,7 +53,7 @@ All three sources agree: the engineering foundation works (launch, scan, Activit
 Things that don't work correctly and must be fixed before beta.
 
 **1a. Audio playback** — asset protocol fallback fix committed, needs runtime re-test
-**1b. Waveform blank on load** — waveform only appears after play action, not on track load. Root cause: React effect dependency bug in WaveformRenderer.tsx — the static blit effect depends on [zoomCenter, playing] but NOT on offscreenCanvas, so initial blit fires before offscreen is ready. The 60fps blit loop only starts when playing=true. Once playing, waveform is visible and looks correct. This is a render lifecycle bug, not a canvas visibility/opacity issue.
+**1b. Waveform rendering fidelity** — waveform now renders on load (lifecycle fix committed 83c46a0) but looks too blocky/chunky/low-definition. Root cause: COLOR_CHUNK=8 in WaveformRenderer.tsx means frequency colors are painted in 16px-wide bands instead of per-point. When the 20,000px offscreen canvas is downscaled to fit the deck width, these color blocks become visibly chunky — especially on non-retina displays. Additionally, image smoothing is conditionally disabled during blit, causing pixelated edges on downscale. The envelope shape itself IS smooth; the data IS high-resolution (10K slices). The blockiness is purely in the color overlay chunking and blit smoothing.
 **1c. File path resolution** — enrichment apply fails with "No such file or directory"
 **1d. Enrichment matching quality** — `&` breaks MusicBrainz queries, scoring produces wrong matches, high-confidence threshold too low
 **1e. Light theme unreachable** — Settings shows "Dark" only, no toggle

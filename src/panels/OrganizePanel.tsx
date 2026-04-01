@@ -319,10 +319,13 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
     const structParam = structure !== "artist" ? structure : undefined;
     try {
       if (source === "both") {
-        // Sequence: rekordbox first, then serato
+        // Sequence: rekordbox first, then serato.
+        // Must re-scan before each execute because the backend cache holds one source at a time.
+        await invoke("consolidation_preview", { source: "rekordbox", destination: destParam, structure: structParam });
         const rbData = await invoke<OrgResult>("consolidation_execute", {
           request: { source: "rekordbox", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
         });
+        await invoke("consolidation_preview", { source: "serato", destination: destParam, structure: structParam });
         const srData = await invoke<OrgResult>("consolidation_execute", {
           request: { source: "serato", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
         });
@@ -369,7 +372,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   return (
     <div className="org-panel">
-      <BetaNote>File consolidation moves audio files and updates library references. Back up your library before consolidating.</BetaNote>
+      <BetaNote>File consolidation physically moves audio files and updates rekordbox and Serato database references. Close rekordbox and Serato before running. A backup is created automatically, but always verify your library after consolidation.</BetaNote>
 
       {/* Header */}
       <div className="org-header">

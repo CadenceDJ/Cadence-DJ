@@ -174,7 +174,7 @@ export default function SyncPanel() {
 
   return (
     <div className="sync-panel">
-      <BetaNote>Sync writes to both rekordbox and Serato. Create a backup before syncing. Report any issues — this feature is under active testing.</BetaNote>
+      <BetaNote>Sync adds missing tracks between rekordbox and Serato libraries. It syncs track entries, BPM, key, and genre — but not cue points, loops, or waveform analysis. Always create a backup before syncing. This feature is under active testing.</BetaNote>
       {/* Header */}
       <div className="sync-header">
         <div>

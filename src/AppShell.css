@@ -825,7 +825,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border: 1px solid var(--border-glass-strong);
   border-radius: 16px;
   backdrop-filter: blur(40px);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.45), 0 0 0 0.5px rgba(255,255,255,0.05) inset;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.025) inset;
   animation: fadeSlideUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
   z-index: 50; overflow: hidden;
 }
@@ -1195,7 +1195,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 /* Health tray */
 [data-theme="light"] .health-tray {
   background: rgba(255,255,255,0.96);
-  box-shadow: 0 20px 60px rgba(0,0,0,0.12), 0 0 0 0.5px rgba(0,0,0,0.06) inset;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.12), 0 0 0 1px rgba(0,0,0,0.03) inset;
 }
 [data-theme="light"] .ht-issues { border-top-color: rgba(0,0,0,0.06); }
 [data-theme="light"] .ht-issue-row:hover { background: rgba(0,0,0,0.03); }

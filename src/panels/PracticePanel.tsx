@@ -160,7 +160,7 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
 
   return (
     <div className="pr-root">
-      <BetaNote>Ear training and transition awareness exercises. Full dual-deck practice coming in a future update.</BetaNote>
+      <BetaNote>Early Preview — Compare two tracks for mix compatibility. Full dual-deck practice with track browsing and transition testing is coming in a future update.</BetaNote>
       <div className="pr-header">
         <h1 className="pr-title">Practice Mode</h1>
         <p className="pr-subtitle">Compare two tracks and plan your transition.</p>

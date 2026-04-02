@@ -110,7 +110,7 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
 
   return (
     <div className="ep-root">
-      <BetaNote>Creates a rekordbox-compatible USB structure. Test with your hardware before using at a live event.</BetaNote>
+      <BetaNote>Creates a rekordbox-compatible USB structure. Your existing USB content is not modified — Cadence only adds to the drive. Always test with your hardware before a live event.</BetaNote>
       <div className="ep-header">
         <h1 className="ep-title">Export to USB</h1>
         <p className="ep-subtitle">Prepare a USB drive for CDJ playback with rekordbox-compatible folder structure.</p>

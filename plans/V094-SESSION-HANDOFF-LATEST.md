@@ -6,11 +6,23 @@
 
 ## Current Repo State
 - **Branch:** `main`
-- **Latest commit:** `0bb488c` (docs: session handoff — complete resume state for next session)
-- **Working tree:** DIRTY — 18 modified files containing all session 2 code + doc changes (not yet committed)
+- **Latest commit:** `5e2e4ac` (feat: error toasts — wider container, larger detail text)
+- **Working tree:** Clean
 - **Build:** TypeScript clean, Cargo clean
-- **Tests:** 61 cargo tests pass (3 new this session: decode_file_url, split_artist_title positive/negative)
+- **Tests:** 61 cargo tests pass
 - **Version:** 0.9.4
+
+## Session 2 Autonomous Block (2026-04-02)
+Quick wins executed autonomously:
+- **4a. Rename "Unplayed in Software" → "Stale Tracks"** — all 7 files updated (aafba38)
+- **3h. Start view → All Tracks** — default from Library Health to library-all (c69abae)
+- **3a+3b. Set Builder + Practice "Early Preview"** — honest scope labeling (a1d5cd8)
+- **3e. Backups "Create Backup Now"** — new Tauri command + green button (c2f5118)
+- **Health overview card contrast** — labels 0.75→0.85, values 0.55→0.70 (15f6552)
+- **Community setup** — inline prompt replaces full-page gate (647f522)
+- **Missing Tags review hierarchy** — dark mode card sizing + confidence badges (bb6e9a0)
+- **Feedback banner dismissible** — × button with localStorage persistence (28f45a7)
+- **Error toast sizing** — 320→420px, detail text 11→12px with word-break (5e2e4ac)
 
 ## Session 2 Completed Work
 

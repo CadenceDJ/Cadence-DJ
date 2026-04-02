@@ -1,7 +1,7 @@
 # Cadence — Current Plan
 
 **Version target:** v0.9.4 beta
-**Last updated:** 2026-04-01 (reset session)
+**Last updated:** 2026-04-02 (autonomous block)
 
 ## What v0.9.4 Is
 The beta-candidate build. Broad, real, and strong enough that beta testers evaluate the true product. All major surfaces visible and testable. Incomplete areas honestly labeled. Activity Center in scope for beta.
@@ -37,7 +37,22 @@ The beta-candidate build. Broad, real, and strong enough that beta testers evalu
 - **Sidebar:** Source tabs [All | rekordbox | Serato], "My Playlists", "New" dropdown, auto-scroll (RUNTIME VERIFIED)
 - **Settings:** Light theme re-enabled, source preference sync init
 
-### Activity Center (in progress)
+### Autonomous Block (2026-04-02)
+- **Stale Tracks rename:** "Unplayed in Software" → "Stale Tracks" across 7 files
+- **Start view:** Default → All Tracks (was Library Health)
+- **Early Preview:** Set Builder + Practice honest scope framing
+- **Backups:** "Create Backup Now" button + Tauri command
+- **Health cards:** Contrast bump (labels 0.85, values 0.70)
+- **Feedback banner:** Dismissible with localStorage persistence
+- **Error toasts:** 320→420px, detail text 12px with word-break
+- **Notification:** Quick-navigate for single review task
+- **Subpixel borders:** 0.5px → 1px across 17 files
+- **Backdrop-filter:** Removed from health overview cards
+- **Export/Sync:** Safety messaging improvements
+- **Enrichment artwork:** Beatport artwork/store/preview URLs plumbed through to review cards
+- **Community:** Inline prompt replaces full-page setup gate
+
+### Activity Center (complete)
 - useTaskCenter.ts: task model, 9 types, localStorage persistence, 6 event listeners
 - TaskCenter.tsx: "Activity" dropdown with studio-monitor aesthetic
 - TaskCenterContext.tsx: React context for panel access

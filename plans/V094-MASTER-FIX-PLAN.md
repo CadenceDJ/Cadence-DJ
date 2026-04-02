@@ -139,29 +139,29 @@ Not blocking beta but affect long-term velocity.
 | 3 | 1c | **Enrichment file path resolution** | ✓ Fixed (`decode_file_url`). Needs runtime verification. |
 | 4 | 1e | **Light theme toggle** | ✓ Fixed — re-enabled Light + Auto options in SettingsPanel. 688 light-theme CSS rules already exist across 29 files. |
 | 5 | 1f | **Source preference persistence** | ✓ Fixed — prefs were loaded in useEffect (async) but consumed in useState initializer (sync). Moved to synchronous initialization in App.tsx. |
-| 6 | 1d | **Enrichment matching quality** | `&` breaks MusicBrainz, scoring too permissive |
-| 7 | 4a | **Rename "Unplayed in Software" → "Stale Tracks"** | User explicitly dislikes current name |
-| 8 | 1a | **Runtime re-test audio playback** | Fix committed, needs verification |
+| 6 | 1d | **Enrichment matching quality** | ✓ Phase 1 CLOSED: Lucene escaping, trust filter, comma retry, artist/title splitting, provider instrumentation. |
+| 7 | 4a | **Rename → "Stale Tracks"** | ✓ Done across all 7 files (aafba38) |
+| 8 | 1a | **Runtime re-test audio playback** | Fix committed, needs runtime re-verification |
 
 ### Should Fix Now (materially improves beta quality)
 
 | # | Root Problem | What | Why |
 |---|-------------|------|-----|
-| 8 | 3e | **Backups safety UX** | "This is peoples data" — Restore is too easy to trigger, no Create Backup button, backup contents unclear. Safety-critical surface. |
-| 9 | 4b | **Splash animated logo** | First impression surface |
-| 10 | 4c | **Activity panel text cleanup** | Already partially fixed, needs finishing |
-| 11 | 3h | **Start view: remember last view or default to Library** | Library Health is maintenance, not home. Fix, not decision. |
-| 12 | 2d | **Per-panel hardcoded value fixes** after global token pass | Health cards, Activity, batch toolbar, enrichment review |
-| 13 | 3a+3b | **Set Builder + Practice: add "Early Preview" treatment** | Don't defer entirely — these panels damage impressions. Add clear "this is an early preview" state with honest scope labeling. Not a full redesign, just an honest frame. |
+| 8 | 3e | **Backups safety UX** | ✓ "Create Backup Now" button added (c2f5118) |
+| 9 | 4b | **Splash animated logo** | Not yet started |
+| 10 | 4c | **Activity panel text cleanup** | ✓ Adequate — activity areas count replaces raw totals |
+| 11 | 3h | **Start view → All Tracks** | ✓ Done (c69abae) |
+| 12 | 2d | **Per-panel hardcoded value fixes** | ✓ Health cards contrast, toast sizing, subpixel borders, backdrop-filter cleanup |
+| 13 | 3a+3b | **Set Builder + Practice "Early Preview"** | ✓ Done (a1d5cd8) |
 
 ### Major Opportunities (improve significantly but are larger scope)
 
 | # | Root Problem | What | When |
 |---|-------------|------|------|
-| 14 | 3c | Community profile redesign | After systemic design pass |
-| 15 | 3d | Stores browsable content | After systemic design pass |
-| 16 | 3f | Export safety assurance | After systemic design pass |
-| 17 | 3g | Sync clearer preview + safety messaging | After systemic design pass |
+| 14 | 3c | Community profile redesign | Improved (inline prompt), still needs Cadence-branded refinement |
+| 15 | 3d | Stores browsable content | Not yet started — empty search state |
+| 16 | 3f | Export safety assurance | ✓ Done (174ba09) |
+| 17 | 3g | Sync safety messaging | ✓ Done (fa934a3) |
 | 18 | 3a | Set Builder full AI redesign | v0.9.5 — needs product rethink |
 | 19 | 3b | Practice full dual-deck | v0.9.5 — needs product rethink |
 

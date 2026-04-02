@@ -153,6 +153,20 @@
   display: block;
 }
 
+/* ── Animated wave bars — staggered breathing pulse ── */
+.splash-bar {
+  transform-origin: center center;
+  animation: barPulse 1.8s ease-in-out infinite;
+}
+.splash-bar-1 { animation-delay: 0s; }
+.splash-bar-2 { animation-delay: 0.25s; }
+.splash-bar-3 { animation-delay: 0.5s; }
+.splash-bar-4 { animation-delay: 0.75s; }
+@keyframes barPulse {
+  0%, 100% { transform: scaleY(1); }
+  50%      { transform: scaleY(0.7); }
+}
+
 /* ── Bar gradient shimmer (matches wordmark shimmer) ── */
 .splash-bar-shimmer {
   animation: barShimmerIn 2s ease 2.4s forwards;

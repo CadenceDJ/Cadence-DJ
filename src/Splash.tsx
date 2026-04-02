@@ -137,11 +137,11 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
                 <rect x="376" y="143" width="75" height="226" rx="37" fill="white"/>
               </mask>
             </defs>
-            {/* Base colored bars */}
-            <rect x="64" y="119" width="75" height="274" rx="37" fill="#E8A93E"/>
-            <rect x="168" y="177" width="75" height="158" rx="37" fill="#D85C74"/>
-            <rect x="272" y="75" width="75" height="362" rx="37" fill="#C47AAC"/>
-            <rect x="376" y="143" width="75" height="226" rx="37" fill="#6656B2"/>
+            {/* Animated wave bars — staggered scaleY animation */}
+            <rect className="splash-bar splash-bar-1" x="64" y="119" width="75" height="274" rx="37" fill="#E8A93E"/>
+            <rect className="splash-bar splash-bar-2" x="168" y="177" width="75" height="158" rx="37" fill="#D85C74"/>
+            <rect className="splash-bar splash-bar-3" x="272" y="75" width="75" height="362" rx="37" fill="#C47AAC"/>
+            <rect className="splash-bar splash-bar-4" x="376" y="143" width="75" height="226" rx="37" fill="#6656B2"/>
             {/* Animated gradient overlay */}
             <rect className="splash-bar-shimmer" x="0" y="0" width="512" height="512" fill="url(#bar-shimmer)" mask="url(#bar-mask)" opacity="0"/>
           </svg>

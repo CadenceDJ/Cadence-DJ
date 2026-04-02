@@ -180,7 +180,7 @@ export default function SyncPanel() {
 
   return (
     <div className="sync-panel">
-      <BetaNote>Sync adds missing tracks between rekordbox and Serato libraries. It syncs track entries, BPM, key, and genre — but not cue points, loops, or waveform analysis. Always create a backup before syncing. This feature is under active testing.</BetaNote>
+      <BetaNote>Sync adds missing tracks between rekordbox and Serato. Syncs track entries, BPM, key, and genre — not cue points, loops, or waveform analysis. Cadence creates a backup automatically before each sync. This feature is under active testing.</BetaNote>
       {/* Header */}
       <div className="sync-header">
         <div>

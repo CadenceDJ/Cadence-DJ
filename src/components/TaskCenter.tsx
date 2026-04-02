@@ -91,7 +91,15 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
 
   return (
     <div className="ac-root" ref={ref}>
-      <button className="ac-trigger" onClick={() => setOpen(!open)} title="Activity">
+      <button className="ac-trigger" onClick={() => {
+        // Quick-navigate: if exactly one review task, go directly to it
+        if (review.length === 1 && review[0].reviewTarget && !open) {
+          onNavigate(review[0].reviewTarget);
+          onMarkCompleted(review[0].id);
+          return;
+        }
+        setOpen(!open);
+      }} title="Activity">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
           <path d="M2 13L5 7l3 4 2-6 4 8" />
         </svg>

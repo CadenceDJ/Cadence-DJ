@@ -61,7 +61,7 @@ const MODULES: Module[] = [
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged",
   },
   {
-    key: "orphans", label: "Unplayed in Software", desc: "Tracks with zero software plays — CDJ/XDJ plays not counted",
+    key: "orphans", label: "Stale Tracks", desc: "Tracks with zero software plays — CDJ/XDJ plays not counted",
     icon: "\u29D6", color: "#00d4ff",
     view: "health-orphans", scanLabel: "Checking for unplayed tracks...",
     action: "Review",

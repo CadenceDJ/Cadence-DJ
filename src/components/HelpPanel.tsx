@@ -64,7 +64,7 @@ const HELP_CONTENT: HelpSection[] = [
       { q: "What are Missing Tags?",
         a: "Tracks where BPM, key, artist, genre, or year fields are blank. Cadence can auto-fill BPM and key via analysis — right-click any flagged track and choose 'Analyse'.",
         tags: ["missing tags","metadata","bpm","key","genre","artist","year"] },
-      { q: "What are Unplayed in Software tracks?",
+      { q: "What are Stale Tracks?",
         a: "Tracks with zero plays in rekordbox or Serato software. Note: plays on CDJs/XDJs via USB export are not counted — if you mostly play on hardware, these tracks may not actually be unused.",
         tags: ["stale","unplayed","unused","neglected","never played","software","cdj","xdj"] },
       { q: "What are Missing Files?",

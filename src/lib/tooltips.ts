@@ -108,7 +108,7 @@ export const TOOLTIP_REGISTRY: Record<TooltipId, Tooltip> = {
   },
   "orphaned-files": {
     id: "orphaned-files",
-    title: "Unplayed in Software",
+    title: "Stale Tracks",
     body: "Finds tracks with zero plays in rekordbox or Serato. Tracks played on CDJs/XDJs via USB export may not be counted.",
     anchor: "nav-health-orphans",
   },

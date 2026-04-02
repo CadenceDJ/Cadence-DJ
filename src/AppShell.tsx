@@ -107,7 +107,7 @@ const NAV_HEALTH_SUB: NavItem[] = [
   { id: "health-duplicates",    label: "Duplicates",       icon: "⧉",  iconColor: "#E8A93E" },
   { id: "health-quality",       label: "Low Quality",      icon: "▽",  iconColor: "#D85C74" },
   { id: "health-missing-tags",  label: "Missing Tags",          icon: "⊘",  iconColor: "#6656B2" },
-  { id: "health-orphans",       label: "Unplayed in Software", icon: "⧖", iconColor: "#00d4ff" },
+  { id: "health-orphans",       label: "Stale Tracks", icon: "⧖", iconColor: "#00d4ff" },
   { id: "health-metadata",     label: "Sync Conflicts",   icon: "⇄",  iconColor: "#C47AAC" },
   { id: "organize",            label: "Organize Files",   icon: "⊞",  iconColor: "#34d399" },
 ];
@@ -142,7 +142,7 @@ const VIEW_TITLES: Record<string, string> = {
   "health-quality": "Low Quality",
   "health-missing-tags": "Missing Tags",
   "health-missing-files": "Missing Files",
-  "health-orphans": "Unplayed in Software",
+  "health-orphans": "Stale Tracks",
   "health-metadata": "Sync Conflicts",
   "feedback": "Feedback",
   "account": "Account",

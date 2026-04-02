@@ -206,7 +206,7 @@ export default function Commander({
       action: () => { onNavigate("health-missing-files"); onClose(); },
     },
     {
-      id: "nav-orphans",   label: "Unplayed in Software",  subtitle: "Zero software plays — CDJ/XDJ plays not counted",
+      id: "nav-orphans",   label: "Stale Tracks",  subtitle: "Zero software plays — CDJ/XDJ plays not counted",
       icon: <IconCircle />, iconColor: "neutral", category: "Navigate",
       keywords: ["stale","unplayed","unused","neglected","software","cdj"],
       action: () => { onNavigate("health-orphans"); onClose(); },

@@ -47,7 +47,7 @@ const FEATURES: { id: string; label: string; sub: string; color: string; icon: s
   { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#4ade80", icon: "▽" },
   { id: "missing-tags",  label: "Missing Tags",              sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
   { id: "missing-files", label: "Missing Files",        sub: "Locate tracks whose audio files have moved or vanished",   color: "#fb923c", icon: "⚠" },
-  { id: "orphans",       label: "Unplayed in Software",  sub: "Find tracks with zero software plays (CDJ plays not counted)", color: "#c084fc", icon: "⧖" },
+  { id: "orphans",       label: "Stale Tracks",  sub: "Find tracks with zero software plays (CDJ plays not counted)", color: "#c084fc", icon: "⧖" },
   { id: "organize",      label: "File Consolidator",    sub: "Move scattered audio files into a clean folder structure", color: "#ff6b6b", icon: "⇄", minPlan: "pro" },
   { id: "sync",          label: "Sync With DJ Apps",    sub: "Push changes back to rekordbox & Serato",                  color: "#5ac8fa", icon: "⚙", minPlan: "pro" },
   { id: "sets",          label: "AI Set Builder",       sub: "Generate perfect sets with harmonic mixing and energy flow", color: "#D85C74", icon: "✦" },

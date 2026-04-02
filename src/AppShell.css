@@ -1402,6 +1402,12 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   flex-shrink: 0;
 }
 .fb-nudge-btn:hover { opacity: 0.85; }
+.fb-nudge-dismiss {
+  background: none; border: none; cursor: pointer;
+  color: var(--text-4); font-size: 16px; padding: 0 4px;
+  flex-shrink: 0; line-height: 1; transition: color 0.15s;
+}
+.fb-nudge-dismiss:hover { color: var(--text-2); }
 
 /* Sidebar feedback notification dot */
 .fb-nav-dot {

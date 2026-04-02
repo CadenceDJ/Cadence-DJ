@@ -1623,8 +1623,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </div>
         )}
 
-        {/* Beta feedback nudge — always visible during beta */}
-        {view !== "feedback" && (
+        {/* Beta feedback nudge — dismissible */}
+        {view !== "feedback" && !localStorage.getItem("cadence_fb_nudge_dismissed") && (
           <div className="fb-nudge">
             <span className="fb-nudge-icon">💬</span>
             <span className="fb-nudge-text">
@@ -1633,6 +1633,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             <button className="fb-nudge-btn" onClick={() => setView("feedback")}>
               Send Feedback
             </button>
+            <button className="fb-nudge-dismiss" onClick={() => { localStorage.setItem("cadence_fb_nudge_dismissed", "1"); /* force re-render */ setView(view); }} title="Dismiss">×</button>
           </div>
         )}
 

@@ -23,6 +23,10 @@ Quick wins executed autonomously:
 - **Missing Tags review hierarchy** — dark mode card sizing + confidence badges (bb6e9a0)
 - **Feedback banner dismissible** — × button with localStorage persistence (28f45a7)
 - **Error toast sizing** — 320→420px, detail text 11→12px with word-break (5e2e4ac)
+- **Notification quick-navigate** — single review task → badge click navigates directly (e0563da)
+- **Subpixel border cleanup** — 0.5px → 1px across 17 files per display quality policy (d62a820, 79e0fb1)
+- **Backdrop-filter cleanup** — removed from health overview cards, kept on true overlays (292d4b9)
+- **Export safety assurance** — BetaNote clarifies existing USB content is not modified (174ba09)
 
 ## Session 2 Completed Work
 

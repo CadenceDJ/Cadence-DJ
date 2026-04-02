@@ -141,6 +141,30 @@
   font-size: 13px; color: var(--text-3); max-width: 340px;
   margin: 0 auto; line-height: 1.55;
 }
+.stores-suggest {
+  display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+  margin-top: 16px; max-width: 400px;
+}
+.stores-suggest-btn {
+  padding: 5px 14px; border-radius: 20px;
+  border: 1px solid rgba(255,255,255,0.08);
+  background: rgba(255,255,255,0.03);
+  color: var(--text-2); font-size: 12px; font-weight: 600;
+  font-family: var(--font); cursor: pointer;
+  transition: all 0.15s;
+}
+.stores-suggest-btn:hover {
+  border-color: rgba(255,255,255,0.15); color: var(--text-1);
+  background: rgba(255,255,255,0.06);
+}
+[data-theme="light"] .stores-suggest-btn {
+  border-color: rgba(0,0,0,0.08); background: rgba(0,0,0,0.02);
+  color: rgba(0,0,20,0.55);
+}
+[data-theme="light"] .stores-suggest-btn:hover {
+  border-color: rgba(0,0,0,0.15); color: rgba(0,0,20,0.8);
+  background: rgba(0,0,0,0.04);
+}
 
 /* ── Hero Logo — CleanMyMac-style floating icon ───────── */
 .stores-hero {

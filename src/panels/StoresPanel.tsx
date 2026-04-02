@@ -1107,6 +1107,11 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
                 <HeroLogo id="apple" color="#FC3C44" />
                 <div className="stores-empty-label">Search Apple Music</div>
                 <div className="stores-empty-sub">Live search from the iTunes catalog — no sign-in needed.</div>
+                <div className="stores-suggest">
+                  {["Tech House", "Melodic Techno", "Afro House", "Drum & Bass", "Deep House", "Amapiano"].map(g => (
+                    <button key={g} className="stores-suggest-btn" onClick={() => { setQuery(g); queryRef.current = g; handleSearch(); }}>{g}</button>
+                  ))}
+                </div>
               </div>
             )}
             {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching Apple Music…</div></div>}

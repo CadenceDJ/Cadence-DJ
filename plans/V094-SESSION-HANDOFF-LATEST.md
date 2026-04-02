@@ -6,11 +6,12 @@
 
 ## Current Repo State
 - **Branch:** `main`
-- **Latest commit:** `5e2e4ac` (feat: error toasts — wider container, larger detail text)
+- **Latest commit:** `fa934a3` (feat: sync safety messaging — automatic backup confirmation)
 - **Working tree:** Clean
 - **Build:** TypeScript clean, Cargo clean
 - **Tests:** 61 cargo tests pass
 - **Version:** 0.9.4
+- **Total session commits:** 20+
 
 ## Session 2 Autonomous Block (2026-04-02)
 Quick wins executed autonomously:
@@ -27,6 +28,17 @@ Quick wins executed autonomously:
 - **Subpixel border cleanup** — 0.5px → 1px across 17 files per display quality policy (d62a820, 79e0fb1)
 - **Backdrop-filter cleanup** — removed from health overview cards, kept on true overlays (292d4b9)
 - **Export safety assurance** — BetaNote clarifies existing USB content is not modified (174ba09)
+- **Sync safety messaging** — Confirms automatic backup before each sync (fa934a3)
+
+### Remaining queued items (for next session)
+- [ ] Light theme readability (parked — needs more work)
+- [ ] Waveform polish (paused — 5 fixes committed, needs runtime verification)
+- [ ] Community profile setup refinement (improved from raw form → inline prompt, still could be more Cadence-branded)
+- [ ] Stores default content (empty search state improvement)
+- [ ] Remaining backdrop-filter cleanup (other panels besides HealthPanel)
+- [ ] Architecture extraction (LibraryPanel, HealthPanel, lib.rs)
+- [ ] Missing Tags richer correction surface (title fix, album art)
+- [ ] Phase 2 enrichment scoring tuning
 
 ## Session 2 Completed Work
 

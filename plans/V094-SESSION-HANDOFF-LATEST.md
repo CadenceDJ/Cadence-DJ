@@ -6,7 +6,7 @@
 
 ## Current Repo State
 - **Branch:** `main`
-- **Latest commit:** `fa934a3` (feat: sync safety messaging — automatic backup confirmation)
+- **Latest commit:** `b978356` (feat: Stores — genre suggestion buttons on Apple Music empty state)
 - **Working tree:** Clean
 - **Build:** TypeScript clean, Cargo clean
 - **Tests:** 61 cargo tests pass
@@ -29,6 +29,9 @@ Quick wins executed autonomously:
 - **Backdrop-filter cleanup** — removed from health overview cards, kept on true overlays (292d4b9)
 - **Export safety assurance** — BetaNote clarifies existing USB content is not modified (174ba09)
 - **Sync safety messaging** — Confirms automatic backup before each sync (fa934a3)
+- **Enrichment artwork** — Beatport artwork/store/preview URLs plumbed to review cards (c0c6b05)
+- **Planning reconciliation** — Master plan + current plan updated with 20+ completed items (fcb0de4)
+- **Stores genre suggestions** — Apple Music empty state now has 6 DJ genre quick-search buttons (b978356)
 
 ### Remaining queued items (for next session)
 - [ ] Light theme readability (parked — needs more work)

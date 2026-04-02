@@ -437,6 +437,7 @@
   display: flex; align-items: center; gap: 12px;
   padding: 16px 20px; flex-shrink: 0;
   border-bottom: 2px solid rgba(var(--drill-color-rgb, 216,92,116), 0.25);
+  transition: background-color 0.7s ease, border-color 0.7s ease;
 }
 .hp-drill-back {
   display: flex; align-items: center; justify-content: center;
@@ -1903,6 +1904,7 @@
 [data-theme="light"] .hp-drill-btn-secondary {
   border-color: rgba(0,0,0,0.1);
   background: rgba(0,0,0,0.03);
+  color: rgba(0,0,20,0.72);
 }
 [data-theme="light"] .hp-drill-btn-secondary:hover {
   background: rgba(0,0,0,0.06);
@@ -2466,6 +2468,7 @@
   padding: 12px 20px;
   background: rgba(102,86,178,0.03);
   border-bottom: 1px solid rgba(102,86,178,0.1);
+  transition: background-color 0.7s ease, border-color 0.7s ease;
 }
 .hp-enrich-review-header {
   display: flex;
@@ -2474,7 +2477,7 @@
   margin-bottom: 10px;
 }
 .hp-enrich-review-title {
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 700;
   color: var(--text-1);
   margin-right: auto;
@@ -2501,16 +2504,16 @@
 .hp-enrich-cards {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  max-height: 320px;
+  gap: 14px;
+  max-height: 400px;
   overflow-y: auto;
 }
 .hp-enrich-card {
   background: rgba(255,255,255,0.02);
   border: 1px solid rgba(255,255,255,0.06);
-  border-radius: 8px;
-  padding: 10px 12px;
-  transition: opacity 0.2s ease;
+  border-radius: 10px;
+  padding: 16px 18px;
+  transition: opacity 0.2s ease, background-color 0.7s ease, border-color 0.7s ease, color 0.7s ease;
 }
 .hp-enrich-card-applied {
   opacity: 0.5;
@@ -2524,31 +2527,31 @@
 .hp-enrich-card-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 10px;
+  margin-bottom: 8px;
 }
 .hp-enrich-card-name {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 700;
   color: var(--text-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 200px;
+  max-width: 320px;
 }
 .hp-enrich-card-artist {
-  font-size: 11px;
-  color: var(--text-3);
+  font-size: 13px;
+  color: var(--text-2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 150px;
+  max-width: 220px;
 }
 .hp-enrich-card-score {
-  font-size: 10px;
+  font-size: 13px;
   font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
+  padding: 4px 10px;
+  border-radius: 6px;
   margin-left: auto;
 }
 .hp-enrich-card-score.high { background: rgba(74,222,128,0.12); color: #4ade80; }
@@ -2581,21 +2584,24 @@
   padding: 4px 0;
 }
 .hp-enrich-card-nomatch {
-  font-size: 10px;
-  color: var(--text-3);
-  font-style: italic;
-  padding: 4px 0;
+  font-size: 12px;
+  color: var(--text-2);
+  font-style: normal;
+  padding: 10px 12px;
+  background: rgba(255,255,255,0.02);
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.04);
 }
 .hp-enrich-nomatch-hint {
-  font-size: 9px;
-  color: var(--text-4, rgba(255,255,255,0.3));
+  font-size: 11px;
+  color: var(--text-3);
   font-style: normal;
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .hp-enrich-nomatch-link {
   display: inline-block;
-  margin-top: 4px;
-  font-size: 10px;
+  margin-top: 6px;
+  font-size: 11px;
   font-style: normal;
   font-weight: 600;
   color: #6656B2;
@@ -2785,14 +2791,14 @@
 .hp-enrich-card-fields {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
 }
 .hp-enrich-field-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  padding: 2px 0;
+  gap: 10px;
+  font-size: 13px;
+  padding: 5px 0;
 }
 .hp-enrich-field-check {
   flex-shrink: 0;
@@ -2803,18 +2809,18 @@
   cursor: pointer;
 }
 .hp-enrich-field-name {
-  width: 50px;
+  width: 60px;
   flex-shrink: 0;
   color: var(--text-3);
   font-weight: 600;
   text-transform: uppercase;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.04em;
 }
 .hp-enrich-field-current {
   color: var(--text-3);
   min-width: 60px;
-  max-width: 120px;
+  max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2831,7 +2837,7 @@
   color: #E8A93E;
   font-weight: 600;
   min-width: 60px;
-  max-width: 150px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2848,11 +2854,11 @@
 }
 /* Confidence badges — color-coded */
 .hp-enrich-field-confidence {
-  font-size: 10px;
+  font-size: 11px;
   margin-left: auto;
   flex-shrink: 0;
-  padding: 1px 5px;
-  border-radius: 3px;
+  padding: 2px 6px;
+  border-radius: 4px;
 }
 .hp-enrich-conf-high { color: #4ade80; background: rgba(74,222,128,0.08); }
 .hp-enrich-conf-mid  { color: #E8A93E; background: rgba(232,169,62,0.08); }
@@ -2867,17 +2873,18 @@
   padding-left: 6px;
 }
 
-/* Card actions */
+/* Card actions — Apply is the commit action, must feel deliberate */
 .hp-enrich-card-actions {
   display: flex;
-  gap: 6px;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(255,255,255,0.04);
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255,255,255,0.05);
 }
 .hp-enrich-card-apply {
-  font-size: 11px !important;
-  padding: 4px 10px !important;
+  font-size: 12px !important;
+  padding: 6px 16px !important;
+  font-weight: 700 !important;
 }
 
 /* Light theme overrides */
@@ -2892,12 +2899,35 @@
   background: rgba(102,86,178,0.02);
 }
 [data-theme="light"] .hp-enrich-card {
-  background: rgba(0,0,0,0.02);
-  border-color: rgba(0,0,0,0.06);
+  background: rgba(255,255,255,0.6);
+  border-color: rgba(0,0,0,0.08);
+}
+[data-theme="light"] .hp-enrich-review {
+  background: rgba(102,86,178,0.04);
 }
 [data-theme="light"] .hp-enrich-field-current em {
-  color: rgba(0,0,0,0.25);
+  color: rgba(0,0,0,0.3);
 }
+/* Suggested values — darker amber/green for light bg contrast */
+[data-theme="light"] .hp-enrich-field-suggested { color: #b87a20; }
+[data-theme="light"] .hp-enrich-field-new { color: #16a34a; }
+/* Confidence badges — darker for light bg */
+[data-theme="light"] .hp-enrich-conf-high { color: #16a34a; background: rgba(22,163,74,0.08); }
+[data-theme="light"] .hp-enrich-conf-mid  { color: #b87a20; background: rgba(184,122,32,0.08); }
+/* Card score badges */
+[data-theme="light"] .hp-enrich-card-score.high { color: #16a34a; background: rgba(22,163,74,0.10); }
+[data-theme="light"] .hp-enrich-card-score.mid  { color: #b87a20; background: rgba(184,122,32,0.10); }
+/* No-match state */
+/* Text readability — local overrides for --text-2 consumers on the review surface */
+[data-theme="light"] .hp-enrich-card-artist { color: rgba(0,0,20,0.78); }
+[data-theme="light"] .hp-enrich-card-nomatch { color: rgba(0,0,20,0.75); background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
+[data-theme="light"] .hp-enrich-confirm-body { color: rgba(0,0,20,0.75); }
+/* Badge/stat visibility — hardcoded dark-mode colors that don't adapt */
+[data-theme="light"] .hp-enrich-badge-applied { color: #16a34a; background: rgba(22,163,74,0.10); }
+[data-theme="light"] .hp-enrich-badge-skipped { color: rgba(0,0,20,0.5); background: rgba(0,0,0,0.04); }
+[data-theme="light"] .hp-enrich-stat-applied { color: #16a34a; background: rgba(22,163,74,0.08); }
+[data-theme="light"] .hp-enrich-stat-skipped { color: rgba(0,0,20,0.5); background: rgba(0,0,0,0.04); }
+[data-theme="light"] .hp-enrich-stat-nomatch { color: #b87a20; background: rgba(184,122,32,0.08); }
 [data-theme="light"] .hp-enrich-card-derivative {
   background: rgba(232, 169, 62, 0.06);
   border-color: rgba(232, 169, 62, 0.25);

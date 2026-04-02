@@ -517,7 +517,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
                 <span className="hp-enrich-card-artist">{r.track.artist}</span>
                 {r.analysis?.best_match && (
                   <span
-                    className={`hp-enrich-card-score ${r.analysis.best_score >= 80 ? "high" : r.analysis.best_score >= 50 ? "mid" : "low"}`}
+                    className={`hp-enrich-card-score ${r.analysis.best_score >= 80 ? "high" : r.analysis.best_score >= 65 ? "mid" : "low"}`}
                     title={`Match confidence: ${r.analysis.best_score}%\nBased on title similarity, artist match, and provider agreement.\n${r.analysis.best_score >= 80 ? "High confidence — likely correct." : r.analysis.best_score >= 50 ? "Medium confidence — review before applying." : "Low confidence — may be a different track or version."}`}
                   >
                     {r.analysis.best_score}%

@@ -26,12 +26,139 @@
 .cp-empty-title { font-size: 18px; font-weight: 700; color: var(--text-1); margin-bottom: 6px; }
 .cp-empty-desc { font-size: 13px; color: var(--text-3); max-width: 360px; line-height: 1.6; }
 
-/* ── Setup (first-time) ── */
-.cp-setup { padding: 40px 32px; max-width: 520px; margin: 0 auto; }
-.cp-setup-header { margin-bottom: 20px; }
-.cp-setup-title { font-size: 18px; font-weight: 700; color: var(--text-1); margin: 0 0 4px; }
-.cp-setup-desc { font-size: 13px; color: var(--text-3); margin: 0; }
-.cp-setup-form { display: flex; flex-direction: column; gap: 14px; }
+/* ── Setup (first-time) — branded glass card ── */
+.cp-root-setup {
+  display: flex; align-items: flex-start; justify-content: center;
+  padding-top: 48px; position: relative;
+}
+.cp-setup-bg {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 20%, rgba(102,86,178,0.12) 0%, rgba(232,169,62,0.04) 40%, transparent 70%);
+}
+.cp-setup {
+  position: relative; z-index: 1;
+  max-width: 480px; width: 100%;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.08);
+  border-radius: 16px;
+  padding: 0;
+  overflow: hidden;
+}
+.cp-setup-accent {
+  height: 4px;
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #C47AAC, #6656B2);
+  opacity: 0.75;
+}
+.cp-setup-header {
+  text-align: center;
+  padding: 28px 32px 0;
+}
+/* Gradient eyebrow — adapted from Cadence Health welcome pattern */
+.cp-setup-eyebrow {
+  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.14em;
+  background: linear-gradient(135deg, #E8A93E, #D85C74);
+  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  background-clip: text;
+  margin-bottom: 10px; opacity: 0.85;
+}
+/* Feature dots — adapted from Cadence Health check-dot pattern */
+.cp-setup-features {
+  display: flex; gap: 16px; justify-content: center;
+  margin-top: 16px; flex-wrap: wrap;
+}
+.cp-setup-feature {
+  display: flex; align-items: center; gap: 6px;
+  font-size: 11px; color: var(--text-3);
+}
+.cp-feature-dot {
+  width: 5px; height: 5px; border-radius: 50%;
+  background: linear-gradient(135deg, #E8A93E, #D85C74);
+  box-shadow: 0 0 6px rgba(216,92,116,0.3);
+  flex-shrink: 0;
+}
+.cp-setup-title {
+  font-size: 22px; font-weight: 800; color: var(--text-1);
+  margin: 0 0 8px; letter-spacing: -0.02em;
+}
+.cp-setup-desc {
+  font-size: 13px; color: var(--text-2); margin: 0;
+  line-height: 1.5; max-width: 340px; margin-left: auto; margin-right: auto;
+}
+.cp-setup-form {
+  display: flex; flex-direction: column; gap: 16px;
+  padding: 24px 32px 32px;
+}
+/* Genre grid — contained scroll for large sets */
+.cp-genre-grid-capped {
+  max-height: 180px; overflow-y: auto; gap: 6px;
+}
+.cp-genre-grid-capped::-webkit-scrollbar { width: 3px; }
+.cp-genre-grid-capped::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 2px; }
+
+.cp-save-setup {
+  width: 100%; padding: 12px 24px;
+  font-size: 14px; border-radius: 10px;
+  margin-top: 4px;
+}
+/* Glass-effect CTA — adapted from Cadence Health welcome button */
+.cp-save-glass {
+  background: linear-gradient(135deg, rgba(232,169,62,0.18), rgba(216,92,116,0.22), rgba(102,86,178,0.18)) !important;
+  border: 1px solid rgba(216,92,116,0.30) !important;
+  color: rgba(255,255,255,0.92) !important;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 20px rgba(216,92,116,0.14), 0 1px 0 rgba(255,255,255,0.08) inset;
+}
+.cp-save-glass:hover:not(:disabled) {
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2) !important;
+  border-color: rgba(216,92,116,0.6) !important;
+  color: #fff !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 32px rgba(216,92,116,0.30), 0 0 0 1px rgba(255,255,255,0.08) inset;
+}
+
+/* ── Inline setup prompt (no-profile state) ── */
+.cp-setup-inline {
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 20px;
+  background: linear-gradient(135deg, rgba(232,169,62,0.06), rgba(102,86,178,0.06));
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.cp-setup-inline-text { flex: 1; }
+.cp-setup-inline-title {
+  font-size: 13px; font-weight: 600; color: var(--text-1);
+  margin-top: 4px;
+}
+.cp-setup-inline-btn {
+  padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer;
+  font-size: 12px; font-weight: 700; font-family: var(--font);
+  background: linear-gradient(135deg, rgba(232,169,62,0.18), rgba(216,92,116,0.22), rgba(102,86,178,0.18));
+  border: 1px solid rgba(216,92,116,0.25);
+  color: rgba(255,255,255,0.9);
+  transition: all 0.2s; white-space: nowrap;
+}
+.cp-setup-inline-btn:hover {
+  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
+  color: #fff; transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(216,92,116,0.25);
+}
+/* Expandable setup form */
+.cp-setup-expand {
+  padding: 16px 20px;
+  background: rgba(255,255,255,0.02);
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
+.cp-setup-expand .cp-setup-form { max-width: 560px; }
+.cp-setup-expand-actions {
+  display: flex; align-items: center; gap: 10px; margin-top: 4px;
+}
+.cp-setup-expand-cancel {
+  background: none; border: none; cursor: pointer;
+  font-size: 12px; font-weight: 600; font-family: var(--font);
+  color: var(--text-3); padding: 8px 16px;
+  transition: color 0.15s;
+}
+.cp-setup-expand-cancel:hover { color: var(--text-1); }
 
 /* ── Header ── */
 .cp-header {

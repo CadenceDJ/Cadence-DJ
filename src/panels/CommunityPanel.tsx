@@ -240,15 +240,27 @@ export default function CommunityPanel() {
 
   if (loading) return <div className="cp-root"><div className="cp-loading">Loading...</div></div>;
 
-  // ── No profile yet — compact setup ──
-  if (!hasProfile) {
-    return (
-      <div className="cp-root">
-        <div className="cp-setup">
-          <div className="cp-setup-header">
-            <h2 className="cp-setup-title">Set Up Your Profile</h2>
-            <p className="cp-setup-desc">Quick setup — you can always edit this later.</p>
+  // ── Main community view (shown whether or not profile exists) ──
+  return (
+    <div className="cp-root">
+      <BetaNote>Community is in preview. Set sharing and discovery will grow as more DJs join the beta.</BetaNote>
+
+      {/* Inline profile setup prompt — shown when no profile exists */}
+      {!hasProfile && (
+        <div className="cp-setup-inline">
+          <div className="cp-setup-inline-text">
+            <div className="cp-setup-eyebrow">DJ Community</div>
+            <div className="cp-setup-inline-title">Create your DJ profile to share sets and get discovered</div>
           </div>
+          <button className="cp-setup-inline-btn" onClick={() => setEditingProfile(true)}>
+            Set Up Profile
+          </button>
+        </div>
+      )}
+
+      {/* Inline profile setup form — expandable */}
+      {!hasProfile && editingProfile && (
+        <div className="cp-setup-expand">
           <div className="cp-setup-form">
             <div className="cp-field-row">
               <div className="cp-field" style={{ flex: 1 }}>
@@ -268,9 +280,9 @@ export default function CommunityPanel() {
               </div>
             </div>
             <div className="cp-field">
-              <label className="cp-label">Genres <span className="cp-hint-inline">(pick up to 5)</span></label>
-              <div className="cp-genre-grid">
-                {GENRE_OPTIONS.slice(0, 20).map(g => (
+              <label className="cp-label">Your Genres <span className="cp-hint-inline">(pick up to 5)</span></label>
+              <div className="cp-genre-grid cp-genre-grid-capped">
+                {GENRE_OPTIONS.map(g => (
                   <button key={g} className={`cp-genre-tag${profile.genres.includes(g) ? " active" : ""}`}
                     onClick={() => toggleGenre(g)}>{g}</button>
                 ))}
@@ -283,23 +295,21 @@ export default function CommunityPanel() {
                 <span className="cp-toggle-label">I am 18+ and agree to the <a href="https://cadencedj.com/terms" target="_blank" rel="noopener" className="cp-link">Terms</a></span>
               </label>
             </div>
-            <button className="cp-save" disabled={saving || !profile.handle.trim() || !profile.displayName.trim() || !profile.ageConfirmed}
-              onClick={() => { setProfile(prev => ({ ...prev, termsAccepted: true })); handleSave(); }}>
-              {saving ? "Creating..." : "Create Profile"}
-            </button>
+            <div className="cp-setup-expand-actions">
+              <button className="cp-save cp-save-glass" disabled={saving || !profile.handle.trim() || !profile.displayName.trim() || !profile.ageConfirmed}
+                onClick={() => { setProfile(prev => ({ ...prev, termsAccepted: true })); handleSave(); }}>
+                {saving ? "Creating..." : "Create Profile"}
+              </button>
+              <button className="cp-setup-expand-cancel" onClick={() => setEditingProfile(false)}>Cancel</button>
+            </div>
           </div>
         </div>
-      </div>
-    );
-  }
+      )}
 
-  // ── Main community view ──
-  return (
-    <div className="cp-root">
-      <BetaNote>Community is in preview. Create your profile — set sharing and discovery will grow as more DJs join the beta.</BetaNote>
       {/* Header with profile card + nav */}
       <div className="cp-header">
         <div className="cp-header-row">
+          {hasProfile && (
           <div className="cp-profile-mini" onClick={() => setEditingProfile(!editingProfile)}>
             {auth.status === "signedIn" && auth.profile?.avatarUrl
               ? <img src={auth.profile.avatarUrl} alt="" className="cp-mini-avatar" />
@@ -311,6 +321,7 @@ export default function CommunityPanel() {
             </div>
             <span className="cp-mini-edit">{editingProfile ? "Close" : "Edit"}</span>
           </div>
+          )}
           <div className="cp-nav">
             <button className={`cp-nav-btn${tab === "discover" ? " active" : ""}`} onClick={() => setTab("discover")}>Discover</button>
             <button className={`cp-nav-btn${tab === "my-sets" ? " active" : ""}`} onClick={() => setTab("my-sets")}>My Sets</button>

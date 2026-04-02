@@ -177,7 +177,7 @@ function BarsLogo({ size = 26 }: { size?: number }) {
 
 /* ── Main Component ──────────────────────────────────── */
 export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onFirstRunDone, topTracks = [], preloadedTracks, preloadedPlaylists }: Props) {
-  const [view, setView]             = useState<ActiveView>("library-health");
+  const [view, setView]             = useState<ActiveView>("library-all");
   const [search, setSearch]         = useState("");
   const [showStats, setShowStats]   = useState(false);
   const [quickOpen, setQuickOpen]   = useState(false);

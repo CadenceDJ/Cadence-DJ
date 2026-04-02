@@ -513,6 +513,9 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           return (
             <div key={r.track.filePath} className={`hp-enrich-card${r.applied ? " hp-enrich-card-applied" : ""}${r.skipped ? " hp-enrich-card-skipped" : ""}`}>
               <div className="hp-enrich-card-head">
+                {r.analysis?.best_match?.artwork_url && (
+                  <img className="hp-enrich-card-art" src={r.analysis.best_match.artwork_url} alt="" loading="lazy" />
+                )}
                 <span className="hp-enrich-card-name" title={trackName}>{trackName}</span>
                 <span className="hp-enrich-card-artist">{r.track.artist}</span>
                 {r.analysis?.best_match && (

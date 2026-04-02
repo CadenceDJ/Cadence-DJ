@@ -2527,6 +2527,11 @@
   gap: 10px;
   margin-bottom: 8px;
 }
+.hp-enrich-card-art {
+  width: 40px; height: 40px; border-radius: 6px;
+  object-fit: cover; flex-shrink: 0;
+  border: 1px solid rgba(255,255,255,0.08);
+}
 .hp-enrich-card-name {
   font-size: 15px;
   font-weight: 700;

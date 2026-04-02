@@ -308,6 +308,16 @@ pub fn results_to_match(results: &serde_json::Value, title: &str, artist: &str) 
         if let Some(isrc) = r.get("isrc").and_then(|i| i.as_str()) {
             if !isrc.is_empty() { fields.insert("isrc".into(), isrc.to_string()); }
         }
+        // Pass through artwork/store/preview URLs for richer enrichment display
+        if let Some(art) = r.get("artwork_url").and_then(|a| a.as_str()) {
+            if !art.is_empty() { fields.insert("artwork_url".into(), art.to_string()); }
+        }
+        if let Some(url) = r.get("store_url").and_then(|u| u.as_str()) {
+            if !url.is_empty() { fields.insert("store_url".into(), url.to_string()); }
+        }
+        if let Some(prev) = r.get("preview_url").and_then(|p| p.as_str()) {
+            if !prev.is_empty() { fields.insert("preview_url".into(), prev.to_string()); }
+        }
 
         let pm = ProviderMatch {
             provider: "beatport".into(),

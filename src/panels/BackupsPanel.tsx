@@ -279,6 +279,7 @@ export default function BackupsPanel() {
   const [tab, setTab] = useState<Tab>("local");
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [creatingBackup, setCreatingBackup] = useState(false);
   const [restoring, setRestoring] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
@@ -488,7 +489,7 @@ export default function BackupsPanel() {
 
   return (
     <div className="bp-root">
-      <BetaNote>Restore replaces your current library metadata with the selected backup. Create a fresh backup of your current state first.</BetaNote>
+      <BetaNote>Backups protect your library metadata. Cadence creates them automatically before changes, and you can create one anytime.</BetaNote>
       <div className="bp-header">
         <div>
           <h2 className="bp-title">Backups</h2>
@@ -498,6 +499,20 @@ export default function BackupsPanel() {
               : "Sync your backups to the cloud for safekeeping."}
           </p>
         </div>
+        <button className="bp-btn bp-btn--create" disabled={creatingBackup} onClick={async () => {
+          setCreatingBackup(true);
+          try {
+            const count = await invoke<number>("create_manual_backup");
+            toast.success(`Backup created`, `${count} library backup${count !== 1 ? "s" : ""} saved`);
+            loadBackups();
+          } catch (e) {
+            toast.error("Backup failed", e instanceof Error ? e.message : String(e));
+          } finally {
+            setCreatingBackup(false);
+          }
+        }}>
+          {creatingBackup ? "Creating..." : "Create Backup Now"}
+        </button>
         <div className="bp-tabs">
           <button className={`bp-tab${tab === "local" ? " bp-tab--active" : ""}`} onClick={() => setTab("local")}>
             Local

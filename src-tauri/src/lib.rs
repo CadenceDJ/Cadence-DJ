@@ -3440,6 +3440,30 @@ fn list_backups() -> Vec<BackupEntry> {
     core::backup_commands::list_backups_inner()
 }
 
+/// Create a manual backup of rekordbox and/or Serato databases.
+/// Returns the number of backups created.
+#[tauri::command]
+fn create_manual_backup() -> Result<u32, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut created = 0u32;
+
+    // Backup rekordbox if master.db exists
+    let rb_db = format!("{}/master.db", core::config::rb_dir(&home));
+    if std::path::Path::new(&rb_db).exists() {
+        core::backup::backup_rekordbox(&home)?;
+        created += 1;
+    }
+
+    // Backup Serato if database V2 exists
+    let sr_db = format!("{}/database V2", core::config::serato_dir(&home));
+    if std::path::Path::new(&sr_db).exists() {
+        core::backup::backup_serato(&home)?;
+        created += 1;
+    }
+
+    Ok(created)
+}
+
 #[tauri::command]
 fn get_backup_log(path: String) -> Result<String, String> {
     core::backup_commands::get_backup_log_inner(&path)
@@ -5854,6 +5878,7 @@ pub fn run() {
             restore_serato_backup,
             restore_rekordbox_backup,
             list_backups,
+            create_manual_backup,
             get_backup_log,
             delete_backup,
             prepare_cloud_backup,

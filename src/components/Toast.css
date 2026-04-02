@@ -8,7 +8,7 @@
   position: fixed; top: 88px; right: 20px;
   display: flex; flex-direction: column; gap: 6px;
   z-index: 400; pointer-events: none;
-  max-width: 320px; width: 100%;
+  max-width: 420px; width: 100%;
 }
 
 .toast {
@@ -41,8 +41,9 @@
 .toast-msg { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .toast-title { display: block; }
 .toast-detail {
-  display: block; font-size: 11px; font-weight: 400;
-  color: rgba(255,255,255,0.45); line-height: 1.35;
+  display: block; font-size: 12px; font-weight: 400;
+  color: rgba(255,255,255,0.55); line-height: 1.4;
+  word-break: break-word;
 }
 .toast-dismiss {
   font-size: 14px; color: rgba(255,255,255,0.20);

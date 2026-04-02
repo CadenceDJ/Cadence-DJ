@@ -50,7 +50,9 @@
       "Bash(find /Users/nadim/Projects/Cadence/src -name \"*.css\" -exec grep -l \"scan-pill\\\\|scan-toast\" {} ;)",
       "Bash(ls /Users/nadim/Projects/Cadence/src/*.tsx /Users/nadim/Projects/Cadence/src/*.ts)",
       "Bash(npm ls typescript)",
-      "Bash(npm install)"
+      "Bash(npm install)",
+      "mcp__plugin_context-mode_context-mode__ctx_batch_execute",
+      "mcp__plugin_context-mode_context-mode__ctx_search"
     ]
   },
   "enabledMcpjsonServers": [

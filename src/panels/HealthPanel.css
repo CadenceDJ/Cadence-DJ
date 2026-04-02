@@ -113,7 +113,7 @@
   top: 6px; left: 8px;
   font-size: 11px;
   font-weight: 700;
-  color: rgba(255,255,255,0.4);
+  color: rgba(255,255,255,0.5);
   line-height: 1;
 }
 
@@ -186,18 +186,17 @@
 /* Label — stacked below icon */
 .hp-ov-card-label {
   font-size: 13px; font-weight: 700;
-  color: rgba(255,255,255,0.75);
+  color: rgba(255,255,255,0.85);
   letter-spacing: 0.01em;
   transition: color 0.3s;
 }
-
 
 /* Value — large number below label */
 .hp-ov-card-val {
   font-size: 22px; font-weight: 800;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: rgba(255,255,255,0.55);
+  color: rgba(255,255,255,0.70);
   line-height: 1.1;
   margin-top: 1px;
 }

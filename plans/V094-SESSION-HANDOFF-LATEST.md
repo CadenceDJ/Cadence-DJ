@@ -6,12 +6,12 @@
 
 ## Current Repo State
 - **Branch:** `main`
-- **Latest commit:** `b978356` (feat: Stores — genre suggestion buttons on Apple Music empty state)
+- **Latest commit:** `bcc3368` (feat: splash animated wave bar logo)
 - **Working tree:** Clean
 - **Build:** TypeScript clean, Cargo clean
 - **Tests:** 61 cargo tests pass
 - **Version:** 0.9.4
-- **Total session commits:** 20+
+- **Total session commits:** 25+
 
 ## Session 2 Autonomous Block (2026-04-02)
 Quick wins executed autonomously:
@@ -32,6 +32,7 @@ Quick wins executed autonomously:
 - **Enrichment artwork** — Beatport artwork/store/preview URLs plumbed to review cards (c0c6b05)
 - **Planning reconciliation** — Master plan + current plan updated with 20+ completed items (fcb0de4)
 - **Stores genre suggestions** — Apple Music empty state now has 6 DJ genre quick-search buttons (b978356)
+- **Splash animated logo** — Bars pulse with staggered breathing wave animation (bcc3368)
 
 ### Remaining queued items (for next session)
 - [ ] Light theme readability (parked — needs more work)

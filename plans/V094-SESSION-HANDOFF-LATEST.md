@@ -1,4 +1,4 @@
-# v0.9.4 Session Handoff — 2026-04-01 (Session 2)
+# v0.9.4 Session Handoff — 2026-04-02
 
 **Purpose:** Enable the next session to resume Cadence development with zero drift.
 
@@ -6,67 +6,39 @@
 
 ## Current Repo State
 - **Branch:** `main`
-- **Latest commit:** `bcc3368` (feat: splash animated wave bar logo)
+- **Latest commit:** `f781a6a` (docs: handoff update)
 - **Working tree:** Clean
 - **Build:** TypeScript clean, Cargo clean
-- **Tests:** 61 cargo tests pass
+- **Tests:** 61 cargo tests pass (includes decode_file_url, split_artist_title positive/negative)
 - **Version:** 0.9.4
-- **Total session commits:** 25+
+- **Total session commits:** ~26 meaningful commits across sessions 2+3
 
-## Session 2 Autonomous Block (2026-04-02)
-Quick wins executed autonomously:
-- **4a. Rename "Unplayed in Software" → "Stale Tracks"** — all 7 files updated (aafba38)
-- **3h. Start view → All Tracks** — default from Library Health to library-all (c69abae)
-- **3a+3b. Set Builder + Practice "Early Preview"** — honest scope labeling (a1d5cd8)
-- **3e. Backups "Create Backup Now"** — new Tauri command + green button (c2f5118)
-- **Health overview card contrast** — labels 0.75→0.85, values 0.55→0.70 (15f6552)
-- **Community setup** — inline prompt replaces full-page gate (647f522)
-- **Missing Tags review hierarchy** — dark mode card sizing + confidence badges (bb6e9a0)
-- **Feedback banner dismissible** — × button with localStorage persistence (28f45a7)
-- **Error toast sizing** — 320→420px, detail text 11→12px with word-break (5e2e4ac)
-- **Notification quick-navigate** — single review task → badge click navigates directly (e0563da)
-- **Subpixel border cleanup** — 0.5px → 1px across 17 files per display quality policy (d62a820, 79e0fb1)
-- **Backdrop-filter cleanup** — removed from health overview cards, kept on true overlays (292d4b9)
-- **Export safety assurance** — BetaNote clarifies existing USB content is not modified (174ba09)
-- **Sync safety messaging** — Confirms automatic backup before each sync (fa934a3)
-- **Enrichment artwork** — Beatport artwork/store/preview URLs plumbed to review cards (c0c6b05)
-- **Planning reconciliation** — Master plan + current plan updated with 20+ completed items (fcb0de4)
-- **Stores genre suggestions** — Apple Music empty state now has 6 DJ genre quick-search buttons (b978356)
-- **Splash animated logo** — Bars pulse with staggered breathing wave animation (bcc3368)
+---
 
-### Remaining queued items (for next session)
-- [ ] Light theme readability (parked — needs more work)
-- [ ] Waveform polish (paused — 5 fixes committed, needs runtime verification)
-- [ ] Community profile setup refinement (improved from raw form → inline prompt, still could be more Cadence-branded)
-- [ ] Stores default content (empty search state improvement)
-- [ ] Remaining backdrop-filter cleanup (other panels besides HealthPanel)
-- [ ] Architecture extraction (LibraryPanel, HealthPanel, lib.rs)
-- [ ] Missing Tags richer correction surface (title fix, album art)
-- [ ] Phase 2 enrichment scoring tuning
+## What Was Completed This Session
 
-## Session 2 Completed Work
-
-### Enrichment (Root Problem 1c, 1d, 1h)
-- **File path resolution (1c):** `decode_file_url()` strips `file://localhost` + URL-decodes before filesystem ops. Applied in `batch_write_tags_inner` and `apply_enrichment_inner`.
-- **Lucene escaping:** `escape_lucene()` for `&`/special chars in MusicBrainz queries. Runtime-verified.
-- **Website API trust filter:** Sub-60% fallback results suppressed. Prevents garbage matches like "Bel Mercy"→"Barbra Streisand" at 46%.
-- **Beatport comma retry (Option B):** Retries with comma-normalized query when no accepted match. Fires on zero candidates OR candidates below threshold.
-- **Provider-path instrumentation:** 10 structured decision-point logs (`[enrich][T=filename]` prefix). Resolved the comma-variant mystery.
-- **Malformed metadata recovery (1h):** `split_artist_title()` derives search inputs from collapsed "Artist – Title" when artist is empty. Known failing case now matches at 97%. First pass complete.
+### Enrichment Quality (Root Problem 1c, 1d, 1h)
+- **File path resolution:** `decode_file_url()` strips `file://localhost` + URL-decodes. Applied in `batch_write_tags_inner` and `apply_enrichment_inner`. Unit-tested. High confidence but one runtime tag-write error was observed on a specific Downloads-path track — root cause not fully proven.
+- **Lucene escaping:** `escape_lucene()` for MusicBrainz queries. Runtime-verified — `&ME` tracks now match.
+- **Website API trust filter:** Sub-60% fallback results suppressed. Prevents garbage matches.
+- **Beatport comma retry (Option B):** Retries with comma-normalized query on no accepted match. Working correctly.
+- **Provider-path instrumentation:** 10 structured decision-point logs (`[enrich][T=filename]` prefix). Resolved the comma-variant mystery definitively.
+- **Malformed metadata recovery:** `split_artist_title()` derives search inputs from collapsed "Artist – Title" when artist is empty. Runtime-verified at 97% on known failing case.
+- **Enrichment artwork:** Beatport artwork/store/preview URLs now plumbed through `ProviderMatch.fields` → `batchResultToAnalysis` → review card thumbnail display.
 
 ### Waveform (Root Problem 1b, 1g — PAUSED)
-- ANLZ path mismatch: `normalize_path()` in ANLZ lookup
-- Active-track FFT priority bypass: bypasses concurrency limit
-- ANLZ resolution: 1200 → up to 4000 points
-- Zoom dep fix: `zoom` added to static blit effect deps
-- Dev diagnostic: console logs source + point count
-- **Status: 5 fixes committed. Improved but not fully premium. Intentionally paused.**
+- ANLZ path mismatch fixed (`normalize_path()` in ANLZ lookup)
+- Active-track FFT priority bypass (bypasses concurrency limit for selected track)
+- ANLZ resolution bumped from 1200 → up to 4000 points
+- Zoom dep fix (`zoom` added to static blit effect deps)
+- Dev diagnostic (console logs waveform source + point count)
+- **Status: 5 fixes committed. Improved but not fully premium. INTENTIONALLY PAUSED — not forgotten.**
 
 ### Sidebar / Playlist Navigation (Root Problem 3k — CLOSED)
 - Source tabs [All | rekordbox | Serato] in All Libraries mode
-- "My Playlists" replaces "Cadence" section label
-- "New" dropdown with fixed overflow clipping (rendered at AppShell level)
-- Auto-scroll to newly created playlist via targeted `data-playlist-id`
+- "My Playlists" replaces confusing "Cadence" label
+- "New" dropdown with overflow clipping fix (rendered at AppShell level)
+- Auto-scroll to newly created playlist via `data-playlist-id`
 - Empty playlist state: actionable guidance message
 - Single-source mode: unchanged, no regressions
 - **Status: Runtime-verified and closed.**
@@ -74,219 +46,189 @@ Quick wins executed autonomously:
 ### Settings / Preferences
 - Light theme toggle re-enabled (688 CSS rules already exist)
 - Source preference persistence: sync init from localStorage
+- Light theme readability: local overrides added for Missing Tags review surface, but still needs deeper work. **PAUSED.**
 
-## Key Commits This Session (chronological)
-| Hash | What |
-|------|------|
-| c242b0f | Audio playback — IPC fallback when asset protocol fails |
-| efb3af2 | Systemic design token overhaul — contrast, blur, display robustness |
-| 23c6a6c | Targeted hardcoded typography bump on highest-impact surfaces |
-| 83c46a0 | Waveform blank on load — offscreenCanvas dep fix |
-| 58a9f0c | Waveform gradient-based coloring + FFT debug logging |
-| ddddb60 | Waveform — always cache FFT results, limit concurrent to 2 |
-| b3c38b0 | Activity Center — backup integration (completes 8/8 workflows) |
-| 7592b31 | Activity Center — 6 panel workflow integrations |
-| 63c2b2a | Activity panel redesign with studio-monitor aesthetic |
-| ab2d7fd | Brain cleanup — 18 stale files archived |
-| d38d608 | Master fix plan — grouped root problems |
-| 5d82573 | Runtime validation notes preserved |
-
-## Canonical Planning Files (source of truth)
-- `plans/V094-MASTER-FIX-PLAN.md` — grouped root problem model, priority order, execution plan
-- `plans/V094-RUNTIME-VALIDATION-NOTES.md` — verbatim manual testing findings from Nadim
-- `plans/product-north-star.md` — product vision
-- `plans/current-plan.md` — execution state (needs update to reflect this session's work)
-- `plans/CADENCE-OPERATING-STANDARD.md` — operating discipline
-- `CLAUDE.md` — repo working rules
-
-**IMPORTANT:** The old flat task list (#14-#50) was deleted. Do NOT recreate it. Use the grouped root-problem model from V094-MASTER-FIX-PLAN.md only.
+### UI / UX / Product Flow (Autonomous Block)
+- **Stale Tracks rename:** "Unplayed in Software" → "Stale Tracks" across 7 files
+- **Start view:** Default → All Tracks (was Library Health)
+- **Set Builder + Practice:** "Early Preview" honest scope framing
+- **Backups:** "Create Backup Now" button + new `create_manual_backup` Tauri command
+- **Health overview cards:** Contrast bump (labels 0.75→0.85, values 0.55→0.70)
+- **Feedback banner:** Dismissible with × button + localStorage persistence
+- **Error toasts:** Container 320→420px, detail text 11→12px with word-break
+- **Notification:** Quick-navigate — single review task clicks badge → navigates directly
+- **Subpixel borders:** 0.5px → 1px across 17+ files per display quality policy
+- **Backdrop-filter:** Removed from health overview cards (kept on true overlays)
+- **Export safety:** BetaNote clarifies existing USB content is not modified
+- **Sync safety:** Confirms automatic backup before each sync
+- **Community:** Full-page setup gate replaced with inline prompt + expandable form
+- **Missing Tags review hierarchy:** Dark mode card sizing improved (15px name, 13px artist, 13px score badge, 13px field rows)
+- **Stores:** Genre suggestion buttons on Apple Music empty state (Tech House, Melodic Techno, etc.)
+- **Splash:** Animated wave bar logo with staggered breathing pulse
 
 ---
 
-## What Was Completed This Session
+## Current Truth
 
 ### Confirmed Fixed
-- **Audio playback:** asset protocol with IPC blob fallback (c242b0f). Works in runtime testing.
-- **Waveform blank on load:** offscreenCanvas added to blit deps (83c46a0). Waveform now renders on track load.
-- **Waveform color quality:** gradient-based coloring replaces chunky fillRect (58a9f0c). Smooth color transitions.
-- **Waveform cache architecture:** FFTs always cache results even when user moves on, max 2 concurrent (ddddb60).
-- **Activity Center:** 8/8 workflows wired (health scan, enrichment, analysis, dup scan, export, organize, sync, backup).
-- **Global design tokens:** text contrast raised, blur reduced, glass opacity increased, subpixel borders fixed (efb3af2).
-- **Targeted typography:** Health cards, Activity dropdown, BetaNote, Export badge bumped (23c6a6c).
-- **Brain cleanup:** 34 stale files archived, canonical guidance consolidated.
-- **Planning model:** Grouped root-problem model replaced flat task list.
+- Enrichment file path resolution (decode_file_url) — code + unit tests
+- MusicBrainz Lucene escaping — runtime-verified
+- Website API trust filter at 60% — runtime-verified
+- Beatport comma retry (Option B) — runtime-verified
+- Artist/title splitting for collapsed metadata — runtime-verified at 97%
+- Source preference persistence — code fix
+- Light theme toggle — re-enabled
+- Playlist sidebar IA — runtime-verified
+- Start view → All Tracks — code fix
+- Stale Tracks rename — code fix across 7 files
+- Notification quick-navigate — code fix
+- Backups Create Backup Now — code + Tauri command
+- Set Builder + Practice Early Preview — code fix
+- Feedback banner dismissible — code fix
+- Error toast sizing — code fix
+- Subpixel borders 0.5px → 1px — code fix across 17 files
+- Backdrop-filter on health cards — removed
+- Export/Sync safety messaging — code fix
+- Community inline prompt — code fix
+- Enrichment artwork from Beatport — plumbed through
+- Stores genre suggestions — code fix
+- Splash animated wave bars — code fix
 
-### Partially Improved
-- **Waveform rapid-switch:** Architecture improved (FFTs no longer discarded) but first-visit ANLZ quality is still visibly lower than FFT. Progressive improvement works — second visit is premium.
-- **Typography/readability:** Global tokens + targeted bumps helped but many panels still have hardcoded small font sizes. Library table, sidebar, and most secondary surfaces need further work.
-- **Display robustness:** Blur and opacity tokens improved but haven't been re-tested on Viotek monitors.
+### Improved But Needs Runtime Confidence
+- Waveform: 5 fixes committed but only partially runtime-tested. ANLZ path fix, priority bypass, resolution bump — all need runtime verification under real browsing conditions.
+- Enrichment file path: `decode_file_url` is unit-tested but one runtime tag-write error was observed. Root cause not fully proven — could be the track file genuinely missing from disk.
+- Audio playback: IPC blob fallback fix committed (c242b0f). Needs runtime re-test.
 
-### Still Broken
-- **Enrichment apply:** "No such file or directory" — file path resolution between health scan data and filesystem. Not yet investigated.
-- **Enrichment matching:** MusicBrainz `&` character breaks queries. Famous tracks not found. Wrong matches at low confidence. High-confidence auto-accept threshold too permissive.
-- **Light theme:** Toggle missing from Settings panel. Theme is unreachable.
-- **Source preference:** "All" reverts to "rekordbox" on relaunch.
-- **Splash:** Missing animated wave bar Cadence logo.
+### Intentionally Paused
+- **Waveform premium quality:** Improved but not Lexicon-quality. Parked to focus on other beta blockers. Resume after core workflow surfaces are solid.
+- **Light theme readability:** Local overrides added, structural transitions at 0.7s, but overall light mode still too washed/weak. Needs deeper surface-by-surface work. Parked.
+- **Phase 2 enrichment scoring tuning:** Remove +0.1 baseline, adjust thresholds, retune UI confidence tiers. Deferred until runtime evidence shows it's needed after Phase 1 fixes.
 
----
-
-## Waveform Status (Critical — Read This)
-
-The waveform went through 6 iterations this session:
-1. Blank on load → fixed (offscreenCanvas dep)
-2. Faint/invisible → was actually the ANLZ low-res data, not a visibility bug
-3. Blocky COLOR_CHUNK=8 → reduced to 2 → still blocky
-4. Per-point fillRect → still hard edges
-5. Gradient-based coloring → smooth transitions ✓
-6. Rapid-switch caching → FFTs now cache even for skipped tracks ✓
-
-**Current state:**
-- Normal track load: waveform renders with smooth gradient colors ✓
-- First visit to any track: shows ANLZ (~400 points) which is lower quality, then upgrades to FFT (10K points) within seconds if user stays
-- Rapid clicking: ANLZ shown for each track, FFTs run in background (max 2 concurrent) and cache for future visits
-- Second visit to previously-analyzed track: instant V3 cache hit, high quality ✓
-
-**Remaining issue:** ANLZ quality on first visit is noticeably lower than FFT. The gradient renderer helps but ~400 data points stretched across a wide deck is inherently lower fidelity than 10K points. This is acceptable for beta but should be improved for v1.0 (possible approaches: ANLZ interpolation, faster FFT, or prefetch for visible tracks).
-
-**Do NOT do more incremental rendering tweaks.** The renderer architecture is now correct (gradient + source-atop). Future improvements should focus on data quality (faster FFT, prefetch) or progressive UX (shimmer while upgrading).
+### Lower-Priority Remaining
+- Community profile setup refinement (improved from raw form → inline prompt, still generic)
+- Library table typography (9-10px hardcoded values → larger)
+- Architecture extraction (LibraryPanel 3051 lines, HealthPanel 2464 lines, lib.rs 5549 lines)
+- Missing Tags richer correction (title fix, album art) — product direction
+- Stores full browsable content (beyond genre suggestions)
+- Splash logo — animating but may need refinement
 
 ---
 
-## Manual Testing Notes Summary
+## Runtime Truth (Key Observations)
 
-Full notes in `plans/V094-RUNTIME-VALIDATION-NOTES.md`. Key themes from Nadim:
+### What Passed in Runtime
+- Health scan animation, Activity Center, Library virtual scroll, Camelot key coloring — all premium
+- Enrichment: &ME tracks now match, artist/title splitting works at 97%, garbage matches suppressed
+- Sidebar: source tabs work, persistence works, single-source mode clean
+- Source preference persists correctly
+- Missing Tags review cards in dark mode: hierarchy reads well
 
-**Global:** "text all over is too small and hard to read" / "people wouldn't know where to look or how to flow" / "too much unused space" / glass effects look pixelated on Viotek monitors
+### What Still Felt Broken
+- Light theme is still too washed out / low contrast for comfortable use
+- Community setup surface still feels generic despite improvements
+- Waveform quality on first visit is still visibly lower than FFT (ANLZ resolution gap)
+- Some Missing Tags tracks show tag-write errors (path resolution edge cases)
 
-**Per-surface:** Health cards too dim, Activity text redundant, Missing Tags toolbar ugly, Set Builder needs real AI, Practice needs dual-deck, Community profile setup "ugly as fuck", Stores needs browsable content, Export clunky, Backups safety-critical, Sync needs clearer flow
-
-**What looked premium:** Health scan animation, Activity Center concept, Library virtual scroll, Camelot key coloring, health repair-queue grid
-
----
-
-## Current Master Plan State
-
-### Root Problem 1: Functional Blockers
-- [x] Audio playback (fixed)
-- [x] Waveform lifecycle (fixed)
-- [x] Waveform rendering quality (improved, PAUSED — 5 fixes committed, needs runtime verification)
-- [x] Waveform caching architecture (improved)
-- [x] Waveform zoom fix (static blit dep)
-- [x] Enrichment file path resolution (decode_file_url)
-- [x] Enrichment matching quality — diagnostics lane CLOSED:
-  - Lucene escaping for &/special chars (confirmed bug, fixed)
-  - Website API trust filter at 60% (suppresses garbage fallback matches)
-  - Beatport comma-normalized retry Option B (working correctly)
-  - Provider-path instrumentation (10 decision points, resolved comma-variant mystery)
-  - Root cause of remaining no-match: malformed metadata (empty artist, collapsed title) — separate problem class
-- [x] Light theme toggle (re-enabled, 688 CSS rules already exist)
-- [x] Source preference persistence (sync init from localStorage)
-- [ ] **1h. Malformed metadata recovery** — ← NEXT. When artist is empty and title contains collapsed artist/collaborator/title structure, recover before provider search. Common patterns: dash, comma, ampersand, feat/ft separators. Narrow safe first pass.
-
-### Root Problem 2: Systemic Design
-- [x] Global token overhaul (efb3af2)
-- [x] Targeted hardcoded fixes for Health/Activity/BetaNote (23c6a6c)
-- [ ] Library table, sidebar, remaining panels still too small
-- [ ] Display robustness needs Viotek re-test
-- [ ] Enrichment should show artwork when available (2f)
-
-### Root Problem 3: Product Flow / UX
-- [x] Playlist navigation / sidebar IA — RUNTIME VERIFIED & CLOSED
-  - Source tabs [All | rekordbox | Serato], "My Playlists", "New" dropdown, auto-scroll
-- [ ] Notification click-through UX (3i)
-- [ ] Missing Tags UI hierarchy (3j)
-- [ ] Backups safety UX (3e)
-- [ ] Set Builder + Practice "Early Preview" treatment
-- [ ] Start view fix
-- [ ] Community, Stores, Export, Sync improvements
-
-### Root Problem 4: Naming / Labels
-- [ ] Stale Tracks rename with disclaimer
-- [ ] Splash animated logo
-- [ ] Activity text content cleanup (partially done)
-
-### Product Direction (not immediate scope)
-- Missing Tags should eventually support title cleanup and album art, not just basic metadata fields
-- Broader enrichment surface expansion is separate from the immediate malformed-metadata recovery task
-
-### Stale models retired:
-- Flat task list (#14-#50) — deleted
-- Old tmux/orchestrator session files — archived in .claude-agents/archive/
+### Strong User Observations (Do Not Forget)
+- "text all over is too small and hard to read" — partially addressed but per-panel work remains
+- "people wouldn't know where to look or how to flow" — hierarchy improvements helped but not fully solved
+- "CleanMyMac is the UX reference" — fluid, organized flow
+- Community profile setup was "ugly as fuck" — improved from raw form but still needs Cadence branding
+- Backups are "peoples data" — Create Backup Now button added
+- Stale Tracks naming was user-requested — done
+- Apple-style contextual tips system desired for future (saved in memory)
+- Missing Tags should eventually support title correction and album art
 
 ---
 
-## Recommended Next Task
+## Waveform Status
 
-**3j. Missing Tags UI hierarchy** — Root Problem 3 (Product Flow / UX).
+### Fixed
+- Blank on load → offscreenCanvas dep fix
+- ANLZ path mismatch → normalize_path() in lookup
+- Active-track FFT priority → bypasses concurrency limit
+- ANLZ resolution → 1200 → up to 4000 points
+- Zoom disappears → zoom dep added to static blit effect
+- Gradient-based renderer → smooth color transitions
+- FFT caching → always caches even if user moves on
 
-**Why this is the recommended next move:**
-- The enrichment backend is now materially stronger (Lucene fix, trust filter, comma retry, artist/title splitting all verified). But the Missing Tags review UI is still weak — Nadim's feedback: "the bar is ugly hard to read small text buttons don't make sense."
-- Better matching means more results to review, making the review UI's quality more important.
-- Higher value than cosmetic items (Stale Tracks rename, splash logo) because it directly affects the flagship surface's usability during the enrichment flow we just improved.
-- Grouped bucket: Root Problem 3 (Product Flow / UX) → 3j.
+### Still Unresolved
+- First-visit ANLZ quality is still visibly lower than FFT (data resolution gap, not renderer)
+- Premium rapid-browsing feel not yet achieved
+- Not yet re-tested on Viotek non-retina displays
 
-**What the next session should do:**
-1. Read this handoff and `V094-MASTER-FIX-PLAN.md`
-2. Audit the Missing Tags drilldown layout: toolbar, filter pills, track table, enrichment review cards
-3. Identify specific hierarchy/readability improvements (font sizes, spacing, contrast, visual weight)
-4. This is a product-flow + visual design task, not a code-only task
-5. Keep it targeted — improve hierarchy on the existing surface, not a full redesign
+### Why Paused
+Other beta-critical surfaces (enrichment, sidebar, safety) were higher priority. Waveform is improved enough for beta. Premium quality is a v1.0 goal.
 
-**Other queued candidates (not recommended first):**
-- 3i. Notification click-through UX — medium value, functional but unclear
-- 4a. Rename "Unplayed in Software" → "Stale Tracks" — low value, cosmetic
-- 1b. Waveform polish — paused, revisit after other blockers
-
-**Broader Missing Tags product direction (not immediate scope):**
-- Title cleanup/correction for tracks with junk titles
-- Album art retrieval and display in enrichment review
-- Broader enrichment intelligence (feat/ft parsing, more separator patterns)
-- Phase 2 scoring tuning
+### Next Waveform Task (When Resumed)
+Runtime verification of all 5 fixes under real browsing conditions. Then: ANLZ interpolation or FFT prefetch for visible tracks to close the first-visit quality gap.
 
 ---
 
-## Open Risks / Things To Watch
+## Active Remaining Work
 
-1. **Runtime truth > code confidence.** Multiple assumptions were proven wrong during manual testing (waveform was "barely visible" → actually ANLZ data, Library "missing virtual rendering" → already exists). Always verify with the running app.
+### Next Priority
+- **Missing Tags richer correction surface** — title cleanup when artist is recovered, album art display. This builds on the enrichment intelligence work (artist/title splitting) and the artwork plumbing (Beatport URLs now flow through).
 
-2. **Token propagation is limited.** Most panels hardcode font sizes instead of using `var(--text-*)` tokens. Global token bumps only affect elements that inherit body font or use the tokens. Per-panel work is still needed.
+### Active
+- Community profile setup Cadence-branded refinement
+- Library table typography (hardcoded 9-10px values across LibraryPanel.css)
+- Stores full browsable content
 
-3. **Waveform on Viotek monitors.** The gradient renderer + reduced blur should help but hasn't been re-tested on the actual Viotek displays yet.
+### Paused
+- Waveform premium quality
+- Light theme readability
+- Phase 2 enrichment scoring tuning
 
-4. **Enrichment matching quality.** Even after fixing file path resolution, the MusicBrainz search with `&` in artist names will still fail. The scoring threshold that shows 46% matches as "high confidence" also needs fixing. These are separate from the path issue.
+### Later / Opportunity
+- Architecture extraction (LibraryPanel, HealthPanel, lib.rs)
+- Set Builder full AI redesign (v0.9.5)
+- Practice full dual-deck (v0.9.5)
+- Apple-style contextual tips system (saved in memory for future)
 
-5. **Backup restore has never been runtime-tested.** The confirmation dialog was code-verified but never clicked in the running app. This is trust-critical.
+---
 
-6. **current-plan.md is slightly stale.** It was last updated at the start of this session and doesn't reflect the waveform architecture work or the design token pass. Should be updated early in the next session.
+## Risks / Watchouts
+
+1. **Runtime truth > code confidence.** Multiple assumptions were proven wrong during testing. Always verify with the running app before claiming something works.
+2. **Token propagation is limited.** Most panels hardcode font sizes instead of using `var(--text-*)` tokens. Global token bumps only affect elements that inherit.
+3. **Enrichment file path:** One runtime tag-write error observed. Root cause may be missing file, not code bug — but not proven either way.
+4. **Backup restore never runtime-tested.** Confirmation dialog is code-verified but never clicked in the running app. Trust-critical.
+5. **Planning drift.** The master fix plan tables were getting stale — reconciled in this session but could drift again. Check the handoff first, not old plan tables.
+6. **Light theme is re-enabled but weak.** DJs who toggle to light will see a washed-out experience. The 688 CSS rules exist but many surfaces need local contrast overrides.
 
 ---
 
 ## Resume Prompt
 
 ```
-cadence-rust-resume-0401
+cadence-rust-resume-0403
 
 You are resuming Cadence DJ development from the latest session handoff.
 
 Before doing anything:
-1. Read plans/V094-SESSION-HANDOFF-LATEST.md (session state)
+1. Read plans/V094-SESSION-HANDOFF-LATEST.md (session state — this is the primary source of truth)
 2. Read plans/V094-MASTER-FIX-PLAN.md (grouped root-problem model)
-3. Read plans/V094-RUNTIME-VALIDATION-NOTES.md (manual testing truth)
-4. Read CLAUDE.md (repo working rules)
-5. Read plans/CADENCE-OPERATING-STANDARD.md (operating discipline)
+3. Read CLAUDE.md (repo working rules)
+4. Read plans/CADENCE-OPERATING-STANDARD.md (operating discipline)
+5. Read plans/product-north-star.md (product vision)
 
-Source of truth: the latest local repo, not old summaries.
+Source of truth: the latest local repo, not old summaries or memory.
 Planning model: grouped root problems, NOT flat task lists.
 Do not follow stale tmux/orchestrator/session files.
 
-Current next task: Enrichment file path resolution (Root Problem 1c).
-This is the highest-value remaining functional blocker.
+Recommended next task: Missing Tags richer correction surface (title cleanup + album art display).
+The enrichment backend now has artist/title splitting and artwork URLs from Beatport.
+The review UI has improved hierarchy. The next step is connecting these into a richer,
+more trustworthy review experience.
 
 Mandatory rules:
 - Use the strongest proper tools/skills/MCPs/plugins for every major task
 - Use plan mode for broad/architectural/risky/multi-step work
 - Propose before major implementation
 - Keep the grouped root-problem model
-- Do not recreate the deleted flat task list
+- Do not recreate deleted flat task lists
 - Runtime truth matters more than code confidence
+- Do not drift into shallow cleanup mode
+- If a bigger refactor is clearly the right move, take it
 ```

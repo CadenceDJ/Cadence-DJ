@@ -668,7 +668,10 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               ))}
             </div>
           )}
-          <button className="org-primary-btn" style={{marginTop:28}}
+          <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>
+            Verify your library in rekordbox or Serato. Use Cmd+Shift+H to run a health check.
+          </div>
+          <button className="org-primary-btn" style={{marginTop:12}}
             onClick={() => { setStage("pick"); setSummary(null); setRows([]); setResult(null); setResolutions({}); setApplyAll(null); }}>
             Done
           </button>

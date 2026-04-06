@@ -2669,20 +2669,62 @@
 /* ── Missing Files header ── */
 .hp-missing-files-header {
   padding: 8px 20px 0;
+  display: flex; flex-direction: column; gap: 8px;
+}
+
+/* Scan bar */
+.hp-mf-scan-bar {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px; border-radius: 10px;
+  background: rgba(239,68,68,0.05); border: 1px solid rgba(239,68,68,0.12);
+}
+.hp-mf-scan-info { flex: 1; display: flex; align-items: baseline; gap: 6px; }
+.hp-mf-summary-count { font-size: 13px; font-weight: 700; color: #ef4444; }
+.hp-mf-scan-explain { font-size: 11px; color: var(--text-3); }
+.hp-mf-scan-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.hp-mf-scan-btn { min-width: 110px; }
+
+/* Scanning progress */
+.hp-mf-scanning {
   display: flex; flex-direction: column; gap: 6px;
+  padding: 8px 0;
 }
-.hp-mf-top-row {
-  display: flex; align-items: center; gap: 8px;
+.hp-mf-scanning-bar {
+  height: 3px; border-radius: 3px; background: rgba(255,255,255,0.06); overflow: hidden;
 }
-.hp-mf-summary-count {
-  font-size: 12px; font-weight: 700; color: #ef4444;
+.hp-mf-scanning-fill {
+  height: 100%; border-radius: 3px; width: 40%;
+  background: linear-gradient(90deg, #E8A93E, #D85C74, #C47AAC, #6656B2);
+  animation: mfScanPulse 1.8s ease-in-out infinite;
 }
-.hp-mf-clear-filter {
-  font-size: 10px; color: var(--text-3); background: rgba(255,255,255,0.06);
-  border: 1px solid rgba(255,255,255,0.08); border-radius: 4px;
-  padding: 2px 8px; cursor: pointer; transition: all 150ms;
+@keyframes mfScanPulse {
+  0%   { transform: translateX(-100%); }
+  100% { transform: translateX(350%); }
 }
-.hp-mf-clear-filter:hover { background: rgba(255,255,255,0.10); color: var(--text-1); }
+.hp-mf-scanning-text { font-size: 11px; color: var(--text-3); }
+
+/* Scan results report */
+.hp-mf-report {
+  padding: 12px 14px; border-radius: 10px;
+  background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.hp-mf-report-stats {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+.hp-mf-report-found, .hp-mf-report-unfound {
+  display: flex; align-items: baseline; gap: 4px; font-size: 12px; color: var(--text-2);
+}
+.hp-mf-report-num { font-size: 18px; font-weight: 800; }
+.hp-mf-report-num--good { color: #22c55e; }
+.hp-mf-report-num--bad { color: #ef4444; }
+.hp-mf-report-scanned {
+  font-size: 10px; color: var(--text-4); margin-left: auto;
+}
+.hp-mf-report-actions {
+  display: flex; gap: 6px; flex-wrap: wrap;
+}
+
 .hp-mf-actions {
   margin-left: auto; display: flex; gap: 6px;
 }

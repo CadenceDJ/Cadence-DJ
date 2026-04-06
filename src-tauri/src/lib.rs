@@ -1562,6 +1562,100 @@ async fn scan_for_file(filename: String, search_roots: Vec<String>) -> Result<Ve
     }).await.map_err(|e| format!("scan task failed: {e}"))?
 }
 
+/// Batch scan for all missing files at once. Walks the filesystem once,
+/// builds a filename→path index, then matches against all missing file paths.
+/// Returns found matches (old_path → new_path) and unfound paths.
+#[tauri::command]
+async fn batch_scan_missing_files(
+    missing_paths: Vec<String>,
+    app: tauri::AppHandle,
+) -> Result<serde_json::Value, String> {
+    use std::collections::HashMap;
+
+    let result = tokio::task::spawn_blocking(move || {
+        let home = std::env::var("HOME").unwrap_or_default();
+
+        // Build lookup: filename (lowercase) → list of old paths that need it
+        let mut needed: HashMap<String, Vec<String>> = HashMap::new();
+        for path in &missing_paths {
+            if let Some(name) = std::path::Path::new(path).file_name().and_then(|n| n.to_str()) {
+                needed.entry(name.to_lowercase()).or_default().push(path.clone());
+            }
+        }
+
+        // Search roots: common music dirs + mounted volumes
+        let mut roots = vec![
+            format!("{}/Music", home),
+            format!("{}/Downloads", home),
+            format!("{}/Desktop", home),
+            format!("{}/Documents", home),
+        ];
+        if let Ok(entries) = std::fs::read_dir("/Volumes") {
+            for entry in entries.flatten() {
+                let vol = entry.path().to_string_lossy().to_string();
+                if vol != "/Volumes/Macintosh HD" {
+                    roots.push(vol);
+                }
+            }
+        }
+
+        // Walk once, match against needed filenames
+        let mut found: HashMap<String, String> = HashMap::new(); // old_path → new_path
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let mut files_scanned: u64 = 0;
+
+        for root in &roots {
+            if !std::path::Path::new(root).is_dir() { continue; }
+            for entry in walkdir::WalkDir::new(root)
+                .max_depth(10)
+                .follow_links(false)
+                .into_iter()
+                .filter_entry(|e| {
+                    e.file_name().to_str().map(|s| !s.starts_with('.')).unwrap_or(false)
+                })
+                .flatten()
+            {
+                if std::time::Instant::now() > deadline {
+                    eprintln!("[batch_scan] timeout after 60s, returning partial results ({files_scanned} files scanned)");
+                    break;
+                }
+                if !entry.file_type().is_file() { continue; }
+                files_scanned += 1;
+
+                if let Some(name) = entry.file_name().to_str() {
+                    let key = name.to_lowercase();
+                    if let Some(old_paths) = needed.get(&key) {
+                        let new_path = entry.path().to_string_lossy().to_string();
+                        for old_path in old_paths {
+                            // Only take the first match per old path (avoid duplicates)
+                            if !found.contains_key(old_path) {
+                                found.insert(old_path.clone(), new_path.clone());
+                            }
+                        }
+                    }
+                }
+            }
+            if std::time::Instant::now() > deadline { break; }
+        }
+
+        let unfound: Vec<String> = missing_paths.iter()
+            .filter(|p| !found.contains_key(*p))
+            .cloned()
+            .collect();
+
+        eprintln!("[batch_scan] complete: {} found, {} unfound, {} files scanned",
+            found.len(), unfound.len(), files_scanned);
+
+        serde_json::json!({
+            "found": found.into_iter().collect::<Vec<(String, String)>>(),
+            "unfound": unfound,
+            "files_scanned": files_scanned,
+        })
+    }).await.map_err(|e| format!("batch scan failed: {e}"))?;
+
+    Ok(result)
+}
+
 #[tauri::command]
 fn get_stale_tracks() -> Vec<HealthTrack> {
     let mut tracks = collect_all_health_tracks();
@@ -5853,6 +5947,7 @@ pub fn run() {
             get_missing_files_tracks,
             get_missing_files_with_groups,
             scan_for_file,
+            batch_scan_missing_files,
             get_stale_tracks,
             get_metadata_issues,
             list_library_tracks,

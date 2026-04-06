@@ -171,6 +171,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [folderFilter, setFolderFilter] = useState<string>("all");
 
+  // Batch scan state
+  const [scanning, setScanning] = useState(false);
+  const [scanResult, setScanResult] = useState<{ found: [string, string][]; unfound: string[]; files_scanned: number } | null>(null);
+
   // Relocate undo
   const [relocateUndoCount, setRelocateUndoCount] = useState(0);
   const [undoingRelocate, setUndoingRelocate] = useState(false);
@@ -841,30 +845,91 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         </div>
       )}
 
-      {/* Missing Files — compact folder filter chips + actions */}
+      {/* Missing Files — scan bar + folder chips + results */}
       {activeView === "health-missing-files" && !loading && tracks.length > 0 && (
         <div className="hp-missing-files-header">
-          <div className="hp-mf-top-row">
-            <span className="hp-mf-summary-count">{filtered.length.toLocaleString()} missing track{filtered.length !== 1 ? "s" : ""}</span>
-            {folderFilter !== "all" && (
-              <button className="hp-mf-clear-filter" onClick={() => setFolderFilter("all")}>
-                Show all folders ×
-              </button>
-            )}
-            <div className="hp-mf-actions">
-              <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => {
-                const pathsToRemove = folderFilter !== "all"
-                  ? new Set(tracks.filter(t => t.filePath.startsWith(folderFilter)).map(t => t.filePath))
-                  : new Set(tracks.map(t => t.filePath));
-                setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: pathsToRemove.size, previews: buildPreviews(pathsToRemove) });
-              }}>
-                Remove {folderFilter !== "all" ? "Folder" : "All"} ({folderFilter !== "all" ? filtered.length : tracks.length})
-              </button>
+          {/* Scan bar — primary action */}
+          {!scanResult && (
+            <div className="hp-mf-scan-bar">
+              <div className="hp-mf-scan-info">
+                <span className="hp-mf-summary-count">{tracks.length.toLocaleString()} tracks</span>
+                <span className="hp-mf-scan-explain">point to files no longer on disk</span>
+              </div>
+              <div className="hp-mf-scan-actions">
+                <button className="hp-drill-btn hp-drill-btn-primary hp-mf-scan-btn" disabled={scanning} onClick={async () => {
+                  setScanning(true);
+                  setScanResult(null);
+                  try {
+                    const result = await invoke<{ found: [string, string][]; unfound: string[]; files_scanned: number }>("batch_scan_missing_files", {
+                      missingPaths: tracks.map(t => t.filePath),
+                    });
+                    setScanResult(result);
+                    toast.success(`Scan complete`, `Found ${result.found.length} of ${tracks.length} tracks`);
+                  } catch (e) {
+                    toast.error("Scan failed", e instanceof Error ? e.message : String(e));
+                  } finally {
+                    setScanning(false);
+                  }
+                }}>
+                  {scanning ? "Scanning…" : "Scan My Mac"}
+                </button>
+                <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => {
+                  setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: tracks.length, previews: buildPreviews(new Set(tracks.map(t => t.filePath))) });
+                }}>
+                  Remove All ({tracks.length.toLocaleString()})
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
-          {/* Folder chips — compact, clickable filter */}
-          {folderGroups.length > 1 && (
+          {/* Scan progress */}
+          {scanning && (
+            <div className="hp-mf-scanning">
+              <div className="hp-mf-scanning-bar"><div className="hp-mf-scanning-fill" /></div>
+              <span className="hp-mf-scanning-text">Searching your Mac for missing files… This may take a minute.</span>
+            </div>
+          )}
+
+          {/* Scan results report */}
+          {scanResult && !scanning && (
+            <div className="hp-mf-report">
+              <div className="hp-mf-report-stats">
+                {scanResult.found.length > 0 && (
+                  <div className="hp-mf-report-found">
+                    <span className="hp-mf-report-num hp-mf-report-num--good">{scanResult.found.length}</span>
+                    <span>tracks found on disk</span>
+                  </div>
+                )}
+                <div className="hp-mf-report-unfound">
+                  <span className="hp-mf-report-num hp-mf-report-num--bad">{scanResult.unfound.length}</span>
+                  <span>not found anywhere</span>
+                </div>
+                <span className="hp-mf-report-scanned">{scanResult.files_scanned.toLocaleString()} files searched</span>
+              </div>
+              <div className="hp-mf-report-actions">
+                {scanResult.found.length > 0 && (
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => {
+                    setRelocatePreview({ relocations: scanResult.found, commonPrefix: "", newFolder: "(auto-detected)", shortPrefix: true });
+                  }}>
+                    Reconnect {scanResult.found.length} Found Tracks
+                  </button>
+                )}
+                {scanResult.unfound.length > 0 && (
+                  <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => {
+                    setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: scanResult.unfound.length, previews: buildPreviews(new Set(scanResult.unfound)) });
+                  }}>
+                    Remove {scanResult.unfound.length} Unfound References
+                  </button>
+                )}
+                <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setScanResult(null)}>
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Folder filter chips — secondary navigation */}
+          {!scanning && folderGroups.length > 1 && (
             <div className="hp-mf-folder-chips">
               <button
                 className={`hp-mf-folder-chip${folderFilter === "all" ? " hp-mf-folder-chip--active" : ""}`}
@@ -881,21 +946,6 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 >
                   {g.old_prefix.replace(/^\/Users\/[^/]+\//, "~/").split("/").slice(-2).join("/")}
                   <span className="hp-mf-chip-count">{g.track_count}</span>
-                  {folderFilter === g.old_prefix && (
-                    <button className="hp-mf-chip-relocate" title="Relocate this folder" onClick={async (e) => {
-                      e.stopPropagation();
-                      const newFolder = await invoke<string | null>("pick_directory");
-                      if (!newFolder) return;
-                      const groupTracks = tracks.filter(t => t.filePath.startsWith(g.old_prefix));
-                      const relocations: [string, string][] = groupTracks.map(t => {
-                        const relative = t.filePath.substring(g.old_prefix.length);
-                        return [t.filePath, `${newFolder.replace(/\/$/, "")}/${relative.replace(/^\//, "")}`];
-                      });
-                      setRelocatePreview({ relocations, commonPrefix: g.old_prefix, newFolder, shortPrefix: false });
-                    }}>
-                      Relocate →
-                    </button>
-                  )}
                 </button>
               ))}
             </div>

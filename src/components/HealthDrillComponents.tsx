@@ -204,11 +204,16 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                   </span>
                 );
               })()}
-              {activeView === "health-missing-files" && (
-                <span className="hp-drill-col hp-drill-col-info hp-drill-path-info" title={t.filePath}>
-                  {t.filePath.split("/").slice(-3).join("/")}
-                </span>
-              )}
+              {activeView === "health-missing-files" && (() => {
+                const parts = t.filePath.split("/");
+                const fileName = parts[parts.length - 1] || "";
+                const folder = parts[parts.length - 2] || "";
+                return (
+                  <span className="hp-drill-col hp-drill-col-info hp-drill-path-info" title={t.filePath}>
+                    <span className="hp-drill-path-folder">{folder}/</span>{fileName}
+                  </span>
+                );
+              })()}
               {activeView === "health-orphans" && (
                 <span className="hp-drill-col hp-drill-col-info hp-drill-stale-info">
                   {t.dateAdded ? t.dateAdded.slice(0, 10) : "\u2014"}

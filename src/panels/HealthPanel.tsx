@@ -651,7 +651,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyTitle?: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
     "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
-    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks pointing to files no longer on disk. Relocate moved folders or remove dead references." },
+    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks whose audio files can't be found. Search your drives, reconnect moved files, or clean up dead references." },
     "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",     icon: "\u29D6", color: "#00d4ff", emptyTitle: "All tracks have software plays", emptyMsg: "Every track in your library has been played at least once in rekordbox or Serato, or was added recently.", description: "Tracks with zero software plays after 30+ days. Plays on CDJs/XDJs via USB export are not counted." },
     "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
@@ -853,7 +853,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             <div className="hp-mf-scan-bar">
               <div className="hp-mf-scan-info">
                 <span className="hp-mf-summary-count">{tracks.length.toLocaleString()} tracks</span>
-                <span className="hp-mf-scan-explain">point to files no longer on disk</span>
+                <span className="hp-mf-scan-explain">can't be found at their expected location</span>
               </div>
               <div className="hp-mf-scan-actions">
                 <button className="hp-drill-btn hp-drill-btn-primary hp-mf-scan-btn" disabled={scanning} onClick={async () => {
@@ -871,12 +871,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                     setScanning(false);
                   }
                 }}>
-                  {scanning ? "Scanning…" : "Scan My Mac"}
+                  {scanning ? "Searching…" : "Find on Disk"}
                 </button>
                 <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => {
                   setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: tracks.length, previews: buildPreviews(new Set(tracks.map(t => t.filePath))) });
                 }}>
-                  Remove All ({tracks.length.toLocaleString()})
+                  Remove Dead ({tracks.length.toLocaleString()})
                 </button>
               </div>
             </div>
@@ -886,7 +886,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           {scanning && (
             <div className="hp-mf-scanning">
               <div className="hp-mf-scanning-bar"><div className="hp-mf-scanning-fill" /></div>
-              <span className="hp-mf-scanning-text">Searching your Mac for missing files… This may take a minute.</span>
+              <span className="hp-mf-scanning-text">Searching your drives for missing tracks…</span>
             </div>
           )}
 
@@ -1254,7 +1254,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             {activeView === "health-quality" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Bitrate {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}
             {activeView === "health-missing-tags" && <span className="hp-drill-col hp-drill-col-info">Missing</span>}
             {activeView === "health-metadata" && <span className="hp-drill-col hp-drill-col-info">Differs</span>}
-            {activeView === "health-missing-files" && <span className="hp-drill-col hp-drill-col-info">Location</span>}
+            {activeView === "health-missing-files" && <span className="hp-drill-col hp-drill-col-info">Expected Path</span>}
             {activeView === "health-orphans" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Added {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}
             <span className="hp-drill-col hp-drill-col-source hp-drill-sortable" onClick={() => handleSort("source")}>
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}

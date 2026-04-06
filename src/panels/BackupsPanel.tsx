@@ -495,7 +495,12 @@ export default function BackupsPanel() {
           <h2 className="bp-title">Backups</h2>
           <p className="bp-subtitle">
             {tab === "local"
-              ? <>Cadence automatically creates backups before any library changes.{backups.length > 0 && ` ${backups.length} backup${backups.length !== 1 ? "s" : ""} stored.`}</>
+              ? <>
+                  {backups.length > 0
+                    ? <>{backups.length} backup{backups.length !== 1 ? "s" : ""} stored. Last: <strong style={{color:"var(--text-2)"}}>{relativeTime(backups[0]?.date)}</strong></>
+                    : "No backups yet. Create one before making library changes."
+                  }
+                </>
               : "Sync your backups to the cloud for safekeeping."}
           </p>
         </div>

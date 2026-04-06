@@ -379,7 +379,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   return (
     <div className="org-panel">
-      <BetaNote>File consolidation physically moves audio files and updates rekordbox and Serato database references. Close rekordbox and Serato before running. A backup is created automatically, but always verify your library after consolidation.</BetaNote>
+      <BetaNote>Moves files and updates rekordbox/Serato references. Close DJ software first. Backup created automatically.</BetaNote>
 
       {/* Header */}
       <div className="org-header">

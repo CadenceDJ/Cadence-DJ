@@ -232,7 +232,7 @@ export default function CommunityPanel() {
           <div className="cp-empty-gradient" />
           <div className="cp-empty-icon">◉</div>
           <div className="cp-empty-title">DJ Community</div>
-          <div className="cp-empty-desc">Share your sets, discover new music, connect with DJs. Sign in to get started.</div>
+          <div className="cp-empty-desc">Share sets, discover DJs, get discovered. Sign in to join.</div>
         </div>
       </div>
     );
@@ -243,7 +243,7 @@ export default function CommunityPanel() {
   // ── Main community view (shown whether or not profile exists) ──
   return (
     <div className="cp-root">
-      <BetaNote>Community is in preview. Set sharing and discovery will grow as more DJs join the beta.</BetaNote>
+      <BetaNote>Community is in preview. More features as more DJs join.</BetaNote>
 
       {/* Inline profile setup prompt — shown when no profile exists */}
       {!hasProfile && (

@@ -489,7 +489,7 @@ export default function BackupsPanel() {
 
   return (
     <div className="bp-root">
-      <BetaNote>Backups protect your library metadata. Cadence creates them automatically before changes, and you can create one anytime.</BetaNote>
+      <BetaNote>Backups are created automatically before changes. You can also create one anytime.</BetaNote>
       <div className="bp-header">
         <div>
           <h2 className="bp-title">Backups</h2>

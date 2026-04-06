@@ -169,6 +169,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [sortAsc, setSortAsc] = useState(true);
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
+  const [folderFilter, setFolderFilter] = useState<string>("all");
 
   // Relocate undo
   const [relocateUndoCount, setRelocateUndoCount] = useState(0);
@@ -646,7 +647,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyTitle?: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
     "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
-    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks in your library that point to files no longer on disk." },
+    "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks pointing to files no longer on disk. Relocate moved folders or remove dead references." },
     "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",     icon: "\u29D6", color: "#00d4ff", emptyTitle: "All tracks have software plays", emptyMsg: "Every track in your library has been played at least once in rekordbox or Serato, or was added recently.", description: "Tracks with zero software plays after 30+ days. Plays on CDJs/XDJs via USB export are not counted." },
     "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
@@ -658,6 +659,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     // Reset flagged state on view change
     setFlaggedTracks([]);
     setShowFlagged(false);
+    setFolderFilter("all");
     // Use cache if available
     if (drilldownCache[activeView]) {
       setTracks(drilldownCache[activeView]);
@@ -748,6 +750,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (tagFilters.size > 0 && activeView === "health-missing-tags") {
       list = list.filter(t => t.missingFields.some(f => tagFilters.has(f)));
     }
+    // Folder filter (missing files view)
+    if (folderFilter !== "all" && activeView === "health-missing-files") {
+      list = list.filter(t => t.filePath.startsWith(folderFilter));
+    }
     // Search
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -787,7 +793,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       return lower.map(k => list[k.i]);
     }
     return keyed.map(k => list[k.i]);
-  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters]);
+  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter]);
 
   const handleSort = (col: typeof sortCol) => {
     if (sortCol === col) setSortAsc(p => !p);
@@ -835,31 +841,65 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         </div>
       )}
 
-      {/* Folder-move suggestion banners for Missing Files */}
-      {activeView === "health-missing-files" && folderGroups.length > 0 && !loading && (
-        <div className="hp-folder-groups">
-          {folderGroups.map(g => (
-            <div key={g.old_prefix} className="hp-folder-group">
-              <div className="hp-folder-group-info">
-                <span className="hp-folder-group-count">{g.track_count} track{g.track_count !== 1 ? "s" : ""}</span>
-                <span className="hp-folder-group-path" title={g.old_prefix}>{g.old_prefix}</span>
-              </div>
-              <span className="hp-folder-group-hint">Folder moved?</span>
-              <button className="hp-drill-btn hp-drill-btn-primary hp-folder-group-btn" onClick={async () => {
-                const newFolder = await invoke<string | null>("pick_directory");
-                if (!newFolder) return;
-                // Build relocations: replace old_prefix with new folder for all tracks in this group
-                const groupTracks = tracks.filter(t => t.filePath.startsWith(g.old_prefix));
-                const relocations: [string, string][] = groupTracks.map(t => {
-                  const relative = t.filePath.substring(g.old_prefix.length);
-                  return [t.filePath, `${newFolder.replace(/\/$/, "")}/${relative.replace(/^\//, "")}`];
-                });
-                setRelocatePreview({ relocations, commonPrefix: g.old_prefix, newFolder, shortPrefix: false });
+      {/* Missing Files — compact folder filter chips + actions */}
+      {activeView === "health-missing-files" && !loading && tracks.length > 0 && (
+        <div className="hp-missing-files-header">
+          <div className="hp-mf-top-row">
+            <span className="hp-mf-summary-count">{filtered.length.toLocaleString()} missing track{filtered.length !== 1 ? "s" : ""}</span>
+            {folderFilter !== "all" && (
+              <button className="hp-mf-clear-filter" onClick={() => setFolderFilter("all")}>
+                Show all folders ×
+              </button>
+            )}
+            <div className="hp-mf-actions">
+              <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => {
+                const pathsToRemove = folderFilter !== "all"
+                  ? new Set(tracks.filter(t => t.filePath.startsWith(folderFilter)).map(t => t.filePath))
+                  : new Set(tracks.map(t => t.filePath));
+                setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: pathsToRemove.size, previews: buildPreviews(pathsToRemove) });
               }}>
-                Pick new location
+                Remove {folderFilter !== "all" ? "Folder" : "All"} ({folderFilter !== "all" ? filtered.length : tracks.length})
               </button>
             </div>
-          ))}
+          </div>
+
+          {/* Folder chips — compact, clickable filter */}
+          {folderGroups.length > 1 && (
+            <div className="hp-mf-folder-chips">
+              <button
+                className={`hp-mf-folder-chip${folderFilter === "all" ? " hp-mf-folder-chip--active" : ""}`}
+                onClick={() => setFolderFilter("all")}
+              >
+                All <span className="hp-mf-chip-count">{tracks.length}</span>
+              </button>
+              {folderGroups.map(g => (
+                <button
+                  key={g.old_prefix}
+                  className={`hp-mf-folder-chip${folderFilter === g.old_prefix ? " hp-mf-folder-chip--active" : ""}`}
+                  onClick={() => setFolderFilter(folderFilter === g.old_prefix ? "all" : g.old_prefix)}
+                  title={g.old_prefix}
+                >
+                  {g.old_prefix.replace(/^\/Users\/[^/]+\//, "~/").split("/").slice(-2).join("/")}
+                  <span className="hp-mf-chip-count">{g.track_count}</span>
+                  {folderFilter === g.old_prefix && (
+                    <button className="hp-mf-chip-relocate" title="Relocate this folder" onClick={async (e) => {
+                      e.stopPropagation();
+                      const newFolder = await invoke<string | null>("pick_directory");
+                      if (!newFolder) return;
+                      const groupTracks = tracks.filter(t => t.filePath.startsWith(g.old_prefix));
+                      const relocations: [string, string][] = groupTracks.map(t => {
+                        const relative = t.filePath.substring(g.old_prefix.length);
+                        return [t.filePath, `${newFolder.replace(/\/$/, "")}/${relative.replace(/^\//, "")}`];
+                      });
+                      setRelocatePreview({ relocations, commonPrefix: g.old_prefix, newFolder, shortPrefix: false });
+                    }}>
+                      Relocate →
+                    </button>
+                  )}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

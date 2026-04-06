@@ -401,7 +401,7 @@ export default function CommunityPanel() {
           {!discoverLoading && discoverView === "sets" && (
             <div className="cp-set-grid">
               {discoverSets.length === 0 ? (
-                <div className="cp-discover-empty">No public sets yet. Be the first to publish.</div>
+                <div className="cp-discover-empty">No public sets yet. Publish one from the Set Builder to be the first.</div>
               ) : discoverSets.map(s => (
                 <div key={s.id} className="cp-set-card">
                   <div className="cp-set-card-header">
@@ -424,7 +424,7 @@ export default function CommunityPanel() {
           {!discoverLoading && discoverView === "artists" && (
             <div className="cp-artist-grid">
               {discoverArtists.length === 0 ? (
-                <div className="cp-discover-empty">No public profiles yet.</div>
+                <div className="cp-discover-empty">No public profiles yet. Create yours to get discovered.</div>
               ) : discoverArtists.map(a => (
                 <div key={a.handle} className="cp-artist-card">
                   <div className="cp-artist-avatar">

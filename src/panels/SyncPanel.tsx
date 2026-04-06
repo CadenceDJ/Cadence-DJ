@@ -486,9 +486,12 @@ export default function SyncPanel() {
               ))}
             </div>
           )}
-          <button className="sync-primary-btn" style={{marginTop:28}}
+          <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>
+            Use Cmd+L to jump to your library, or Cmd+Shift+H to check health.
+          </div>
+          <button className="sync-primary-btn" style={{marginTop:12}}
             onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
-            Back to Sync
+            Sync Again
           </button>
         </div>
       )}

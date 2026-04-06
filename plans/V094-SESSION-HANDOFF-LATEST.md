@@ -1,4 +1,4 @@
-# v0.9.4 Session Handoff — 2026-04-06
+# v0.9.4 Session Handoff — 2026-04-06 (UX Audit Session)
 
 **Purpose:** Enable the next session to resume with zero drift. DJ tester imminent.
 
@@ -6,115 +6,128 @@
 
 ## Current Repo State
 - **Branch:** `main`
-- **Latest commit:** `0571add` (fix: UI polish — tighter banner copy, no emojis, premium styling)
-- **Working tree:** 9 deleted screenshot files (website/public/screenshots/) — not staged
+- **Latest commit:** `9bd1460` (fix(copy): tighten BetaNote copy across all panels)
+- **Working tree:** Clean
 - **Build:** TypeScript clean (`npx tsc --noEmit` passes)
-- **Rust:** 61 cargo tests pass
 - **Version:** 0.9.4
-- **Total commits since original handoff (f781a6a):** 7
+- **Session commits:** 8 (readability initiative + excellence pass)
 
 ---
 
-## What Changed Since Last Handoff (2026-04-02 → 2026-04-06)
+## What This Session Accomplished (8 commits)
 
-### Commits (7)
-- `0571add` fix: UI polish — tighter banner copy, no emojis, premium styling
-- `3d31560` fix: Missing Files UX polish — better copy, path display, actions
-- `6311ac4` feat: Missing Files — batch scan, folder filter chips, track-first layout
-- `9a427fe` feat: redesign Missing Files — tracks first, folder chips filter
-- `0f6d9eb` fix: splash logo — clean bars, proper proportions, smooth animation
-- `29b3a8e` fix: add diagnostic logging for waveform and enrichment regressions
-- `c129f30` docs: comprehensive session handoff + quick-resume for context reset
+### Readability Initiative (4-pass staged approach)
+- **494e36a** — Type scale tokens (12px floor), opacity/contrast floor, banner collapse, 405 of 443 sub-12px declarations raised across 31 CSS files. 38 documented intentional exceptions remain.
 
-### DJ-Ready Audit (2026-04-06)
-- Full code audit of every UI surface, CSS system, Rust backend, navigation
-- Reconciled against runtime validation notes and master fix plan
-- Corrected priority reset in V094-MASTER-FIX-PLAN.md
-- Key finding: audit was too optimistic at "92% ready" — runtime truth shows critical gaps
+### Product/UX Excellence Pass
+- **d80bd1e** — Content width constraints relaxed (Backups 800→1100px, Health 780→1100px, Export/Prep 640→900px), banner shortened to first highlight only, background orb blur 60→40px
+- **3e6db31** — Health card visual hierarchy: issue counts raised to 24px 800-weight hero numbers (was 22px at 0.70 opacity), card labels brightened, descriptions dimmed for clear 3-tier hierarchy
+- **9ec0143** — Set Builder: emoji icons replaced with Unicode arrows (↗▲∿↘), track removal added (× button on hover, transitions recomputed)
+- **1cd75fa** — Cmd+K discoverability: one-time toast after 3s on first launch
+- **6f3c52e** — Active nav indicator strengthened: brighter background, thicker left accent, inner glow
+- **9bd1460** — BetaNote copy tightened across 4 panels (Sync, Organize, Backups, Community) — all under ~15 words
+
+### Full Architecture Audit Completed (data gathered, not yet acted on)
+- 3 monolith components identified (3263, 2570, 2141 LOC)
+- 67 scattered invoke() calls with no typed API layer
+- 417 useState instances, massive prop drilling
+- 715 CSS theme duplication
+- ~2% test coverage (135 LOC frontend tests)
+- Pattern fragmentation: 7 files re-implement virtual table logic
 
 ---
 
 ## Current Truth
 
-### What Works (runtime-verified or high confidence)
-- Library virtual scrolling at 23K tracks — smooth
-- Health scan choreography — premium animation
-- Activity Center 8/8 workflows — wired and functional
-- Commander palette — 23+ commands, fuzzy search
-- Sidebar navigation — source tabs, playlists, collapse
-- Enrichment backend — Lucene fix, trust filter, artist/title splitting, artwork
-- All safety messaging on destructive ops (sync, organize, backup, export)
-- Source preference persistence
-- Start view defaults to All Tracks
-- Splash animated wave bars
-- Stale Tracks rename
-- Subpixel borders fixed (0.5px → 1px)
-- Missing Files redesigned (track-first, folder chips)
+### Confirmed Fixed
+- Typography: 12px floor across all 31 CSS files
+- Opacity: --text-3 0.52→0.58, --text-4 0.36→0.42
+- Banner: max 1 info banner at a time, shortened copy
+- Content widths: no more 640-780px constraints on data panels
+- Health hierarchy: hero issue counts, 3-tier visual system
+- Set Builder: no emojis, track removal works
+- Cmd+K: discoverable via one-time toast
+- Nav indicator: stronger active state
+- BetaNote copy: all under 15 words
 
-### What Has NOT Been Runtime-Verified (critical)
-1. **Waveform** — 5 fixes committed (ANLZ path, priority bypass, resolution, zoom, diagnostics). NONE tested in running app since fixes.
-2. **Audio playback** — IPC fallback fix committed. Not re-tested.
-3. **Backup restore** — Confirmation dialog exists in code. NEVER clicked at runtime.
-4. **Enrichment tag-write** — decode_file_url unit-tested. One runtime failure observed. Not fully proven.
-5. **Text readability on non-retina** — Global token pass done but per-panel hardcoded values remain.
+### Confirmed Working (Runtime-Verified This Session)
+- App launches, loads 21,454 tracks in 548ms
+- Waveform renders frequency-colored on track load
+- Splash screen premium (wave bar logo, chime, gradient)
+- Library virtual scroll smooth at 21K tracks
+- Sidebar navigation all sections visible
 
-### Intentionally Paused
-- Waveform premium quality (improved, not Lexicon-quality)
-- Light theme readability (enabled, washed on some surfaces)
-- Phase 2 enrichment scoring tuning
-- Architecture extraction (LibraryPanel, HealthPanel, lib.rs)
+### NOT Runtime-Verified
+- Audio playback (IPC fallback triggered but not tested to completion)
+- Backup restore confirmation dialog (NEVER tested at runtime)
+- Enrichment tag-write edge cases (one failure observed in prior session)
+- Waveform zoom behavior
+- Light theme across all surfaces
 
----
+### Known Remaining Issues
+- Background orb glows still potentially pixelated on non-retina (blur reduced 60→40px)
+- "New" banner still visible (shortened but could be removed entirely)
+- Community panel: readable but structurally ugly
+- Missing Tags toolbar: cramped layout (most criticized health drilldown)
+- Practice Mode: demo-quality (honest "Early Preview" label)
+- Light theme: washed on some surfaces
+- Stores: no browsable content beyond search
 
-## Panic/Unwrap Audit (from 2026-04-06)
-
-### 3 panic! calls (all justified)
-1. `lib.rs:164` — ENTITLEMENT_SECRET env var missing in release build (intentional build-time guard)
-2. `lib.rs:4575` — RB_KEY env var missing in release build (same)
-3. `anlz.rs:1271` — CRITICAL Serato GEOB frame stripped safety net (test-only, inside #[test])
-
-### 32 unwrap() calls
-- **26 in test functions** (#[test]) — acceptable
-- **2 in sync_commands.rs** (serato_request.as_ref().unwrap()) — production path, should use ? operator
-- **1 in enrichment.rs:371** (Regex::new().unwrap()) — static regex, acceptable
-- **1 in anlz.rs:1328** (primary_tag_mut().unwrap()) — production path inside test helper, low risk
-- **2 in energy.rs / key_detect.rs** — test functions
-
-**Verdict:** No crash risk for beta. The 2 sync_commands unwraps should be addressed but are behind option checks that make them safe in practice.
+### Architecture Debt (documented, not blocking beta)
+- LibraryPanel.tsx: 3,263 lines
+- HealthPanel.tsx: 2,570 lines
+- AppShell.tsx: 2,141 lines
+- No typed Tauri API layer
+- 417 useState hooks, 7 useContext
+- 715 CSS theme override duplications
+- ~2% test coverage
 
 ---
 
-## Priority Queue (reconciled)
+## Priority Queue (for next session)
 
-```
-1. Waveform runtime verification (DJ trust)
-2. Audio playback re-test (basic functionality)
-3. Backup restore runtime test (data trust)
-4. Enrichment tag-write verification (feature trust)
-5. Text size / readability pass (user feedback #1)
-6. Set Builder track removal (UX gap)
-7. Vite security patch (vulnerability)
-8. Command palette discoverability (first-use)
-9. Health card + Missing Tags readability (polish)
-10. Community profile branding (polish)
-```
+### Must Fix for Beta
+1. Runtime-verify audio playback
+2. Runtime-verify backup restore confirmation
+3. Missing Tags toolbar layout redesign
+
+### Should Fix for Beta
+4. Community panel: minimize or gate behind "Coming Soon"
+5. Enrichment tag-write edge case investigation
+6. Light theme: surface-by-surface polish pass
+
+### Major Opportunities (architecture — propose first)
+7. Typed Tauri API layer (67 invoke calls → 1 typed module)
+8. Extract monolith components (LibraryPanel, HealthPanel, AppShell)
+9. Shared component extraction (VirtualTable, Modal, FilterChips)
+10. CSS token system (eliminate 715 theme duplications)
+
+### Longer-Term
+11. Test coverage: 2% → 60%
+12. Set Builder full AI redesign
+13. Practice dual-deck with waveforms
+14. Stores browsable content
+15. Community Cadence-branded redesign
 
 ---
 
 ## Resume Prompt
 
 ```
-cadence-ux-audit
+cadence-ux-audit-resume
 
 Resuming Cadence DJ 0.9.4 beta prep. DJ tester imminent.
 
 Before doing anything:
-1. Read plans/V094-MASTER-FIX-PLAN.md (reconciled 2026-04-06)
-2. Read plans/V094-RUNTIME-VALIDATION-NOTES.md (runtime truth)
+1. Read plans/V094-SESSION-HANDOFF-LATEST.md (this file)
+2. Read plans/V094-MASTER-FIX-PLAN.md (reconciled)
 3. Read CLAUDE.md (repo rules)
 
-Priority: Runtime-verify waveform, audio, backup restore, enrichment apply.
-Then: text readability pass, set builder track removal, vite patch.
+Priority: Runtime-verify audio + backup restore.
+Then: Missing Tags toolbar redesign.
+Then: Architecture improvements if time permits.
 
-Runtime truth > code confidence. Do not declare victory from code review alone.
+Runtime truth > code confidence.
+Product-facing improvements > architecture for the beta.
+Use all proper tools and capabilities.
 ```

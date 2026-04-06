@@ -96,7 +96,7 @@
   box-shadow: var(--glass-shadow-sm), 0 0 20px rgba(216,92,116,0.08);
 }
 .sync-dir-label { font-size: 13px; font-weight: 700; color: var(--text-1); }
-.sync-dir-desc { font-size: 11px; color: var(--text-3); margin-top: 2px; }
+.sync-dir-desc { font-size: 13px; color: var(--text-3); margin-top: 2px; }
 
 /* Checkbox */
 .sync-checkbox-row {
@@ -235,7 +235,7 @@
   flex-shrink: 0;
 }
 .sync-th {
-  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  font-size: 13px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: var(--text-4);
 }
 .sync-tbody {
@@ -250,7 +250,7 @@
 .sync-td { font-size: 13px; color: var(--text-2); overflow: hidden; }
 .sync-td-mono { font-family: "SF Mono", "Menlo", monospace; font-size: 12px; }
 .sync-td-playlists {
-  font-size: 11px; color: var(--text-3);
+  font-size: 13px; color: var(--text-3);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sync-track-name {
@@ -258,7 +258,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sync-track-sub {
-  font-size: 11px; color: var(--text-3); margin-top: 1px;
+  font-size: 13px; color: var(--text-3); margin-top: 1px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sync-empty {
@@ -269,7 +269,7 @@
 /* Source badges */
 .sync-source-badge {
   display: inline-block; padding: 2px 8px;
-  border-radius: var(--radius-sm); font-size: 11px; font-weight: 700;
+  border-radius: var(--radius-sm); font-size: 13px; font-weight: 700;
   white-space: nowrap;
 }
 .sync-source-badge.rekordbox {

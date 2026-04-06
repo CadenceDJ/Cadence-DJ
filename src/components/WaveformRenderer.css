@@ -15,7 +15,7 @@
   border-radius: 4px;
   background: rgba(255,255,255,0.03);
   color: rgba(255,255,255,0.25);
-  font-size: 10px;
+  font-size: 11px; /* intentional: compact badge */
   font-weight: 600;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;

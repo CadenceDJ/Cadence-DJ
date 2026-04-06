@@ -55,7 +55,7 @@
 
 /* Step counter — e.g. "Tip 1 of 3" */
 .tooltip-step {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;

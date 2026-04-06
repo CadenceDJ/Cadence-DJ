@@ -138,7 +138,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   line-height: 1;
 }
 .tray-score-pct {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: rgba(255,255,255,0.35);
   margin-top: 3px;
@@ -151,7 +151,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   margin-bottom: 3px;
 }
 .tray-hero-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: rgba(255,255,255,0.38);
   line-height: 1.4;
 }
@@ -162,7 +162,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   border-bottom: 1px solid rgba(255,255,255,0.04);
 }
 .tray-section-label {
-  font-size: 10px;
+  font-size: 11px; /* intentional: tray mini-app section header */
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -202,7 +202,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   margin-bottom: 1px;
 }
 .tray-lib-count {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: rgba(255,255,255,0.45);
   font-variant-numeric: tabular-nums;
@@ -212,7 +212,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   color: rgba(255,255,255,0.25);
 }
 .tray-lib-status {
-  font-size: 9px;
+  font-size: 11px; /* intentional: compact badge */
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -305,7 +305,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   transition: transform 0.4s;
 }
 .tray-scan-pct {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: #0A84FF;
   text-align: right;
@@ -332,7 +332,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   transition: transform 0.4s;
 }
 .tray-job-pct {
-  font-size: 11px; color: rgba(255,255,255,0.28);
+  font-size: 12px; color: rgba(255,255,255,0.28);
   flex-shrink: 0; width: 32px; text-align: right;
   font-variant-numeric: tabular-nums;
 }
@@ -401,7 +401,7 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
 }
 .tray-open-btn:active { transform: scale(0.97); }
 .tray-total {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255,255,255,0.20);
   text-align: right;
   line-height: 1.4;

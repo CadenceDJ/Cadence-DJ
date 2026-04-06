@@ -75,7 +75,7 @@
 }
 .pp-arc-icon { font-size: 18px; }
 .pp-arc-name { font-size: 13px; font-weight: 700; color: var(--text-1); }
-.pp-arc-desc { font-size: 10px; color: var(--text-4); line-height: 1.4; }
+.pp-arc-desc { font-size: 12px; color: var(--text-4); line-height: 1.4; }
 
 /* Input */
 .pp-input {
@@ -116,7 +116,7 @@
 .pp-stat-dot { opacity: 0.3; }
 .pp-result-actions { display: flex; gap: 6px; margin-left: auto; }
 .pp-action-btn {
-  padding: 6px 14px; border-radius: 8px; font-size: 11px; font-weight: 600;
+  padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;
   border: 1px solid rgba(102,86,178,0.25); background: rgba(102,86,178,0.08);
   color: #a78bfa; cursor: pointer; font-family: var(--font);
   transition: all 0.15s;
@@ -146,7 +146,7 @@
 .pp-track-num {
   width: 26px; height: 26px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-size: 11px; font-weight: 700; color: var(--text-4);
+  font-size: 13px; font-weight: 700; color: var(--text-4);
   background: rgba(255,255,255,0.04); flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -156,7 +156,7 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .pp-track-meta {
-  display: flex; gap: 8px; font-size: 11px; color: var(--text-3); margin-top: 3px;
+  display: flex; gap: 8px; font-size: 13px; color: var(--text-3); margin-top: 3px;
 }
 .pp-track-bpm { font-variant-numeric: tabular-nums; font-weight: 600; }
 .pp-track-key { font-weight: 700; }
@@ -167,21 +167,21 @@
   display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0;
 }
 .pp-trans-badge {
-  font-size: 9px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
+  font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px;
   text-transform: uppercase; letter-spacing: 0.05em;
 }
 .pp-trans-great { color: #22c55e; background: rgba(34,197,94,0.1); }
 .pp-trans-good { color: #E8A93E; background: rgba(232,169,62,0.1); }
 .pp-trans-risky { color: #ef4444; background: rgba(239,68,68,0.1); }
 .pp-trans-bpm {
-  font-size: 9px; color: var(--text-4); font-variant-numeric: tabular-nums;
+  font-size: 12px; color: var(--text-4); font-variant-numeric: tabular-nums;
 }
 
 /* ── Preview + Drag ── */
 .pp-track-preview {
   width: 24px; height: 24px; border-radius: 50%;
   border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.04);
-  color: rgba(255,255,255,0.5); font-size: 10px; cursor: pointer;
+  color: rgba(255,255,255,0.5); font-size: 12px; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0; transition: background 0.15s, color 0.15s;
 }
@@ -193,7 +193,7 @@
   padding: 0 4px; user-select: none; flex-shrink: 0;
 }
 .pp-track-drag-handle:hover { color: rgba(255,255,255,0.4); }
-.pp-track-energy { font-size: 10px; color: var(--text-4); }
+.pp-track-energy { font-size: 12px; color: var(--text-4); }
 
 /* ── Light theme ── */
 [data-theme="light"] .pp-arc-card { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }

@@ -36,7 +36,7 @@
   background: rgba(102, 86, 178, 0.15);
   border: 1px solid rgba(102, 86, 178, 0.3);
   color: #6656B2;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 4px;
@@ -46,7 +46,7 @@
   background: rgba(102, 86, 178, 0.25);
 }
 .lp-health-return-hint {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--text-3, rgba(255,255,255,0.45));
 }
 [data-theme="light"] .lp-health-return-bar {
@@ -102,12 +102,12 @@
   max-height: calc(100vh - 120px); overflow-y: auto;
 }
 .lp-harmony-status {
-  text-align: center; font-size: 11px; color: rgba(255,255,255,0.5);
+  text-align: center; font-size: 13px; color: rgba(255,255,255,0.5);
   padding: 4px 8px 8px;
 }
 .lp-harmony-status strong { color: #fff; }
 .lp-harmony-clear {
-  margin-left: 8px; font-size: 10px; color: rgba(255,255,255,0.4);
+  margin-left: 8px; font-size: 12px; color: rgba(255,255,255,0.4);
   background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1);
   border-radius: 4px; padding: 2px 8px; cursor: pointer;
 }
@@ -173,7 +173,7 @@
 }
 .lp-deck-meta {
   display: flex; align-items: center; gap: 12px;
-  font-size: 11px; color: var(--text-3); flex-shrink: 0;
+  font-size: 13px; color: var(--text-3); flex-shrink: 0;
 }
 .lp-deck-bpm {
   font-variant-numeric: tabular-nums; font-weight: 700;
@@ -181,16 +181,16 @@
   font-size: 12px;
 }
 .lp-deck-key { font-weight: 700; font-size: 12px; }
-.lp-deck-musical-key { color: var(--text-4); font-size: 10px; }
+.lp-deck-musical-key { color: var(--text-4); font-size: 12px; }
 .lp-deck-genre {
-  font-size: 10px; color: var(--text-4); font-weight: 500;
+  font-size: 12px; color: var(--text-4); font-weight: 500;
   padding: 1px 6px; border-radius: 4px;
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06);
 }
-.lp-deck-energy { font-size: 10px; color: var(--accent-orange); font-weight: 600; }
+.lp-deck-energy { font-size: 12px; color: var(--accent-orange); font-weight: 600; }
 .lp-deck-time {
   font-variant-numeric: tabular-nums; color: var(--text-3);
-  font-weight: 500; font-size: 11px; letter-spacing: 0.02em;
+  font-weight: 500; font-size: 13px; letter-spacing: 0.02em;
 }
 
 .lp-deck-controls { display: flex; gap: 6px; flex-shrink: 0; }
@@ -241,7 +241,7 @@
 }
 .lp-deck-loading {
   display: flex; align-items: center; justify-content: center;
-  gap: 8px; height: 100%; font-size: 11px; color: var(--text-4);
+  gap: 8px; height: 100%; font-size: 13px; color: var(--text-4);
 }
 .lp-deck-spinner {
   width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.08);
@@ -253,7 +253,7 @@
   color: var(--text-3);
 }
 .lp-deck-retry-btn {
-  padding: 4px 14px; font-size: 10px; font-weight: 600;
+  padding: 4px 14px; font-size: 12px; font-weight: 600;
   color: var(--text-1); background: rgba(255,255,255,0.06);
   border: 1px solid rgba(255,255,255,0.1); border-radius: 6px;
   cursor: pointer; transition: background 0.15s;
@@ -264,7 +264,7 @@
 /* Dev-mode waveform source badge */
 .lp-deck-wf-source {
   position: absolute; top: 3px; right: 4px;
-  font-size: 8px; font-weight: 700; letter-spacing: 0.5px;
+  font-size: 11px; font-weight: 700; letter-spacing: 0.5px; /* intentional: compact badge */
   color: rgba(255,255,255,0.5); background: rgba(0,0,0,0.4);
   padding: 1px 4px; border-radius: 3px;
   z-index: 4; pointer-events: none;
@@ -323,12 +323,12 @@
 }
 .lp-phrase-marker {
   position: absolute; top: 3px;
-  font-size: 8px; font-weight: 600; color: rgba(165,180,252,0.5);
+  font-size: 11px; font-weight: 600; color: rgba(165,180,252,0.5); /* intentional: compact badge */
   font-variant-numeric: tabular-nums;
   transform: translateX(-50%);
   background: rgba(6,6,14,0.55);
   padding: 1px 5px; border-radius: 3px;
-  line-height: 11px;
+  line-height: 13px;
   border: 1px solid rgba(99,102,241,0.1);
   letter-spacing: 0.02em;
 }
@@ -366,7 +366,7 @@
 /* ── Zoom badge ───────────────────────────────────────── */
 .lp-deck-zoom-badge {
   position: absolute; bottom: 5px; right: 8px;
-  font-size: 9px; font-weight: 600; color: rgba(255,255,255,0.3);
+  font-size: 12px; font-weight: 600; color: rgba(255,255,255,0.3);
   background: rgba(0,0,0,0.45); padding: 2px 7px;
   border-radius: 4px; z-index: 5; pointer-events: none;
   font-variant-numeric: tabular-nums;
@@ -384,7 +384,7 @@
 /* ── Column headers ────────────────────────────────────── */
 .lp-header {
   flex-shrink: 0; height: 28px; align-items: center;
-  font-size: 9.5px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--text-4);
   user-select: none; position: relative;
 }
@@ -422,7 +422,7 @@
 .lp-sort-arrow-active { color: var(--accent-pink); }
 .lp-sort-indicator { display: inline-flex; align-items: center; gap: 1px; margin-left: 2px; }
 .lp-sort-level {
-  font-size: 8px;
+  font-size: 11px; /* intentional: compact badge */
   font-weight: 700;
   color: var(--accent-pink);
   opacity: 0.7;
@@ -496,16 +496,16 @@
 .lp-title { color: var(--text-1); font-weight: 600; }
 .lp-artist { color: var(--text-2); }
 .lp-meta { color: var(--text-3); }
-.lp-mono { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 11px; }
+.lp-mono { color: var(--text-2); font-variant-numeric: tabular-nums; font-size: 13px; }
 .lp-key { font-weight: 700; font-variant-numeric: tabular-nums; }
-.lp-dim { color: var(--text-4); font-size: 11px; }
-.lp-analyzed { font-size: 11px; }
+.lp-dim { color: var(--text-4); font-size: 13px; }
+.lp-analyzed { font-size: 13px; }
 .lp-analyzed-yes { color: #4ade80; }
 .lp-analyzed-partial { color: #E8A93E; }
 .lp-analyzed-no { color: var(--text-4); }
-.lp-comment { font-style: italic; font-size: 11px; color: var(--text-4); }
+.lp-comment { font-style: italic; font-size: 13px; color: var(--text-4); }
 .lp-filepath {
-  font-size: 10px; color: var(--text-4); font-family: "SF Mono", "Fira Code", monospace;
+  font-size: 12px; color: var(--text-4); font-family: "SF Mono", "Fira Code", monospace;
 }
 
 /* Artwork thumbnail */
@@ -539,7 +539,7 @@
   padding: 5px 10px; border-radius: var(--radius-sm);
   background: var(--bg-surface); border: 1px solid var(--border-glass);
   box-shadow: var(--glass-shadow-md);
-  font-size: 11px; color: var(--text-2); white-space: nowrap;
+  font-size: 13px; color: var(--text-2); white-space: nowrap;
   pointer-events: none; z-index: 100;
   display: flex; align-items: center; gap: 6px;
   animation: fadeIn 0.12s ease;
@@ -550,7 +550,7 @@
 
 /* Status column header legend */
 .lp-status-legend-trigger {
-  font-size: 8px; color: var(--text-4); cursor: help;
+  font-size: 11px; color: var(--text-4); cursor: help; /* intentional: compact badge */
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%;
 }
@@ -567,17 +567,17 @@
   animation: fadeIn 0.15s ease; pointer-events: none;
 }
 .lp-status-legend-title {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--text-3); margin-bottom: 2px;
 }
 .lp-status-legend-row {
   display: flex; align-items: center; gap: 8px;
-  font-size: 11px; color: var(--text-2);
+  font-size: 13px; color: var(--text-2);
 }
 .lp-status-legend-row .lp-health-dot { margin: 0; }
 
 /* Star rating */
-.lp-stars { font-size: 10px; letter-spacing: -1px; line-height: 1; }
+.lp-stars { font-size: 12px; letter-spacing: -1px; line-height: 1; }
 .lp-stars-interactive .lp-star-on,
 .lp-stars-interactive .lp-star-off { cursor: pointer; transition: transform 0.1s; }
 .lp-stars-interactive .lp-star-on:hover,
@@ -588,7 +588,7 @@
 /* Source badges */
 .lp-source-badge {
   display: inline-block; padding: 1px 6px; border-radius: 999px;
-  font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
+  font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
 }
 .lp-source-rb {
   background: rgba(232,169,62,0.12); color: rgba(232,169,62,0.8);
@@ -606,7 +606,7 @@
 /* Quality / format badges */
 .badge {
   display: inline-block; padding: 1px 6px; border-radius: 4px;
-  font-size: 10px; font-weight: 700;
+  font-size: 12px; font-weight: 700;
 }
 .badge-green {
   background: rgba(74,222,128,0.1); color: rgba(74,222,128,0.8);
@@ -639,7 +639,7 @@
 .lp-grid-badge {
   display: inline-flex; align-items: center; justify-content: center;
   width: 18px; height: 18px; border-radius: 4px;
-  font-size: 10px; font-weight: 700;
+  font-size: 12px; font-weight: 700;
 }
 .lp-grid-ok {
   background: rgba(74,222,128,0.12); color: var(--accent-green);
@@ -653,7 +653,7 @@
 /* ── Color dot ─────────────────────────────────────────── */
 /* ── Track notes ─────────────────────────────────────── */
 .lp-note {
-  font-size: 11px; color: var(--text-3); font-style: italic;
+  font-size: 13px; color: var(--text-3); font-style: italic;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .lp-info-notes {
@@ -669,7 +669,7 @@
 
 /* ── Match score (compatibility with deck track) ─────── */
 .lp-match {
-  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;
+  font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
   padding: 1px 5px; border-radius: 4px;
 }
 .lp-match-high { color: #22c55e; background: rgba(34,197,94,0.1); }
@@ -716,11 +716,11 @@
   background: var(--border-glass); border-radius: 2px;
 }
 .lp-col-picker-title {
-  font-size: 11px; font-weight: 700; color: var(--text-2);
+  font-size: 13px; font-weight: 700; color: var(--text-2);
   padding: 4px 14px 8px; letter-spacing: 0.02em;
 }
 .lp-col-picker-group {
-  font-size: 9px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.1em; color: var(--text-4);
   padding: 8px 14px 3px;
 }
@@ -752,7 +752,7 @@
   border-color: var(--text-2);
 }
 .lp-col-picker-item input:checked + .lp-col-picker-check::after {
-  content: '✓'; font-size: 9px; font-weight: 700;
+  content: '✓'; font-size: 11px; font-weight: 700; /* intentional: tight badge */
   color: var(--bg-base); line-height: 1;
 }
 .lp-col-picker-check:focus-visible {
@@ -767,7 +767,7 @@
   margin: 4px 12px; padding: 6px;
   border: none; border-radius: var(--radius-sm);
   background: var(--bg-glass);
-  color: var(--text-3); font-size: 11px;
+  color: var(--text-3); font-size: 13px;
   cursor: pointer; transition: all 0.15s;
   text-align: center;
 }
@@ -788,7 +788,7 @@
 .lp-statusbar {
   display: flex; align-items: center; gap: 8px;
   padding: 0 16px; height: 26px; flex-shrink: 0;
-  font-size: 11px; color: var(--text-muted);
+  font-size: 13px; color: var(--text-muted);
   border-top: 1px solid var(--border);
   background: var(--bg-surface);
   backdrop-filter: blur(var(--blur));
@@ -806,7 +806,7 @@
 .lp-statusbar-sel { color: var(--accent-orange, #E8A93E); font-weight: 500; }
 .lp-statusbar-action {
   padding: 1px 8px; border-radius: 4px; border: none; cursor: pointer;
-  font-size: 10px; font-weight: 600; font-family: inherit;
+  font-size: 12px; font-weight: 600; font-family: inherit;
   background: var(--border-glass); color: var(--text-2);
   transition: background 0.15s;
 }
@@ -827,7 +827,7 @@
   box-shadow: var(--glass-shadow-lg);
 }
 .lp-ctx-header {
-  padding: 6px 14px; font-size: 11px; font-weight: 600;
+  padding: 6px 14px; font-size: 13px; font-weight: 600;
   color: var(--text-muted);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   max-width: 240px;
@@ -846,7 +846,7 @@
 .lp-ctx-header-artist { font-weight: 400; opacity: 0.5; }
 .lp-ctx-shortcut {
   float: right;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--text-4);
   opacity: 0.6;
@@ -860,7 +860,7 @@
 .lp-ctx-danger:hover { background: rgba(255,60,60,0.1); color: #ff5a5a; }
 .lp-ctx-divider { height: 1px; margin: 4px 10px; background: var(--border); }
 .lp-ctx-sub-label {
-  padding: 4px 14px 2px; font-size: 10px; font-weight: 600;
+  padding: 4px 14px 2px; font-size: 12px; font-weight: 600;
   color: var(--text-4); text-transform: uppercase; letter-spacing: 0.5px;
 }
 .lp-ctx-item-indent { padding-left: 20px; }
@@ -893,8 +893,8 @@
 }
 .lp-dialog-track-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-dialog-track-artist { color: var(--text-4); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lp-dialog-more { font-size: 11px; color: var(--text-4); padding: 4px 0; }
-.lp-dialog-note { font-size: 11px; color: var(--text-4); margin-top: 8px; }
+.lp-dialog-more { font-size: 13px; color: var(--text-4); padding: 4px 0; }
+.lp-dialog-note { font-size: 13px; color: var(--text-4); margin-top: 8px; }
 .lp-dialog-actions {
   display: flex; gap: 10px; justify-content: flex-end; margin-top: 18px;
 }
@@ -1003,7 +1003,7 @@
   border-top: 1px solid rgba(255,255,255,0.03);
 }
 .lp-info-section-title {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.1em; color: var(--text-4);
   margin-bottom: 8px;
 }
@@ -1015,7 +1015,7 @@
   display: flex; flex-direction: column; gap: 1px;
 }
 .lp-info-label {
-  font-size: 10px; color: var(--text-4); font-weight: 600;
+  font-size: 12px; color: var(--text-4); font-weight: 600;
 }
 .lp-info-value {
   font-size: 13px; color: var(--text-1); font-weight: 500;
@@ -1029,7 +1029,7 @@
 .lp-info-cues { display: flex; flex-direction: column; gap: 3px; }
 .lp-info-cue-row {
   display: flex; align-items: center; gap: 8px;
-  font-size: 11px; color: var(--text-2); padding: 2px 0;
+  font-size: 13px; color: var(--text-2); padding: 2px 0;
 }
 .lp-info-cue-dot {
   width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
@@ -1037,11 +1037,11 @@
 .lp-info-cue-label { flex: 1; font-weight: 500; }
 .lp-info-cue-time { font-variant-numeric: tabular-nums; color: var(--text-3); }
 .lp-info-cue-loop {
-  font-size: 9px; font-weight: 600; color: var(--accent);
+  font-size: 12px; font-weight: 600; color: var(--accent);
   background: rgba(232,169,62,0.1); padding: 1px 5px; border-radius: 4px;
 }
 .lp-info-generate-btn {
-  font-size: 10px; font-weight: 600; color: var(--text-3);
+  font-size: 12px; font-weight: 600; color: var(--text-3);
   background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1);
   border-radius: 5px; padding: 3px 8px; cursor: pointer;
   transition: background 0.15s, color 0.15s;
@@ -1051,13 +1051,13 @@
 }
 .lp-info-generate-btn:disabled { opacity: 0.5; cursor: default; }
 .lp-info-cue-empty {
-  font-size: 11px; color: var(--text-4); padding: 6px 0; font-style: italic;
+  font-size: 13px; color: var(--text-4); padding: 6px 0; font-style: italic;
 }
 .lp-info-section-file {
   border-top: 1px solid rgba(255,255,255,0.03);
 }
 .lp-info-filepath {
-  font-size: 11px; color: var(--text-3); font-family: monospace;
+  font-size: 13px; color: var(--text-3); font-family: monospace;
   word-break: break-all; line-height: 1.4;
 }
 
@@ -1124,7 +1124,7 @@
   box-shadow: var(--glass-shadow-sm);
 }
 .lp-stats-card-title {
-  font-size: 10px; font-weight: 700; text-transform: uppercase;
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--text-4);
   margin-bottom: 10px;
 }
@@ -1150,7 +1150,7 @@
   margin-top: 10px;
 }
 .lp-stats-src-rb, .lp-stats-src-sr, .lp-stats-src-both {
-  font-size: 11px; font-weight: 600; padding: 2px 10px;
+  font-size: 13px; font-weight: 600; padding: 2px 10px;
   border-radius: 999px;
 }
 .lp-stats-src-rb  { background: rgba(232,169,62,0.12); color: #E8A93E; }
@@ -1163,7 +1163,7 @@
   display: flex; align-items: center; gap: 8px;
 }
 .lp-stats-bar-label {
-  width: 72px; font-size: 11px; font-weight: 500;
+  width: 72px; font-size: 13px; font-weight: 500;
   color: var(--text-2); text-align: right;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   flex-shrink: 0;
@@ -1183,7 +1183,7 @@
 .lp-stats-bar-bpm    { background: linear-gradient(90deg, #6656B2, #C47AAC); opacity: 0.7; }
 .lp-stats-bar-format { background: linear-gradient(90deg, #34D399, #4A9EFF); opacity: 0.7; }
 .lp-stats-bar-count {
-  width: 36px; font-size: 10px; font-weight: 600; font-variant-numeric: tabular-nums;
+  width: 36px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums;
   color: var(--text-3); text-align: right; flex-shrink: 0;
 }
 
@@ -1198,7 +1198,7 @@
 }
 .lp-batch-label {
   width: 72px; flex-shrink: 0;
-  font-size: 11px; font-weight: 700; text-transform: uppercase;
+  font-size: 13px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.06em; color: var(--text-3);
 }
 .lp-batch-input-wrap {
@@ -1218,7 +1218,7 @@
 }
 .lp-batch-mixed {
   position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
-  font-size: 10px; font-weight: 600; color: rgba(232,169,62,0.5);
+  font-size: 12px; font-weight: 600; color: rgba(232,169,62,0.5);
   letter-spacing: 0.04em; pointer-events: none;
 }
 .lp-batch-stars {

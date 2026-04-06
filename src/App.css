@@ -71,7 +71,7 @@ html {
 /* Stat pills */
 .stat-pill {
   height: 26px; padding: 0 12px;
-  font-size: 11px; color: var(--text-2);
+  font-size: 12px; color: var(--text-2);
   display: flex; align-items: center; gap: 4px; white-space: nowrap;
   background: rgba(255,255,255,0.04);
   border: 1px solid var(--border);
@@ -119,9 +119,9 @@ html {
   box-shadow: 0 1px 0 rgba(255,255,255,0.25) inset, 0 4px 14px rgba(216,92,116,0.30);
 }
 
-.playlist-item .icon  { font-size: 11px; opacity: 0.5; flex-shrink: 0; }
+.playlist-item .icon  { font-size: 12px; opacity: 0.5; flex-shrink: 0; }
 .playlist-item .name  { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.playlist-item .count { margin-left: auto; font-size: 10px; color: var(--text-muted); flex-shrink: 0; }
+.playlist-item .count { margin-left: auto; font-size: 11px; color: var(--text-muted); flex-shrink: 0; /* intentional: compact count */ }
 .playlist-item.active .count { color: rgba(216,92,116,0.55); }
 [data-theme="light"] .playlist-item.active .count { color: rgba(255,255,255,0.70); }
 
@@ -134,7 +134,7 @@ html {
   display: grid;
   grid-template-columns: 24px 2fr 1.5fr 1fr 62px 52px 64px 52px 56px 18px;
   padding: 0 16px; height: 30px; align-items: center;
-  font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.07em;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; /* intentional: compact column group label */
   color: var(--text-4);
   border-bottom: 1px solid var(--border);
   background: var(--bg-surface);
@@ -164,13 +164,13 @@ html {
 
 .track-row:last-child { border-bottom: none; }
 .track-row .title    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; padding-right: 12px; color: var(--text-1); }
-.track-row .artist   { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 11.5px; padding-right: 12px; }
-.track-row .genre    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 11px; }
+.track-row .artist   { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); font-size: 13px; padding-right: 12px; }
+.track-row .genre    { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-3); font-size: 12px; }
 .track-row .bpm      { color: var(--text-2); font-variant-numeric: tabular-nums; }
 .track-row .key-cam  { font-weight: 700; font-size: 12px; font-variant-numeric: tabular-nums; }
-.track-row .key-mus  { font-size: 11.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.track-row .duration { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 11.5px; }
-.track-row .format   { color: var(--text-3); font-size: 10.5px; }
+.track-row .key-mus  { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.track-row .duration { color: var(--text-3); font-variant-numeric: tabular-nums; font-size: 13px; }
+.track-row .format   { color: var(--text-3); font-size: 12px; }
 
 [data-theme="light"] .track-row.active {
   background: rgba(216,92,116,0.09);

@@ -1613,46 +1613,27 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
         </header>
 
-        <UpdateBanner />
-
-        {/* Offline banner */}
+        {/* ── System warnings — always shown, not collapsible ── */}
         {isOffline && (
           <div className="offline-banner">
             <span className="offline-banner-icon">⚡</span>
-            <span>You're offline. Some features like sync, feedback, and account management require a connection.</span>
+            <span>You're offline. Some features require a connection.</span>
           </div>
         )}
-
-        {/* Beta feedback nudge — dismissible */}
-        {view !== "feedback" && !localStorage.getItem("cadence_fb_nudge_dismissed") && (
-          <div className="fb-nudge">
-            <span className="fb-nudge-text">
-              <strong>Beta feedback?</strong> Share bugs, ideas, or suggestions.
-            </span>
-            <button className="fb-nudge-btn" onClick={() => setView("feedback")}>
-              Send Feedback
-            </button>
-            <button className="fb-nudge-dismiss" onClick={() => { localStorage.setItem("cadence_fb_nudge_dismissed", "1"); /* force re-render */ setView(view); }} title="Dismiss">×</button>
-          </div>
-        )}
-
-        {/* sqlcipher missing warning — rekordbox writes won't work */}
         {sqlcipherMissing && (
           <div className="fb-nudge" style={{ borderColor: "rgba(232,169,62,0.2)", background: "rgba(232,169,62,0.04)" }}>
             <span className="fb-nudge-text">
-              <strong>rekordbox writes require sqlcipher.</strong> Install: <code style={{ fontSize: 11, background: "rgba(255,255,255,0.06)", padding: "2px 6px", borderRadius: 4 }}>brew install sqlcipher</code>
+              <strong>rekordbox writes require sqlcipher.</strong> Install: <code style={{ fontSize: 12, background: "rgba(255,255,255,0.06)", padding: "2px 6px", borderRadius: 4 }}>brew install sqlcipher</code>
             </span>
             <button className="fb-nudge-btn" style={{ background: "rgba(232,169,62,0.15)", color: "#E8A93E" }} onClick={() => setSqlcipherMissing(false)}>
               Dismiss
             </button>
           </div>
         )}
-
-        {/* rekordbox database lock warning */}
         {rbLockWarning && (
           <div className="fb-nudge" style={{ borderColor: "rgba(239,68,68,0.2)", background: "rgba(239,68,68,0.04)" }}>
             <span className="fb-nudge-text">
-              <strong>rekordbox is open.</strong> Close it before making changes. Reading is safe.
+              <strong>rekordbox is open.</strong> Close it before making changes.
             </span>
             <button className="fb-nudge-btn" style={{ background: "rgba(239,68,68,0.15)", color: "#ef4444" }} onClick={() => setRbLockWarning(false)}>
               Dismiss
@@ -1660,15 +1641,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           </div>
         )}
 
-        {/* What's New banner */}
+        {/* ── Single info bar — shows ONE of: update, what's new, or feedback nudge (priority order) ── */}
+        <UpdateBanner />
+        {!whatsNew && view !== "feedback" && !localStorage.getItem("cadence_fb_nudge_dismissed") && (
+          <div className="fb-nudge">
+            <span className="fb-nudge-text">
+              <strong>Beta feedback?</strong> Share bugs, ideas, or suggestions.
+            </span>
+            <button className="fb-nudge-btn" onClick={() => setView("feedback")}>Send Feedback</button>
+            <button className="fb-nudge-dismiss" onClick={() => { localStorage.setItem("cadence_fb_nudge_dismissed", "1"); setView(view); }} title="Dismiss">×</button>
+          </div>
+        )}
         {whatsNew && (
-          <div className="fb-nudge" style={{ borderColor: "rgba(102,86,178,0.2)", background: "rgba(102,86,178,0.04)" }}>
+          <div className="fb-nudge">
             <span className="fb-nudge-text">
               <strong>New</strong> — {whatsNew.slice(0, 2).join(" · ")}
             </span>
-            <button className="fb-nudge-btn" style={{ background: "rgba(102,86,178,0.15)", color: "#a78bfa" }} onClick={dismissWhatsNew}>
-              Got it
-            </button>
+            <button className="fb-nudge-btn" style={{ background: "rgba(102,86,178,0.15)", color: "#a78bfa" }} onClick={dismissWhatsNew}>Got it</button>
           </div>
         )}
 

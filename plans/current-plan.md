@@ -1,120 +1,47 @@
 # Cadence — Current Plan
 
 **Version target:** v0.9.4 beta
-**Last updated:** 2026-04-02 (autonomous block)
+**Last updated:** 2026-04-06 (DJ-ready audit reconciliation)
 
 ## What v0.9.4 Is
-The beta-candidate build. Broad, real, and strong enough that beta testers evaluate the true product. All major surfaces visible and testable. Incomplete areas honestly labeled. Activity Center in scope for beta.
+The beta-candidate build for a major DJ tester. Every surface must earn trust in the first 60 seconds. Incomplete areas honestly labeled. Activity Center in scope.
 
-## Completed Work (25+ commits across two sessions)
+## Current Priority Queue (re-ranked from reconciled truth)
 
-### Critical Fixes (all verified in code)
-- Waveform: pending state spinner, FFT error+retry, asset protocol playback
-- Onboarding: "Continue without signing in" for beta
-- Backup restore: confirmation dialog
-- Consolidator "Both" mode: cache bug fixed
-- All 10 deep-audit critical/high items resolved (C1-C3, H1-H9)
+### Tier 1 — Runtime-Verify or Die (blocks DJ trust)
+1. **Waveform runtime verification** — 5 fixes committed, zero verified. Core DJ feature.
+2. **Audio playback re-test** — IPC fallback fix committed (c242b0f). Can't preview = useless.
+3. **Backup restore runtime test** — NEVER tested. Trust-critical. Overwrites live data.
+4. **Enrichment tag-write edge cases** — One observed failure. Apply must work.
 
-### Trust & Safety
-- Batch write confirmation gate (enrichment apply)
-- Serato GEOB frame preservation test
-- HTTP timeouts on all reqwest clients (30s/120s)
-- Beatport password security (clear on failure)
+### Tier 2 — First-Use Credibility (what the DJ notices in session 1)
+5. **Text size / readability pass** — Nadim's #1 feedback. Hardcoded 9-13px across panels.
+6. **Set Builder track removal** — Can't remove tracks from generated set. Feels broken.
+7. **Vite security patch** — npm audit fix. High severity.
 
-### Missing Tags
-- Provider availability dots (MusicBrainz/Beatport/Discogs/AcoustID)
-- Auth-limited messaging for unmatched tracks
-- Enrichment diff preview: fill vs replace, color-coded confidence badges
+### Tier 3 — Polish (improves daily-driver quality)
+8. **Command palette discoverability** — One-time toast for Cmd+K.
+9. **Health card + Missing Tags readability** — Cards too dim, toolbar cramped.
+10. **Community profile branding** — Improved but still generic.
 
-### Session 2 — Enrichment Quality + Sidebar + Settings
-- **Enrichment file path fix:** `decode_file_url()` for `file://localhost` paths
-- **Lucene escaping:** `escape_lucene()` for MusicBrainz queries with `&`/special chars
-- **Website API trust filter:** Sub-60% fallback results suppressed
-- **Beatport comma retry:** Option B (retry on no accepted match with comma-normalized query)
-- **Provider-path instrumentation:** 10 structured decision-point logs
-- **Malformed metadata recovery:** `split_artist_title()` for collapsed artist/title when artist is empty. Runtime-verified at 97% on known failing case.
-- **Waveform:** ANLZ path fix, active-track priority, resolution bump, zoom fix (PAUSED — improved but not fully premium)
-- **Sidebar:** Source tabs [All | rekordbox | Serato], "My Playlists", "New" dropdown, auto-scroll (RUNTIME VERIFIED)
-- **Settings:** Light theme re-enabled, source preference sync init
+### Tier 4 — Acceptable Beta Limitations
+- Practice Mode "Early Preview" — honest label, functional crossfader
+- Set Builder "Early Preview" — no seed tracks, no AI vision
+- Light theme — enabled but washed on some surfaces
+- Stores — enrichment works, no browsable charts
+- Waveform premium quality — improved, not Lexicon-quality
 
-### Autonomous Block (2026-04-02)
-- **Stale Tracks rename:** "Unplayed in Software" → "Stale Tracks" across 7 files
-- **Start view:** Default → All Tracks (was Library Health)
-- **Early Preview:** Set Builder + Practice honest scope framing
-- **Backups:** "Create Backup Now" button + Tauri command
-- **Health cards:** Contrast bump (labels 0.85, values 0.70)
-- **Feedback banner:** Dismissible with localStorage persistence
-- **Error toasts:** 320→420px, detail text 12px with word-break
-- **Notification:** Quick-navigate for single review task
-- **Subpixel borders:** 0.5px → 1px across 17 files
-- **Backdrop-filter:** Removed from health overview cards
-- **Export/Sync:** Safety messaging improvements
-- **Enrichment artwork:** Beatport artwork/store/preview URLs plumbed through to review cards
-- **Community:** Inline prompt replaces full-page setup gate
+## What's Confirmed Complete (25+ commits)
+See plans/V094-SESSION-HANDOFF-LATEST.md for full list.
 
-### Activity Center (complete)
-- useTaskCenter.ts: task model, 9 types, localStorage persistence, 6 event listeners
-- TaskCenter.tsx: "Activity" dropdown with studio-monitor aesthetic
-- TaskCenterContext.tsx: React context for panel access
-- AppShell: icon, badge, dropdown, context provider
-- Health scan wired (create → progress → needs_review/completed/failed)
-- Activity Center 8/8 workflows wired (from session 1)
+## Runtime Verification Required (human action)
+- [ ] `npx tauri dev` with real 23K track library
+- [ ] Waveform: instant render on track select, zoom works, FFT upgrade lands
+- [ ] Audio: spacebar plays selected track
+- [ ] Backup restore: Create → modify → Restore → verify original state
+- [ ] Enrichment apply: select 5 tracks → enrich → apply → verify tags on disk
+- [ ] All panels readable on non-retina display
+- [ ] Full walkthrough: launch → library → scan → enrich → set build → export
 
-### Navigation & UX
-- Tools section dissolved into workflow-natural locations
-- Commander: Library Health fixed, Sync added, Job Queue removed
-- Sections open by default
-- Beta limitation labels on all panels
-- Error boundaries on 15 panels
-- .btn-cta canonical CTA class + UpgradeGate pill radius
-
-### Architecture
-- HealthPanel: 2939 → 2464 lines (modals + drill components extracted)
-- LibraryColumns.tsx: reusable module (not yet consumed by LibraryPanel)
-- Design system: --font-mono, --accent-orchid, error color standardization
-- Reduced-motion fix, TrayApp brand font
-
-### Infrastructure
-- Version 0.9.4 across all 4 locations
-- Changelog updated (user-facing)
-- Deep audit documented (plans/V094-DEEP-AUDIT.md)
-- Brain cleanup: 34 stale files archived, canonical guidance consolidated
-- Localhost/release audit: desktop app clean
-
-## What Remains for v0.9.4
-
-### Must Do Now
-- [ ] Wire Activity integrations for 7 remaining workflows (enrich, analyze, dup, export, organize, sync, backup)
-- [ ] Light theme for 3 panels (Insights, Prep, Practice)
-
-### Should Improve
-- [ ] Health drilldown inline labels (Missing Files relocate, Duplicates orientation)
-- [ ] Toast message audit for silent failures
-- [ ] Complete LibraryPanel→LibraryColumns migration (remove inline duplicates)
-
-### Manual / Runtime Validation (human action required)
-- [ ] `npx tauri dev` with real library — nothing has been runtime-tested
-- [ ] Full walkthrough: onboarding → library → scan → enrichment → Activity
-- [ ] Organize preview + Sync preview with real data
-- [ ] Verify Activity panel shows progress during health scan
-- [ ] Verify Activity "Review" navigates correctly
-- [ ] Verify all beta labels, Commander, nav
-
-### Production Input Needed
-- [ ] Confirm `NEXT_PUBLIC_APP_URL=https://cadencedj.com` on Vercel
-
-## v0.9.5 — Beta Feedback Release
-- Fixes driven by beta feedback
-- Sync write safety hardening
-- Low Quality → store upgrade flow
-- Additional enrichment providers
-- Performance at scale (10K+ libraries)
-- Practice dual-deck mode
-- Task cancellation support
-- Task queue serialization
-
-## Priority Queue
-1. Wire Activity integrations (biggest product impact remaining)
-2. Light theme for 3 panels
-3. Runtime validation (human)
-4. Beta ship
+## Planning Model
+Grouped root problems, NOT flat task lists. See V094-MASTER-FIX-PLAN.md.

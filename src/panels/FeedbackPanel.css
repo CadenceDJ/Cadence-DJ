@@ -29,7 +29,7 @@
 }
 .fb-beta-badge {
   display: inline-block; flex-shrink: 0;
-  font-size: 10px; font-weight: 700;
+  font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em;
   padding: 3px 10px; border-radius: var(--radius-sm);
   background: rgba(232,169,62,0.10);
@@ -78,7 +78,7 @@
 }
 
 .fb-section-title {
-  font-size: 11px; font-weight: 700;
+  font-size: 13px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em;
   color: var(--text-4); margin: 0 0 8px;
   padding-left: 2px; flex-shrink: 0;
@@ -172,7 +172,7 @@
   background: var(--glass-bg);
   border: 1px dashed var(--border-glass-strong);
   color: var(--text-4);
-  font-size: 11px; font-weight: 600;
+  font-size: 13px; font-weight: 600;
   font-family: var(--font);
   cursor: pointer; transition: all 0.15s;
 }
@@ -190,7 +190,7 @@
 }
 
 .fb-char-count {
-  font-size: 10px; color: var(--text-muted);
+  font-size: 12px; color: var(--text-muted);
 }
 
 /* Actions — right-aligned under textarea */
@@ -212,7 +212,7 @@
 }
 
 .fb-signed-as {
-  font-size: 11px; color: var(--text-4);
+  font-size: 13px; color: var(--text-4);
 }
 
 /* Reward hint — subtle inline at bottom */
@@ -223,11 +223,11 @@
   border: none; background: none;
 }
 .fb-reward-icon {
-  font-size: 11px; flex-shrink: 0;
+  font-size: 13px; flex-shrink: 0;
   color: var(--accent-orange); opacity: 0.5;
 }
 .fb-reward-title {
-  font-size: 11px; font-weight: 600;
+  font-size: 13px; font-weight: 600;
   color: var(--text-4);
 }
 

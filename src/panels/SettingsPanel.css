@@ -31,8 +31,8 @@
 }
 
 .sp-section-title {
-  font-size: 11px; font-weight: 800; text-transform: uppercase;
-  letter-spacing: 0.1em; color: var(--text-4);
+  font-size: 12px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.08em; color: var(--text-4);
   margin-bottom: 16px;
 }
 
@@ -117,7 +117,7 @@
 .sp-secondary-btn {
   padding: 5px 14px; border-radius: var(--radius-sm);
   background: var(--border); border: 1px solid var(--border-glass-strong);
-  color: var(--text-1); font-family: var(--font); font-size: 11px; font-weight: 600;
+  color: var(--text-1); font-family: var(--font); font-size: 12px; font-weight: 600;
   cursor: pointer; transition: all 0.15s; white-space: nowrap;
 }
 .sp-secondary-btn:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); }
@@ -126,7 +126,7 @@
 .sp-search-roots { padding: 4px 0 8px; }
 .sp-search-root-item {
   display: flex; align-items: center; gap: 8px;
-  padding: 4px 0; font-size: 11px;
+  padding: 4px 0; font-size: 12px;
 }
 .sp-search-root-path {
   flex: 1; color: var(--text-2);
@@ -141,7 +141,7 @@
 .sp-row-path { flex-wrap: wrap; }
 .sp-path-value {
   max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--font, "Plus Jakarta Sans", sans-serif); font-size: 10px; opacity: 0.6;
+  font-family: var(--font, "Plus Jakarta Sans", sans-serif); font-size: 12px; opacity: 0.6;
 }
 .sp-path-actions { display: flex; gap: 6px; }
 
@@ -161,7 +161,7 @@
   margin-top: 8px;
 }
 .sp-shortcut-hint {
-  font-size: 11px; color: var(--text-4); font-family: monospace;
+  font-size: 12px; color: var(--text-4); font-family: monospace;
 }
 
 /* Changelog */
@@ -169,7 +169,7 @@
 .sp-changelog-entry { padding: 12px; border-radius: var(--radius-md); background: var(--bg-glass); border: 1px solid var(--border-glass); }
 .sp-changelog-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
 .sp-changelog-version { font-size: 12px; font-weight: 700; color: var(--accent-pink); }
-.sp-changelog-date { font-size: 11px; color: var(--text-4); }
+.sp-changelog-date { font-size: 12px; color: var(--text-4); }
 .sp-changelog-list { margin: 0; padding-left: 16px; }
 .sp-changelog-item { font-size: 12px; color: var(--text-2); line-height: 1.7; }
 .sp-changelog-item::marker { color: var(--text-4); }

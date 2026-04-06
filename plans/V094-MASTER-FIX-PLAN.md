@@ -1,254 +1,204 @@
 # v0.9.4 Master Fix Plan
 
-**Created:** 2026-04-01
-**Sources:** 8-agent deep audit, runtime validation notes, display quality assessment, product direction
-**Planning model:** Grouped root problems, not flat task list
-**Beta product direction:** Activity Center is in v0.9.4 scope. It is wired to 8/8 workflows and should be a visible, functional part of the beta experience. Its UX (text, labels, readability) is part of Root Problem 2 and needs attention alongside the systemic design pass.
+**Last updated:** 2026-04-06 (DJ-ready audit reconciliation)
+**Sources:** DJ-ready code audit (2026-04-06), runtime validation notes (2026-04-01), original master fix plan, 30+ commits since handoff, repo truth
 
 ---
 
-## Consolidated Truth
+## Audit Reconciliation
 
-### What the deep audits found
-- Engineering foundation is solid: 119 Tauri commands, virtual scrolling works, Activity wired 8/8
-- All previously-identified critical/high audit items (C1-C3, H1-H9) were resolved
-- Design system tokens exist but values are too conservative (too dim, too small, too blurry)
-- Backend lib.rs at 5549 lines is sustainable but monolithic
-- HealthPanel extraction reduced it from 2939 → 2464 lines
+### Where the new audit is STRONGER than old planning
+- **Component inventory is complete.** Every panel, modal, flow mapped with code-level detail. Old plan had groupings but not specifics.
+- **Set Builder / Practice mode honest assessment.** New audit correctly rates Practice as "demo, not practice tool" and Set Builder as "library explorer, not gig prep." Old plan deferred these as "concept redesigns" without clarity on what a DJ would actually say.
+- **Stores enrichment system properly valued.** Audio fingerprinting + cross-service diff + field-level apply is a genuine differentiator. Old plan underplayed it.
+- **Safety messaging validated across all destructive surfaces.** Sync, Organize, Backup, Export all have proper confirmation flows. Old plan flagged these as needing work but most were already fixed.
+- **Copy quality confirmed professional.** DJ-literate, no marketing fluff, no emojis (after cleanup commits). This was a concern in old plan — now resolved.
 
-### What runtime validation found
-- App launches, loads 23K tracks fast, scan works, Activity works, Commander works
-- Audio playback broken (asset protocol fallback was missing — fix committed, needs re-test)
-- Waveform barely visible (canvas rendering issue)
-- Enrichment matching quality poor (wrong matches, famous tracks not found, path resolution broken)
-- Light theme unreachable (toggle missing)
-- Source preference doesn't persist
-- EVERY panel has text too small, contrast too weak, space wasted, hierarchy unclear
-- Display-quality issues on non-retina monitors (blur stacking, subpixel artifacts)
+### Where the new audit is TOO OPTIMISTIC
+- **"92% ready" framing is dangerous.** The audit was code-only, not runtime. Nadim's runtime test exposed problems code review cannot see: text too small on real monitors, glass effects pixelated on non-retina, waveform quality gap, enrichment wrong matches.
+- **Library panel rated "zero issues" — false.** Runtime notes say text is 9-10px (too small), hard to read on Viotek displays. The code is solid; the design values are wrong.
+- **Health panel rated "smooth, professional" — partially false.** Code is great but runtime found cards "too dim to read, text too small" on real monitors.
+- **"No dead buttons" claim needs runtime proof.** Code paths exist but several have never been exercised with real data (backup restore, organize conflicts, batch enrichment apply).
+- **Waveform not mentioned in audit at all.** This is a core DJ feature — currently paused with 5 fixes committed but NOT runtime-verified. The audit skipped it entirely.
 
-### What Nadim's notes say
-- The app feels engineered but not designed
-- Text is universally too small and too dim
-- Space is universally wasted
-- Users wouldn't know where to look or how to flow
-- Several panels need concept-level redesigns (Set Builder, Practice, Community, Stores)
-- Backups handling is safety-critical and needs more care
-- CleanMyMac is the UX reference for flow and organization
-- Viotek monitors expose visual quality issues that retina screens hide
+### Where older runtime truth STILL MATTERS MORE
+1. **"Text all over is too small. Hard to read."** — This is Nadim's direct feedback from testing. The audit didn't catch this because it read code, not pixels.
+2. **"People wouldn't know where to look or how to flow"** — Hierarchy problem. Audit confirmed components exist but couldn't assess visual hierarchy on screen.
+3. **Waveform stays chunky on first load** — ANLZ data resolution gap. 5 fixes committed, none runtime-verified.
+4. **Enrichment tag-write error on specific paths** — One observed runtime failure. decode_file_url fix is unit-tested but not proven in all edge cases.
+5. **Backup restore confirmation NEVER runtime-tested** — Trust-critical. Code exists. Never clicked.
+6. **Glass effects pixelated on non-retina (Viotek)** — Display quality policy defined but not fully applied.
+7. **Community profile "ugly as fuck"** — Improved from raw form to inline prompt, but still needs Cadence branding.
 
-### Where they agree
-All three sources agree: the engineering foundation works (launch, scan, Activity, virtual scroll, Commander) but the product has two distinct classes of problems:
-1. **Functional blockers** — code bugs where features don't work (audio, path resolution, enrichment matching, preferences persistence). These are separate from the design system.
-2. **Systemic design inadequacy** — the design system tokens (text sizes, opacities, blur values, space constraints) are the dominant root cause of the readability/display/space problems visible across every panel. This is a design-system-level fix, not a panel-by-panel fix.
+### Where sources AGREE
+- Engineering foundation is solid (virtual scroll, Activity Center, Commander, 119 Tauri commands)
+- Health scan animation is premium
+- Safety messaging on destructive ops is good (after fixes)
+- Set Builder / Practice are correctly labeled "Early Preview"
+- Copy quality is professional after emoji/polish cleanup
+- Library handles 23K tracks without lag
 
-### Where they conflict
-- Deep audit said Library virtual rendering was missing — runtime proved it already exists and works at 21K tracks. Audit was wrong on this specific point.
-- Deep audit rated several panels 7/10 — runtime testing showed them much weaker in actual use.
-
----
-
-## Master Root Problem Model
-
-### 1. Functional Blockers
-Things that don't work correctly and must be fixed before beta.
-
-**1a. Audio playback** — asset protocol fallback fix committed, needs runtime re-test
-**1b. Waveform rendering fidelity** — waveform renders on load but looks chunky/blocky. TWO causes identified:
-
-**Cause A (renderer): COLOR_CHUNK and smoothing** — COLOR_CHUNK reduced 8→2, smoothing always enabled (committed c7381a9). This improves rendering of any data.
-
-**Cause B (data + renderer): ANLZ low-resolution + hard-edge rendering** — the waterfall returns rekordbox ANLZ (~400 points) instantly. Background FFT (10K points) should upgrade it but IS NOT LANDING — confirmed in runtime testing. The waveform stays at ANLZ quality permanently.
-
-**Two sub-problems:**
-1. **FFT upgrade pipeline broken** — `waveform_ready` event either not firing, not being received, or data not being applied. Must debug the background FFT → event → frontend listener → re-render chain.
-2. **Even with correct data, the renderer produces hard-edge color bands** — `fillRect` creates pixel-perfect rectangles that don't interpolate between adjacent colors. Need gradient-based or interpolated color rendering for smooth Lexicon-quality output. This is a rendering architecture change, not a parameter tweak.
-
-**Status (updated 2026-04-01 session 2):**
-- Gradient-based renderer with source-atop compositing now in place — smooth color transitions ✓
-- ANLZ path mismatch FOUND AND FIXED: `load_anlz_waveform` was using `.to_lowercase()` instead of `normalize_path()` — ANLZ never matched library track paths (missing `file://localhost` strip + URL decode). Now uses `normalize_path()` for consistent comparison.
-- ANLZ resolution bumped from 1200 → up to 4000 points (full PWV5 resolution)
-- Active-track priority bypass: FFT for the currently selected track always runs regardless of concurrency cap
-- Race-free CAS replaces non-atomic load-then-add in concurrency gate
-- **Needs runtime verification** — all fixes committed but not yet tested in running app
-**1c. File path resolution** — ~~enrichment apply fails with "No such file or directory"~~ FIXED: added `decode_file_url()` to strip `file://localhost` and URL-decode before filesystem operations. Applied in `batch_write_tags_inner` and `apply_enrichment_inner`. Needs runtime verification.
-**1d. Enrichment matching quality** — ✓ DIAGNOSTICS LANE CLOSED. Lucene escaping fixed, website API trust filter (60%) working, Beatport comma retry (Option B) working, provider-path instrumentation resolved the comma-variant mystery. Root cause of remaining no-match cases: malformed metadata (empty artist, artist+collab collapsed into title). This is not a retry/threshold/query bug — it's an enrichment intelligence gap. Phase 2 scoring tuning still deferred.
-**1h. Malformed metadata recovery** — ✓ FIRST PASS COMPLETE. Derived search-input splitting for collapsed artist/title when artist is empty. Splits on spaced dash separators (en-dash, hyphen, em-dash). Known failing case `&ME, Black Coffee – The Rapture Pt.III` now matches at 97%. Search-input recovery only — no stored tags rewritten. Unit tests cover positive + negative cases. Broader recovery (feat/ft patterns, comma-based artist lists, more separator variants) remains for future passes.
-
-**Product direction (not immediate scope):** Missing Tags should eventually support richer corrections including title cleanup and album art, not just basic metadata fields. That broader enrichment surface expansion is separate from the immediate malformed-metadata recovery task.
-**1e. Light theme unreachable** — Settings shows "Dark" only, no toggle
-**1f. Source preference not persisting** — "All" reverts to "rekordbox" on relaunch
-**1g. Waveform zoom disappears** — ~~static blit effect missing `zoom` dep~~ FIXED: added `zoom` to deps of static blit effect in WaveformRenderer.tsx
-
-### 2. Systemic Design Problems
-The design system itself is wrong for real-world use on real monitors.
-
-**2a. Typography too small** — base sizes 10-13px are below comfortable desktop reading. Global token pass completed (efb3af2) but most panels hardcode font sizes instead of using tokens, so typography bump had LIMITED propagation. Targeted hardcoded value pass completed for highest-impact surfaces (23c6a6c). Latest runtime screenshot confirms text is still too small in many areas — further per-panel work needed.
-**2b. Contrast too weak** — text opacities 0.28-0.60 are too dim, especially on non-ideal displays
-**2c. Space misused** — max-width constraints (640-780px) waste screen, cards too small, panels sparse. Changelog/feedback banners at top of every screen consume vertical space that should be content.
-**2d. No visual hierarchy** — no consistent system for guiding the eye to primary/secondary/tertiary content
-**2e. Display robustness** — 60+ backdrop-blur declarations, 0.5px subpixel borders, 2% opacity layers produce artifacts on non-retina displays. Glass effects too fragile across monitor types.
-
-#### Display Quality Policy (embedded from assessment)
-- **Blur:** `--blur: 12px` (was 20px), `--blur-dialog: 20px` (was 40px). Remove backdrop-filter from cards, list items, health overview cards. Keep only on true overlays (modals, Commander, Activity dropdown, dialog backdrops).
-- **Opacity:** `--bg-glass: rgba(255,255,255,0.05)` (was 0.02), `--bg-surface: rgba(10,10,20,0.98)` (was 0.95). Minimum 5% opacity for any intentional visual element.
-- **Borders:** Replace all `0.5px` subpixel box-shadows with `1px` at half opacity. Same visual weight on retina, crisp on non-retina.
-- **Ambient effects:** Background orb blur 60px (was 100px). Reduces GPU strain and gradient banding.
-- **Error toasts:** Must be large enough to show full error messages for critical operations (tag writes, sync, restore).
-
-### 3. Product Flow / UX Problems
-Panels that are mechanically functional but conceptually wrong or confusing.
-
-**3a. Set Builder** — emoji categories, no AI vision input, no seed tracks, preset energy arcs don't match DJ thinking
-**3b. Practice Mode** — two empty search boxes, no track browser, no dual-deck, no transition testing
-**3c. Community** — profile setup looks like a plain HTML form, no premium branding, no social proof
-**3d. Stores** — empty search box with no default content, no browsable charts/releases
-**3e. Backups** — safety not prominent enough, no "Create Backup Now" button, backup contents unclear
-**3f. Export** — clunky grid, no safety assurance about not damaging existing USB content
-**3g. Sync** — functional but needs clearer "what will change" preview and stronger safety messaging
-**3h. Start view** — always Library Health; should consider starting on Library or remembering last view
-**3i. Notification click-through UX** — routing IS correctly wired (`handleReview` → `onNavigate(reviewTarget)` → `setView`), but the UX is unclear. Badge click only opens dropdown; user must find "Review →" button inside. After clicking Review, task moves to completed — no way to re-navigate. Consider: badge click with single review → direct navigate; or make Review button more prominent. Not broken code, but a clarity/discoverability issue.
-**3j. Missing Tags UI hierarchy** — layout needs stronger structure, clearer visual hierarchy, better readability. The toolbar, filter pills, track table, and enrichment review cards all need a design pass. This is a product-flow + visual design issue, not just code.
-
-### 2f. Enrichment artwork + metadata richness
-`artwork_url`, `store_url`, `preview_url` fields exist in the `TrackResult` interface (enrichment.ts) but are hardcoded to `""` in `batchResultToAnalysis()`. Provider responses should pass artwork/store URLs when available. Display as thumbnail in enrichment review cards. Keep it simple — artwork as visual context, not clutter.
-
-**3k. Playlist navigation / sidebar IA** — ✓ RUNTIME VERIFIED & CLOSED. Source tabs [All | rekordbox | Serato] in All Libraries mode. Default "All" shows both with inline source headers. "My Playlists" replaces "Cadence". "New" dropdown fixed (overflow clipping root cause). Auto-scroll to new playlist. Single-source mode clean. UNKNOWN folder is pre-existing/separate.
-
-### 4. Naming / Labels
-**4a. "Unplayed in Software" → "Stale Tracks"** — user prefers the intuitive DJ term. Rename in nav/cards/references. Add honest in-panel disclaimer: "Tracks with zero plays in rekordbox or Serato software. CDJ/XDJ hardware plays are not tracked." This preserves accuracy while using the name DJs understand.
-**4b. Splash** — missing animated wave bar Cadence logo
-**4c. Activity panel text** — redundant labels, overwhelming raw issue count
-
-### 5. Architecture / Maintainability
-Not blocking beta but affect long-term velocity.
-
-**5a. LibraryPanel** — 3051 lines, LibraryColumns extraction started but not consumed
-**5b. HealthPanel** — 2464 lines, HealthDrilldown still >1000 lines inline
-**5c. lib.rs** — 5549 lines, 119 commands, analysis pipeline could be extracted
+### Where sources CONFLICT
+- New audit says "ship Library as-is" — runtime notes say typography is too small
+- New audit says "Health diagnostics best-in-class" — runtime notes say cards are too dim
+- New audit rates Stores as "differentiator" — runtime notes say "empty search state, no browsable content"
+- New audit found "zero TODO/FIXME in UI" — true, but missing the implicit TODOs (design token propagation, per-panel sizing fixes)
 
 ---
 
-## Master Fix Plan
+## Corrected Current Truth
 
-### Must Fix Now (blocks beta credibility)
+### Confirmed Excellent — Ship As-Is
+- **Virtual scrolling** at 21K+ tracks — runtime-verified smooth
+- **Health scan choreography** — animated ring, 2.5s min per module, rAF chasing
+- **Activity Center** — 8/8 workflows wired, grouped state display, badge behavior
+- **Commander palette** — 23+ commands, fuzzy search, keyboard shortcuts
+- **Camelot wheel** — interactive key filtering, color-coded, accurate compatibility
+- **Sidebar navigation** — source tabs, collapsible sections, playlist create/rename
+- **Sync workflow** — 3-direction, 4-stage, auto-backup, trust messaging
+- **File Organizer** — conflict resolution, preview, DB auto-update, backup-before-move
+- **USB Export** — playlist selection, dedup, folder structures, progress, safety note
+- **Backup local/cloud** — quota display, restore confirmation, change logs
+- **Enrichment backend** — Lucene escaping, trust filter, comma retry, artist/title splitting, artwork URLs
+- **Splash screen** — animated wave bars, audio chime, DJ-literate copy
+- **Stale Tracks rename** — across 7 files, correct naming
+- **Source preference persistence** — sync init from localStorage
+- **Start view** — All Tracks default (was Library Health)
+- **Feedback banner** — dismissible with localStorage
+- **Error toast sizing** — 420px, word-break
+- **Subpixel borders** — 0.5px → 1px across 17 files
 
-| # | Root Problem | What | Status |
-|---|-------------|------|--------|
-| 1 | 2a-2e | **Systemic design token overhaul** | ✓ Global pass done (efb3af2, 23c6a6c). Per-panel work remains. |
-| 2 | 1b | **Waveform** | ⏸ PAUSED — 5 fixes committed (ANLZ path, priority bypass, resolution, zoom, diagnostics). Improved but not fully premium. Needs runtime verification. Intentionally parked — not forgotten. |
-| 3 | 1c | **Enrichment file path resolution** | ✓ Fixed (`decode_file_url`). Needs runtime verification. |
-| 4 | 1e | **Light theme toggle** | ✓ Fixed — re-enabled Light + Auto options in SettingsPanel. 688 light-theme CSS rules already exist across 29 files. |
-| 5 | 1f | **Source preference persistence** | ✓ Fixed — prefs were loaded in useEffect (async) but consumed in useState initializer (sync). Moved to synchronous initialization in App.tsx. |
-| 6 | 1d | **Enrichment matching quality** | ✓ Phase 1 CLOSED: Lucene escaping, trust filter, comma retry, artist/title splitting, provider instrumentation. |
-| 7 | 4a | **Rename → "Stale Tracks"** | ✓ Done across all 7 files (aafba38) |
-| 8 | 1a | **Runtime re-test audio playback** | Fix committed, needs runtime re-verification |
+### Must Fix Before DJ Beta
+| # | Issue | Root Cause | Why It Matters | Runtime Status |
+|---|-------|-----------|----------------|----------------|
+| 1 | **Waveform: chunky on first load, not runtime-verified** | ANLZ data resolution + 5 committed fixes never tested | Core DJ feature. A DJ will judge the app by its waveform quality. | 5 fixes committed, NONE runtime-verified |
+| 2 | **Text too small across panels** | Hardcoded 9-13px values bypass design tokens | Nadim: "text all over is too small. hard to read." Direct user feedback. | Global token pass done but propagation limited |
+| 3 | **Backup restore never runtime-tested** | Confirmation dialog code-verified only | Trust-critical. Overwrites live library. If it fails silently, DJ loses data trust. | NEVER tested at runtime |
+| 4 | **Enrichment tag-write path edge cases** | decode_file_url unit-tested, one runtime failure observed | If DJ applies enrichment and it fails, trust is broken. | Partially verified |
+| 5 | **Audio playback** | IPC fallback fix committed (c242b0f) | Can't preview tracks = useless. | Fix committed, needs re-test |
 
-### Should Fix Now (materially improves beta quality)
+### Should Fix Before DJ Beta
+| # | Issue | Why |
+|---|-------|-----|
+| 6 | **Set Builder: no track removal** | DJ can reorder but can't remove a bad track. Must rebuild. Feels broken. |
+| 7 | **Command palette discoverability** | New users won't find Cmd+K. One-time toast would solve it. |
+| 8 | **Health overview card readability** | Cards "too dim to read" (runtime feedback). Contrast bump done but may need more. |
+| 9 | **Missing Tags UI hierarchy** | Toolbar cramped, review cards small. Layout/design problem. |
+| 10 | **Vite security patch** | High-severity path traversal. npm audit fix. |
 
-| # | Root Problem | What | Why |
-|---|-------------|------|-----|
-| 8 | 3e | **Backups safety UX** | ✓ "Create Backup Now" button added (c2f5118) |
-| 9 | 4b | **Splash animated logo** | Not yet started |
-| 10 | 4c | **Activity panel text cleanup** | ✓ Adequate — activity areas count replaces raw totals |
-| 11 | 3h | **Start view → All Tracks** | ✓ Done (c69abae) |
-| 12 | 2d | **Per-panel hardcoded value fixes** | ✓ Health cards contrast, toast sizing, subpixel borders, backdrop-filter cleanup |
-| 13 | 3a+3b | **Set Builder + Practice "Early Preview"** | ✓ Done (a1d5cd8) |
+### Acceptable Beta Limitations (if clearly labeled)
+- **Practice Mode** — crossfader + compatibility score. No waveform, effects, or loops. "Early Preview" label is honest and appropriate.
+- **Set Builder** — generates from library, no seed tracks, no AI vision input. "Early Preview" label correct.
+- **Light theme** — re-enabled with 688 CSS rules but still washed. Toggle exists, DJs mostly use dark anyway.
+- **Community** — inline prompt, not fully Cadence-branded. Functional but not premium.
+- **Stores** — enrichment works, but no browsable charts/top 100. Genre suggestion buttons on Apple Music empty state help.
+- **Waveform premium quality** — improved but not Lexicon-quality. Acceptable for beta if it renders at all.
+- **Energy arc visualization** — data not populated. Low priority.
 
-### Major Opportunities (improve significantly but are larger scope)
-
-| # | Root Problem | What | When |
-|---|-------------|------|------|
-| 14 | 3c | Community profile redesign | Improved (inline prompt), still needs Cadence-branded refinement |
-| 15 | 3d | Stores browsable content | Not yet started — empty search state |
-| 16 | 3f | Export safety assurance | ✓ Done (174ba09) |
-| 17 | 3g | Sync safety messaging | ✓ Done (fa934a3) |
-| 18 | 3a | Set Builder full AI redesign | v0.9.5 — needs product rethink |
-| 19 | 3b | Practice full dual-deck | v0.9.5 — needs product rethink |
-
-### Manual/Runtime Re-Test Required
-- Audio playback after fallback fix
-- Waveform after visibility fix
-- Enrichment after path/scoring fix
-- Light theme after toggle fix
-- Source persistence after fix
-- ALL panels after systemic design token overhaul (hot reload check)
-
-### Release Gating
-- `NEXT_PUBLIC_APP_URL=https://cadencedj.com` confirmed on Vercel
-- All functional blockers resolved
-- Systemic design pass applied and visually verified
-- **Backup restore confirmation dialog runtime-verified** (trust-critical — never tested at runtime)
-- Activity Center visible and functional during at least health scan + one other workflow
-- At least one full walkthrough after all fixes
+### Longer-Term Opportunities (v0.9.5+)
+- Set Builder full AI redesign (seed tracks, vision input, energy flow control)
+- Practice dual-deck with waveforms, effects, looping
+- Stores browsable content (charts, new releases, top 100)
+- Community Cadence-branded profile
+- Architecture extraction (LibraryPanel 3051 lines, lib.rs 5549 lines)
+- Design token centralization (blur tiers, shadow tokens, spacing grid)
+- Z-index documentation
+- Enrichment Phase 2 scoring tuning
+- Apple-style contextual tips system
 
 ---
 
-## What The Global Token Pass Does NOT Solve
-These require panel-specific or product-level work after the token overhaul:
-- Health overview cards: hardcoded `font-size: 9-12px` values, not tokens
-- Activity dropdown: hardcoded sizes and redundant label structure
-- Missing Tags batch toolbar: layout/spacing problem, not just font size
-- Enrichment review cards: layout density problem
-- Waveform canvas rendering: canvas API, not CSS
-- Panel concept problems (Set Builder, Practice, Community, Stores): product design, not tokens
-- Backup safety UX: interaction design, not typography
-- Error toast sizing: component-level change
-- Changelog/feedback banner vertical space: structural layout decision
+## Priority Reset (from reconciled truth)
+
+Ranked by: DJ trust > first-use credibility > daily-driver usability > premium feel > safety.
+
+```
+1. WAVEFORM RUNTIME VERIFICATION
+   Why: Core DJ feature. 5 fixes committed, zero verified. If waveform is broken,
+   the app fails the first 10 seconds of a DJ's evaluation.
+   Affected: WaveformRenderer.tsx, lib.rs (ANLZ/FFT pipeline)
+   Verification: npx tauri dev → select track → waveform renders instantly → zoom works
+
+2. AUDIO PLAYBACK RE-TEST
+   Why: Can't play a track = can't evaluate the app. IPC fallback fix committed.
+   Affected: audio subsystem, convertFileSrc
+   Verification: spacebar on selected track → audio plays
+
+3. BACKUP RESTORE RUNTIME VERIFICATION
+   Why: Trust-critical. If a DJ hits Restore and it fails or does something unexpected,
+   they will never trust the app again. NEVER tested at runtime.
+   Affected: BackupsPanel.tsx, backup Tauri commands
+   Verification: Create backup → modify something → Restore → verify original state
+
+4. ENRICHMENT TAG-WRITE EDGE CASES
+   Why: One runtime failure observed. If "Apply" fails, DJ loses trust in enrichment.
+   Affected: batch_write_tags_inner, decode_file_url
+   Verification: Enrich 5 tracks → Apply → verify tags written to files
+
+5. TEXT SIZE / READABILITY PASS
+   Why: Nadim's #1 feedback. Every panel. "Hard to read."
+   Affected: CSS across 30+ files, hardcoded px values
+   Approach: Identify remaining hardcoded 9-13px values, bump to 13-15px minimum
+
+6. SET BUILDER TRACK REMOVAL
+   Why: Can't remove a track from generated set. Only option is rebuild.
+   Affected: PrepPanel.tsx
+   Approach: Add X button per track row, recalculate transitions on removal
+
+7. VITE SECURITY PATCH
+   Why: High-severity vulnerability. npm audit fix.
+   Affected: package.json / lock file
+
+8. COMMAND PALETTE DISCOVERABILITY
+   Why: New user won't find Cmd+K without a hint.
+   Affected: AppShell.tsx or Toast system
+   Approach: One-time toast on first app launch
+
+9. HEALTH CARD + MISSING TAGS READABILITY
+   Why: Runtime feedback says cards too dim, toolbar cramped.
+   Affected: HealthPanel.tsx, MissingTagsPanel CSS
+
+10. COMMUNITY PROFILE BRANDING
+    Why: "Ugly as fuck" → improved to inline prompt → still needs Cadence quality.
+    Affected: CommunityPanel.tsx / ProfileSetup.tsx
+```
+
+---
+
+## Release Gating (unchanged, but re-verified)
+- [ ] Waveform renders on track load (runtime-verified)
+- [ ] Audio playback works (runtime-verified)
+- [ ] Backup restore confirmation dialog works (runtime-verified)
+- [ ] Enrichment apply succeeds on real tracks (runtime-verified)
+- [ ] Text readable across all panels on non-retina display
+- [ ] All beta labels present on incomplete features
+- [ ] Full manual walkthrough completed
+- [ ] `NEXT_PUBLIC_APP_URL=https://cadencedj.com` confirmed on Vercel
 
 ## Protect What Works
-Do NOT break these during fixes — they are the premium foundation:
+Do NOT break these during fixes:
 - Health scan animation (rotating ring, phase progression)
 - Library table virtual scrolling at 21K+ tracks
-- Activity Center concept (grouped states, amber/rose badge)
-- Camelot key coloring on tracks
-- Health overview repair-queue ordering (3x2 numbered grid)
+- Activity Center (grouped states, amber/rose badge)
+- Camelot key coloring
+- Health overview repair-queue ordering
 - Commander palette navigation
 - Sidebar nav reorganization
-
-## Proposed Execution Order
-
-```
-1. Systemic design token overhaul
-   - Typography, contrast, blur, borders, opacity, space, ambient effects
-   - Changelog/feedback banner space reduction
-   → runtime hot-reload check on all panels
-
-2. Runtime re-test audio playback (fix already committed)
-
-3. Waveform visibility fix (canvas rendering/normalization)
-   → runtime re-test
-
-4. File path resolution + enrichment quality
-   - Fix path encoding/normalization for tag writes
-   - Fix `&` character handling in MusicBrainz queries
-   - Raise high-confidence threshold from current level
-   → runtime re-test with known tracks (&ME, Bel Mercy)
-
-5. Light theme toggle + source preference persistence
-   → runtime re-test
-
-6. Backups safety UX (Restore prominence, Create Backup, content clarity)
-
-7. Naming + labels (Stale Tracks rename, splash logo, Activity text, Start view)
-
-8. Set Builder + Practice "Early Preview" treatment
-
-9. Per-panel hardcoded value fixes (evaluate what remains after token overhaul)
-
-10. Panel concept improvements (Community, Stores, Export, Sync)
-    → each evaluated after the systemic pass
-
-11. Full manual validation walkthrough
-
-12. Beta ship preparation
-```
+- All safety messaging on destructive ops
 
 ---
 
-## What Gets Removed From The Old Task List
-The entire flat list of 37 individual tasks (#14-#50) has been deleted. They are superseded by:
-- This master plan (grouped root problems)
-- `plans/V094-RUNTIME-VALIDATION-NOTES.md` (preserved findings)
-- The root problem model in active working memory
+## Tool Stack Used This Session
 
-No individual task from the old list is lost — every finding is captured in the runtime notes and regrouped here into root causes.
+| Tool/Skill/Plugin | Why Chosen | Contribution |
+|-------------------|-----------|--------------|
+| Agent (Explore) x5 | Deep codebase exploration across all surfaces | Complete component inventory, CSS system audit, Rust backend audit, navigation mapping |
+| Trail of Bits marketplace + plugins | Security audit context | audit-context-building, differential-review, static-analysis, second-opinion installed |
+| Superpowers marketplace | Enhanced workflows | superpowers, superpowers-chrome, elements-of-style, episodic-memory installed |
+| Skills-curated marketplace | Planning and extraction | planning-with-files, humanizer, skill-extractor installed |
+| code-simplifier plugin | Code quality | Installed for future simplification passes |
+| typescript-lsp plugin | TS analysis | Installed for type-level analysis |
+| Grep (ripgrep) | Panic/unwrap audit in Rust | Found 3 panics (2 env-var, 1 GEOB safety net) + 32 unwraps (26 in tests, 6 in production-adjacent) |
+| Git log/diff/status | Repo truth verification | 7 commits since handoff, 9 deleted screenshots in working tree |
+| Read (4 planning docs) | Reconciliation source material | Runtime notes, master plan, current plan, session handoff |
+| TypeScript compiler | Build verification | Clean compile confirmed |

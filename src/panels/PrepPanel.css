@@ -188,6 +188,15 @@
 .pp-track-preview:hover { background: rgba(255,255,255,0.08); color: #fff; }
 .pp-track-previewing .pp-track-preview { background: rgba(34,197,94,0.15); color: #22c55e; border-color: rgba(34,197,94,0.3); }
 .pp-track-dragging { opacity: 0.4; }
+.pp-track-remove {
+  background: none; border: none; cursor: pointer;
+  color: rgba(255,255,255,0.15); font-size: 14px;
+  padding: 2px 4px; flex-shrink: 0; border-radius: 4px;
+  font-family: var(--font); transition: all 0.15s;
+  opacity: 0;
+}
+.pp-track:hover .pp-track-remove { opacity: 1; }
+.pp-track-remove:hover { color: rgba(239,68,68,0.8); background: rgba(239,68,68,0.08); }
 .pp-track-drag-handle {
   color: rgba(255,255,255,0.15); font-size: 14px; cursor: grab;
   padding: 0 4px; user-select: none; flex-shrink: 0;

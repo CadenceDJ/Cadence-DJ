@@ -35,10 +35,10 @@ interface SetResult {
 }
 
 const ENERGY_ARCS = [
-  { id: "buildup", label: "Build Up", desc: "Gradual energy rise — classic opener-to-peak", icon: "📈" },
-  { id: "peak", label: "Peak Time", desc: "High energy sustained — main room, prime time", icon: "🔥" },
-  { id: "wave", label: "Wave", desc: "Rise and fall — dynamic journey with peaks and valleys", icon: "🌊" },
-  { id: "chill", label: "Warm Down", desc: "Gentle decline — closing set, after-hours", icon: "🌙" },
+  { id: "buildup", label: "Build Up", desc: "Gradual energy rise — classic opener-to-peak", icon: "↗" },
+  { id: "peak", label: "Peak Time", desc: "High energy sustained — main room, prime time", icon: "▲" },
+  { id: "wave", label: "Wave", desc: "Rise and fall — dynamic journey with peaks and valleys", icon: "∿" },
+  { id: "chill", label: "Warm Down", desc: "Gentle decline — closing set, after-hours", icon: "↘" },
 ];
 
 export default function PrepPanel() {
@@ -106,6 +106,25 @@ export default function PrepPanel() {
     setResult({ ...result, tracks: reordered });
     setDragIdx(null);
   }, [dragIdx, result]);
+
+  const handleRemoveTrack = useCallback((idx: number) => {
+    if (!result || result.tracks.length <= 1) return;
+    const tracks = result.tracks.filter((_, i) => i !== idx);
+    // Recompute transitions after removal
+    const recomputed = tracks.map((t, i) => {
+      if (i === 0) return { ...t, position: 0, transition: { key_change: "—", bpm_delta: 0, energy_delta: 0, compatibility: 100 } };
+      const prev = tracks[i - 1];
+      const bpmA = parseFloat(prev.bpm) || 0;
+      const bpmB = parseFloat(t.bpm) || 0;
+      const bpmDelta = Math.round((bpmB - bpmA) * 10) / 10;
+      const keyCompat = isKeyCompatible(prev.key, t.key);
+      const energyDelta = (t.energy ?? 0) - (prev.energy ?? 0);
+      const compatibility = (keyCompat ? 40 : 0) + (bpmA > 0 && bpmB > 0 ? Math.round((Math.min(bpmA, bpmB) / Math.max(bpmA, bpmB)) * 30) : 0) + (prev.genre === t.genre ? 15 : 0);
+      const keyChange = keyCompat ? `${prev.key} → ${t.key}` : `${prev.key} ✗ ${t.key}`;
+      return { ...t, position: i, transition: { key_change: keyChange, bpm_delta: bpmDelta, energy_delta: energyDelta, compatibility } };
+    });
+    setResult({ ...result, tracks: recomputed });
+  }, [result]);
 
   const handleBuild = async () => {
     setBuilding(true);
@@ -307,6 +326,7 @@ export default function PrepPanel() {
                     )}
                   </div>
                 )}
+                <button className="pp-track-remove" onClick={() => handleRemoveTrack(i)} title="Remove from set" aria-label="Remove track">×</button>
                 <span className="pp-track-drag-handle" title="Drag to reorder">⠿</span>
               </div>
             ))}

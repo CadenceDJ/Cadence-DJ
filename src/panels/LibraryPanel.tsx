@@ -178,6 +178,7 @@ interface Props {
   onPendingEditConsumed?: () => void;
   healthReturnView?: string | null;
   onReturnToHealth?: () => void;
+  onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
 }
 
 
@@ -688,7 +689,7 @@ function BatchEditModal({ tracks, initVals, ratingInit, saving, onSave, onClose 
 // ═══════════════════════════════════════════════════════════════
 //  MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════
-export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged, pendingEditPaths, onPendingEditConsumed, healthReturnView, onReturnToHealth }: Props) {
+export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged, pendingEditPaths, onPendingEditConsumed, healthReturnView, onReturnToHealth, onEnrichTrack }: Props) {
   const toast = useToast();
   // Multi-column sort — up to 3 levels. First entry is primary sort.
   const [sortKeys, setSortKeys] = useState<{ col: string; dir: SortDir }[]>(() => {
@@ -2650,6 +2651,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           {!isMulti && (
             <button className="lp-ctx-item" onClick={() => { setInfoTrack(ctxMenu.track); setCtxMenu(null); }}>
               Track Info<span className="lp-ctx-shortcut">I</span>
+            </button>
+          )}
+          {!isMulti && onEnrichTrack && (
+            <button className="lp-ctx-item" onClick={() => {
+              const t = ctxMenu.track;
+              onEnrichTrack({ title: t.title || "", artist: t.artist || "", filePath: t.filePath || t.file_path || "" });
+              setCtxMenu(null);
+            }}>
+              Enrich Metadata
             </button>
           )}
 

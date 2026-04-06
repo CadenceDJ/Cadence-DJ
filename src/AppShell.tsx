@@ -1690,6 +1690,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               membershipPaths={membershipPaths}
               membershipLoading={membershipLoading}
               preloadedTracks={preloadedTracks}
+              onEnrichTrack={(track) => { setPendingEnrichTrack(track); setView("stores"); }}
               playlistCount={playlists.filter(p => p.kind === "playlist" && (activeLib === "all" || (activeLib === "rekordbox" ? p.source === "rekordbox" : p.source === "serato"))).length}
               totalLibraryTracks={totalTracks}
               showStats={showStats}

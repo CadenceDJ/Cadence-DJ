@@ -43,6 +43,7 @@ interface Props {
   counts:      HealthCounts;
   scan:        ScanState;
   onStartScan: () => void;
+  onRefreshCounts?: () => void;
   totalTracks: number;
   topTracks:   TopTrack[];
   onEditTrackTags?: (filePaths: string[]) => void;
@@ -147,12 +148,13 @@ function clearDrilldownCache() {
 
 // DupClusterList + VirtualDrillList extracted to ../components/HealthDrillComponents.tsx
 
-function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEnrichTrack }: {
+function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEnrichTrack, onRefreshCounts }: {
   activeView: ActiveView;
   onBack: () => void;
   onNavigate?: (view: ActiveView) => void;
   onEditTrackTags?: (filePaths: string[]) => void;
   onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
+  onRefreshCounts?: () => void;
 }) {
   const toast = useToast();
   const activity = useTaskCenterAPI();
@@ -404,6 +406,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         });
         setSelectedPaths(new Set());
         toast.success(`Resolved ${result.resolved} conflict${result.resolved !== 1 ? "s" : ""} using ${useSource === "rekordbox" ? "Rekordbox" : "Serato"} values`);
+        onRefreshCounts?.(); // Update sidebar badges after resolution
       } else if (result.resolved > 0 && result.errors.length > 0) {
         // Partial success — keep all in UI so user can see what failed
         toast.info(
@@ -473,6 +476,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setTracks(prev => prev.filter(t => t.filePath !== oldPath));
       invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
+      onRefreshCounts?.(); // Update sidebar badges after fix
     } catch (err) {
       toast.error("Relocate failed", err instanceof Error ? err.message : String(err));
     }
@@ -1425,7 +1429,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 }
 
 // ── Main component ────────────────────────────────────────────
-export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, totalTracks, onEditTrackTags, onEnrichTrack }: Props) {
+export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, onRefreshCounts, totalTracks, onEditTrackTags, onEnrichTrack }: Props) {
   const toast      = useToast();
   const activity   = useTaskCenterAPI();
   const dupTaskRef = useRef<string | null>(null);
@@ -1731,6 +1735,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setDupApply(res);
       setBucket([]);
       setDupPhase("done");
+      onRefreshCounts?.(); // Update sidebar badges after duplicate cleanup
       // Persist last-apply record
       persistLastApply({
         lastApplyAt: new Date().toISOString(),
@@ -1826,6 +1831,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       }
       setDupApply(res);
       setDupPhase("done");
+      onRefreshCounts?.(); // Update sidebar badges after cleanup
       // Persist last-apply record
       persistLastApply({
         lastApplyAt: new Date().toISOString(),
@@ -2424,6 +2430,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           onNavigate={onNavigate}
           onEditTrackTags={onEditTrackTags}
           onEnrichTrack={onEnrichTrack}
+          onRefreshCounts={onRefreshCounts}
         />
       </div>
     );

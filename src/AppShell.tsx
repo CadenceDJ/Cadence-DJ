@@ -343,17 +343,22 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   });
   const isScanningRef = useRef(false);
   const scanUnlistenRef = useRef<(() => void) | null>(null);
-  // Load persisted analysis summary from disk on mount
-  useEffect(() => {
+  // Refresh health counts from persisted analysis (no full re-scan)
+  const refreshHealthCounts = useCallback(() => {
     invoke<{ counts: HealthCounts; scanDate: string; trackCount: number; libFilter: string } | null>("get_last_analysis")
       .then(result => {
         if (result && result.counts) {
           setHealthCounts(result.counts);
-          setScanState({ status: "done", progress: 100, phase: "Complete" });
+          if (scanState.status !== "running") {
+            setScanState({ status: "done", progress: 100, phase: "Complete" });
+          }
         }
       })
-      .catch(() => {}); // best-effort — no persisted data is fine
-  }, []);
+      .catch(() => {}); // best-effort
+  }, [scanState.status]);
+
+  // Load persisted analysis summary from disk on mount
+  useEffect(() => { refreshHealthCounts(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Check sqlcipher availability for rekordbox writes
   const [sqlcipherMissing, setSqlcipherMissing] = useState(false);
@@ -1716,6 +1721,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               counts={healthCounts}
               scan={scanState}
               onStartScan={handleStartScan}
+              onRefreshCounts={refreshHealthCounts}
               totalTracks={totalTracks}
               topTracks={topTracks}
               onEditTrackTags={(paths) => {

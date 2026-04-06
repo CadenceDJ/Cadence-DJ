@@ -369,8 +369,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     try {
       const lastSeen = localStorage.getItem("cadence_last_version");
       const current = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0";
-      if (lastSeen !== current && changelog.length > 0) {
-        return changelog[0].highlights.slice(0, 5);
+      if (lastSeen && lastSeen !== current && changelog.length > 0) {
+        return changelog[0].highlights.slice(0, 5); // Only show for returning users who had a previous version
       }
     } catch {}
     return null;

@@ -707,6 +707,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => clearTimeout(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // First-run nudge: suggest Health scan after onboarding
+  useEffect(() => {
+    if (!isFirstRun) return;
+    const timer = setTimeout(() => {
+      toast.info("Try Library Health first", "Scan your library to find and fix issues");
+      onFirstRunDone();
+    }, 6000); // 6s after landing — after Cmd+K hint clears at 3s
+    return () => clearTimeout(timer);
+  }, [isFirstRun]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // DEV-ONLY: Auto-tour for visual inspection. Activate with:
   //   localStorage.setItem("cadence_dev_tour", "1"); then reload
   // Cycles through all major views, 2.5s each. Console logs current view for screenshot sync.

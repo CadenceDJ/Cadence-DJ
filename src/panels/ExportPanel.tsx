@@ -131,6 +131,9 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
               {result.errors.length > 5 && <div className="ep-result-error">...and {result.errors.length - 5} more</div>}
             </div>
           )}
+          <div style={{fontSize:13, color:"var(--text-4)", marginTop:12, textAlign:"center"}}>
+            Always test exported USBs on your hardware before a live set.
+          </div>
           <button className="ep-btn ep-btn-secondary" onClick={() => setResult(null)}>Export More</button>
         </div>
       ) : (

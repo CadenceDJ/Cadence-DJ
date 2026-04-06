@@ -171,7 +171,7 @@ function AppInner() {
   const [ready,          setReady]          = useState(_hasBooted);
   const [onboarded,      setOnboarded]      = useState(alreadyOnboarded);
   const [firstRun,       setFirstRun]       = useState(false);
-  const [showSplash,     setShowSplash]     = useState(!_hasBooted);
+  const [showSplash,     setShowSplash]     = useState(!_hasBooted && !import.meta.env.VITE_DEV_TOUR);
   const [showPermGate,   setShowPermGate]   = useState(false);
   const [, setPermGateReshow] = useState(false);
   const [permState,      setPermState]      = useState<null|"granted"|"skipped">(null);

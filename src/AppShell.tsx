@@ -705,6 +705,34 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => clearTimeout(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // DEV-ONLY: Auto-tour for visual inspection. Activate with:
+  //   localStorage.setItem("cadence_dev_tour", "1"); then reload
+  // Cycles through all major views, 2.5s each. Console logs current view for screenshot sync.
+  useEffect(() => {
+    if (!import.meta.env.DEV || !import.meta.env.VITE_DEV_TOUR) return;
+    const views: ActiveView[] = [
+      "library-all", "library-recent", "library-health",
+      "health-overview", "health-missing-files", "health-duplicates",
+      "health-quality", "health-missing-tags", "health-orphans", "health-metadata",
+      "organize", "prep-sets", "practice", "stores",
+      "sync", "backups", "export", "insights", "community",
+      "account", "settings", "feedback",
+    ];
+    let i = 0;
+    const timer = setInterval(() => {
+      if (i >= views.length) {
+        clearInterval(timer);
+        localStorage.removeItem("cadence_dev_tour");
+        console.log("[dev-tour] complete");
+        return;
+      }
+      setView(views[i]);
+      console.log(`[dev-tour] ${i + 1}/${views.length}: ${views[i]}`);
+      i++;
+    }, 2500);
+    return () => clearInterval(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Settings handlers — persist to localStorage + apply immediately
   const handleThemeChange = useCallback((t: "dark" | "light" | "auto") => {
     setSettingsTheme(t);

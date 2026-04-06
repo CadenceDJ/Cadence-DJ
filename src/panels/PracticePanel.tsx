@@ -25,14 +25,26 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
   const [searchB, setSearchB] = useState("");
   const [pickingSlot, setPickingSlot] = useState<"A" | "B" | null>(null);
 
-  // Search results
+  // Search results — show suggestions when search is empty and slot is being picked
   const searchResults = useMemo(() => {
+    if (!pickingSlot) return [];
     const q = (pickingSlot === "A" ? searchA : searchB).toLowerCase().trim();
-    if (!q || !pickingSlot) return [];
+    if (!q) {
+      // Show recent/popular tracks as quick suggestions when search is empty
+      const otherTrack = pickingSlot === "A" ? trackB : trackA;
+      if (otherTrack) {
+        // If one track is loaded, suggest compatible tracks
+        const compatKeys = new Set(getCompatibleKeys(otherTrack.key));
+        const compatible = libraryTracks.filter(t => compatKeys.has(toCamelot(t.key)));
+        if (compatible.length > 0) return compatible.slice(0, 8);
+      }
+      // Otherwise show first 8 tracks with BPM data as suggestions
+      return libraryTracks.filter(t => t.bpm && parseFloat(t.bpm) > 0).slice(0, 8);
+    }
     return libraryTracks
       .filter(t => `${t.title} ${t.artist}`.toLowerCase().includes(q))
       .slice(0, 12);
-  }, [searchA, searchB, pickingSlot, libraryTracks]);
+  }, [searchA, searchB, pickingSlot, libraryTracks, trackA, trackB]);
 
   const selectTrack = (t: typeof libraryTracks[0]) => {
     const slot: TrackSlot = {
@@ -260,6 +272,11 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
       {/* Search results dropdown */}
       {pickingSlot && searchResults.length > 0 && (
         <div className="pr-search-results">
+          {!(pickingSlot === "A" ? searchA : searchB).trim() && (
+            <div className="pr-search-hint">
+              {(pickingSlot === "A" ? trackB : trackA) ? "Compatible tracks" : "Pick a track to start"}
+            </div>
+          )}
           {searchResults.map((t, i) => (
             <button key={i} className="pr-search-item" onClick={() => selectTrack(t)}>
               <span className="pr-search-title">{t.artist} — {t.title}</span>

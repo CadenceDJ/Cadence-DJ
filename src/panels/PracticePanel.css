@@ -71,8 +71,13 @@
 .pr-compat-empty { font-size: 16px; color: var(--text-4); font-weight: 600; }
 
 /* ── Search results ── */
+.pr-search-hint {
+  padding: 8px 14px; font-size: 12px; font-weight: 600; color: var(--text-4);
+  text-transform: uppercase; letter-spacing: 0.06em;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+}
 .pr-search-results {
-  max-height: 280px; overflow-y: auto; border-radius: 10px;
+  max-height: 320px; overflow-y: auto; border-radius: 10px;
   background: rgba(10,10,20,0.95); border: 1px solid rgba(255,255,255,0.1);
   box-shadow: 0 8px 32px rgba(0,0,0,0.4); margin-bottom: 16px;
 }

@@ -372,6 +372,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       if (lastSeen && lastSeen !== current && changelog.length > 0) {
         return changelog[0].highlights.slice(0, 5); // Only show for returning users who had a previous version
       }
+      // Stamp current version for first-time users so future upgrades show What's New correctly
+      if (!lastSeen) localStorage.setItem("cadence_last_version", current);
     } catch {}
     return null;
   });

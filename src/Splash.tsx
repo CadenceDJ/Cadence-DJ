@@ -122,28 +122,11 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
 
       <div className="splash-content">
         <div className="splash-mark">
-          <svg width="72" height="72" viewBox="0 0 512 512" fill="none">
-            <defs>
-              <linearGradient id="bar-shimmer" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
-                <stop offset="0%" stopColor="#E8A93E"/>
-                <stop offset="33%" stopColor="#D85C74"/>
-                <stop offset="66%" stopColor="#C47AAC"/>
-                <stop offset="100%" stopColor="#6656B2"/>
-              </linearGradient>
-              <mask id="bar-mask">
-                <rect x="64" y="119" width="75" height="274" rx="37" fill="white"/>
-                <rect x="168" y="177" width="75" height="158" rx="37" fill="white"/>
-                <rect x="272" y="75" width="75" height="362" rx="37" fill="white"/>
-                <rect x="376" y="143" width="75" height="226" rx="37" fill="white"/>
-              </mask>
-            </defs>
-            {/* Animated wave bars — staggered scaleY animation */}
-            <rect className="splash-bar splash-bar-1" x="64" y="119" width="75" height="274" rx="37" fill="#E8A93E"/>
-            <rect className="splash-bar splash-bar-2" x="168" y="177" width="75" height="158" rx="37" fill="#D85C74"/>
-            <rect className="splash-bar splash-bar-3" x="272" y="75" width="75" height="362" rx="37" fill="#C47AAC"/>
-            <rect className="splash-bar splash-bar-4" x="376" y="143" width="75" height="226" rx="37" fill="#6656B2"/>
-            {/* Animated gradient overlay */}
-            <rect className="splash-bar-shimmer" x="0" y="0" width="512" height="512" fill="url(#bar-shimmer)" mask="url(#bar-mask)" opacity="0"/>
+          <svg width="96" height="120" viewBox="0 0 512 512" fill="none">
+            <rect className="splash-wave splash-wave-1" x="69" y="119" width="65" height="274" rx="32" fill="#E8A93E"/>
+            <rect className="splash-wave splash-wave-2" x="173" y="177" width="65" height="158" rx="32" fill="#D85C74"/>
+            <rect className="splash-wave splash-wave-3" x="277" y="75" width="65" height="362" rx="32" fill="#C47AAC"/>
+            <rect className="splash-wave splash-wave-4" x="381" y="143" width="65" height="226" rx="32" fill="#6656B2"/>
           </svg>
         </div>
         <div className="splash-wordmark">Cadence</div>

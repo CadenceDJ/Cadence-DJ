@@ -140,8 +140,8 @@
 
 /* ── Logo mark ── */
 .splash-mark {
-  width: 72px; height: 72px;
-  margin-bottom: 20px;
+  width: 96px; height: 120px;
+  margin-bottom: 8px;
   animation: markReveal 1400ms cubic-bezier(0.22, 1, 0.36, 1) 300ms both;
 }
 @keyframes markReveal {
@@ -153,39 +153,21 @@
   display: block;
 }
 
-/* ── Animated wave bars — staggered breathing pulse ── */
-.splash-bar {
+/* ── Animated wave bars — smooth staggered breathing ── */
+.splash-wave {
   transform-origin: center center;
-  animation: barPulse 1.8s ease-in-out infinite;
+  will-change: transform;
+  animation: wavePulse 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
-.splash-bar-1 { animation-delay: 0s; }
-.splash-bar-2 { animation-delay: 0.25s; }
-.splash-bar-3 { animation-delay: 0.5s; }
-.splash-bar-4 { animation-delay: 0.75s; }
-@keyframes barPulse {
+.splash-wave-1 { animation-delay: 0s; }
+.splash-wave-2 { animation-delay: 0.3s; }
+.splash-wave-3 { animation-delay: 0.6s; }
+.splash-wave-4 { animation-delay: 0.9s; }
+@keyframes wavePulse {
   0%, 100% { transform: scaleY(1); }
-  50%      { transform: scaleY(0.7); }
+  45%      { transform: scaleY(0.7); }
 }
 
-/* ── Bar gradient shimmer (matches wordmark shimmer) ── */
-.splash-bar-shimmer {
-  animation: barShimmerIn 2s ease 2.4s forwards;
-}
-@keyframes barShimmerIn {
-  0%   { opacity: 0; }
-  50%  { opacity: 0.6; }
-  100% { opacity: 0; }
-}
-.splash.splash-ready .splash-bar-shimmer {
-  animation: barShimmerLoop 5.4s linear infinite;
-}
-@keyframes barShimmerLoop {
-  0%   { opacity: 0; }
-  25%  { opacity: 0.5; }
-  50%  { opacity: 0; }
-  75%  { opacity: 0.5; }
-  100% { opacity: 0; }
-}
 
 /* ── Wordmark ── */
 .splash-wordmark {

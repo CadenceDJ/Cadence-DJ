@@ -101,7 +101,7 @@
 .pp-build-btn:disabled { opacity: 0.4; cursor: default; transform: none; box-shadow: none; }
 
 /* ── Result ── */
-.pp-result { max-width: 640px; }
+.pp-result { max-width: 900px; }
 .pp-result-header {
   display: flex; align-items: center; gap: 16px; margin-bottom: 16px;
 }

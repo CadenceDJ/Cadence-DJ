@@ -1655,7 +1655,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {whatsNew && (
           <div className="fb-nudge">
             <span className="fb-nudge-text">
-              <strong>New</strong> — {whatsNew.slice(0, 2).join(" · ")}
+              <strong>New in {typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "this version"}</strong> — {whatsNew[0]?.split("—")[0]?.trim() ?? whatsNew[0]}
             </span>
             <button className="fb-nudge-btn" style={{ background: "rgba(102,86,178,0.15)", color: "#a78bfa" }} onClick={dismissWhatsNew}>Got it</button>
           </div>

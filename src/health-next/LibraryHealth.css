@@ -353,7 +353,7 @@
   justify-content: center;
   gap: 16px;
   animation: th-fade-in 0.3s ease both;
-  max-width: 640px;
+  max-width: 960px;
   width: 100%;
   align-self: center;
 }

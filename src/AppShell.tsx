@@ -1626,9 +1626,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {/* Beta feedback nudge — dismissible */}
         {view !== "feedback" && !localStorage.getItem("cadence_fb_nudge_dismissed") && (
           <div className="fb-nudge">
-            <span className="fb-nudge-icon">💬</span>
             <span className="fb-nudge-text">
-              <strong>We'd love your feedback.</strong> Share bugs, ideas, or design thoughts — every submission earns you extra usage time.
+              <strong>Beta feedback?</strong> Share bugs, ideas, or suggestions.
             </span>
             <button className="fb-nudge-btn" onClick={() => setView("feedback")}>
               Send Feedback
@@ -1640,9 +1639,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {/* sqlcipher missing warning — rekordbox writes won't work */}
         {sqlcipherMissing && (
           <div className="fb-nudge" style={{ borderColor: "rgba(232,169,62,0.2)", background: "rgba(232,169,62,0.04)" }}>
-            <span className="fb-nudge-icon">⚠</span>
             <span className="fb-nudge-text">
-              <strong>rekordbox writes require sqlcipher.</strong> Install it with: <code style={{ fontSize: 11, background: "rgba(255,255,255,0.06)", padding: "2px 6px", borderRadius: 4 }}>brew install sqlcipher</code>
+              <strong>rekordbox writes require sqlcipher.</strong> Install: <code style={{ fontSize: 11, background: "rgba(255,255,255,0.06)", padding: "2px 6px", borderRadius: 4 }}>brew install sqlcipher</code>
             </span>
             <button className="fb-nudge-btn" style={{ background: "rgba(232,169,62,0.15)", color: "#E8A93E" }} onClick={() => setSqlcipherMissing(false)}>
               Dismiss
@@ -1653,9 +1651,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {/* rekordbox database lock warning */}
         {rbLockWarning && (
           <div className="fb-nudge" style={{ borderColor: "rgba(239,68,68,0.2)", background: "rgba(239,68,68,0.04)" }}>
-            <span className="fb-nudge-icon">🔒</span>
             <span className="fb-nudge-text">
-              <strong>rekordbox appears to be running.</strong> Close rekordbox before making changes to avoid database corruption. Reading is safe.
+              <strong>rekordbox is open.</strong> Close it before making changes. Reading is safe.
             </span>
             <button className="fb-nudge-btn" style={{ background: "rgba(239,68,68,0.15)", color: "#ef4444" }} onClick={() => setRbLockWarning(false)}>
               Dismiss
@@ -1666,9 +1663,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {/* What's New banner */}
         {whatsNew && (
           <div className="fb-nudge" style={{ borderColor: "rgba(102,86,178,0.2)", background: "rgba(102,86,178,0.04)" }}>
-            <span className="fb-nudge-icon">✦</span>
             <span className="fb-nudge-text">
-              <strong>What's new in Cadence</strong> — {whatsNew.slice(0, 3).join(" · ")}
+              <strong>New</strong> — {whatsNew.slice(0, 2).join(" · ")}
             </span>
             <button className="fb-nudge-btn" style={{ background: "rgba(102,86,178,0.15)", color: "#a78bfa" }} onClick={dismissWhatsNew}>
               Got it

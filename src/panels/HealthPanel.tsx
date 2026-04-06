@@ -931,12 +931,14 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           {/* Folder filter chips — secondary navigation */}
           {!scanning && folderGroups.length > 1 && (
             <div className="hp-mf-folder-chips">
-              <button
-                className={`hp-mf-folder-chip${folderFilter === "all" ? " hp-mf-folder-chip--active" : ""}`}
-                onClick={() => setFolderFilter("all")}
-              >
-                All <span className="hp-mf-chip-count">{tracks.length}</span>
-              </button>
+              {folderFilter !== "all" && (
+                <button
+                  className="hp-mf-folder-chip hp-mf-folder-chip--clear"
+                  onClick={() => setFolderFilter("all")}
+                >
+                  All folders ×
+                </button>
+              )}
               {folderGroups.map(g => (
                 <button
                   key={g.old_prefix}

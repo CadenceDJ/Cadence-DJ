@@ -5,12 +5,13 @@
 .pp-root {
   height: 100%; overflow-y: auto; padding: 24px 32px;
   font-family: var(--font);
+  display: flex; flex-direction: column;
 }
 .pp-root::-webkit-scrollbar { width: 6px; }
 .pp-root::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
 
 /* ── Builder (config) ── */
-.pp-builder { max-width: 520px; margin: 0 auto; }
+.pp-builder { max-width: 520px; margin: auto; /* vertically + horizontally centered */ }
 
 .pp-hero {
   text-align: center; padding: 32px 0 24px; position: relative;

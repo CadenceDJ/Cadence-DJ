@@ -652,13 +652,14 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
 }
 
 // ── Beatport section — in-app login + search ──────────────────
-function BeatportSection({ connected, query, loading, results, searchError, onRefreshStatus }: {
+function BeatportSection({ connected, query, loading, results, searchError, onRefreshStatus, onSearch }: {
   connected: boolean;
   query: string;
   loading: boolean;
   results: TrackResult[];
   searchError: string | null;
   onRefreshStatus: () => void;
+  onSearch?: (q: string) => void;
 }) {
   const toast = useToast();
   const [bpUser, setBpUser] = useState("");
@@ -732,6 +733,13 @@ function BeatportSection({ connected, query, loading, results, searchError, onRe
           <HeroLogo id="beatport" color="#01FF95" />
           <div className="stores-empty-label">Search Beatport</div>
           <div className="stores-empty-sub">Search the DJ store of record — BPM, key, genre, label, ISRC, and more.</div>
+          {onSearch && (
+            <div className="stores-suggest">
+              {["Tech House", "Melodic House", "Afro House", "Minimal / Deep Tech", "Drum & Bass", "Trance"].map(g => (
+                <button key={g} className="stores-suggest-btn" onClick={() => onSearch(g)}>{g}</button>
+              ))}
+            </div>
+          )}
         </div>
       )}
       {loading && <div className="stores-loading"><div className="stores-spinner-lg"/><div className="stores-loading-label">Searching Beatport…</div></div>}
@@ -1206,6 +1214,7 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
             query={query} loading={loading} results={results}
             searchError={searchError}
             onRefreshStatus={loadStatus}
+            onSearch={(q) => { setQuery(q); queryRef.current = q; handleSearch(); }}
           />
         )}
 

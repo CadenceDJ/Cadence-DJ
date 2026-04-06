@@ -190,12 +190,12 @@
   transition: color 0.3s;
 }
 
-/* Value — large number below label */
+/* Value — hero number below label */
 .hp-ov-card-val {
-  font-size: 22px; font-weight: 800;
+  font-size: 24px; font-weight: 800;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: rgba(255,255,255,0.70);
+  color: rgba(255,255,255,0.82);
   line-height: 1.1;
   margin-top: 1px;
 }
@@ -240,7 +240,7 @@
   box-shadow: 0 0 16px rgba(var(--cc-rgb), 0.12);
 }
 .hp-ov-card--issue .hp-ov-card-val {
-  color: rgba(var(--cc-rgb), 0.60);
+  color: rgba(var(--cc-rgb), 0.85);
 }
 
 /* Clean state — muted but still shows module color */
@@ -2011,7 +2011,7 @@
 /* ── Overview card values & descriptions ──────────────── */
 [data-theme="light"] .hp-ov-card-val { color: rgba(0,0,20,0.55); }
 [data-theme="light"] .hp-ov-card--issue .hp-ov-card-val {
-  color: rgba(var(--cc-rgb), 0.60);
+  color: rgba(var(--cc-rgb), 0.85);
 }
 [data-theme="light"] .hp-ov-card-desc { color: rgba(0,0,20,0.28); }
 [data-theme="light"] .hp-ov-card-action {

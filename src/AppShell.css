@@ -372,7 +372,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   text-align: left; padding: 7px 10px; border-radius: 8px;
   border: 1px solid transparent; background: none; cursor: pointer;
   font-family: var(--font); font-size: 12px; font-weight: 500;
-  color: rgba(255,255,255,0.62); transition: all 0.15s;
+  color: rgba(255,255,255,0.65); transition: all 0.15s;
   -webkit-app-region: no-drag;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   min-width: 0;
@@ -388,10 +388,11 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border-radius: 8px;
 }
 .nav-item.active {
-  background: rgba(102,86,178,0.10);
+  background: rgba(102,86,178,0.14);
   color: rgba(255,255,255,0.95);
-  border: 1px solid rgba(102,86,178,0.12);
-  border-left: 2px solid rgba(102,86,178,0.7);
+  border: 1px solid rgba(102,86,178,0.18);
+  border-left: 2.5px solid rgba(102,86,178,0.85);
+  box-shadow: inset 0 0 0 1px rgba(102,86,178,0.06);
 }
 .nav-icon {
   width: 18px; text-align: center; font-size: 15px; opacity: 0.82;

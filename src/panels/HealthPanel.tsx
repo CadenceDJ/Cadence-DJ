@@ -1070,16 +1070,33 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         </div>
       )}
 
-      {!loading && !error && tracks.length === 0 && (
-        <div className="hp-drill-empty">
-          <div className="hp-drill-empty-badge">✓</div>
-          <div className="hp-drill-empty-title">{cfg.emptyTitle || "All Clear"}</div>
-          <div className="hp-drill-empty-msg">{cfg.emptyMsg}</div>
-          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onBack}>
-            ← Back to Health
-          </button>
-        </div>
-      )}
+      {!loading && !error && tracks.length === 0 && (() => {
+        // Determine next step in repair order
+        const repairOrder: ActiveView[] = ["health-missing-files", "health-metadata", "health-missing-tags", "health-duplicates", "health-quality", "health-orphans"];
+        const currentIdx = repairOrder.indexOf(activeView);
+        const nextView = currentIdx >= 0 && currentIdx < repairOrder.length - 1 ? repairOrder[currentIdx + 1] : null;
+        const nextLabels: Record<string, string> = {
+          "health-metadata": "Sync Conflicts", "health-missing-tags": "Missing Tags",
+          "health-duplicates": "Duplicates", "health-quality": "Low Quality", "health-orphans": "Stale Tracks"
+        };
+        return (
+          <div className="hp-drill-empty">
+            <div className="hp-drill-empty-badge">✓</div>
+            <div className="hp-drill-empty-title">{cfg.emptyTitle || "All Clear"}</div>
+            <div className="hp-drill-empty-msg">{cfg.emptyMsg}</div>
+            <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+              <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onBack}>
+                ← Back to Health
+              </button>
+              {nextView && onNavigate && (
+                <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => onNavigate(nextView)}>
+                  Next: {nextLabels[nextView] ?? "Continue"} →
+                </button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-list">

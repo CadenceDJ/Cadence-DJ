@@ -828,7 +828,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const [deck, setDeck] = useState<DeckState | null>(null);
   const [dropHover, setDropHover] = useState(false);
   // Deck height — 0 = collapsed, default ~120px (info bar + waveform)
-  const DECK_DEFAULT_H = 160;
+  const DECK_DEFAULT_H = 0; // Start collapsed — auto-expands when a track loads
   const DECK_MIN_H = 0;
   const DECK_MAX_H = 350;
   const [deckHeight, setDeckHeight] = useState(() => {
@@ -1484,6 +1484,17 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const reqId = ++deckRequestRef.current;
 
     setDeck({ track, waveform: null, loading: true, playing: false, currentTime: 0 });
+
+    // Auto-expand deck if collapsed
+    if (deckHeight === 0) {
+      setDeckHeight(160);
+      try {
+        const raw = localStorage.getItem("cadence_prefs");
+        const stored = raw ? JSON.parse(raw) : {};
+        stored.deckHeight = 160;
+        localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+      } catch {} // best-effort
+    }
 
     // Record to play history (persisted in localStorage, max 50)
     try {

@@ -514,10 +514,22 @@ pub fn merge_provider_results(
         // match is still valuable as a candidate suggestion.
         let min_score = if field == "title" || field == "artist" { 0.5 } else { 0.7 };
 
+        // Log when all provider matches for this field are below the trust threshold
+        let best_for_field = matches.iter()
+            .filter(|m| providers.contains(&m.provider.as_str()) && m.fields.contains_key(field))
+            .map(|m| m.score)
+            .fold(0.0f64, f64::max);
+        if best_for_field > 0.0 && best_for_field < min_score {
+            eprintln!("[enrichment] all provider matches for field '{}' filtered by trust threshold (best={:.2}, threshold={:.2}): {}", field, best_for_field, min_score, file_path);
+        }
+
         // Find best provider value for this field
         for &prov in providers {
             if let Some(m) = matches.iter().find(|m| m.provider == prov && m.score >= min_score) {
                 if let Some(val) = m.fields.get(field) {
+                    if val.is_empty() {
+                        eprintln!("[enrichment] provider '{}' returned empty value for field '{}': {}", prov, field, file_path);
+                    }
                     if !val.is_empty() && val != &current_str {
                         // Mark as derivative if the AcoustID provider flagged it
                         // (score <= 0.4 from acoustid = derivative confidence cap applied)

@@ -115,12 +115,33 @@ const CACHE_VERSION: u32 = 3;
 
 /// Load cached waveform data for a file, if fresh and version-compatible.
 pub fn load_cached_waveform(file_path: &str) -> Option<WaveformData> {
-    let (dir, key) = waveform_cache_key(file_path)?;
+    let (dir, key) = match waveform_cache_key(file_path) {
+        Some(v) => v,
+        None => {
+            eprintln!("[waveform] cache key generation failed (missing HOME or file metadata): {}", file_path);
+            return None;
+        }
+    };
     let cache_path = dir.join(&key);
-    let data = std::fs::read(&cache_path).ok()?;
-    let wf: WaveformData = serde_json::from_slice(&data).ok()?;
+    let data = match std::fs::read(&cache_path) {
+        Ok(d) => d,
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                eprintln!("[waveform] cache read failed: {} — {}", cache_path.display(), e);
+            }
+            return None;
+        }
+    };
+    let wf: WaveformData = match serde_json::from_slice(&data) {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("[waveform] cache JSON deserialization failed: {} — {}", cache_path.display(), e);
+            return None;
+        }
+    };
     // Reject stale cache entries (pre-V3 resolution or missing peak data)
     if wf.cache_version < CACHE_VERSION {
+        eprintln!("[waveform] cache version mismatch — re-analysis required: {} (cached={}, current={})", file_path, wf.cache_version, CACHE_VERSION);
         return None;
     }
     Some(wf)
@@ -165,18 +186,21 @@ pub fn purge_stale_waveform_cache() -> usize {
         if let Ok(data) = std::fs::read(&path) {
             if let Ok(wf) = serde_json::from_slice::<WaveformData>(&data) {
                 if wf.cache_version < CACHE_VERSION {
+                    eprintln!("[waveform] purging stale cache entry: {} (cached={}, current={})", path.display(), wf.cache_version, CACHE_VERSION);
                     if std::fs::remove_file(&path).is_ok() {
                         count += 1;
                     }
                 }
             } else {
                 // Invalid JSON — remove
+                eprintln!("[waveform] purging invalid cache entry (bad JSON): {}", path.display());
                 if std::fs::remove_file(&path).is_ok() {
                     count += 1;
                 }
             }
         }
     }
+    eprintln!("[waveform] stale cache purge complete: {} entries removed", count);
     count
 }
 
@@ -188,9 +212,17 @@ pub fn purge_stale_waveform_cache() -> usize {
 /// Results are percentile-normalized to [0.0, 1.0].
 pub fn analyze_waveform_sync(file_path: &str) -> Result<WaveformData, String> {
     // Decode audio to mono samples via the shared pipeline
-    let (mono_samples, sample_rate_u32) = decode_to_mono_f32(file_path)?;
+    let (mono_samples, sample_rate_u32) = decode_to_mono_f32(file_path).map_err(|e| {
+        eprintln!("[waveform] analysis failed — audio decode error: {} — {}", file_path, e);
+        e
+    })?;
     let sample_rate = sample_rate_u32 as f32;
     let duration_secs = mono_samples.len() as f32 / sample_rate;
+
+    if mono_samples.is_empty() {
+        eprintln!("[waveform] analysis: decoded audio has zero samples: {}", file_path);
+        return Err(format!("decoded audio has zero samples: {}", file_path));
+    }
 
     // V3: high resolution — ~10000 slices for transient-level detail
     let target_slices = 10000usize;

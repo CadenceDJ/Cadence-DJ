@@ -306,9 +306,31 @@ export function WaveformBar({ seed, data, zoom = 1, zoomCenter = 0.5, playing = 
     return () => cancelAnimationFrame(rafId);
   }, [playing, progressRef, zoomCenter]);
 
+  // Detect empty/missing waveform data for diagnostic visibility
+  const hasData = data && data.bass && data.bass.length > 0;
+  if (data && !hasData) {
+    console.warn("[WaveformBar] received waveform data with empty band arrays", {
+      bassLen: data.bass?.length ?? 0,
+      midLen: data.mid?.length ?? 0,
+      highLen: data.high?.length ?? 0,
+      source: data.source,
+      cacheVersion: data.cache_version,
+    });
+  }
+
   return (
     <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>
       <canvas ref={canvasRef} style={{ position: "absolute", inset: 0, display: "block" }} />
+      {data && !hasData && (
+        <div style={{
+          position: "absolute", inset: 0, display: "flex",
+          alignItems: "center", justifyContent: "center",
+          color: "rgba(255,255,255,0.25)", fontSize: 11, fontWeight: 500,
+          letterSpacing: "0.04em", pointerEvents: "none", userSelect: "none",
+        }}>
+          No waveform data
+        </div>
+      )}
     </div>
   );
 }

@@ -141,8 +141,8 @@ export async function analyzeTrack(
         }>("lookup_acoustid", { filePath: resolvedPath });
         if (!effectiveTitle && acoustid.matched_title) effectiveTitle = acoustid.matched_title;
         if (!effectiveArtist && acoustid.matched_artist) effectiveArtist = acoustid.matched_artist;
-      } catch {
-        // fingerprint is best-effort
+      } catch (fpErr) {
+        console.warn("[enrichment] AcoustID fingerprint lookup failed:", resolvedPath, fpErr);
       }
     }
 
@@ -161,6 +161,7 @@ export async function analyzeTrack(
         return { analysis: null, error: "Sign in to use metadata lookup" };
       }
       const errData = await res.json().catch(() => ({}));
+      console.warn(`[enrichment] API call failed: HTTP ${res.status}`, errData);
       return { analysis: null, error: errData.error || `HTTP ${res.status}` };
     }
     const data: AnalysisResult = await res.json();
@@ -173,9 +174,7 @@ export async function analyzeTrack(
     // "Bel Mercy" → "Barbra Streisand" at 46%). May need tuning based on
     // runtime evidence — this is a trust gate, not a proven scoring boundary.
     if (data.best_score < 0.6) {
-      if (import.meta.env.DEV) {
-        console.log(`[enrich-fallback] filtered: score=${data.best_score}, match="${data.best_match?.title}" for query "${effectiveTitle} - ${effectiveArtist}"`);
-      }
+      console.warn(`[enrichment] trust filter removed match: score=${data.best_score} (threshold=0.6), match="${data.best_match?.title}" for "${effectiveTitle} - ${effectiveArtist}"`);
       return { analysis: null, error: null }; // No reliable match — silently omit
     }
     if (resolvedPath) data.track_file_path = resolvedPath;
@@ -392,6 +391,7 @@ export async function batchEnrichTracks(
       const source = tracks.find(t => normPath(t.filePath) === normPath(r.file_path))?.source
         ?? sourceByPath[normPath(r.file_path)];
       if (r.suggestions.length === 0 && r.provider_matches.length === 0) {
+        console.warn(`[enrichment] batch: no suggestions or provider matches for "${r.title} - ${r.artist}"`, r.file_path);
         return { analysis: null as AnalysisResult | null, error: null as string | null };
       }
       return { analysis: batchResultToAnalysis(r, source), error: null as string | null };

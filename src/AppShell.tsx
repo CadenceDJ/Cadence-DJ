@@ -690,6 +690,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     prevAuthStatus.current = auth.status;
   }, [auth.status, auth.profile?.displayName, toast]);
 
+  // One-time Cmd+K hint for new users
+  useEffect(() => {
+    if (localStorage.getItem("cadence_cmdk_hint_shown")) return;
+    const timer = setTimeout(() => {
+      toast.info("Press Cmd+K to search anything", "Navigate, find tracks, and run commands");
+      localStorage.setItem("cadence_cmdk_hint_shown", "1");
+    }, 3000); // Show after 3s of first use
+    return () => clearTimeout(timer);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Settings handlers — persist to localStorage + apply immediately
   const handleThemeChange = useCallback((t: "dark" | "light" | "auto") => {
     setSettingsTheme(t);

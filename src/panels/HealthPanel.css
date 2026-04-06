@@ -838,14 +838,14 @@
   flex-shrink: 0;
 }
 .hp-drill-chip-group {
-  display: flex; flex-wrap: wrap; gap: 6px;
+  display: flex; flex-wrap: wrap; gap: 8px;
   align-items: center;
 }
-.hp-drill-chip-group--tags { margin-top: 2px; }
+.hp-drill-chip-group--tags { margin-top: 4px; }
 
 .hp-drill-chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 4px 10px; border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 12px; border-radius: 999px;
   font-size: 13px; font-weight: 600;
   font-family: var(--font);
   background: var(--bg-glass);

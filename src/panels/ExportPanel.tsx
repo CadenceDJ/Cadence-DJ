@@ -159,7 +159,7 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
             {selectedPlaylists.size > 0 && (
               <div className="ep-selection-info">
                 {selectedPlaylists.size} playlists · ~{totalTracks} tracks
-                {totalTracks > 0 && <span className="ep-size-estimate"> · est. {Math.round(totalTracks * 8)} MB</span>}
+                {totalTracks > 0 && <span className="ep-size-estimate"> · ~{totalTracks < 125 ? Math.round(totalTracks * 8) + " MB" : (totalTracks * 8 / 1024).toFixed(1) + " GB"}</span>}
               </div>
             )}
           </div>

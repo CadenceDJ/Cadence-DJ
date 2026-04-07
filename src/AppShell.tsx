@@ -152,12 +152,12 @@ const VIEW_TITLES: Record<string, string> = {
 
 /* ── Health tray items ────────────────────────────────── */
 const HEALTH_TRAY_ITEMS: { label: string; id: ActiveView; icon: string; key: keyof HealthCounts; color: string }[] = [
-  { label: "Duplicates",    id: "health-duplicates",    icon: "⧉", key: "duplicates",   color: "#E8A93E" },
-  { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "#D85C74" },
-  { label: "Missing Tags",      id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "#6656B2" },
+  { label: "Duplicates",    id: "health-duplicates",    icon: "⧉", key: "duplicates",   color: "var(--accent-orange)" },
+  { label: "Low Quality",   id: "health-quality",       icon: "▽", key: "quality",       color: "var(--accent-pink)" },
+  { label: "Missing Tags",      id: "health-missing-tags",  icon: "⊘", key: "missingTags",   color: "var(--accent-purple)" },
   { label: "Missing Files", id: "health-missing-files", icon: "⚠", key: "missingFiles",  color: "#ef4444" },
   { label: "Unplayed",      id: "health-orphans",       icon: "⧖", key: "orphans",       color: "#00d4ff" },
-  { label: "Sync",          id: "health-metadata",      icon: "⇄", key: "metadata",      color: "#C47AAC" },
+  { label: "Sync",          id: "health-metadata",      icon: "⇄", key: "metadata",      color: "var(--accent-orchid)" },
 ];
 
 /* ── System playlist names to exclude from counts ───── */
@@ -1316,7 +1316,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                 className={`nav-item${view === "prep-sets" ? " active" : ""}`}
                 onClick={() => setView("prep-sets" as ActiveView)}
               >
-                <span className="nav-icon" style={{ color: "#E8A93E" }}>✦</span>
+                <span className="nav-icon" style={{ color: "var(--accent-orange)" }}>✦</span>
                 Set Builder
               </button>
               <button
@@ -1680,7 +1680,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             <span className="fb-nudge-text">
               <strong>rekordbox writes require sqlcipher.</strong> Install: <code style={{ fontSize: 12, background: "rgba(255,255,255,0.06)", padding: "2px 6px", borderRadius: 4 }}>brew install sqlcipher</code>
             </span>
-            <button className="fb-nudge-btn" style={{ background: "rgba(232,169,62,0.15)", color: "#E8A93E" }} onClick={() => setSqlcipherMissing(false)}>
+            <button className="fb-nudge-btn" style={{ background: "rgba(232,169,62,0.15)", color: "var(--accent-orange)" }} onClick={() => setSqlcipherMissing(false)}>
               Dismiss
             </button>
           </div>

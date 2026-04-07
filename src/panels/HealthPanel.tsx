@@ -131,10 +131,10 @@ function ScoreRing({ score = 0 }: { score?: number }) {
 // Order matters: fix broken paths → resolve truth conflicts → fill identity gaps → clean duplicates → upgrade quality → trim stale
 const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string; action: string; reason: string; resultFn: (n: number) => string }[] = [
   { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠", action: "Locate",   reason: "Fix first — nothing works if files can't be found",                       resultFn: (n) => n > 0 ? "Reconnect broken paths" : "All files found" },
-  { view: "health-metadata",      label: "Sync Conflicts",   key: "metadata",      color: "#C47AAC", icon: "⇄", action: "Resolve",  reason: "Resolve before editing — Rekordbox and Serato disagree on these",          resultFn: (n) => n > 0 ? "Align your libraries" : "Libraries in sync" },
-  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", reason: "Complete identity so search, sort, and dedup work correctly",                resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
-  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", reason: "Safe to clean once identity is solid — reclaim space",                      resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
-  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review",   reason: "Upgrade files once the library is clean",                                   resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
+  { view: "health-metadata",      label: "Sync Conflicts",   key: "metadata",      color: "var(--accent-orchid)", icon: "⇄", action: "Resolve",  reason: "Resolve before editing — Rekordbox and Serato disagree on these",          resultFn: (n) => n > 0 ? "Align your libraries" : "Libraries in sync" },
+  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "var(--accent-purple)", icon: "⊘", action: "Fix Tags", reason: "Complete identity so search, sort, and dedup work correctly",                resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
+  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "var(--accent-orange)", icon: "⧉", action: "Clean Up", reason: "Safe to clean once identity is solid — reclaim space",                      resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
+  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "var(--accent-pink)", icon: "▽", action: "Review",   reason: "Upgrade files once the library is clean",                                   resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
   { view: "health-orphans",       label: "Stale Tracks", key: "orphans",    color: "#00d4ff", icon: "⧖", action: "Review",   reason: "Zero software plays after 30+ days — CDJ/XDJ plays not counted",           resultFn: (n) => n > 0 ? "Review unplayed" : "All tracks played" },
 ];
 
@@ -653,11 +653,11 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   }, [toast]);
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyTitle?: string; emptyMsg: string; description: string }> = {
-    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "#D85C74", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
-    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "#6656B2", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
+    "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "var(--accent-pink)", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
+    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "var(--accent-purple)", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
     "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks whose audio files can't be found. Search your drives, reconnect moved files, or clean up dead references." },
     "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",     icon: "\u29D6", color: "#00d4ff", emptyTitle: "All tracks have software plays", emptyMsg: "Every track in your library has been played at least once in rekordbox or Serato, or was added recently.", description: "Tracks with zero software plays after 30+ days. Plays on CDJs/XDJs via USB export are not counted." },
-    "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "#C47AAC", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
+    "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "var(--accent-orchid)", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
   };
 
   const cfg = config[activeView];
@@ -1956,7 +1956,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           <button className="hp-dup-back" onClick={() => onNavigate("health-overview")} title="Back">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
-          <span className="hp-drill-icon" style={{ color: "#E8A93E" }}>⧉</span>
+          <span className="hp-drill-icon" style={{ color: "var(--accent-orange)" }}>⧉</span>
           <div className="hp-dup-header-title">Duplicates</div>
           <div className="hp-dup-header-meta">
             {dupPhase === "review" && `${dupClusters.length} groups · ${dupTotalScanned.toLocaleString()} scanned · matched by title, artist, BPM`}

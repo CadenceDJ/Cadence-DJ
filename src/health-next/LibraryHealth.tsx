@@ -41,21 +41,21 @@ const MODULES: Module[] = [
   },
   {
     key: "duplicates", label: "Duplicates", desc: "Detect duplicate tracks across your libraries",
-    icon: "\u29C9", color: "#E8A93E",
+    icon: "\u29C9", color: "var(--accent-orange)",
     view: "health-duplicates", scanLabel: "Comparing track groups...",
     action: "Clean Up",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} duplicate groups` : "No duplicates",
   },
   {
     key: "quality", label: "Low Quality", desc: "Flag tracks below your bitrate threshold",
-    icon: "\u25BD", color: "#D85C74",
+    icon: "\u25BD", color: "var(--accent-pink)",
     view: "health-quality", scanLabel: "Evaluating audio quality...",
     action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} below threshold` : "All tracks pass",
   },
   {
     key: "missingTags", label: "Missing Tags", desc: "Find tracks with incomplete metadata",
-    icon: "\u2298", color: "#6656B2",
+    icon: "\u2298", color: "var(--accent-purple)",
     view: "health-missing-tags", scanLabel: "Scanning metadata fields...",
     action: "Fix Tags",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} need metadata` : "All tagged",
@@ -69,7 +69,7 @@ const MODULES: Module[] = [
   },
   {
     key: "metadata", label: "Sync Conflicts", desc: "Compare metadata between rekordbox and Serato",
-    icon: "⇄", color: "#C47AAC",
+    icon: "⇄", color: "var(--accent-orchid)",
     view: "health-metadata", scanLabel: "Checking sync conflicts...",
     action: "Review",
     resultFn: (n) => n > 0 ? `${n.toLocaleString()} conflicts` : "Libraries in sync",

@@ -43,14 +43,14 @@ interface OnboardingProps {
 // ── Feature cards ─────────────────────────────────────────
 // "Clean My Library" is the overall service — these are individual sub-features
 const FEATURES: { id: string; label: string; sub: string; color: string; icon: string; minPlan?: "pro" | "max"; comingSoon?: boolean }[] = [
-  { id: "duplicates",    label: "Duplicate Detection",  sub: "Find and safely remove duplicate tracks",                  color: "#E8A93E", icon: "⧉" },
+  { id: "duplicates",    label: "Duplicate Detection",  sub: "Find and safely remove duplicate tracks",                  color: "var(--accent-orange)", icon: "⧉" },
   { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#4ade80", icon: "▽" },
   { id: "missing-tags",  label: "Missing Tags",              sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
   { id: "missing-files", label: "Missing Files",        sub: "Locate tracks whose audio files have moved or vanished",   color: "#fb923c", icon: "⚠" },
   { id: "orphans",       label: "Stale Tracks",  sub: "Find tracks with zero software plays (CDJ plays not counted)", color: "#c084fc", icon: "⧖" },
   { id: "organize",      label: "File Consolidator",    sub: "Move scattered audio files into a clean folder structure", color: "#ff6b6b", icon: "⇄", minPlan: "pro" },
   { id: "sync",          label: "Sync With DJ Apps",    sub: "Push changes back to rekordbox & Serato",                  color: "#5ac8fa", icon: "⚙", minPlan: "pro" },
-  { id: "sets",          label: "AI Set Builder",       sub: "Generate perfect sets with harmonic mixing and energy flow", color: "#D85C74", icon: "✦" },
+  { id: "sets",          label: "AI Set Builder",       sub: "Generate perfect sets with harmonic mixing and energy flow", color: "var(--accent-pink)", icon: "✦" },
   { id: "analyze",       label: "Track Analysis",       sub: "Detect BPM, key, energy, and structural cue points",       color: "#a78bfa", icon: "◈" },
   { id: "community",     label: "Community",            sub: "Share sets, connect with DJs, discover new music",          color: "#c084fc", icon: "◉" },
   { id: "practice",      label: "Practice Mode",        sub: "Compare tracks and plan transitions before the gig",       color: "#22c55e", icon: "⟁" },
@@ -237,7 +237,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
   // Recommended badge
   const RecBadge = () => (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-      <div style={{ fontSize: 9, fontWeight: 700, color: "#E8A93E", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 6, padding: "2px 10px", letterSpacing: 0.5 }}>Recommended</div>
+      <div style={{ fontSize: 9, fontWeight: 700, color: "var(--accent-orange)", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 6, padding: "2px 10px", letterSpacing: 0.5 }}>Recommended</div>
       <div style={{ width: 0, height: 0, borderLeft: "4px solid transparent", borderRight: "4px solid transparent", borderTop: "4px solid rgba(232,169,62,0.35)" }} />
     </div>
   );
@@ -308,7 +308,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
               </svg>
             </div>
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "#E8A93E", marginBottom: 8 }}>Early Access Beta</div>
+              <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "var(--accent-orange)", marginBottom: 8 }}>Early Access Beta</div>
               <h2 style={{ fontSize: 30, fontWeight: 700, margin: "0 0 10px" }}>Welcome to the Cadence Beta</h2>
               <p style={{ fontSize: 15, color: c.sub, margin: 0, lineHeight: 1.6 }}>
                 You're one of the first to try Cadence. This is a beta release — things may not be perfect yet, and we'd love your feedback.
@@ -423,10 +423,10 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "none" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span style={{ fontSize: 16, fontWeight: 600 }}>{s.name}</span>
-                      {s.pro && <span style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase" as const, letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6, background: "linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2))", color: "#E8A93E", border: "1px solid rgba(232,169,62,0.3)" }}>Pro</span>}
+                      {s.pro && <span style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase" as const, letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6, background: "linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2))", color: "var(--accent-orange)", border: "1px solid rgba(232,169,62,0.3)" }}>Pro</span>}
                       {s.found && !s.pro && <span style={{ fontSize: 11, color: c.muted, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Auto-detected</span>}
                       {!s.found && <span style={{ fontSize: 11, color: c.faint, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Not found</span>}
-                      {importSource === s.id && !off && <span style={{ fontSize: 11, color: "#E8A93E", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 4, padding: "2px 7px", fontWeight: 700 }}>✓ Selected</span>}
+                      {importSource === s.id && !off && <span style={{ fontSize: 11, color: "var(--accent-orange)", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 4, padding: "2px 7px", fontWeight: 700 }}>✓ Selected</span>}
                     </div>
                     <div style={{ fontSize: 14, color: c.sub }}>{s.found ? `${s.tracks.toLocaleString()} tracks found` : "Library not detected"}</div>
                     <div style={{ fontSize: 13, color: c.muted }}>{s.desc}</div>
@@ -456,13 +456,13 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 const path = await invoke<string | null>("pick_library_file");
                 if (path) { setImportPath(path); selectSource("import"); }
               }}>
-                <div style={{ width: 44, height: 44, borderRadius: 11, border: `1.5px solid ${c.faint}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#E8A93E", pointerEvents: "none" }}>
+                <div style={{ width: 44, height: 44, borderRadius: 11, border: `1.5px solid ${c.faint}`, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "var(--accent-orange)", pointerEvents: "none" }}>
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6a2 2 0 012-2h3l2 2h5a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2V6z"/><path d="M10 9v4M8 11h4"/></svg>
                 </div>
                 <div style={{ flex: 1, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontSize: 15, fontWeight: 600 }}>Import Library</span>
-                    {importSource === "import" && importPath && <span style={{ fontSize: 11, color: "#E8A93E", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 4, padding: "2px 7px", fontWeight: 700 }}>✓ Selected</span>}
+                    {importSource === "import" && importPath && <span style={{ fontSize: 11, color: "var(--accent-orange)", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 4, padding: "2px 7px", fontWeight: 700 }}>✓ Selected</span>}
                   </div>
                   <div style={{ fontSize: 12, color: c.muted }}>{importSource === "import" && importPath ? importPath.split("/").pop() : "Point Cadence to a rekordbox XML or Serato database"}</div>
                 </div>
@@ -924,7 +924,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 Don't have an account?{" "}
                 <button
                   onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/login?client=cadence-desktop` })}
-                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 11, fontWeight: 600, color: "#E8A93E", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
+                  style={{ background: "none", border: "none", fontFamily: "inherit", fontSize: 11, fontWeight: 600, color: "var(--accent-orange)", cursor: "pointer", padding: 0, textDecoration: "underline", textUnderlineOffset: 2 }}
                 >
                   Create one
                 </button>
@@ -950,12 +950,12 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 480, margin: "0 auto" }}>
               {[
-                { text: `${importSource === "rekordbox" ? "rekordbox" : importSource === "serato" ? "Serato DJ" : importSource === "import" ? "Imported" : "Fresh"} library ${importSource === "none" ? "— starting from scratch" : "connected"}`, detail: importSource === "none" ? "Add tracks manually or import a library any time" : importSource === "import" ? "Your imported library will be scanned and organized" : "Playlists, cue points, and all metadata preserved", color: "#E8A93E" },
+                { text: `${importSource === "rekordbox" ? "rekordbox" : importSource === "serato" ? "Serato DJ" : importSource === "import" ? "Imported" : "Fresh"} library ${importSource === "none" ? "— starting from scratch" : "connected"}`, detail: importSource === "none" ? "Add tracks manually or import a library any time" : importSource === "import" ? "Your imported library will be scanned and organized" : "Playlists, cue points, and all metadata preserved", color: "var(--accent-orange)" },
                 { text: "Library health scan starts on first launch", detail: "Duplicates, missing files, and quality issues surfaced automatically", color: "#4ade80" },
                 { text: `Keys displayed in ${keyFormat === "camelot" ? "Camelot notation" : keyFormat === "musical" ? "Musical notation" : "Camelot & Musical side by side"}`, detail: "Applied consistently across your entire track list", color: "#00d4ff" },
                 ...selectedFeatures.map(fId => { const f = FEATURES.find(x => x.id === fId); return f ? { text: `${f.label} prioritized`, detail: f.sub, color: f.color } : null; }).filter((x): x is { text: string; detail: string; color: string } => x !== null),
-                { text: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Auto"} appearance${theme === "auto" ? " — follows macOS" : ""}`, detail: theme === "auto" ? "Switches automatically with your system" : `Locked to ${theme} mode regardless of system preference`, color: "#D85C74" },
-                { text: `${density === "compact" ? "Compact" : density === "spacious" ? "Large" : "Regular"} display density`, detail: density === "compact" ? "Maximum tracks visible at once" : density === "spacious" ? "Extra breathing room between rows" : "Balanced view for everyday use", color: "#6656B2" },
+                { text: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Auto"} appearance${theme === "auto" ? " — follows macOS" : ""}`, detail: theme === "auto" ? "Switches automatically with your system" : `Locked to ${theme} mode regardless of system preference`, color: "var(--accent-pink)" },
+                { text: `${density === "compact" ? "Compact" : density === "spacious" ? "Large" : "Regular"} display density`, detail: density === "compact" ? "Maximum tracks visible at once" : density === "spacious" ? "Extra breathing room between rows" : "Balanced view for everyday use", color: "var(--accent-purple)" },
                 { text: autoUpdate ? "Automatic update checks enabled" : "Automatic update checks disabled", detail: autoUpdate ? "You'll be notified when a new version is available" : "You can check manually in Settings", color: autoUpdate ? "#4ade80" : c.muted },
                 { text: "Nothing is modified without your approval", detail: "Every change is explicit, reversible, and confirmed by you", color: c.muted },
               ].map((item, i) => (

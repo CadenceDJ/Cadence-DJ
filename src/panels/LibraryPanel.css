@@ -442,12 +442,12 @@
 .lp-list::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
 .lp-row {
   align-items: center; font-size: 12px; cursor: default;
-  border-bottom: 1px solid rgba(255,255,255,0.02);
+  border-bottom: 1px solid rgba(255,255,255,0.025);
   transition: background 0.08s; position: relative;
 }
-.lp-row:hover { background: rgba(255,255,255,0.02); }
-.lp-row:nth-child(even) { background: rgba(255,255,255,0.012); }
-.lp-row:nth-child(even):hover { background: rgba(255,255,255,0.03); }
+.lp-row:hover { background: rgba(255,255,255,0.035); }
+.lp-row:nth-child(even) { background: rgba(255,255,255,0.018); }
+.lp-row:nth-child(even):hover { background: rgba(255,255,255,0.04); }
 .lp-row:focus-visible {
   outline: 2px solid rgba(200,200,255,0.5); outline-offset: -2px;
 }

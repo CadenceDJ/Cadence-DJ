@@ -65,7 +65,7 @@
   font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
 }
 .pr-compat-great { background: rgba(34,197,94,0.15); color: #22c55e; border: 2px solid rgba(34,197,94,0.3); }
-.pr-compat-good { background: rgba(var(--accent-orange-rgb),0.15); color: #E8A93E; border: 2px solid rgba(var(--accent-orange-rgb),0.3); }
+.pr-compat-good { background: rgba(var(--accent-orange-rgb),0.15); color: var(--accent-orange); border: 2px solid rgba(var(--accent-orange-rgb),0.3); }
 .pr-compat-risky { background: rgba(239,68,68,0.15); color: #ef4444; border: 2px solid rgba(239,68,68,0.3); }
 .pr-compat-label { font-size: 12px; font-weight: 700; color: var(--text-4); margin-top: 6px; text-transform: uppercase; letter-spacing: 0.06em; }
 .pr-compat-empty { font-size: 16px; color: var(--text-4); font-weight: 600; }
@@ -106,7 +106,7 @@
 .pr-analysis-label { font-size: 12px; font-weight: 600; color: var(--text-4); text-transform: uppercase; letter-spacing: 0.06em; }
 .pr-analysis-value { font-size: 14px; font-weight: 700; }
 .pr-val-good { color: #22c55e; }
-.pr-val-warn { color: #E8A93E; }
+.pr-val-warn { color: var(--accent-orange); }
 .pr-val-bad { color: #ef4444; }
 .pr-val-neutral { color: var(--text-2); }
 .pr-analysis-detail { font-size: 13px; color: var(--text-4); }

@@ -121,7 +121,7 @@
 }
 .cmd-item-icon[data-color="blue"]    { color: #4A9EFF; background: rgba(74,158,255,0.1); }
 .cmd-item-icon[data-color="green"]   { color: #34D399; background: rgba(52,211,153,0.1); }
-.cmd-item-icon[data-color="amber"]   { color: #E8A93E; background: rgba(var(--accent-orange-rgb),0.1); }
+.cmd-item-icon[data-color="amber"]   { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.1); }
 .cmd-item-icon[data-color="purple"]  { color: #A78BFA; background: rgba(167,139,250,0.1); }
 .cmd-item-icon[data-color="neutral"] { color: var(--text-3, rgba(255,255,255,0.4)); }
 

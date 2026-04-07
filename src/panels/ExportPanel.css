@@ -35,7 +35,7 @@
   font-size: 12px; font-weight: 800; padding: 2px 6px; border-radius: 4px;
   letter-spacing: 0.05em;
 }
-.ep-src-rb { color: #E8A93E; background: rgba(var(--accent-orange-rgb),0.1); }
+.ep-src-rb { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.1); }
 .ep-src-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
 .ep-src-cd { color: #a78bfa; background: rgba(var(--accent-purple-rgb),0.1); }
 .ep-selection-info { font-size: 12px; font-weight: 600; color: var(--text-2); }

@@ -78,7 +78,7 @@
 }
 .at-plan-pro {
   background: linear-gradient(135deg, rgba(var(--accent-orange-rgb),0.2), rgba(var(--accent-pink-rgb),0.2));
-  color: #E8A93E;
+  color: var(--accent-orange);
   border: 1px solid rgba(var(--accent-orange-rgb),0.3);
   box-shadow: 0 0 8px rgba(var(--accent-orange-rgb),0.15);
 }
@@ -145,7 +145,7 @@
   border: 1px solid rgba(239,68,68,0.2);
 }
 .at-status-past_due {
-  background: rgba(var(--accent-orange-rgb),0.12); color: #E8A93E;
+  background: rgba(var(--accent-orange-rgb),0.12); color: var(--accent-orange);
   border: 1px solid rgba(var(--accent-orange-rgb),0.2);
 }
 .at-status-trialing {
@@ -174,10 +174,10 @@
 .at-action:hover svg { opacity: 0.8; }
 
 .at-action-upgrade {
-  color: #E8A93E;
+  color: var(--accent-orange);
 }
 .at-action-upgrade:hover {
-  background: rgba(var(--accent-orange-rgb),0.08); color: #E8A93E;
+  background: rgba(var(--accent-orange-rgb),0.08); color: var(--accent-orange);
 }
 .at-action-upgrade svg { opacity: 0.7; stroke: #E8A93E; }
 

@@ -204,7 +204,7 @@
   transition: all 0.2s;
 }
 .ap-switch--on .ap-switch-thumb {
-  left: 18px; background: #E8A93E;
+  left: 18px; background: var(--accent-orange);
 }
 
 /* ── Referral code ── */

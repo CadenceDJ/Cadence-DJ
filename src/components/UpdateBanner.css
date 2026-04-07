@@ -30,7 +30,7 @@
 
 .ub-label {
   font-weight: 700;
-  color: #E8A93E;
+  color: var(--accent-orange);
 }
 
 .ub-version {
@@ -68,7 +68,7 @@
 .ub-btn--download {
   background: rgba(232, 169, 62, 0.15);
   border-color: rgba(232, 169, 62, 0.25);
-  color: #E8A93E;
+  color: var(--accent-orange);
 }
 .ub-btn--download:hover {
   background: rgba(232, 169, 62, 0.25);

@@ -580,7 +580,7 @@
   flex: 0 0 28px; display: flex; align-items: center; justify-content: center;
 }
 .hp-drill-col-check input[type="checkbox"] {
-  width: 14px; height: 14px; cursor: pointer; accent-color: #6656B2;
+  width: 14px; height: 14px; cursor: pointer; accent-color: var(--accent-purple);
 }
 
 /* Batch action toolbar */
@@ -642,7 +642,7 @@
   font-size: 12px; padding: 1px 6px; border-radius: 3px;
   transition: background 0.15s, color 0.15s;
 }
-.hp-sync-pick-rb { color: #E8A93E; background: rgba(var(--accent-orange-rgb),0.08); }
+.hp-sync-pick-rb { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.08); }
 .hp-sync-pick-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
 .hp-sync-pick-rb:hover { background: rgba(var(--accent-orange-rgb),0.2); }
 .hp-sync-pick-sr:hover { background: rgba(0,212,255,0.2); }
@@ -1797,7 +1797,7 @@
   flex-shrink: 0; letter-spacing: 0.02em;
 }
 .hp-done-item-note--pending {
-  color: #E8A93E;
+  color: var(--accent-orange);
 }
 
 .hp-done-errors {
@@ -2268,7 +2268,7 @@
 /* ── Batch Enrichment ───────────────────────────────────────── */
 .hp-drill-btn-enrich {
   background: linear-gradient(135deg, rgba(var(--accent-orange-rgb),0.15), rgba(var(--accent-purple-rgb),0.15));
-  color: #E8A93E;
+  color: var(--accent-orange);
   border: 1px solid rgba(var(--accent-orange-rgb),0.25);
   border-radius: 6px;
   padding: 5px 12px;
@@ -2303,7 +2303,7 @@
 .hp-drill-btn-resolve-sr {
   background: rgba(196,122,172,0.12);
   border-color: rgba(196,122,172,0.3);
-  color: #C47AAC;
+  color: var(--accent-orchid);
 }
 .hp-drill-btn-resolve-sr:hover:not(:disabled) {
   background: rgba(196,122,172,0.2);
@@ -2465,7 +2465,7 @@
 /* Auth-limited hint */
 .hp-enrich-auth-hint {
   padding: 8px 12px; margin-bottom: 8px;
-  font-size: 13px; color: #E8A93E;
+  font-size: 13px; color: var(--accent-orange);
   background: rgba(var(--accent-orange-rgb),0.06);
   border: 1px solid rgba(var(--accent-orange-rgb),0.15);
   border-radius: 6px;
@@ -2506,7 +2506,7 @@
 }
 .hp-enrich-stat-applied { background: rgba(74,222,128,0.1); color: #4ade80; }
 .hp-enrich-stat-skipped { background: rgba(255,255,255,0.05); color: var(--text-3); }
-.hp-enrich-stat-nomatch { background: rgba(var(--accent-orange-rgb),0.1); color: #E8A93E; }
+.hp-enrich-stat-nomatch { background: rgba(var(--accent-orange-rgb),0.1); color: var(--accent-orange); }
 .hp-enrich-stat-error   { background: rgba(239,68,68,0.1); color: #ef4444; }
 
 /* Card list */
@@ -2570,7 +2570,7 @@
   margin-left: auto;
 }
 .hp-enrich-card-score.high { background: rgba(74,222,128,0.12); color: #4ade80; }
-.hp-enrich-card-score.mid  { background: rgba(var(--accent-orange-rgb),0.12); color: #E8A93E; }
+.hp-enrich-card-score.mid  { background: rgba(var(--accent-orange-rgb),0.12); color: var(--accent-orange); }
 .hp-enrich-card-score.low  { background: rgba(239,68,68,0.12); color: #ef4444; }
 
 .hp-enrich-card-badge {
@@ -2585,7 +2585,7 @@
 
 .hp-enrich-card-derivative {
   font-size: 12px;
-  color: #E8A93E;
+  color: var(--accent-orange);
   background: rgba(232, 169, 62, 0.08);
   border: 1px solid rgba(232, 169, 62, 0.2);
   border-radius: 4px;
@@ -2619,14 +2619,14 @@
   font-size: 13px;
   font-style: normal;
   font-weight: 600;
-  color: #6656B2;
+  color: var(--accent-purple);
   background: none;
   border: none;
   padding: 0;
   cursor: pointer;
 }
 .hp-enrich-nomatch-link:hover {
-  color: #C47AAC;
+  color: var(--accent-orchid);
   text-decoration: underline;
 }
 
@@ -2822,7 +2822,7 @@
   color: var(--text-1); background: rgba(255,255,255,0.10);
 }
 .hp-mf-chip-relocate {
-  font-size: 12px; font-weight: 600; color: #E8A93E;
+  font-size: 12px; font-weight: 600; color: var(--accent-orange);
   background: rgba(var(--accent-orange-rgb),0.10);
   border: 1px solid rgba(var(--accent-orange-rgb),0.20); border-radius: 4px;
   padding: 1px 7px; cursor: pointer; margin-left: 2px;
@@ -2909,7 +2909,7 @@
   font-size: 12px; opacity: 0.7;
 }
 .hp-relocate-preview-warn {
-  font-size: 13px; color: #E8A93E;
+  font-size: 13px; color: var(--accent-orange);
   background: rgba(var(--accent-orange-rgb),0.08);
   border: 1px solid rgba(var(--accent-orange-rgb),0.2);
   border-radius: 4px; padding: 6px 10px; margin-bottom: 8px;
@@ -2987,7 +2987,7 @@
   flex-shrink: 0;
 }
 .hp-enrich-field-suggested {
-  color: #E8A93E;
+  color: var(--accent-orange);
   font-weight: 600;
   min-width: 60px;
   max-width: 260px;
@@ -3014,7 +3014,7 @@
   border-radius: 4px;
 }
 .hp-enrich-conf-high { color: #4ade80; background: rgba(74,222,128,0.08); }
-.hp-enrich-conf-mid  { color: #E8A93E; background: rgba(var(--accent-orange-rgb),0.08); }
+.hp-enrich-conf-mid  { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.08); }
 .hp-enrich-conf-low  { color: var(--red); background: rgba(255,69,58,0.08); }
 /* Row-level hint: left accent for replace rows */
 .hp-enrich-field-replace {

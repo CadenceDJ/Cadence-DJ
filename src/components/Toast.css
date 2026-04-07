@@ -63,7 +63,7 @@
   color: #ef4444; background: rgba(239,68,68,0.10);
 }
 
-.toast-info { border-left-color: #6656B2; }
+.toast-info { border-left-color: var(--accent-purple); }
 .toast-info .toast-icon {
   color: #a89edb; background: rgba(var(--accent-purple-rgb),0.10);
 }

@@ -14,7 +14,7 @@
 }
 .stores-health-return-btn {
   background: rgba(var(--accent-purple-rgb),0.15); border: 1px solid rgba(var(--accent-purple-rgb),0.3);
-  color: #6656B2; font-size: 13px; font-weight: 600;
+  color: var(--accent-purple); font-size: 13px; font-weight: 600;
   padding: 3px 10px; border-radius: 4px; cursor: pointer;
 }
 .stores-health-return-btn:hover { background: rgba(var(--accent-purple-rgb),0.25); }

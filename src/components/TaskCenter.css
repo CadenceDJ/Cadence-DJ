@@ -47,7 +47,7 @@
   position: absolute; top: 36px; right: -8px;
   width: 360px; max-height: 460px; overflow-y: auto;
   background: var(--bg-surface, rgba(10,10,20,0.97));
-  backdrop-filter: blur(40px); -webkit-backdrop-filter: blur(40px);
+  backdrop-filter: blur(var(--blur-dialog, 20px)); -webkit-backdrop-filter: blur(var(--blur-dialog, 20px));
   border: 1px solid var(--border-glass-strong, rgba(255,255,255,0.12));
   border-radius: 14px;
   box-shadow: 0 16px 64px rgba(0,0,0,0.55), 0 0 0 1px rgba(255,255,255,0.03) inset;

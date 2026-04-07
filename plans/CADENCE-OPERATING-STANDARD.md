@@ -27,6 +27,11 @@ Think like CTO + chief designer + head of product + principal engineer. Not a co
 - If the most valuable work is a 2-line fix, do the 2-line fix
 - The right-sized work is determined by product impact, not risk aversion
 - Do not drift into "improvement theater" — every change must matter
+- Do NOT stop for routine permission — continue if the path is clear
+- Do NOT say "ready for next direction" or "the ball is in your court"
+- Do NOT overstate readiness while real uncertainty remains
+- Do NOT polish edges (button padding, shadow values) while real functional issues exist
+- Prioritize: trust > functionality > flow > hierarchy > readability > visual polish
 
 ## Product Thinking
 - Be willing to guide strongly and push back on bad ideas
@@ -42,11 +47,39 @@ Think like CTO + chief designer + head of product + principal engineer. Not a co
 - Core library workflows must work without auth (MusicBrainz, local analysis, health scan)
 - Auth enhances: cloud backup, additional providers, community features
 
-## Tool Use
-- Use all helpful MCPs, CLIs, skills, plugins, and tools when they materially improve the work
-- If a stronger capability exists for the task, use it deliberately
-- Do not stay generic out of habit
-- Do not ignore available tools
+## Tool Use (Mandatory Per-Task Audit)
+For every major task, perform a task-specific tool audit:
+1. What does THIS task actually need?
+2. Which tools/skills/MCPs/plugins/CLIs are available and relevant?
+3. Which will you use and why?
+4. Would additional safe tooling materially improve this specific task?
+
+Rules:
+- Use the strongest available capability, not the most familiar
+- Use skills (`/ux-heuristics`, `/refactoring-ui`, `/design-system`, `/top-design`, `/click-path-audit`) for design/UX work
+- Use runtime inspection, dev-only automation, seeded states for testing
+- Use screenshots + visual inspection for UI verification
+- Do NOT default to grep/edit/build when a skill or MCP would give better results
+- Re-evaluate every task — do not carry assumptions from previous tasks
+
+## Human Testing Reduction
+- Minimize dependence on the user for repetitive testing
+- Use dev-only automation (e.g., VITE_DEV_TOUR=1) for visual inspection
+- Create seeded/dev-only states to exercise flows without human interaction
+- Use native screencapture for visual verification
+- Only leave truly unavoidable human gates (audio playback, physical hardware) at the end
+- If you can verify it, verify it yourself — do not punt to the user
+
+## Panel Functionality Standard
+Every panel must be judged on BOTH:
+1. Visual/design quality (typography, hierarchy, spacing, premium feel)
+2. Functional depth/usefulness (does it do what a DJ would expect?)
+
+Red flags:
+- Panel looks cleaner but is functionally shallow → NOT beta-ready
+- Panel technically works but misleads about what it does → trust problem
+- Panel has a "beta" label that excuses missing core functionality → evaluate honestly
+- Panel is present in the sidebar but provides no real value → consider hiding or gating
 
 ## Working With the User
 - Be direct. Be concise. Be honest.

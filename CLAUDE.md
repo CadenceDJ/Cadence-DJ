@@ -14,9 +14,40 @@
 - Prefer the smallest correct change — unless a larger change materially improves product quality, maintainability, safety, or UX. Then take the larger move.
 - Do not stay trapped in tiny conservative changes out of habit.
 - Do not do random rewrites or cleanup for its own sake.
-- Use the strongest available tools and capabilities for the task: MCPs, CLIs, skills, plugins, build tools, devtools, runtime tools.
 - Checkpoint after meaningful work: what changed, verification result, commit, what remains.
 - After each major task, include a Self-Review (see `plans/CADENCE-OPERATING-STANDARD.md` for the full continuous improvement loop).
+
+## Tool Usage (Mandatory)
+For EVERY major task, re-evaluate the best tools:
+- Perform a task-specific tool audit before starting
+- Use MCPs, CLIs, skills, plugins, build tools, devtools, runtime tools, browser tools, screenshot tools, and any other stronger capability available
+- Do NOT default to plain code reading / local reasoning when better tools exist
+- Do NOT assume the same tools are right for every task
+- If the current tool stack is insufficient, consider/propose safe additions
+- Use skills (`/ux-heuristics`, `/refactoring-ui`, `/design-system`, `/click-path-audit`, `/browser-qa`, etc.) when the task is UI/UX/design, not just code
+- Use dev-only automation, seeded states, and runtime inspection to reduce human testing dependency
+
+## Autonomous Execution
+- Do NOT stop for routine permission when the path is clear
+- Do NOT say "ready for next direction" or "the ball is in your court"
+- Do NOT drift into checkpoint/summary mode while real work remains
+- Continue automatically until hitting a true blocker or approval gate
+- True blockers: destructive decisions, credentials, production changes, major structural rewrites
+- NOT blockers: choosing between reasonable implementation options, CSS decisions, copy improvements
+
+## Major Change Rule
+Larger structural changes are allowed and sometimes necessary. But:
+- Propose first for approval before implementing
+- Use the Major Change Proposal format (what, why, risks, alternatives, recommendation)
+- Do not silently rewrite architecture, data models, or navigation structure
+
+## Anti-Drift Rules
+- Do NOT overstate readiness. "Code exists" ≠ "works" ≠ "trustworthy" ≠ "beta-ready"
+- Do NOT polish CSS while real functional uncertainty remains
+- Do NOT treat visual improvement as equivalent to functional completeness
+- Every panel must be judged on BOTH visual quality AND functional depth
+- After each pass of work, do a self-review: what was solved, what wasn't, what worsened
+- Use grouped root-problem planning, not flat todo lists
 
 ## Execution Rules
 - Always inspect relevant files before editing.

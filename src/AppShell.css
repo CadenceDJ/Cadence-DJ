@@ -20,7 +20,7 @@
 /* ── Design tokens ─────────────────────────────────────── */
 :root {
   --bg-base: #07070d;
-  --bg-sidebar: rgba(12,12,20,0.95);
+  --bg-sidebar: rgba(14,14,22,0.97);
   --bg-glass: rgba(255,255,255,0.05);
   --bg-glass-hover: rgba(255,255,255,0.08);
   --accent: #D85C74;
@@ -54,9 +54,9 @@
   --font-mono: 'SF Mono', 'Fira Code', ui-monospace, 'Menlo', monospace;
 
   /* Border tiers (3 levels only) */
-  --border: rgba(255,255,255,0.06);
-  --border-glass: rgba(255,255,255,0.08);
-  --border-glass-strong: rgba(255,255,255,0.12);
+  --border: rgba(255,255,255,0.07);
+  --border-glass: rgba(255,255,255,0.10);
+  --border-glass-strong: rgba(255,255,255,0.14);
 
   /* Blur tiers — reduced for display robustness across non-retina monitors */
   --blur: 12px;
@@ -104,12 +104,12 @@
   --cc: #D85C74;
   --cc-rgb: 216, 92, 116;
 
-  /* Glass material — raised minimum opacity for display robustness */
-  --glass-bg: rgba(255,255,255,0.05);
-  --glass-bg-hover: rgba(255,255,255,0.08);
-  --glass-shadow-sm: 0 1px 3px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.04);
-  --glass-shadow-md: 0 8px 32px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.04);
-  --glass-shadow-lg: 0 20px 60px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.025);
+  /* Glass material — visible elevation above the #07070d base */
+  --glass-bg: rgba(255,255,255,0.06);
+  --glass-bg-hover: rgba(255,255,255,0.09);
+  --glass-shadow-sm: 0 1px 3px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.05);
+  --glass-shadow-md: 0 8px 32px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
+  --glass-shadow-lg: 0 20px 60px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.03);
 
   /* Legacy compat — referenced in App.css track/playlist styles */
   --hover-bg: rgba(255,255,255,0.06);

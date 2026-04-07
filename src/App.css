@@ -15,6 +15,46 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* ── Premium checkbox — shared across all panels ─────────── */
+input[type="checkbox"] {
+  appearance: none; -webkit-appearance: none;
+  width: 16px; height: 16px; border-radius: 5px;
+  border: 1.5px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.04);
+  cursor: pointer; position: relative; flex-shrink: 0;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+input[type="checkbox"]:hover {
+  border-color: rgba(255,255,255,0.30);
+  background: rgba(255,255,255,0.06);
+}
+input[type="checkbox"]:checked {
+  border-color: #D85C74;
+  background: linear-gradient(135deg, #D85C74, #6656B2);
+  box-shadow: 0 0 8px rgba(216,92,116,0.25);
+}
+input[type="checkbox"]:checked::after {
+  content: ""; position: absolute;
+  left: 4.5px; top: 2px; width: 4px; height: 8px;
+  border: solid #fff; border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid rgba(216,92,116,0.4);
+  outline-offset: 2px;
+}
+[data-theme="light"] input[type="checkbox"] {
+  border-color: rgba(0,0,0,0.15);
+  background: rgba(0,0,0,0.02);
+}
+[data-theme="light"] input[type="checkbox"]:hover {
+  border-color: rgba(0,0,0,0.25);
+}
+[data-theme="light"] input[type="checkbox"]:checked {
+  border-color: #D85C74;
+  background: linear-gradient(135deg, #D85C74, #6656B2);
+}
+
 /* ── Retina / HiDPI / 144hz optimizations ──────────────── */
 
 /* Crisp SVG rendering on retina displays */

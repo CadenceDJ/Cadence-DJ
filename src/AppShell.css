@@ -425,10 +425,12 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   -webkit-app-region: no-drag;
 }
 
-/* Ambient background orbs */
+/* Ambient background orbs — use radial-gradient natively instead of filter:blur
+   to avoid gradient banding / pixelation on non-retina displays */
 .orb {
   position: absolute; border-radius: 50%; pointer-events: none;
-  filter: blur(40px); z-index: 0; /* reduced from 60px for display quality on non-retina */
+  z-index: 0;
+  /* No filter:blur — the gradient itself provides the soft falloff */
 }
 
 /* ── Topbar ────────────────────────────────────────────── */

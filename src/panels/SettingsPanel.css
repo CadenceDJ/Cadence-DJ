@@ -67,9 +67,9 @@
   position: absolute;
   top: 3px; height: calc(100% - 6px);
   border-radius: var(--radius-sm);
-  background: rgba(216,92,116,0.12);
-  border: 1px solid rgba(216,92,116,0.2);
-  box-shadow: 0 1px 4px rgba(216,92,116,0.15);
+  background: rgba(var(--accent-pink-rgb),0.12);
+  border: 1px solid rgba(var(--accent-pink-rgb),0.2);
+  box-shadow: 0 1px 4px rgba(var(--accent-pink-rgb),0.15);
   pointer-events: none;
   z-index: 0;
 }
@@ -206,8 +206,8 @@
   border-color: rgba(0,0,0,0.06);
 }
 [data-theme="light"] .sp-seg-slider {
-  background: rgba(216,92,116,0.1);
-  border-color: rgba(216,92,116,0.18);
+  background: rgba(var(--accent-pink-rgb),0.1);
+  border-color: rgba(var(--accent-pink-rgb),0.18);
 }
 [data-theme="light"] .sp-row + .sp-row {
   border-top-color: rgba(0,0,0,0.06);

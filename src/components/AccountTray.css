@@ -77,18 +77,18 @@
   border: 1px solid rgba(255,255,255,0.06);
 }
 .at-plan-pro {
-  background: linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2));
+  background: linear-gradient(135deg, rgba(var(--accent-orange-rgb),0.2), rgba(var(--accent-pink-rgb),0.2));
   color: #E8A93E;
-  border: 1px solid rgba(232,169,62,0.3);
-  box-shadow: 0 0 8px rgba(232,169,62,0.15);
+  border: 1px solid rgba(var(--accent-orange-rgb),0.3);
+  box-shadow: 0 0 8px rgba(var(--accent-orange-rgb),0.15);
 }
 .at-plan-max,
 .at-plan-friends_family {
-  background: linear-gradient(135deg, rgba(216,92,116,0.25), rgba(102,86,178,0.25));
+  background: linear-gradient(135deg, rgba(var(--accent-pink-rgb),0.25), rgba(var(--accent-purple-rgb),0.25));
   color: #fff;
-  border: 1px solid rgba(216,92,116,0.35);
-  box-shadow: 0 0 10px rgba(216,92,116,0.2);
-  text-shadow: 0 0 8px rgba(216,92,116,0.5);
+  border: 1px solid rgba(var(--accent-pink-rgb),0.35);
+  box-shadow: 0 0 10px rgba(var(--accent-pink-rgb),0.2);
+  text-shadow: 0 0 8px rgba(var(--accent-pink-rgb),0.5);
 }
 
 /* ── Sections ─────────────────────────────────────────── */
@@ -145,8 +145,8 @@
   border: 1px solid rgba(239,68,68,0.2);
 }
 .at-status-past_due {
-  background: rgba(232,169,62,0.12); color: #E8A93E;
-  border: 1px solid rgba(232,169,62,0.2);
+  background: rgba(var(--accent-orange-rgb),0.12); color: #E8A93E;
+  border: 1px solid rgba(var(--accent-orange-rgb),0.2);
 }
 .at-status-trialing {
   background: rgba(0,212,255,0.12); color: #00d4ff;
@@ -177,7 +177,7 @@
   color: #E8A93E;
 }
 .at-action-upgrade:hover {
-  background: rgba(232,169,62,0.08); color: #E8A93E;
+  background: rgba(var(--accent-orange-rgb),0.08); color: #E8A93E;
 }
 .at-action-upgrade svg { opacity: 0.7; stroke: #E8A93E; }
 
@@ -207,11 +207,11 @@
   background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
   color: #fff; font-family: var(--font); font-size: 13px; font-weight: 700;
   cursor: pointer; transition: all 0.15s;
-  box-shadow: 0 4px 16px rgba(216,92,116,0.2);
+  box-shadow: 0 4px 16px rgba(var(--accent-pink-rgb),0.2);
 }
 .at-so-btn:hover {
   filter: brightness(1.1); transform: translateY(-1px);
-  box-shadow: 0 6px 24px rgba(216,92,116,0.3);
+  box-shadow: 0 6px 24px rgba(var(--accent-pink-rgb),0.3);
 }
 .at-so-btn:disabled {
   opacity: 0.5; cursor: not-allowed; transform: none;

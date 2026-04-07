@@ -392,12 +392,12 @@ body { font-family: var(--font, 'Plus Jakarta Sans', -apple-system, BlinkMacSyst
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  box-shadow: 0 1px 0 rgba(255,255,255,0.18) inset, 0 4px 16px rgba(216,92,116,0.25);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.18) inset, 0 4px 16px rgba(var(--accent-pink-rgb),0.25);
   transition: transform 140ms, box-shadow 140ms;
 }
 .tray-open-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 1px 0 rgba(255,255,255,0.22) inset, 0 8px 24px rgba(216,92,116,0.35);
+  box-shadow: 0 1px 0 rgba(255,255,255,0.22) inset, 0 8px 24px rgba(var(--accent-pink-rgb),0.35);
 }
 .tray-open-btn:active { transform: scale(0.97); }
 .tray-total {

@@ -65,7 +65,7 @@
 
 .toast-info { border-left-color: #6656B2; }
 .toast-info .toast-icon {
-  color: #a89edb; background: rgba(102,86,178,0.10);
+  color: #a89edb; background: rgba(var(--accent-purple-rgb),0.10);
 }
 
 @keyframes toastSlideIn {
@@ -189,7 +189,7 @@
   color: #ef4444; background: rgba(239,68,68,0.08);
 }
 .notif-item-info .notif-item-icon {
-  color: #a89edb; background: rgba(102,86,178,0.08);
+  color: #a89edb; background: rgba(var(--accent-purple-rgb),0.08);
 }
 
 .notif-item-body { flex: 1; min-width: 0; }

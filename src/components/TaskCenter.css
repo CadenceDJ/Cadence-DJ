@@ -122,14 +122,14 @@
 /* Needs Review — rose accent */
 .ac-card-review {
   border-left-color: #D85C74;
-  background: rgba(216,92,116,0.03);
-  border-color: rgba(216,92,116,0.08);
+  background: rgba(var(--accent-pink-rgb),0.03);
+  border-color: rgba(var(--accent-pink-rgb),0.08);
   border-left-color: #D85C74;
 }
 
 /* Dangerous — shield border */
 .ac-card-dangerous {
-  border-color: rgba(232,169,62,0.15);
+  border-color: rgba(var(--accent-orange-rgb),0.15);
 }
 
 /* Failed — red accent */
@@ -226,7 +226,7 @@
   box-shadow: 0 16px 64px rgba(0,0,0,0.12);
 }
 [data-theme="light"] .ac-card { background: rgba(0,0,0,0.015); border-color: rgba(0,0,0,0.05); }
-[data-theme="light"] .ac-card-review { background: rgba(216,92,116,0.03); border-color: rgba(216,92,116,0.1); }
+[data-theme="light"] .ac-card-review { background: rgba(var(--accent-pink-rgb),0.03); border-color: rgba(var(--accent-pink-rgb),0.1); }
 [data-theme="light"] .ac-card-failed { background: rgba(255,69,58,0.03); }
 [data-theme="light"] .ac-progress { background: rgba(0,0,0,0.06); }
 [data-theme="light"] .ac-section + .ac-section { border-top-color: rgba(0,0,0,0.06); }

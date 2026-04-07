@@ -18,12 +18,12 @@
 }
 .pgate-orb.a {
   width: 55vw; height: 55vw; top: -16%; left: -12%;
-  background: radial-gradient(ellipse, rgba(232,169,62,.18) 0%, transparent 70%);
+  background: radial-gradient(ellipse, rgba(var(--accent-orange-rgb),.18) 0%, transparent 70%);
   animation: orbDriftA 20s ease-in-out infinite alternate;
 }
 .pgate-orb.b {
   width: 45vw; height: 45vw; bottom: -12%; right: -10%;
-  background: radial-gradient(ellipse, rgba(102,86,178,.15) 0%, transparent 70%);
+  background: radial-gradient(ellipse, rgba(var(--accent-purple-rgb),.15) 0%, transparent 70%);
   animation: orbDriftB 26s ease-in-out infinite alternate;
 }
 
@@ -236,17 +236,17 @@
   font-size: 14px; font-weight: 700;
   cursor: pointer; font-family: inherit;
   letter-spacing: 0.3px;
-  box-shadow: 0 4px 20px rgba(232,169,62,0.25);
+  box-shadow: 0 4px 20px rgba(var(--accent-orange-rgb),0.25);
   transition: all 0.2s;
   animation: btnGlowPulse 2.4s ease-in-out 1100ms infinite;
 }
 @keyframes btnGlowPulse {
-  0%, 100% { box-shadow: 0 4px 20px rgba(232,169,62,0.25); }
-  50%      { box-shadow: 0 6px 30px rgba(232,169,62,0.45); }
+  0%, 100% { box-shadow: 0 4px 20px rgba(var(--accent-orange-rgb),0.25); }
+  50%      { box-shadow: 0 6px 30px rgba(var(--accent-orange-rgb),0.45); }
 }
 .pgate-btn-allow:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 28px rgba(232,169,62,0.40);
+  box-shadow: 0 6px 28px rgba(var(--accent-orange-rgb),0.40);
 }
 .pgate-btn-allow:active { transform: scale(0.97); }
 .pgate-btn-allow:disabled { opacity: 0.60; cursor: wait; transform: none; }

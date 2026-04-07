@@ -32,9 +32,9 @@
   font-size: 12px; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.06em;
   padding: 3px 10px; border-radius: var(--radius-sm);
-  background: rgba(232,169,62,0.10);
+  background: rgba(var(--accent-orange-rgb),0.10);
   color: var(--accent-orange);
-  border: 1px solid rgba(232,169,62,0.20);
+  border: 1px solid rgba(var(--accent-orange-rgb),0.20);
   margin-top: 2px;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -135,8 +135,8 @@
 .fb-textarea::placeholder { color: var(--text-muted); }
 .fb-textarea:focus {
   outline: none;
-  border-color: rgba(232,169,62,0.35);
-  box-shadow: var(--glass-shadow-sm), 0 0 0 2px rgba(232,169,62,0.08);
+  border-color: rgba(var(--accent-orange-rgb),0.35);
+  box-shadow: var(--glass-shadow-sm), 0 0 0 2px rgba(var(--accent-orange-rgb),0.08);
 }
 
 /* Screenshot upload area */
@@ -241,8 +241,8 @@
 }
 [data-theme="light"] .fb-subtitle { color: rgba(0,0,20,0.45); }
 [data-theme="light"] .fb-beta-badge {
-  background: rgba(232,169,62,0.08);
-  border-color: rgba(232,169,62,0.18);
+  background: rgba(var(--accent-orange-rgb),0.08);
+  border-color: rgba(var(--accent-orange-rgb),0.18);
 }
 
 [data-theme="light"] .fb-result--ok {
@@ -275,7 +275,7 @@
   color: rgba(0,0,20,0.80);
 }
 [data-theme="light"] .fb-textarea::placeholder { color: rgba(0,0,20,0.30); }
-[data-theme="light"] .fb-textarea:focus { border-color: rgba(232,169,62,0.30); }
+[data-theme="light"] .fb-textarea:focus { border-color: rgba(var(--accent-orange-rgb),0.30); }
 
 [data-theme="light"] .fb-screenshot-thumb { border-color: rgba(0,0,0,0.10); }
 [data-theme="light"] .fb-screenshot-add {

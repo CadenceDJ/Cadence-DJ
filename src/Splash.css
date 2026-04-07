@@ -35,7 +35,7 @@
 }
 @keyframes splashWordLaunch {
   0%   { opacity: 1; transform: scale(1)    translateY(0);     filter: brightness(1); }
-  38%  { opacity: 1; transform: scale(1.07) translateY(-2px);  filter: brightness(1.9) drop-shadow(0 0 38px rgba(232,169,62,1.0)) drop-shadow(0 0 70px rgba(216,92,116,0.7)); }
+  38%  { opacity: 1; transform: scale(1.07) translateY(-2px);  filter: brightness(1.9) drop-shadow(0 0 38px rgba(var(--accent-orange-rgb),1.0)) drop-shadow(0 0 70px rgba(var(--accent-pink-rgb),0.7)); }
   100% { opacity: 0; transform: scale(1.10) translateY(-16px); filter: brightness(2.2); }
 }
 
@@ -191,8 +191,8 @@
     wordmarkReveal 1600ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both,
     splashWordShimmer 5.4s linear 2.2s infinite;
   filter:
-    drop-shadow(0 0 14px rgba(232,169,62,0.40))
-    drop-shadow(0 0 34px rgba(216,92,116,0.25));
+    drop-shadow(0 0 14px rgba(var(--accent-orange-rgb),0.40))
+    drop-shadow(0 0 34px rgba(var(--accent-pink-rgb),0.25));
 }
 @keyframes wordmarkReveal {
   from { opacity: 0; transform: translateY(16px); filter: blur(8px); }
@@ -285,9 +285,9 @@
   border-radius: 999px;
   border: 1px solid rgba(255,255,255,0.15);
   background: linear-gradient(135deg,
-    rgba(232,169,62,0.25),
-    rgba(216,92,116,0.30),
-    rgba(102,86,178,0.25)
+    rgba(var(--accent-orange-rgb),0.25),
+    rgba(var(--accent-pink-rgb),0.30),
+    rgba(var(--accent-purple-rgb),0.25)
   );
   backdrop-filter: blur(var(--blur-dialog, 20px));
   color: rgba(255,255,255,0.95);
@@ -297,27 +297,27 @@
   letter-spacing: 0.4px;
   cursor: pointer;
   box-shadow:
-    0 4px 24px rgba(216,92,116,0.15),
+    0 4px 24px rgba(var(--accent-pink-rgb),0.15),
     0 0 0 1px rgba(255,255,255,0.05) inset;
   transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   animation: splashEnterReveal 800ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .splash-enter:hover {
   background: linear-gradient(135deg,
-    rgba(232,169,62,0.45),
-    rgba(216,92,116,0.50),
-    rgba(102,86,178,0.45)
+    rgba(var(--accent-orange-rgb),0.45),
+    rgba(var(--accent-pink-rgb),0.50),
+    rgba(var(--accent-purple-rgb),0.45)
   );
   border-color: rgba(255,255,255,0.25);
   transform: translateY(-2px);
   box-shadow:
-    0 8px 32px rgba(216,92,116,0.30),
+    0 8px 32px rgba(var(--accent-pink-rgb),0.30),
     0 0 0 1px rgba(255,255,255,0.08) inset;
   color: #fff;
 }
 .splash-enter:active {
   transform: translateY(0);
-  box-shadow: 0 2px 12px rgba(216,92,116,0.20);
+  box-shadow: 0 2px 12px rgba(var(--accent-pink-rgb),0.20);
 }
 @keyframes splashEnterReveal {
   from { opacity: 0; transform: translateY(12px); filter: blur(4px); }
@@ -327,11 +327,11 @@
   background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 4px 20px rgba(216,92,116,0.3);
+  box-shadow: 0 4px 20px rgba(var(--accent-pink-rgb),0.3);
 }
 [data-theme="light"] .splash-enter:hover {
   background: linear-gradient(135deg, #dfa035, #cf5068, #5c4da6);
-  box-shadow: 0 8px 32px rgba(216,92,116,0.4);
+  box-shadow: 0 8px 32px rgba(var(--accent-pink-rgb),0.4);
 }
 
 /* ── Full-window glare — Apple-style radial flash at exit ── */
@@ -367,9 +367,9 @@
   z-index: 0;
   transform: translateZ(0);
   background: radial-gradient(circle,
-    rgba(216,92,116,0.07) 0%,
-    rgba(232,169,62,0.035) 20%,
-    rgba(102,86,178,0.025) 40%,
+    rgba(var(--accent-pink-rgb),0.07) 0%,
+    rgba(var(--accent-orange-rgb),0.035) 20%,
+    rgba(var(--accent-purple-rgb),0.025) 40%,
     transparent 65%
   );
   filter: blur(20px);

@@ -43,13 +43,13 @@
 .ip-genre-row { display: flex; align-items: center; gap: 8px; }
 .ip-genre-name { width: 100px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
 .ip-genre-bar-track { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,0.04); overflow: hidden; }
-.ip-genre-bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, rgba(102,86,178,0.6), rgba(196,122,172,0.6)); transition: width 0.5s; }
+.ip-genre-bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, rgba(var(--accent-purple-rgb),0.6), rgba(196,122,172,0.6)); transition: width 0.5s; }
 .ip-genre-count { font-size: 13px; font-weight: 600; color: var(--text-4); min-width: 28px; text-align: right; font-variant-numeric: tabular-nums; }
 
 /* BPM histogram */
 .ip-bpm-chart { display: flex; align-items: flex-end; gap: 1px; height: 80px; }
 .ip-bpm-bar-wrap { flex: 1; height: 100%; display: flex; align-items: flex-end; }
-.ip-bpm-bar { width: 100%; background: rgba(232,169,62,0.5); border-radius: 2px 2px 0 0; min-height: 1px; transition: height 0.5s; }
+.ip-bpm-bar { width: 100%; background: rgba(var(--accent-orange-rgb),0.5); border-radius: 2px 2px 0 0; min-height: 1px; transition: height 0.5s; }
 .ip-bpm-labels { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-4); margin-top: 4px; }
 
 /* Key distribution */
@@ -85,7 +85,7 @@
   font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 4px; /* intentional: compact badge */
   letter-spacing: 0.05em;
 }
-.ip-source-rb { color: #E8A93E; background: rgba(232,169,62,0.1); }
+.ip-source-rb { color: #E8A93E; background: rgba(var(--accent-orange-rgb),0.1); }
 .ip-source-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
 .ip-source-name { font-size: 13px; font-weight: 600; color: var(--text-2); flex: 1; }
 .ip-source-count { font-size: 14px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }

@@ -92,8 +92,8 @@
 }
 .sync-dir-btn.active {
   border-color: var(--accent-pink);
-  background: rgba(216,92,116,0.06);
-  box-shadow: var(--glass-shadow-sm), 0 0 20px rgba(216,92,116,0.08);
+  background: rgba(var(--accent-pink-rgb),0.06);
+  box-shadow: var(--glass-shadow-sm), 0 0 20px rgba(var(--accent-pink-rgb),0.08);
 }
 .sync-dir-label { font-size: 13px; font-weight: 700; color: var(--text-1); }
 .sync-dir-desc { font-size: 13px; color: var(--text-3); margin-top: 2px; }
@@ -126,7 +126,7 @@
   font-family: var(--font); cursor: pointer;
   letter-spacing: 0.02em;
   transition: filter 0.15s, transform 0.1s, opacity 0.15s;
-  box-shadow: 0 4px 20px rgba(216,92,116,0.25);
+  box-shadow: 0 4px 20px rgba(var(--accent-pink-rgb),0.25);
 }
 .sync-primary-btn:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-1px); }
 .sync-primary-btn:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -364,8 +364,8 @@
   border-color: rgba(0,0,0,0.10);
 }
 [data-theme="light"] .sync-dir-btn.active {
-  border-color: rgba(216,92,116,0.30);
-  background: rgba(216,92,116,0.04);
+  border-color: rgba(var(--accent-pink-rgb),0.30);
+  background: rgba(var(--accent-pink-rgb),0.04);
 }
 
 /* Ghost button */

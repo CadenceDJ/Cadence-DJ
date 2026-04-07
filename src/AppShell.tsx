@@ -745,6 +745,57 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => clearInterval(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // DEV-ONLY: Smoke test — exercises critical backend functions.
+  // Activate with: VITE_DEV_SMOKE=1 npx tauri dev
+  // Results logged to console as [smoke] PASS/FAIL per function.
+  useEffect(() => {
+    if (!import.meta.env.DEV || !import.meta.env.VITE_DEV_SMOKE) return;
+    const run = async () => {
+      const results: { name: string; pass: boolean; detail: string }[] = [];
+      const test = async (name: string, fn: () => Promise<string>) => {
+        try { const d = await fn(); results.push({ name, pass: true, detail: d }); }
+        catch (e) { results.push({ name, pass: false, detail: e instanceof Error ? e.message : String(e) }); }
+      };
+
+      await test("detect_libraries", async () => {
+        const libs = await invoke<{ type: string; trackCount: number }[]>("detect_libraries");
+        return `${libs.length} libraries, ${libs.reduce((a, b) => a + b.trackCount, 0)} total tracks`;
+      });
+      await test("list_library_tracks", async () => {
+        const tracks = await invoke<unknown[]>("list_library_tracks");
+        return `${tracks.length} tracks loaded`;
+      });
+      await test("compute_dj_analytics", async () => {
+        const a = await invoke<{ trackCount: number; avgBpm: number }>("compute_dj_analytics");
+        return `${a.trackCount} tracks, avg BPM ${a.avgBpm}`;
+      });
+      await test("build_set", async () => {
+        const r = await invoke<{ tracks: unknown[] }>("build_set", {
+          request: { seed_path: null, target_minutes: 30, energy_arc: "buildup", genre_lock: null, avg_track_secs: 300 }
+        });
+        return `${r.tracks.length} tracks in set`;
+      });
+      await test("create_manual_backup", async () => {
+        const n = await invoke<number>("create_manual_backup");
+        return `${n} backups created`;
+      });
+      await test("get_last_analysis", async () => {
+        const r = await invoke<{ counts: Record<string, number> } | null>("get_last_analysis");
+        return r ? `counts: ${JSON.stringify(r.counts)}` : "no analysis data";
+      });
+
+      // Use console.warn so results appear in Tauri's stderr (visible in terminal)
+      console.warn("[smoke] CADENCE SMOKE TEST RESULTS");
+      for (const r of results) {
+        console.warn(`[smoke] ${r.pass ? "PASS" : "FAIL"} ${r.name}: ${r.detail}`);
+      }
+      const passed = results.filter(r => r.pass).length;
+      console.warn(`[smoke] ${passed}/${results.length} passed`);
+    };
+    // Delay to let app initialize
+    setTimeout(run, 3000);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Settings handlers — persist to localStorage + apply immediately
   const handleThemeChange = useCallback((t: "dark" | "light" | "auto") => {
     setSettingsTheme(t);

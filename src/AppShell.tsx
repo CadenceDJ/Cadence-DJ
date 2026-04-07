@@ -1436,12 +1436,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         {/* Ambient orbs */}
         <div className="orb" style={{
           width: "50vw", height: "50vw", top: "-15%", right: "-10%",
-          background: "radial-gradient(ellipse, rgba(216,92,116,0.06) 0%, transparent 70%)",
+          background: "radial-gradient(ellipse, rgba(216,92,116,0.07) 0%, rgba(216,92,116,0.04) 25%, rgba(216,92,116,0.02) 50%, rgba(216,92,116,0.005) 70%, transparent 85%)",
           animation: "orbFloat1 25s ease-in-out infinite",
         }} />
         <div className="orb" style={{
           width: "40vw", height: "40vw", bottom: "-10%", left: "10%",
-          background: "radial-gradient(ellipse, rgba(102,86,178,0.05) 0%, transparent 70%)",
+          background: "radial-gradient(ellipse, rgba(102,86,178,0.06) 0%, rgba(102,86,178,0.035) 25%, rgba(102,86,178,0.015) 50%, rgba(102,86,178,0.004) 70%, transparent 85%)",
           animation: "orbFloat2 30s ease-in-out infinite",
         }} />
 

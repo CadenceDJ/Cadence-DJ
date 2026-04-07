@@ -202,11 +202,12 @@
 
 ## Must Fix Before Beta
 
-| # | Item | Surface | Why | Status |
-|---|------|---------|-----|--------|
-| — | *Nothing is code-broken.* All must-fix items from the V094-BETA-GATE-STRICT doc (waveform error state, provider indicators, enrichment messaging) are already implemented. | — | — | — |
+All previously identified code-level must-fixes (waveform error state, provider indicators, enrichment messaging) have been implemented. However, "implemented" does not mean "acceptable for beta" — the following items are built but carry enough risk to require action before shipping:
 
-**There are no code-level must-fixes remaining.** The remaining beta risks are all verification gaps — things that are built but unproven at runtime.
+| # | Item | Surface | Why | Effort |
+|---|------|---------|-----|--------|
+| 1 | **Verify Health Overview persists across cold launches** | Health Overview | If a DJ scans on Day 1, closes app, reopens Day 2, they must see prior results — not the idle "Analyze Library" screen. `refreshHealthCounts` on mount calls `get_last_analysis` which has a freshness check that may reject valid data. Unproven on cold launch. | 15 min (test + fix if needed) |
+| 2 | **Backup restore: suggest pre-restore backup** | Backups | Restore warns "cannot be undone" but doesn't offer to create a safety backup first. A DJ restoring an old backup with no recent backup has no recovery path. | 10 min |
 
 ---
 
@@ -214,8 +215,20 @@
 
 | # | Item | Why | Effort |
 |---|------|-----|--------|
-| 1 | Backup restore: suggest pre-restore backup | DJ could lose current state with no recovery path. Currently warns "cannot be undone" but doesn't offer to create a backup first. | 10 min |
-| 2 | Export size estimate accuracy | Hardcoded 8MB/track is wrong for lossless. A DJ exporting 500 FLAC tracks would see "4 GB" when reality is ~15 GB. Misleading. | 10 min |
+| 3 | Export size estimate accuracy | Hardcoded 8MB/track is wrong for lossless. A DJ exporting 500 FLAC tracks would see "4 GB" when reality is ~15 GB. Misleading and erodes trust in Cadence's precision. | 10 min |
+
+---
+
+## Accepted Beta Limitations
+
+These items are functional but below the ideal quality bar. They ship with honest framing.
+
+| # | Item | What the DJ Experiences | Why Acceptable |
+|---|------|------------------------|----------------|
+| 1 | "Find Similar Tracks" shows toast only | DJ right-clicks → "Find Similar" → sees 3 track names in a toast that disappears in 3 seconds. Cannot act on results. | Feature technically returns results. Disappointing but not broken. Upgrading to actionable results is a v0.9.5 priority. |
+| 2 | Generated cues not persisted | DJ generates smart cues → sees them in-session → reloads track → cues are gone. | Complex Rust ANLZ binary writing. Session-only cues still provide value for immediate playback. BetaNote on Practice mode already sets "Early Preview" expectations. |
+| 3 | USB export: audio only, no ANLZ | CDJs won't have Cadence's waveform/cue analysis. DJ must analyze USB in rekordbox separately. | Standard DJ workflow. BetaNote: "Test with your hardware before a live event." |
+| 4 | Column picker only via right-click | No button — DJ must right-click the table header. | Power users will find it. Not worth a launch delay. |
 
 ---
 
@@ -223,15 +236,12 @@
 
 | # | Item | Why Defer |
 |---|------|-----------|
-| 1 | "Find Similar Tracks" actionable results | Feature works (shows toast). Not broken, just modest. |
-| 2 | Column picker discoverability (button) | Right-click works. Power users will find it. |
-| 3 | Batch edit toolbar button | Context menu works. |
-| 4 | Insights sidebar nav item | Accessible via topbar Insights button + Commander. |
-| 5 | Generated cues persistence to ANLZ | Complex Rust work (days). Cues display in-session. Not a beta expectation. |
-| 6 | ANLZ export for USB | Complex Rust work (days). DJs know they need rekordbox to analyze USB tracks. |
-| 7 | Health Overview / Library Health merge | Proposal only. Both work independently. |
-| 8 | CSS token consistency sweep | Internal quality. Not user-visible. |
-| 9 | Doc archival | Housekeeping. |
+| 1 | Batch edit toolbar button | Context menu works. Discoverability improvement. |
+| 2 | Insights sidebar nav item | Accessible via topbar + Commander. |
+| 3 | Health Overview / Library Health merge | Proposal only. Both work independently. |
+| 4 | CSS token consistency sweep | Internal quality. Not user-visible. |
+| 5 | Sync track exclusion UI | All-or-nothing is the current model. Non-trivial to add selective sync. |
+| 6 | Doc archival | Housekeeping. |
 
 ---
 
@@ -263,8 +273,33 @@ These are the remaining verification items that require manual interaction. They
 
 ## Recommended Execution Order
 
-1. **Now:** Implement the 2 "Strongly Should Fix" items (backup pre-restore suggestion + export size estimate). 20 minutes.
-2. **Then:** Run the Critical Checks (items 1-5). 9 minutes.
-3. **Then:** Run the Secondary Checks (items 6-8). 4 minutes.
+1. **Now:** Implement the 2 Must-Fix items + 1 Should-Fix item. ~35 minutes.
+   - Verify Health Overview cold-launch persistence (test, fix if broken)
+   - Backup restore pre-restore suggestion
+   - Export size estimate accuracy
+2. **Then:** Run the Critical Checks (items 1-5). ~9 minutes.
+3. **Then:** Run the Secondary Checks (items 6-8). ~4 minutes.
 4. **If any check fails:** Fix immediately and re-verify.
-5. **If all pass:** Beta is ready to ship.
+
+## Launch Conclusion
+
+Beta is ready to ship when ALL of the following are true:
+- [ ] Must-Fix items (1-2) are implemented and verified
+- [ ] All 5 Critical Checks pass
+- [ ] All 3 Secondary Checks pass (or failures are triaged as acceptable limitations)
+- [ ] The Accepted Beta Limitations list has been reviewed and each limitation has honest in-app framing (BetaNote or equivalent)
+- [ ] No new HIGH-risk issues were discovered during verification
+
+**Beta is NOT ready if:**
+- Any health drilldown fails to render with real data
+- MusicBrainz enrichment fails silently on real tracks
+- Backup restore dialog doesn't appear or Cancel doesn't work
+- Health Overview shows stale/idle state after a cold relaunch with prior scan data
+- The visual quality of the app feels dated, flat, or broken after CSS changes
+
+**Known risks shipping with beta:**
+- 6 health drilldown surfaces have never been seen rendering at runtime (mitigated by data pipeline proof + code analysis)
+- MusicBrainz batch e2e path is untested with real API calls
+- Compound visual effect of this session's CSS changes is unconfirmed at full resolution
+- "Find Similar Tracks" feature undersells its results
+- Sync execution is untested on real libraries (gated to Max plan, labeled honestly)

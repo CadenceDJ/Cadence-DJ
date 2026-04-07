@@ -1959,7 +1959,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           <span className="hp-drill-icon" style={{ color: "#E8A93E" }}>⧉</span>
           <div className="hp-dup-header-title">Duplicates</div>
           <div className="hp-dup-header-meta">
-            {dupPhase === "review" && `${dupClusters.length} groups · ${dupTotalScanned.toLocaleString()} scanned`}
+            {dupPhase === "review" && `${dupClusters.length} groups · ${dupTotalScanned.toLocaleString()} scanned · matched by title, artist, BPM`}
             {dupPhase === "scanning" && "Scanning…"}
           </div>
           {lastApply && (

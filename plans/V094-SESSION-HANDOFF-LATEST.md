@@ -1,49 +1,56 @@
-# v0.9.4 Session Handoff — 2026-04-06 (51 commits)
+# v0.9.4 Session Handoff — 2026-04-06 (54 commits)
 
-## Repo: `main` @ `328a288` | Clean | TS clean | 0 vulns | 61 Rust tests pass
+## Repo: `main` @ `cff95a1` | Clean | TS 0 errors | 0 vulns | 61 Rust tests pass
 
-## Session (51 commits grouped by impact)
+## What Changed (54 commits)
 
-### Critical Bug Fix
-- **Preload fallback** — sidebar showed 0 counts when splash was skipped (HMR, dev tour). Added fallback useEffect that calls preloadAll() when splash doesn't render.
-
-### Trust Fixes (most important for beta)
-- Backup restore: removed false "saved first" claim → honest "cannot be undone" warning
-- Set Builder energy arc: labeled "preview" — computed but not used in scoring
-- Set Builder BetaNote: removed false "energy" claim, now says "BPM, key, and genre"
-- Duplicate detection: header shows "matched by title, artist, BPM" methodology
-- Sync BetaNote: added "Close DJ software before syncing" safety warning
+### Design System Tokenization (highest-impact systemic work)
+- **470 rgba() brand colors** → `rgba(var(--accent-*-rgb), opacity)` across 24 files
+- **36 hex brand colors** → `var(--accent-*)` references across 15 files
+- **All blur values** → tokenized: `--blur: 12px`, `--blur-dialog: 20px`
+- **RGB token variants** added: `--accent-orange-rgb`, `--accent-pink-rgb`, `--accent-purple-rgb`, etc.
+- Remaining: 103 hex colors in linear-gradient() (complex, deferred)
 
 ### Display Quality
-- **All blur(40px) eliminated** — tokenized to var(--blur-dialog, 20px) across 13 files
-- **All blur(20px) tokenized** — 15 instances converted to var(--blur-dialog, 20px)
-- **Orb gradients** — 2-stop → 5-stop for smoother ambient glow without banding
-- **Orb filter:blur removed** — radial-gradient provides soft edge natively
-- **Premium checkboxes** — global gradient style with CSS checkmark (16 instances)
-- Blur tokens: --blur: 12px (standard), --blur-dialog: 20px (overlays)
+- All `blur(40px)` eliminated → max 20px via tokens
+- Orb gradients: 2-stop → 5-stop for smoother rendering
+- Orb `filter:blur` removed — radial-gradient provides native soft edge
+- Premium checkboxes (global gradient style)
+
+### Trust Fixes
+- Backup restore: removed false "saved first" → honest "cannot be undone" warning
+- Set Builder energy arc: labeled "preview" — computed but unused in scoring
+- Set Builder BetaNote: removed false "energy" claim
+- Duplicate header: shows "matched by title, artist, BPM" methodology
+- Sync: "Close DJ software before syncing" safety warning
+
+### Critical Bug Fix
+- Sidebar showed 0 counts when splash was skipped (HMR/dev tour) → preload fallback added
 
 ### Readability (91% sub-12px reduction)
-- 443→38 documented sub-12px declarations, type scale tokens, opacity floor
+- 443→38 documented sub-12px, type scale tokens, opacity floor
 
-### Hierarchy + Flow
-- Health hero numbers (24px), nav indicator, content widths (900-1100px)
+### Flow/Features
 - Health count refresh after fixes, empty state "Next →" guidance
-- Done states for Sync/Export/Organize, first-run Health nudge at 6s
+- Done states with next-step hints for Sync/Export/Organize
 - Practice smart suggestions, Beatport genre chips, Enrich from Library
-- Deck auto-collapse, What's New hidden for first-time users
-- Sparse panels centered (Set Builder, Practice)
+- Set Builder track removal, deck auto-collapse, Cmd+K hint, Health nudge
+- What's New hidden for first-time users, version stamp
 
-### Documentation
-- CLAUDE.md + Operating Standard: persistent tool audit, autonomous execution, anti-drift rules
-- Architecture proposals (5, deferred), beta tester guide, design decisions
+### Brain Files Updated
+- CLAUDE.md: tool audit, autonomous execution, anti-drift rules
+- Operating Standard: panel functionality standard, human testing reduction
+- Design decisions, architecture proposals (5, deferred), beta tester guide
 
 ## Human-Only Gates
 1. Audio playback: spacebar → sound
-2. Backup restore: click → dialog → cancel
+2. Backup restore: click Restore → dialog → cancel
 
-## Known Remaining Items
-- Background glows still may look pixelated on non-retina (blur reduced, gradients smoothed, but needs hardware verification)
-- Community panel structurally basic (acceptable for beta with label)
-- Architecture debt documented in plans/ARCHITECTURE-PROPOSALS.md
-
-## Resume: `Read plans/V094-SESSION-HANDOFF-LATEST.md`
+## Known Honest Limitations
+- Energy arc: preview only (computed, not used in scoring)
+- Duplicates: metadata-based, not audio fingerprint
+- Backup restore: no pre-restore snapshot (honest warning)
+- Practice: functional but no waveforms/effects ("Early Preview")
+- Community: profile CRUD works, discover empty (expected for new beta)
+- 103 hex colors in gradients not yet tokenized
+- Glows may still need quality improvement on non-retina (blur reduced, needs hardware verification)

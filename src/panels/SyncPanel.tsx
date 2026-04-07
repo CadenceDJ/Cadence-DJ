@@ -180,7 +180,7 @@ export default function SyncPanel() {
 
   return (
     <div className="sync-panel">
-      <BetaNote>Sync adds missing tracks between rekordbox and Serato. Backup created automatically before each sync.</BetaNote>
+      <BetaNote>Sync adds missing tracks between rekordbox and Serato. Backup created automatically. Close DJ software before syncing.</BetaNote>
       {/* Header */}
       <div className="sync-header">
         <div>

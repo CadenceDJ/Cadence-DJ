@@ -832,7 +832,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: var(--bg-surface);
   border: 1px solid var(--border-glass-strong);
   border-radius: 16px;
-  backdrop-filter: blur(40px);
+  backdrop-filter: blur(var(--blur-dialog, 20px));
   box-shadow: 0 20px 60px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.025) inset;
   animation: fadeSlideUp 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
   z-index: 50; overflow: hidden;

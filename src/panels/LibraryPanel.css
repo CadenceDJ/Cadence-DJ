@@ -1080,7 +1080,7 @@
   border: 1px solid var(--border-glass-strong, rgba(255,255,255,0.12));
   border-radius: 16px;
   box-shadow: 0 24px 64px rgba(0,0,0,0.5);
-  backdrop-filter: blur(40px);
+  backdrop-filter: blur(var(--blur-dialog, 20px));
   overflow-y: auto;
   animation: statsPanelIn 0.18s cubic-bezier(0.22, 1, 0.36, 1) both;
 }

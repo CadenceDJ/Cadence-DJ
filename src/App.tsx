@@ -190,6 +190,13 @@ function AppInner() {
   const [preloadedPlaylists, setPreloadedPlaylists] = useState<PlaylistResultRaw | null>(null);
   const [betaGate, setBetaGate] = useState<BetaGateInfo | null>(null);
 
+  // ── Fallback preload when splash is skipped (HMR, dev tour, _hasBooted) ──
+  useEffect(() => {
+    if (!showSplash && detected.length === 0 && !preloadedTracks) {
+      preloadAll().catch(() => {}); // best-effort — splash normally handles this
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── Load persisted state (runs once, doesn't affect splash) ──
   useEffect(() => {
     initAuthListener();

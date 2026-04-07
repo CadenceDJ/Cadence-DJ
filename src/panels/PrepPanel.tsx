@@ -182,9 +182,10 @@ export default function PrepPanel() {
               </div>
             </div>
 
-            {/* Energy Arc */}
+            {/* Energy Arc — currently used as visual intent indicator;
+                energy-weighted scoring coming in a future update */}
             <div className="pp-config-field">
-              <label className="pp-config-label">Energy Arc</label>
+              <label className="pp-config-label">Energy Arc <span style={{fontSize:11,fontWeight:500,color:"var(--text-4)",marginLeft:6}}>preview</span></label>
               <div className="pp-arc-grid">
                 {ENERGY_ARCS.map(arc => (
                   <button

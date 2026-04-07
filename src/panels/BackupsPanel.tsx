@@ -629,7 +629,7 @@ export default function BackupsPanel() {
                             </button>
                             {confirmRestore === entry.id ? (
                               <>
-                                <span className="bp-confirm-label">Restore will replace your current {entry.kind} library. A backup of your current state is saved first.</span>
+                                <span className="bp-confirm-label">Restore will replace your current {entry.kind} library. This cannot be undone — create a backup first if needed.</span>
                                 <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
                                 <button className="bp-btn bp-btn--restore" disabled={restoring === entry.id} onClick={() => { setConfirmRestore(null); handleRestore(entry); }}>
                                   {restoring === entry.id ? "Restoring..." : "Yes, Restore"}

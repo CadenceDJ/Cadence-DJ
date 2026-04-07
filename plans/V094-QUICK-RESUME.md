@@ -1,32 +1,25 @@
-# Quick Resume — 2026-04-06 Evening
+# Quick Resume — 2026-04-06
 
-## 30-second summary
-62 prior commits + 12-file uncommitted change. Hex color bug fixed (4/6 health cards were gray). Empty data "—" wall cleaned from library table. ~20 pixelated glow halos removed. Ambient orbs replaced with layered container gradients. 4 trust BetaNote labels added to health drilldowns.
+## Resume keyword: cadence-beta-final-resume
+
+## 10-second state
+68 commits on main. 16/16 smoke tests pass on 41K library. Build clean. All ambient glow circles removed. Glass material strengthened. Health card colors fixed. Empty data cleaned. Trust labels on all surfaces.
 
 ## What to do first
-1. Read plans/V094-SESSION-HANDOFF-0406B.md (full session state)
-2. Launch: npx tauri dev
-3. Check the compound visual result — many overlapping CSS changes unverified
-4. Key surfaces to check: library table, health overview, ambient background, glow quality
+1. Read plans/current-plan.md (canonical state)
+2. Read plans/BETA-LAUNCH-MATRIX.md (screen-by-screen status)
+3. Launch: npx tauri dev (or VITE_DEV_SMOKE=1 for populated data)
 
 ## What NOT to redo
-- Hex color fix (done, correct)
-- refreshHealthCounts after smoke test (done, proven)
-- BetaNote labels (done, 4 added)
-- Empty data cleanup (done, may need partial revert for info panels)
+- Hex color fix, glow cleanup, ambient removal, trust labels, empty data cleanup
+- Surface hierarchy strengthening (glass, borders, sidebar, topbar, rows)
+- Smoke test expansion (16 functions)
 
-## Highest risks
-1. Ambient background may be too subtle/dark (orbs removed → container gradients)
-2. Glow cleanup may have over-flattened some surfaces
-3. Empty data may make detail/info panels feel structurally weak
-4. None of these compound effects have been seen together at full resolution
+## Highest-value remaining work
+1. Visual confirmation of compound CSS changes (user needs to see the app)
+2. Human-gated clicks: backup restore dialog, waveform uncached track, MusicBrainz e2e
+3. Brain file consolidation (stale V094-SESSION-HANDOFF files can be archived)
 
 ## Key env vars
-- VITE_DEV_SMOKE=1 — runs 11 backend smoke tests, then refreshes health counts
-- VITE_DEV_TOUR=1 — cycles 22 views (health-first, 40s delay when smoke active)
-
-## Remaining real beta gates (runtime-unverified)
-1. Health drilldown rendering with real track data
-2. Backup restore dialog (human click)
-3. Overall visual quality after all CSS changes
-4. MusicBrainz batch e2e verification
+- VITE_DEV_SMOKE=1 — 16 backend function tests + health data population
+- VITE_DEV_TOUR=1 — cycles 22 views (health-first with 40s delay)

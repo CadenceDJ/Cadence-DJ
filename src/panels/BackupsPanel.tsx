@@ -629,10 +629,24 @@ export default function BackupsPanel() {
                             </button>
                             {confirmRestore === entry.id ? (
                               <>
-                                <span className="bp-confirm-label">Restore will replace your current {entry.kind} library. This cannot be undone — create a backup first if needed.</span>
+                                <span className="bp-confirm-label">Restore will replace your current {entry.kind} library. This cannot be undone.</span>
                                 <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
-                                <button className="bp-btn bp-btn--restore" disabled={restoring === entry.id} onClick={() => { setConfirmRestore(null); handleRestore(entry); }}>
-                                  {restoring === entry.id ? "Restoring..." : "Yes, Restore"}
+                                <button className="bp-btn" disabled={creatingBackup} onClick={async () => {
+                                  setCreatingBackup(true);
+                                  try {
+                                    await invoke<number>("create_manual_backup");
+                                    toast.success("Safety backup created", "Your current library is now backed up.");
+                                    loadBackups();
+                                  } catch (e) {
+                                    toast.error("Backup failed", e instanceof Error ? e.message : String(e));
+                                  } finally {
+                                    setCreatingBackup(false);
+                                  }
+                                }}>
+                                  {creatingBackup ? "Backing up..." : "Back Up First"}
+                                </button>
+                                <button className="bp-btn bp-btn--restore" disabled={restoring === entry.id || creatingBackup} onClick={() => { setConfirmRestore(null); handleRestore(entry); }}>
+                                  {restoring === entry.id ? "Restoring..." : "Restore"}
                                 </button>
                               </>
                             ) : (

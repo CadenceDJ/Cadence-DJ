@@ -352,6 +352,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           if (scanState.status !== "running") {
             setScanState({ status: "done", progress: 100, phase: "Complete" });
           }
+          if (import.meta.env.DEV) {
+            const total = Object.values(result.counts).reduce((a: number, b: number) => a + b, 0);
+            console.warn(`[health] cold-launch: loaded ${total} issues from ${result.trackCount} tracks (scanned ${result.scanDate})`);
+          }
+        } else if (import.meta.env.DEV) {
+          console.warn("[health] cold-launch: no persisted analysis found");
         }
       })
       .catch(() => {}); // best-effort

@@ -12,20 +12,7 @@
 .pgate-bg {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
 }
-.pgate-orb {
-  position: absolute; border-radius: 50%;
-  filter: blur(20px); pointer-events: none; will-change: transform, opacity; transform: translateZ(0);
-}
-.pgate-orb.a {
-  width: 55vw; height: 55vw; top: -16%; left: -12%;
-  background: radial-gradient(ellipse, rgba(var(--accent-orange-rgb),.18) 0%, transparent 70%);
-  animation: orbDriftA 20s ease-in-out infinite alternate;
-}
-.pgate-orb.b {
-  width: 45vw; height: 45vw; bottom: -12%; right: -10%;
-  background: radial-gradient(ellipse, rgba(var(--accent-purple-rgb),.15) 0%, transparent 70%);
-  animation: orbDriftB 26s ease-in-out infinite alternate;
-}
+.pgate-orb { display: none; }
 
 @keyframes orbDriftA {
   0%   { transform: translate(0, 0)    scale(1.0); opacity: 0.8; }

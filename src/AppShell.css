@@ -422,15 +422,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   flex: 1; display: flex; flex-direction: column;
   min-width: 0; position: relative; overflow: hidden;
   -webkit-app-region: no-drag;
-  /* Ambient color temperature — warm upper-right, cool lower-left.
-     Applied as layered backgrounds on the container itself.
-     No separate divs, no animation, no visible shapes.
-     The effect is a subtle shift in color temperature across the viewport,
-     like indirect colored light falling on a dark surface. */
-  background:
-    radial-gradient(ellipse 120% 80% at 85% 15%, rgba(216,92,116,0.025) 0%, transparent 50%),
-    radial-gradient(ellipse 100% 90% at 10% 85%, rgba(102,86,178,0.02) 0%, transparent 50%),
-    var(--bg-base);
+  background: var(--bg-base);
 }
 
 /* ── Topbar ────────────────────────────────────────────── */

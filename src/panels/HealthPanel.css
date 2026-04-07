@@ -15,14 +15,9 @@
   position: relative;
   overflow-y: auto;
   font-family: var(--font);
-  background:
-    radial-gradient(ellipse 120% 80% at 50% 20%, rgba(var(--accent-purple-rgb),0.03) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 70% at 15% 75%, rgba(var(--accent-orange-rgb),0.015) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 70% at 85% 70%, rgba(var(--accent-pink-rgb),0.015) 0%, transparent 50%),
-    var(--bg-base);
+  background: var(--bg-base);
 }
 
-/* .hp-ov-bg kept as empty target for JSX compatibility */
 .hp-ov-bg { display: none; }
 
 /* Glass well — wraps hero + grid like idle .th-well */
@@ -271,11 +266,7 @@
   align-items: center; justify-content: center;
   position: relative; overflow: hidden;
   padding: 40px 32px;
-  background:
-    radial-gradient(ellipse 120% 80% at 50% 30%, rgba(var(--accent-purple-rgb),0.04) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 70% at 25% 75%, rgba(var(--accent-orange-rgb),0.02) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 70% at 75% 70%, rgba(var(--accent-pink-rgb),0.02) 0%, transparent 50%),
-    var(--bg-base);
+  background: var(--bg-base);
 }
 
 .hp-welcome-bg { display: none; }
@@ -1023,9 +1014,6 @@
   height: 100%; overflow: hidden;
   animation: fadeIn 0.18s ease both;
   font-family: var(--font);
-  background:
-    radial-gradient(ellipse at 20% 10%, rgba(var(--accent-orange-rgb),0.03) 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 90%, rgba(var(--accent-purple-rgb),0.03) 0%, transparent 50%);
 }
 
 /* ── Header bar — glass strip ──────────────────────────── */

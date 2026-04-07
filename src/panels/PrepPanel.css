@@ -19,7 +19,7 @@
 .pp-hero-glow {
   position: absolute; top: -20px; left: 50%; transform: translateX(-50%);
   width: 200px; height: 120px;
-  background: radial-gradient(ellipse, rgba(var(--accent-orange-rgb),0.15) 0%, transparent 70%);
+  background: none;
   pointer-events: none;
 }
 .pp-hero-icon {

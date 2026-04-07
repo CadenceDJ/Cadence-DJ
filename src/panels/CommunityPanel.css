@@ -19,7 +19,7 @@
 }
 .cp-empty-gradient {
   position: absolute; inset: 0; z-index: 0;
-  background: radial-gradient(ellipse at center top, rgba(var(--accent-purple-rgb),0.08) 0%, transparent 60%);
+  background: none;
   pointer-events: none;
 }
 .cp-empty-icon { font-size: 32px; margin-bottom: 12px; color: var(--text-3); }
@@ -33,7 +33,7 @@
 }
 .cp-setup-bg {
   position: absolute; inset: 0; z-index: 0; pointer-events: none;
-  background: radial-gradient(ellipse at 50% 20%, rgba(var(--accent-purple-rgb),0.12) 0%, rgba(var(--accent-orange-rgb),0.04) 40%, transparent 70%);
+  background: none;
 }
 .cp-setup {
   position: relative; z-index: 1;

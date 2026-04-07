@@ -13,9 +13,6 @@
   font-family: var(--font);
   color: var(--text-1);
   background:
-    radial-gradient(ellipse 120% 80% at 50% 20%, rgba(var(--accent-purple-rgb),0.035) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 70% at 15% 75%, rgba(var(--accent-orange-rgb),0.018) 0%, transparent 50%),
-    radial-gradient(ellipse 80% 70% at 85% 70%, rgba(var(--accent-pink-rgb),0.018) 0%, transparent 50%),
     var(--bg-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;

@@ -149,7 +149,7 @@ export default function PrepPanel() {
 
   return (
     <div className="pp-root">
-      <BetaNote>Early Preview — Set Builder generates sets based on BPM, key, and energy. AI-powered set creation with seed tracks and custom prompts is coming in a future update.</BetaNote>
+      <BetaNote>Early Preview — Set Builder generates sets based on BPM, key, and genre. Energy arc and AI-powered creation coming in a future update.</BetaNote>
       {!result ? (
         <div className="pp-builder">
           {/* Hero */}

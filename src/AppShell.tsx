@@ -814,6 +814,28 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         return `${total} total issues: ${JSON.stringify(counts)}`;
       });
 
+      // Drilldown data verification — exercise the exact commands each health drilldown uses
+      await test("get_missing_files_tracks (drilldown)", async () => {
+        const tracks = await invoke<unknown[]>("get_missing_files_tracks");
+        return `${tracks.length} missing file tracks`;
+      });
+      await test("get_low_quality_tracks (drilldown)", async () => {
+        const tracks = await invoke<unknown[]>("get_low_quality_tracks");
+        return `${tracks.length} low quality tracks`;
+      });
+      await test("get_missing_tags_tracks (drilldown)", async () => {
+        const tracks = await invoke<unknown[]>("get_missing_tags_tracks");
+        return `${tracks.length} missing tag tracks`;
+      });
+      await test("get_stale_tracks (drilldown)", async () => {
+        const tracks = await invoke<unknown[]>("get_stale_tracks");
+        return `${tracks.length} stale tracks`;
+      });
+      await test("get_sync_conflicts_detailed (drilldown)", async () => {
+        const result = await invoke<{ conflicts: unknown[] }>("get_sync_conflicts_detailed");
+        return `${result.conflicts?.length ?? 0} sync conflicts`;
+      });
+
       // Use console.warn so results appear in Tauri's stderr (visible in terminal)
       console.warn("[smoke] CADENCE SMOKE TEST RESULTS");
       for (const r of results) {

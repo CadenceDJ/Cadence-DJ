@@ -783,6 +783,23 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         const r = await invoke<{ counts: Record<string, number> } | null>("get_last_analysis");
         return r ? `counts: ${JSON.stringify(r.counts)}` : "no analysis data";
       });
+      await test("detect_duplicates", async () => {
+        const r = await invoke<{ clusters: unknown[]; totalScanned: number }>("detect_duplicates");
+        return `${r.clusters.length} clusters from ${r.totalScanned} tracks`;
+      });
+      await test("get_enrichment_provider_status", async () => {
+        const r = await invoke<Record<string, boolean>>("get_enrichment_provider_status");
+        const active = Object.entries(r).filter(([, v]) => v).map(([k]) => k);
+        return `${active.length} active: ${active.join(", ") || "none"}`;
+      });
+      await test("list_backups", async () => {
+        const r = await invoke<unknown[]>("list_backups");
+        return `${r.length} backups`;
+      });
+      await test("check_sqlcipher_status", async () => {
+        const r = await invoke<{ available: boolean }>("check_sqlcipher_status");
+        return r.available ? "sqlcipher available" : "sqlcipher NOT available";
+      });
 
       // Use console.warn so results appear in Tauri's stderr (visible in terminal)
       console.warn("[smoke] CADENCE SMOKE TEST RESULTS");

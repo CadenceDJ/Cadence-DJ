@@ -111,7 +111,7 @@
 .org-source-card.active {
   border-color: var(--accent-pink);
   background: rgba(var(--accent-pink-rgb),0.06);
-  box-shadow: 0 0 20px rgba(var(--accent-pink-rgb),0.08);
+  box-shadow: var(--glass-shadow-sm);
 }
 .org-source-card-info { flex: 1; text-align: left; }
 .org-source-card-name { font-size: 14px; font-weight: 700; color: var(--text-1); }

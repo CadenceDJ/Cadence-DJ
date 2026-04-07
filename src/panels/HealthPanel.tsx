@@ -10,6 +10,7 @@ import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
 import BatchEnrichUI from "../components/BatchEnrichUI";
 import HealthContextMenu from "../components/HealthContextMenu";
+import BetaNote from "../components/BetaNote";
 import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal } from "../components/HealthModals";
 import type { PendingBatchAction } from "../components/HealthModals";
 import { DupClusterList, VirtualDrillList } from "../components/HealthDrillComponents";
@@ -109,7 +110,7 @@ function ScoreRing({ score = 0 }: { score?: number }) {
           stroke={color} strokeWidth="3" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={offset}
           transform={`rotate(-90 ${cx} ${cx})`}
-          style={{ transition: "stroke-dashoffset 1.2s ease", filter: `drop-shadow(0 0 6px ${color}33)` }}
+          style={{ transition: "stroke-dashoffset 1.2s ease" }}
         />
       </svg>
       <div style={{
@@ -131,10 +132,10 @@ function ScoreRing({ score = 0 }: { score?: number }) {
 // Order matters: fix broken paths → resolve truth conflicts → fill identity gaps → clean duplicates → upgrade quality → trim stale
 const RESULT_CARDS: { view: ActiveView; label: string; key: keyof HealthCounts; color: string; icon: string; action: string; reason: string; resultFn: (n: number) => string }[] = [
   { view: "health-missing-files", label: "Missing Files",    key: "missingFiles",  color: "#ef4444", icon: "⚠", action: "Locate",   reason: "Fix first — nothing works if files can't be found",                       resultFn: (n) => n > 0 ? "Reconnect broken paths" : "All files found" },
-  { view: "health-metadata",      label: "Sync Conflicts",   key: "metadata",      color: "var(--accent-orchid)", icon: "⇄", action: "Resolve",  reason: "Resolve before editing — Rekordbox and Serato disagree on these",          resultFn: (n) => n > 0 ? "Align your libraries" : "Libraries in sync" },
-  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "var(--accent-purple)", icon: "⊘", action: "Fix Tags", reason: "Complete identity so search, sort, and dedup work correctly",                resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
-  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "var(--accent-orange)", icon: "⧉", action: "Clean Up", reason: "Safe to clean once identity is solid — reclaim space",                      resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
-  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "var(--accent-pink)", icon: "▽", action: "Review",   reason: "Upgrade files once the library is clean",                                   resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
+  { view: "health-metadata",      label: "Sync Conflicts",   key: "metadata",      color: "#C47AAC", icon: "⇄", action: "Resolve",  reason: "Resolve before editing — Rekordbox and Serato disagree on these",          resultFn: (n) => n > 0 ? "Align your libraries" : "Libraries in sync" },
+  { view: "health-missing-tags",  label: "Missing Tags",     key: "missingTags",   color: "#6656B2", icon: "⊘", action: "Fix Tags", reason: "Complete identity so search, sort, and dedup work correctly",                resultFn: (n) => n > 0 ? "Complete your metadata" : "All tagged" },
+  { view: "health-duplicates",    label: "Duplicates",       key: "duplicates",    color: "#E8A93E", icon: "⧉", action: "Clean Up", reason: "Safe to clean once identity is solid — reclaim space",                      resultFn: (n) => n > 0 ? "Free up space" : "No duplicates" },
+  { view: "health-quality",       label: "Low Quality",      key: "quality",       color: "#D85C74", icon: "▽", action: "Review",   reason: "Upgrade files once the library is clean",                                   resultFn: (n) => n > 0 ? "Upgrade your sound" : "All tracks pass" },
   { view: "health-orphans",       label: "Stale Tracks", key: "orphans",    color: "#00d4ff", icon: "⧖", action: "Review",   reason: "No software plays — normal in large libraries. CDJ/XDJ plays not tracked.",           resultFn: (n) => n > 0 ? "Review unplayed" : "All tracks played" },
 ];
 
@@ -840,6 +841,17 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {/* Description bar */}
       {!loading && !error && tracks.length > 0 && (
         <div className="hp-drill-desc">{cfg.description}</div>
+      )}
+
+      {/* Trust labels — honest context for destructive or complex surfaces */}
+      {activeView === "health-missing-files" && !loading && !error && tracks.length > 0 && (
+        <BetaNote>Relocate updates the library reference to point to the file's new location. No files are moved or deleted.</BetaNote>
+      )}
+      {activeView === "health-metadata" && !loading && !error && tracks.length > 0 && (
+        <BetaNote>Conflict resolution writes to both rekordbox and Serato databases. Create a backup first.</BetaNote>
+      )}
+      {activeView === "health-quality" && !loading && !error && tracks.length > 0 && (
+        <BetaNote>Quality is determined by bitrate. Batch upgrade to higher-quality files coming in a future release.</BetaNote>
       )}
 
       {/* Hardware DJ disclaimer — Stale/Unplayed tracks only */}
@@ -2001,6 +2013,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           )}
         </div>
 
+        {dupPhase === "review" && dupClusters.length > 0 && (
+          <BetaNote>Review each group carefully. Duplicates are matched by title, artist, and BPM. Choose which copy to keep before applying changes.</BetaNote>
+        )}
+
         {/* Idle — prompt to scan, or blank while auto-start fires from warm cache */}
         {dupPhase === "idle" && (
           scan.status === "done" && counts.duplicates > 0 ? (
@@ -2536,7 +2552,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               {/* Hero — score + verdict inline */}
               <div className="hp-ov-hero">
                 <ScoreRing score={healthScore} />
-                <div className="hp-ov-verdict" style={{ color: verdictColor, background: "none", WebkitBackgroundClip: "unset", WebkitTextFillColor: "unset" }}>{verdict}</div>
+                <div className="hp-ov-verdict" style={{ color: verdictColor }}>{verdict}</div>
                 <div className="hp-ov-sub">{summary}</div>
               </div>
 

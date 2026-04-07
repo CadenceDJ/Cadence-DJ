@@ -74,7 +74,7 @@
 .cp-feature-dot {
   width: 5px; height: 5px; border-radius: 50%;
   background: linear-gradient(135deg, #E8A93E, #D85C74);
-  box-shadow: 0 0 6px rgba(var(--accent-pink-rgb),0.3);
+  box-shadow: none;
   flex-shrink: 0;
 }
 .cp-setup-title {

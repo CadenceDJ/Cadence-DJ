@@ -167,15 +167,6 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   0%, 100% { opacity: 0.6; }
   50%      { opacity: 1; }
 }
-@keyframes orbFloat1 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50%      { transform: translate(30px, -20px) scale(1.1); }
-}
-@keyframes orbFloat2 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  50%      { transform: translate(-25px, 15px) scale(1.08); }
-}
-
 /* ── Shell layout ──────────────────────────────────────── */
 .shell {
   display: flex; height: 100vh; width: 100vw;
@@ -431,14 +422,15 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   flex: 1; display: flex; flex-direction: column;
   min-width: 0; position: relative; overflow: hidden;
   -webkit-app-region: no-drag;
-}
-
-/* Ambient background orbs — use radial-gradient natively instead of filter:blur
-   to avoid gradient banding / pixelation on non-retina displays */
-.orb {
-  position: absolute; border-radius: 50%; pointer-events: none;
-  z-index: 0;
-  /* No filter:blur — the gradient itself provides the soft falloff */
+  /* Ambient color temperature — warm upper-right, cool lower-left.
+     Applied as layered backgrounds on the container itself.
+     No separate divs, no animation, no visible shapes.
+     The effect is a subtle shift in color temperature across the viewport,
+     like indirect colored light falling on a dark surface. */
+  background:
+    radial-gradient(ellipse 120% 80% at 85% 15%, rgba(216,92,116,0.025) 0%, transparent 50%),
+    radial-gradient(ellipse 100% 90% at 10% 85%, rgba(102,86,178,0.02) 0%, transparent 50%),
+    var(--bg-base);
 }
 
 /* ── Topbar ────────────────────────────────────────────── */
@@ -516,7 +508,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: linear-gradient(135deg, rgba(var(--accent-orange-rgb),0.18), rgba(var(--accent-pink-rgb),0.18));
   border-color: rgba(var(--accent-pink-rgb),0.35);
   color: var(--text-1);
-  box-shadow: 0 0 12px rgba(var(--accent-pink-rgb),0.1);
+  box-shadow: 0 2px 8px rgba(0,0,0,0.2);
 }
 .quick-btn .kbd {
   font-size: 11px; padding: 1px 6px; border-radius: 4px; /* intentional: compact inline badge */
@@ -824,7 +816,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .health-btn-dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--accent-green); flex-shrink: 0;
-  box-shadow: 0 0 6px rgba(40,200,64,0.4);
+  box-shadow: none;
 }
 .health-btn-spinner {
   width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0;
@@ -997,7 +989,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: linear-gradient(135deg, rgba(var(--accent-orange-rgb),0.2), rgba(var(--accent-pink-rgb),0.2));
   color: var(--accent-orange);
   border: 1px solid rgba(var(--accent-orange-rgb),0.3);
-  box-shadow: 0 0 8px rgba(var(--accent-orange-rgb),0.15), 0 0 2px rgba(var(--accent-orange-rgb),0.1) inset;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.2);
 }
 
 /* Max — refined gradient pill */
@@ -1430,7 +1422,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   width: 7px; height: 7px;
   border-radius: 50%;
   background: #D85C74;
-  box-shadow: 0 0 6px rgba(var(--accent-pink-rgb),0.5);
+  box-shadow: none;
   flex-shrink: 0;
   margin-left: auto;
   animation: fb-dot-pulse 2s ease-in-out infinite;

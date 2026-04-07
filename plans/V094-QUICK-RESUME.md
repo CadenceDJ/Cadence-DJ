@@ -1,27 +1,32 @@
-# Quick Resume — 2026-04-06
+# Quick Resume — 2026-04-06 Evening
 
 ## 30-second summary
-62 commits. 11/11 backend smoke tests pass on real 41K library. Audio works. Design system tokenized (530+ colors). Readability done (91% reduction). Trust claims all honest. Dev tour + smoke test tooling working.
+62 prior commits + 12-file uncommitted change. Hex color bug fixed (4/6 health cards were gray). Empty data "—" wall cleaned from library table. ~20 pixelated glow halos removed. Ambient orbs replaced with layered container gradients. 4 trust BetaNote labels added to health drilldowns.
 
 ## What to do first
-1. Read plans/V094-SESSION-HANDOFF-LATEST.md (full state)
-2. Check /tmp/cadence-health-v2/panel-{1-8}.png — may contain populated health screenshots
-3. If not useful, run: VITE_DEV_SMOKE=1 VITE_DEV_TOUR=1 npx tauri dev and capture at ~75s
-4. Verify backup restore dialog (human: click Restore → dialog → Cancel)
+1. Read plans/V094-SESSION-HANDOFF-0406B.md (full session state)
+2. Launch: npx tauri dev
+3. Check the compound visual result — many overlapping CSS changes unverified
+4. Key surfaces to check: library table, health overview, ambient background, glow quality
 
 ## What NOT to redo
-- Readability pass (done, 91% reduction)
-- Design system tokenization (done, 530+ colors)
-- Backend smoke tests (done, 11/11 pass)
-- Trust claim audit (done, all honest)
-- Audio verification (done, human-confirmed)
+- Hex color fix (done, correct)
+- refreshHealthCounts after smoke test (done, proven)
+- BetaNote labels (done, 4 added)
+- Empty data cleanup (done, may need partial revert for info panels)
+
+## Highest risks
+1. Ambient background may be too subtle/dark (orbs removed → container gradients)
+2. Glow cleanup may have over-flattened some surfaces
+3. Empty data may make detail/info panels feel structurally weak
+4. None of these compound effects have been seen together at full resolution
 
 ## Key env vars
-- VITE_DEV_SMOKE=1 — runs 11 backend function tests
-- VITE_DEV_TOUR=1 — cycles 22 views (health-first when smoke active, 40s delay)
-- Both together: smoke populates real data, tour captures it
+- VITE_DEV_SMOKE=1 — runs 11 backend smoke tests, then refreshes health counts
+- VITE_DEV_TOUR=1 — cycles 22 views (health-first, 40s delay when smoke active)
 
-## Remaining real gates
-1. Backup restore dialog rendering (human click)
-2. Health Overview visual with populated data (screenshot)
-3. Health drilldowns visual with real track lists (screenshot)
+## Remaining real beta gates (runtime-unverified)
+1. Health drilldown rendering with real track data
+2. Backup restore dialog (human click)
+3. Overall visual quality after all CSS changes
+4. MusicBrainz batch e2e verification

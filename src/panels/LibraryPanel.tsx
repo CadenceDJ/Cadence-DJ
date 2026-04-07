@@ -266,6 +266,7 @@ function StatusLegend() {
 }
 
 function Stars({ count, onRate }: { count: number; onRate?: (rating: number) => void }) {
+  if (count === 0 && !onRate) return null;
   return (
     <span className={`lp-stars${onRate ? " lp-stars-interactive" : ""}`} title={`${count}/5`}>
       {[1,2,3,4,5].map(i => (
@@ -381,9 +382,9 @@ function renderCell(colId: string, t: Track): React.ReactNode {
   switch (colId) {
     case "status": {
       // Health indicator: check essential tag completeness
-      const hasKey = !!t.key && t.key !== "—";
+      const hasKey = !!t.key;
       const hasBpm = !!t.bpm && t.bpm !== "0" && t.bpm !== "0.00";
-      const hasGenre = !!t.genre && t.genre !== "—";
+      const hasGenre = !!t.genre;
       const hasArtist = !!t.artist;
       const missing: string[] = [];
       if (!hasArtist) missing.push("artist");
@@ -399,56 +400,56 @@ function renderCell(colId: string, t: Track): React.ReactNode {
       : <div className="lp-artwork-placeholder"/>;
     case "title":      return <span className="lp-title">{t.title}</span>;
     case "artist":     return <span className="lp-artist">{t.artist}</span>;
-    case "album":      return <span className="lp-meta">{t.album ?? "—"}</span>;
-    case "genre":      return <span className="lp-meta">{t.genre ?? "—"}</span>;
-    case "bpm":        return <span className="lp-mono">{t.bpm !== "0" && t.bpm !== "0.00" ? t.bpm : "—"}</span>;
-    case "key":        return <span className="lp-key" style={{ color: camelotColor(t.key) }}>{t.key || "—"}</span>;
-    case "musicalKey": return <span className="lp-key" style={{ color: camelotColor(t.musicalKey ?? "") }}>{t.musicalKey ?? "—"}</span>;
-    case "duration":   return <span className="lp-mono">{t.duration ?? "—"}</span>;
+    case "album":      return <span className="lp-meta">{t.album ?? ""}</span>;
+    case "genre":      return <span className="lp-meta">{t.genre ?? ""}</span>;
+    case "bpm":        return <span className="lp-mono">{t.bpm !== "0" && t.bpm !== "0.00" ? t.bpm : ""}</span>;
+    case "key":        return <span className="lp-key" style={{ color: camelotColor(t.key) }}>{t.key || ""}</span>;
+    case "musicalKey": return <span className="lp-key" style={{ color: camelotColor(t.musicalKey ?? "") }}>{t.musicalKey ?? ""}</span>;
+    case "duration":   return <span className="lp-mono">{t.duration ?? ""}</span>;
     // "rating" handled inline at render site (needs click handler)
-    case "dateAdded":  return <span className="lp-meta">{t.dateAdded ?? "—"}</span>;
+    case "dateAdded":  return <span className="lp-meta">{t.dateAdded ?? ""}</span>;
     case "source":     return t.source
       ? <span className={`lp-source-badge ${t.source === "rb+sr" ? "lp-source-both" : `lp-source-${t.source}`}`}>
           {t.source === "rb" ? "RB" : t.source === "sr" ? "SR" : "RB+SR"}
         </span>
-      : <span className="lp-dim">—</span>;
-    case "bitrate":    return <span className="lp-mono">{t.bitrate ? `${t.bitrate}` : "—"}</span>;
-    case "quality":    return <span className={qualityClass(t.quality, t.warn)}>{t.quality || "—"}</span>;
-    case "sampleRate": return <span className="lp-mono">{t.sampleRate ? `${(t.sampleRate/1000).toFixed(1)}k` : "—"}</span>;
-    case "channels":   return <span className="lp-dim">{t.channels ?? "—"}</span>;
-    case "loudness":   return <span className="lp-mono">{t.loudness != null ? `${t.loudness.toFixed(1)}` : "—"}</span>;
-    // "notes" handled inline at render site (needs component state)
+      : null;
+    case "bitrate":    return <span className="lp-mono">{t.bitrate ? `${t.bitrate}` : ""}</span>;
+    case "quality":    return <span className={qualityClass(t.quality, t.warn)}>{t.quality || ""}</span>;
+    case "sampleRate": return <span className="lp-mono">{t.sampleRate ? `${(t.sampleRate/1000).toFixed(1)}k` : ""}</span>;
+    case "channels":   return <span className="lp-dim">{t.channels ?? ""}</span>;
+    case "loudness":   return <span className="lp-mono">{t.loudness != null ? `${t.loudness.toFixed(1)}` : ""}</span>;
+    // "notes" handled inline at render site (needs click handler)
     case "match": {
       const score = (t as unknown as Record<string, number>).match;
-      if (!score) return <span className="lp-dim">—</span>;
+      if (!score) return null;
       const cls = score >= 70 ? "lp-match-high" : score >= 40 ? "lp-match-mid" : "lp-match-low";
       return <span className={`lp-match ${cls}`}>{score}</span>;
     }
     case "energy":     return <EnergyBar value={t.energy}/>;
     case "danceability": return <EnergyBar value={t.danceability}/>;
     case "valence":    return <EnergyBar value={t.valence}/>;
-    case "cueCount":   return <span className="lp-dim">{t.cueCount ?? "—"}</span>;
-    case "loopCount":  return <span className="lp-dim">{t.loopCount ?? "—"}</span>;
+    case "cueCount":   return <span className="lp-dim">{t.cueCount ?? ""}</span>;
+    case "loopCount":  return <span className="lp-dim">{t.loopCount ?? ""}</span>;
     case "gridStatus": return <GridBadge status={t.gridStatus}/>;
-    case "color":      return t.color ? <div className="lp-color-dot" style={{ background: t.color }}/> : <span className="lp-dim">—</span>;
-    case "playCount":  return <span className="lp-mono">{t.playCount ?? "—"}</span>;
-    case "lastPlayed": return <span className="lp-meta">{t.lastPlayed ?? "—"}</span>;
-    case "importDate": return <span className="lp-meta">{t.importDate ?? "—"}</span>;
+    case "color":      return t.color ? <div className="lp-color-dot" style={{ background: t.color }}/> : null;
+    case "playCount":  return <span className="lp-mono">{t.playCount ?? ""}</span>;
+    case "lastPlayed": return <span className="lp-meta">{t.lastPlayed ?? ""}</span>;
+    case "importDate": return <span className="lp-meta">{t.importDate ?? ""}</span>;
     case "comment":    return <span className="lp-meta lp-comment">{t.comment ?? ""}</span>;
-    case "label":      return <span className="lp-meta">{t.label ?? "—"}</span>;
-    case "remixer":    return <span className="lp-meta">{t.remixer ?? "—"}</span>;
-    case "year":       return <span className="lp-mono">{t.year ?? "—"}</span>;
-    case "grouping":   return <span className="lp-meta">{t.grouping ?? "—"}</span>;
-    case "composer":   return <span className="lp-meta">{t.composer ?? "—"}</span>;
-    case "isrc":       return <span className="lp-mono">{t.isrc ?? "—"}</span>;
-    case "fileType":   return <span className="lp-dim">{t.fileType ?? "—"}</span>;
-    case "trackNumber": return <span className="lp-mono">{t.trackNumber ?? "—"}</span>;
-    case "analyzed":   return <span className={`lp-analyzed lp-analyzed-${t.analyzed ?? "no"}`}>{t.analyzed === "yes" ? "✓" : t.analyzed === "partial" ? "◐" : "—"}</span>;
-    case "fileName":   return <span className="lp-meta">{t.fileName ?? (t.file_path ? pathBasename(t.file_path) : "—")}</span>;
-    case "filePath":   return <span className="lp-filepath">{t.filePath ?? t.file_path ?? "—"}</span>;
-    case "fileSize":   return <span className="lp-mono">{t.fileSize ?? "—"}</span>;
-    case "dateModified": return <span className="lp-dim">{t.dateModified ? t.dateModified.slice(0, 10) : "—"}</span>;
-    default:           return <span className="lp-dim">—</span>;
+    case "label":      return <span className="lp-meta">{t.label ?? ""}</span>;
+    case "remixer":    return <span className="lp-meta">{t.remixer ?? ""}</span>;
+    case "year":       return <span className="lp-mono">{t.year ?? ""}</span>;
+    case "grouping":   return <span className="lp-meta">{t.grouping ?? ""}</span>;
+    case "composer":   return <span className="lp-meta">{t.composer ?? ""}</span>;
+    case "isrc":       return <span className="lp-mono">{t.isrc ?? ""}</span>;
+    case "fileType":   return <span className="lp-dim">{t.fileType ?? ""}</span>;
+    case "trackNumber": return <span className="lp-mono">{t.trackNumber ?? ""}</span>;
+    case "analyzed":   return <span className={`lp-analyzed lp-analyzed-${t.analyzed ?? "no"}`}>{t.analyzed === "yes" ? "✓" : t.analyzed === "partial" ? "◐" : ""}</span>;
+    case "fileName":   return <span className="lp-meta">{t.fileName ?? (t.file_path ? pathBasename(t.file_path) : "")}</span>;
+    case "filePath":   return <span className="lp-filepath">{t.filePath ?? t.file_path ?? ""}</span>;
+    case "fileSize":   return <span className="lp-mono">{t.fileSize ?? ""}</span>;
+    case "dateModified": return <span className="lp-dim">{t.dateModified ? t.dateModified.slice(0, 10) : ""}</span>;
+    default:           return null;
   }
 }
 
@@ -1072,15 +1073,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const mapRawTracks = useCallback((tracks: RawLibraryTrack[]): Track[] => {
     return tracks.map((t: RawLibraryTrack, i: number) => ({
       title: t.title || pathBasename(t.file_path),
-      artist: t.artist || "Unknown Artist",
+      artist: t.artist || "",
       album: t.album || undefined,
       genre: t.genre || undefined,
-      bpm: t.bpm && t.bpm !== "0" && t.bpm !== "0.00" ? t.bpm : "—",
-      key: t.key ? (toCamelot(t.key) || t.key) : "—",
+      bpm: t.bpm && t.bpm !== "0" && t.bpm !== "0.00" ? t.bpm : "",
+      key: t.key ? (toCamelot(t.key) || t.key) : "",
       musicalKey: t.key ? toMusical(t.key) : undefined,
-      duration: t.duration || "—",
+      duration: t.duration || "",
       source: (t.source === "rb" || t.source === "sr" || t.source === "rb+sr" ? t.source : "rb") as Track["source"],
-      quality: t.bitrate ? (t.bitrate >= 900 ? "FLAC" : `${t.bitrate}`) : "—",
+      quality: t.bitrate ? (t.bitrate >= 900 ? "FLAC" : `${t.bitrate}`) : "",
       bitrate: t.bitrate,
       sampleRate: t.sample_rate,
       channels: t.channels,
@@ -1187,8 +1188,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // ── Source selection ──
   const realTracks: Track[] = useMemo(() =>
     topTracks.map((t, i) => ({
-      title: t.title || "Unknown Title", artist: t.artist || "Unknown Artist",
-      bpm: t.bpm || "—", key: t.key ? (toCamelot(t.key) || t.key) : "—", musicalKey: t.key || undefined, quality: "—", seed: i + 100,
+      title: t.title || "", artist: t.artist || "",
+      bpm: t.bpm || "", key: t.key ? (toCamelot(t.key) || t.key) : "", musicalKey: t.key || undefined, quality: "", seed: i + 100,
       file_path: t.file_path,
       _normPath: normalizePath(t.file_path),
     })), [topTracks]);
@@ -2149,9 +2150,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 <span className="lp-deck-key" style={{ color: camelotColor(deck.track.key) }}>{deck.track.key}</span>
                 {deck.track.musicalKey && <span className="lp-deck-musical-key" style={{ color: camelotColor(deck.track.musicalKey) }}>{deck.track.musicalKey}</span>}
                 <span className="lp-deck-time">
-                  {deck.waveform ? `${formatTime(deck.currentTime)} / ${formatTime(deckDuration)}` : deck.track.duration || "—"}
+                  {deck.waveform ? `${formatTime(deck.currentTime)} / ${formatTime(deckDuration)}` : deck.track.duration || ""}
                 </span>
-                {deck.track.genre && deck.track.genre !== "—" && (
+                {deck.track.genre && (
                   <span className="lp-deck-genre">{deck.track.genre}</span>
                 )}
                 {deck.track.energy != null && (
@@ -3058,13 +3059,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             <div className="lp-info-section">
               <div className="lp-info-section-title">DJ</div>
               <div className="lp-info-grid">
-                <div className="lp-info-field"><span className="lp-info-label">BPM</span><span className="lp-info-value">{infoTrack.bpm !== "0" && infoTrack.bpm !== "0.00" ? infoTrack.bpm : "—"}</span></div>
-                <div className="lp-info-field"><span className="lp-info-label">Key</span><span className="lp-info-value" style={{ color: camelotColor(infoTrack.key) }}>{infoTrack.key || "—"}</span></div>
-                <div className="lp-info-field"><span className="lp-info-label">Musical Key</span><span className="lp-info-value" style={{ color: camelotColor(infoTrack.musicalKey ?? "") }}>{infoTrack.musicalKey ?? "—"}</span></div>
-                <div className="lp-info-field"><span className="lp-info-label">Energy</span><span className="lp-info-value">{infoTrack.energy != null ? `${infoTrack.energy}%` : "—"}</span></div>
-                <div className="lp-info-field"><span className="lp-info-label">Cues</span><span className="lp-info-value">{infoTrack.cueCount ?? "—"}</span></div>
-                <div className="lp-info-field"><span className="lp-info-label">Loops</span><span className="lp-info-value">{infoTrack.loopCount ?? "—"}</span></div>
-                <div className="lp-info-field"><span className="lp-info-label">Grid</span><span className="lp-info-value">{infoTrack.gridStatus ?? "—"}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">BPM</span><span className="lp-info-value">{infoTrack.bpm !== "0" && infoTrack.bpm !== "0.00" ? infoTrack.bpm : ""}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Key</span><span className="lp-info-value" style={{ color: camelotColor(infoTrack.key) }}>{infoTrack.key || ""}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Musical Key</span><span className="lp-info-value" style={{ color: camelotColor(infoTrack.musicalKey ?? "") }}>{infoTrack.musicalKey ?? ""}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Energy</span><span className="lp-info-value">{infoTrack.energy != null ? `${infoTrack.energy}%` : ""}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Cues</span><span className="lp-info-value">{infoTrack.cueCount ?? ""}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Loops</span><span className="lp-info-value">{infoTrack.loopCount ?? ""}</span></div>
+                <div className="lp-info-field"><span className="lp-info-label">Grid</span><span className="lp-info-value">{infoTrack.gridStatus ?? ""}</span></div>
               </div>
             </div>
 

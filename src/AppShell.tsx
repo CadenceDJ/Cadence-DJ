@@ -800,6 +800,12 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         const r = await invoke<{ available: boolean }>("check_sqlcipher_status");
         return r.available ? "sqlcipher available" : "sqlcipher NOT available";
       });
+      // Health scan — the flagship function. Takes ~30s on large libraries.
+      await test("analyze_libraries (health scan)", async () => {
+        const counts = await invoke<Record<string, number>>("analyze_libraries");
+        const total = Object.values(counts).reduce((a, b) => a + b, 0);
+        return `${total} total issues: ${JSON.stringify(counts)}`;
+      });
 
       // Use console.warn so results appear in Tauri's stderr (visible in terminal)
       console.warn("[smoke] CADENCE SMOKE TEST RESULTS");

@@ -722,27 +722,34 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // Cycles through all major views, 2.5s each. Console logs current view for screenshot sync.
   useEffect(() => {
     if (!import.meta.env.DEV || !import.meta.env.VITE_DEV_TOUR) return;
+    // Put health views first so they're captured with populated scan data.
+    // When VITE_DEV_SMOKE is also set, health scan runs at 3s and takes ~30s,
+    // so the 40s initial delay ensures scan is complete before health views show.
     const views: ActiveView[] = [
-      "library-all", "library-recent", "library-health",
       "health-overview", "health-missing-files", "health-duplicates",
       "health-quality", "health-missing-tags", "health-orphans", "health-metadata",
+      "library-all", "library-recent", "library-health",
       "organize", "prep-sets", "practice", "stores",
       "sync", "backups", "export", "insights", "community",
       "account", "settings", "feedback",
     ];
+    const startDelay = import.meta.env.VITE_DEV_SMOKE ? 40000 : 0;
     let i = 0;
-    const timer = setInterval(() => {
-      if (i >= views.length) {
-        clearInterval(timer);
-        localStorage.removeItem("cadence_dev_tour");
-        console.log("[dev-tour] complete");
-        return;
-      }
-      setView(views[i]);
-      console.log(`[dev-tour] ${i + 1}/${views.length}: ${views[i]}`);
-      i++;
-    }, 2500);
-    return () => clearInterval(timer);
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+    const startTour = () => {
+      intervalId = setInterval(() => {
+        if (i >= views.length) {
+          if (intervalId) clearInterval(intervalId);
+          console.log("[dev-tour] complete");
+          return;
+        }
+        setView(views[i]);
+        console.log(`[dev-tour] ${i + 1}/${views.length}: ${views[i]}`);
+        i++;
+      }, 2500);
+    };
+    const delayId = startDelay > 0 ? setTimeout(startTour, startDelay) : (startTour(), null);
+    return () => { if (intervalId) clearInterval(intervalId); if (delayId) clearTimeout(delayId); };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // DEV-ONLY: Smoke test — exercises critical backend functions.

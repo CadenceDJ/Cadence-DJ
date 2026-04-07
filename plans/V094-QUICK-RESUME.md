@@ -1,43 +1,27 @@
-# Cadence v0.9.4 — Quick Resume
+# Quick Resume — 2026-04-06
 
-**Last updated:** 2026-04-02
-**Branch:** `main` at `f781a6a`
-**Build:** Clean (TS + Cargo). 61 tests pass.
+## 30-second summary
+62 commits. 11/11 backend smoke tests pass on real 41K library. Audio works. Design system tokenized (530+ colors). Readability done (91% reduction). Trust claims all honest. Dev tour + smoke test tooling working.
 
-## Current Truth (One Glance)
+## What to do first
+1. Read plans/V094-SESSION-HANDOFF-LATEST.md (full state)
+2. Check /tmp/cadence-health-v2/panel-{1-8}.png — may contain populated health screenshots
+3. If not useful, run: VITE_DEV_SMOKE=1 VITE_DEV_TOUR=1 npx tauri dev and capture at ~75s
+4. Verify backup restore dialog (human: click Restore → dialog → Cancel)
 
-| Area | Status |
-|------|--------|
-| Enrichment quality | ✓ Phase 1 closed. Lucene fix, trust filter, comma retry, artist/title split, artwork plumbing. |
-| Sidebar/playlists | ✓ Runtime-verified. Source tabs, My Playlists, New dropdown. |
-| Settings | ✓ Light toggle + source persistence fixed. |
-| Waveform | ⏸ Paused. 5 fixes committed, improved not premium. |
-| Light theme | ⏸ Paused. Toggle works, readability still weak. |
-| Missing Tags UI | ✓ Dark mode hierarchy improved. Light mode weak. |
-| Backups | ✓ Create Backup Now button. |
-| Community | Improved (inline prompt), still generic. |
-| Stores | Genre suggestions added. |
-| Splash | ✓ Animated wave bars. |
-| Naming | ✓ Stale Tracks rename done. |
-| Safety | ✓ Export + Sync messaging improved. |
-| Display quality | ✓ Subpixel borders + backdrop-filter cleanup. |
+## What NOT to redo
+- Readability pass (done, 91% reduction)
+- Design system tokenization (done, 530+ colors)
+- Backend smoke tests (done, 11/11 pass)
+- Trust claim audit (done, all honest)
+- Audio verification (done, human-confirmed)
 
-## Active Remaining
-1. **Missing Tags richer correction** — title cleanup + album art display
-2. Community branded refinement
-3. Library table typography
-4. Stores full browsable content
+## Key env vars
+- VITE_DEV_SMOKE=1 — runs 11 backend function tests
+- VITE_DEV_TOUR=1 — cycles 22 views (health-first when smoke active, 40s delay)
+- Both together: smoke populates real data, tour captures it
 
-## Paused
-- Waveform premium quality
-- Light theme readability
-- Phase 2 enrichment scoring
-
-## Next Task
-**Missing Tags richer correction surface.** Enrichment backend has artist/title splitting + Beatport artwork URLs. Connect into richer review experience.
-
-## First Prompt
-```
-cadence-rust-resume-0403
-```
-(Full prompt in plans/V094-SESSION-HANDOFF-LATEST.md)
+## Remaining real gates
+1. Backup restore dialog rendering (human click)
+2. Health Overview visual with populated data (screenshot)
+3. Health drilldowns visual with real track lists (screenshot)

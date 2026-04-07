@@ -58,7 +58,7 @@ Larger structural changes are allowed and sometimes necessary. But:
 
 ## Product Standard
 - Cadence is a premium DJ library operating system, not a dev build with features.
-- Optimize for v0.9.4 beta quality and v1.0 product quality.
+- Optimize for v0.9.5 beta quality and v1.0 product quality.
 - Trust, safety, and clarity before destructive actions are non-negotiable.
 - Do not overstate completeness. Separate confirmed / inferred / unknown.
 - Do not pretend something worked if it did not.

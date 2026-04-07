@@ -1,8 +1,8 @@
-# Cadence v0.9.4 — Current State
+# Cadence v0.9.5 — Current State
 
-Last updated: 2026-04-06 (68 commits on main, 6 this evening session)
+Last updated: 2026-04-07 (83 commits on main, 15 this session)
 
-## What v0.9.4 Is
+## What v0.9.5 Is
 Beta-candidate build for real DJ testers. Must earn trust in the first 60 seconds. Incomplete areas honestly labeled. No misleading claims.
 
 ## Build Status

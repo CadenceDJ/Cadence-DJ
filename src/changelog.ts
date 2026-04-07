@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.5",
+    date: "2026-04-07",
+    highlights: [
+      "Health card colors now display correctly across all six diagnostic categories",
+      "Cleaner library table — empty metadata shows as blank space instead of visual noise",
+      "Smoother dark theme — removed pixelated glow effects, strengthened glass surfaces and borders",
+      "Backup restore now offers a one-click safety backup before replacing your library",
+      "Trust labels on all health drilldowns explain exactly what each action does before you click",
+      "Expanded diagnostic testing to 16 backend functions covering all health data pipelines",
+    ],
+  },
+  {
     version: "0.9.4",
     date: "2026-04-01",
     highlights: [

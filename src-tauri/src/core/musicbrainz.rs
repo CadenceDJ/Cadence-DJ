@@ -27,7 +27,7 @@ pub async fn search(client: &reqwest::Client, title: &str, artist: &str) -> Opti
     );
 
     let resp = client.get(&url)
-        .header("User-Agent", "Cadence/1.0 (nadim@cadencedj.com)")
+        .header("User-Agent", "Cadence/0.9.5 (hello@cadencedj.com)")
         .send().await.ok()?;
 
     if !resp.status().is_success() { return None; }

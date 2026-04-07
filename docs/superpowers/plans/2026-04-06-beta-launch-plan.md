@@ -204,10 +204,10 @@
 
 All previously identified code-level must-fixes (waveform error state, provider indicators, enrichment messaging) have been implemented. However, "implemented" does not mean "acceptable for beta" — the following items are built but carry enough risk to require action before shipping:
 
-| # | Item | Surface | Why | Effort |
+| # | Item | Surface | Why | Status |
 |---|------|---------|-----|--------|
-| 1 | **Verify Health Overview persists across cold launches** | Health Overview | If a DJ scans on Day 1, closes app, reopens Day 2, they must see prior results — not the idle "Analyze Library" screen. `refreshHealthCounts` on mount calls `get_last_analysis` which has a freshness check that may reject valid data. Unproven on cold launch. | 15 min (test + fix if needed) |
-| 2 | **Backup restore: suggest pre-restore backup** | Backups | Restore warns "cannot be undone" but doesn't offer to create a safety backup first. A DJ restoring an old backup with no recent backup has no recovery path. | 10 min |
+| 1 | ~~Verify Health Overview persists across cold launches~~ | Health Overview | Cold-launch persistence proven: `[health] cold-launch: loaded 46865 issues from 23976 tracks` fires on mount before smoke test. DB fingerprints verified matching. | **VERIFIED WORKING** |
+| 2 | ~~Backup restore: suggest pre-restore backup~~ | Backups | "Back Up First" button added to restore confirmation. Three choices: Cancel / Back Up First / Restore. | **IMPLEMENTED** (commit 254e62a) |
 
 ---
 

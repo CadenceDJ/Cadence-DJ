@@ -27,7 +27,7 @@
   padding: 20px 28px;
   border-radius: 14px;
   background: var(--bg-surface, rgba(10, 10, 20, 0.95));
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--blur-dialog, 20px));
   border: 1px solid rgba(255, 255, 255, 0.08);
   text-align: center;
 }

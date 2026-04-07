@@ -438,8 +438,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   height: 50px; display: flex; align-items: center; gap: 12px;
   padding: 0 20px;
   border-bottom: 1px solid rgba(255,255,255,0.05);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--blur-dialog, 20px));
+  -webkit-backdrop-filter: blur(var(--blur-dialog, 20px));
   flex-shrink: 0; position: relative; z-index: 2;
   -webkit-app-region: drag;
 }
@@ -1044,7 +1044,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   display: flex; align-items: center; justify-content: center; gap: 10px;
   width: 100%; max-width: 280px; padding: 10px 0; border-radius: 12px;
   border: 1px solid rgba(255,255,255,0.12);
-  background: rgba(255,255,255,0.06); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.06); backdrop-filter: blur(var(--blur-dialog, 20px)); -webkit-backdrop-filter: blur(var(--blur-dialog, 20px));
   color: #fff; font-family: var(--font); font-size: 13px; font-weight: 600;
   cursor: pointer; transition: all 0.15s;
 }
@@ -1083,7 +1083,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .acct-oauth-google, .acct-oauth-apple {
   background: rgba(255,255,255,0.06); color: var(--text-1);
   border: 1px solid rgba(255,255,255,0.12);
-  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--blur-dialog, 20px)); -webkit-backdrop-filter: blur(var(--blur-dialog, 20px));
   border-radius: 12px;
 }
 .acct-oauth-google:hover, .acct-oauth-apple:hover { background: rgba(255,255,255,0.1); }
@@ -1112,7 +1112,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   position: fixed; z-index: 100;
   min-width: 180px; padding: 4px 0;
   background: rgba(30,30,40,0.96); border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 8px; backdrop-filter: blur(20px);
+  border-radius: 8px; backdrop-filter: blur(var(--blur-dialog, 20px));
   box-shadow: 0 8px 32px rgba(0,0,0,0.5);
 }
 .pl-ctx-header {

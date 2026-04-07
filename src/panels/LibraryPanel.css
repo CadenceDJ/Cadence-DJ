@@ -96,7 +96,7 @@
 .lp-harmony-popover {
   position: absolute; top: 0; right: 0; z-index: 50;
   background: rgba(10,10,20,0.95); border: 1px solid rgba(255,255,255,0.1);
-  border-radius: 12px; backdrop-filter: blur(20px);
+  border-radius: 12px; backdrop-filter: blur(var(--blur-dialog, 20px));
   box-shadow: 0 8px 32px rgba(0,0,0,0.5);
   padding: 8px;
   max-height: calc(100vh - 120px); overflow-y: auto;

@@ -289,7 +289,7 @@
     rgba(216,92,116,0.30),
     rgba(102,86,178,0.25)
   );
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(var(--blur-dialog, 20px));
   color: rgba(255,255,255,0.95);
   font-family: var(--font, 'Plus Jakarta Sans', system-ui, sans-serif);
   font-weight: 700;

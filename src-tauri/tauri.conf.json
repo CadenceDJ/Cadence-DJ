@@ -62,9 +62,9 @@
       "exceptionDomain": "localhost",
       "dmg": {
         "background": "dmg-assets/background.png",
-        "windowSize": { "width": 660, "height": 400 },
-        "appPosition": { "x": 180, "y": 170 },
-        "applicationFolderPosition": { "x": 480, "y": 170 }
+        "windowSize": { "width": 760, "height": 400 },
+        "appPosition": { "x": 210, "y": 170 },
+        "applicationFolderPosition": { "x": 550, "y": 170 }
       }
     }
   },

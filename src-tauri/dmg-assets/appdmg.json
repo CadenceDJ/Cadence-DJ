@@ -1,0 +1,15 @@
+{
+  "title": "Cadence",
+  "icon": "../icons/icon.icns",
+  "background": "background.png",
+  "background-color": "#0f0d14",
+  "icon-size": 100,
+  "window": {
+    "position": { "x": 200, "y": 120 },
+    "size": { "width": 660, "height": 400 }
+  },
+  "contents": [
+    { "x": 180, "y": 170, "type": "file", "path": "../target/universal-apple-darwin/release/bundle/macos/Cadence.app" },
+    { "x": 480, "y": 170, "type": "link", "path": "/Applications" }
+  ]
+}

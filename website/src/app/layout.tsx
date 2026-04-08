@@ -10,7 +10,6 @@ import SmoothScroll from "@/components/SmoothScroll";
 import Toaster from "@/components/Toast";
 import CookieConsent from "@/components/CookieConsent";
 import { Analytics } from "@vercel/analytics/react";
-import { SpeedInsights } from "@vercel/speed-insights/next";
 import { siteConfig } from "@/lib/site-config";
 import { organizationSchema, softwareApplicationSchema, websiteSchema } from "@/lib/schema";
 
@@ -95,7 +94,6 @@ export default function RootLayout({
           <CookieConsent />
         </Providers>
         <Analytics />
-        <SpeedInsights />
       </body>
     </html>
   );

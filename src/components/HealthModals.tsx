@@ -13,6 +13,17 @@ export type PendingBatchAction =
   | { kind: "remove"; view: string; count: number; previews: { title: string; artist: string; source: string }[] }
   | { kind: "resolve"; source: "rekordbox" | "serato"; count: number; previews: { title: string; artist: string; source: string }[] };
 
+export interface BatchCompleteInfo {
+  action: "relocated" | "removed" | "resolved" | "dismissed" | "enriched" | "cleaned";
+  count: number;
+  warnings?: number;
+  detail?: string;
+  /** Breakdown rows: e.g. "rekordbox: 42 paths updated", "Serato: 38 paths updated" */
+  breakdown?: { label: string; value: string; badge?: "rb" | "sr" | "file" | "tag" | "skip" }[];
+  /** Remaining items in this health category after the operation */
+  remaining?: number;
+}
+
 // ── ConfirmCleanupModal ─────────────────────────────────────
 
 export function ConfirmCleanupModal({ items, onConfirm, onCancel }: {
@@ -192,6 +203,95 @@ export function BatchConfirmModal({ action, onConfirm, onCancel }: {
           <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
           <button className={confirmClass} onClick={onConfirm} disabled={needsTypedConfirm && confirmText !== "REMOVE"}>
             {confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── BatchCompleteModal — celebration screen after batch ops ──
+
+const actionMeta: Record<BatchCompleteInfo["action"], { past: string; desc: string }> = {
+  relocated: { past: "Tracks Relocated",  desc: "Library references updated to point to new file locations." },
+  removed:   { past: "Tracks Removed",    desc: "References removed from library databases. Files on disk are untouched." },
+  resolved:  { past: "Conflicts Resolved", desc: "Metadata synchronized between rekordbox and Serato." },
+  dismissed: { past: "Tracks Dismissed",  desc: "Flagged items hidden from the health report." },
+  enriched:  { past: "Tags Enriched",     desc: "Missing metadata filled in from matched sources." },
+  cleaned:   { past: "Cleanup Complete",  desc: "Duplicate references cleaned up. Backups saved." },
+};
+
+const badgeClass: Record<string, string> = {
+  rb: "hp-dup-badge hp-dup-badge-rb",
+  sr: "hp-dup-badge hp-dup-badge-sr",
+  file: "hp-bc-badge hp-bc-badge-file",
+  tag: "hp-bc-badge hp-bc-badge-tag",
+  skip: "hp-bc-badge hp-bc-badge-skip",
+};
+
+export function BatchCompleteModal({ info, onDismiss }: {
+  info: BatchCompleteInfo;
+  onDismiss: () => void;
+}) {
+  const meta = actionMeta[info.action];
+  const hasWarnings = (info.warnings ?? 0) > 0;
+  return (
+    <div className="hp-modal-backdrop hp-complete-backdrop" onClick={onDismiss}>
+      <div className="hp-complete-card" onClick={e => e.stopPropagation()}>
+        {/* Hero — animated check ring */}
+        <div className="hp-complete-hero">
+          <div className="hp-complete-check">
+            <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
+              <circle cx="22" cy="22" r="20" stroke="rgba(74,222,128,0.25)" strokeWidth="2" />
+              <circle cx="22" cy="22" r="20" stroke="rgba(74,222,128,0.8)" strokeWidth="2"
+                strokeDasharray="126" strokeDashoffset="126" strokeLinecap="round">
+                <animate attributeName="stroke-dashoffset" from="126" to="0" dur="0.6s" begin="0.15s" fill="freeze"
+                  calcMode="spline" keySplines="0.22 1 0.36 1" />
+              </circle>
+              <path d="M14 22.5L20 28.5L30 16.5" stroke="rgba(74,222,128,0.9)" strokeWidth="2.5"
+                strokeLinecap="round" strokeLinejoin="round"
+                strokeDasharray="30" strokeDashoffset="30">
+                <animate attributeName="stroke-dashoffset" from="30" to="0" dur="0.35s" begin="0.55s" fill="freeze"
+                  calcMode="spline" keySplines="0.22 1 0.36 1" />
+              </path>
+            </svg>
+          </div>
+          <div className="hp-complete-title">{meta.past}</div>
+          <div className="hp-complete-sub">{meta.desc}</div>
+        </div>
+
+        {/* Stats breakdown */}
+        <div className="hp-complete-stats">
+          <div className="hp-complete-stat-row hp-complete-stat-primary">
+            <span className="hp-complete-stat-num">{info.count.toLocaleString()}</span>
+            <span className="hp-complete-stat-label">track{info.count !== 1 ? "s" : ""} processed</span>
+          </div>
+          {info.breakdown?.map((row, i) => (
+            <div key={i} className="hp-complete-stat-row">
+              {row.badge && <span className={badgeClass[row.badge] || ""}>{row.badge === "rb" ? "RB" : row.badge === "sr" ? "SR" : ""}</span>}
+              <span className="hp-complete-stat-label">{row.label}</span>
+              <span className="hp-complete-stat-val">{row.value}</span>
+            </div>
+          ))}
+          {hasWarnings && (
+            <div className="hp-complete-stat-row hp-complete-stat-warn">
+              <span className="hp-complete-stat-label">{info.warnings} warning{info.warnings !== 1 ? "s" : ""}</span>
+              <span className="hp-complete-stat-val">{info.detail || "See details in notification"}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Remaining count */}
+        {info.remaining != null && info.remaining > 0 && (
+          <div className="hp-complete-remaining">
+            {info.remaining.toLocaleString()} item{info.remaining !== 1 ? "s" : ""} remaining in this category
+          </div>
+        )}
+
+        {/* Footer */}
+        <div className="hp-complete-footer">
+          <button className="hp-drill-btn hp-drill-btn-primary hp-complete-btn" onClick={onDismiss} autoFocus>
+            Done
           </button>
         </div>
       </div>

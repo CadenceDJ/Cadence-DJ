@@ -175,6 +175,7 @@ pub fn clear_waveform_cache() -> usize {
 
 /// Purge only stale (pre-V3) waveform cache entries, keeping current ones.
 /// Returns the number of files removed.
+#[allow(dead_code)]
 pub fn purge_stale_waveform_cache() -> usize {
     let Some(dir) = waveform_cache_dir() else { return 0; };
     let Ok(entries) = std::fs::read_dir(&dir) else { return 0; };

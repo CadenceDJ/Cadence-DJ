@@ -94,8 +94,8 @@ pub fn analyze_energy(samples: &[f32], sample_rate: u32) -> Result<EnergyResult,
     let bass_score = (low_ratio * 100.0).min(100.0);
 
     // Beat regularity: onset autocorrelation peak strength (reuse from BPM detection)
-    let onset_hop = 512;
-    let onset_win = 1024;
+    let _onset_hop = 512;
+    let _onset_win = 1024;
     let onset_env = super::bpm::detect_bpm(samples, sample_rate)
         .map(|r| r.confidence)
         .unwrap_or(0.0);

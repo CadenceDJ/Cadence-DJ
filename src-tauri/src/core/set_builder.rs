@@ -130,6 +130,7 @@ fn camelot_distance(a: &str, b: &str) -> u32 {
 }
 
 /// Key change description
+#[allow(dead_code)]
 fn key_change_label(from: &str, to: &str) -> String {
     let dist = camelot_distance(from, to);
     match dist {
@@ -257,7 +258,7 @@ pub fn build_set(
             }
 
             // Slight randomness to avoid repetitive ordering (0-5 points)
-            score += (i as f64 * 7.3 % 5.0);
+            score += i as f64 * 7.3 % 5.0;
 
             // Penalize large BPM jumps
             if t_bpm > 0.0 && prev_bpm > 0.0 {

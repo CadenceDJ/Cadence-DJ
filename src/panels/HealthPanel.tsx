@@ -11,8 +11,8 @@ import { useToast } from "../components/Toast";
 import BatchEnrichUI from "../components/BatchEnrichUI";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
-import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal } from "../components/HealthModals";
-import type { PendingBatchAction } from "../components/HealthModals";
+import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal } from "../components/HealthModals";
+import type { PendingBatchAction, BatchCompleteInfo } from "../components/HealthModals";
 import { DupClusterList, VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
@@ -222,6 +222,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       .map(t => ({ title: t.title, artist: t.artist, source: t.source }));
   }, [tracks]);
   const [batchRelocating, setBatchRelocating] = useState(false);
+  const [batchComplete, setBatchComplete] = useState<BatchCompleteInfo | null>(null);
   const [analysisProgress, setAnalysisProgress] = useState<{ current: number; total: number; track: string } | null>(null);
   const [relocatePreview, setRelocatePreview] = useState<{ relocations: [string, string][]; commonPrefix: string; newFolder: string; shortPrefix: boolean } | null>(null);
   // Folder-move detection for Missing Files
@@ -245,12 +246,18 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       for (const p of paths) {
         invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
       }
-      toast.success(`Removed ${paths.length} track${paths.length !== 1 ? "s" : ""}`);
+      const remaining = tracks.length - paths.length;
+      const breakdown: BatchCompleteInfo["breakdown"] = [];
+      if (target === "rekordbox" || target === "both") breakdown.push({ label: "Removed from rekordbox", value: `${paths.length} refs`, badge: "rb" });
+      if (target === "serato" || target === "both") breakdown.push({ label: "Removed from Serato", value: `${paths.length} refs`, badge: "sr" });
+      setBatchComplete({ action: "removed", count: paths.length, breakdown, remaining: remaining > 0 ? remaining : undefined });
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
+      onRefreshCounts?.();
     } catch (e) {
       toast.error("Batch remove failed", e instanceof Error ? e.message : String(e));
     }
     setBatchRemoving(false);
-  }, [selectedPaths, toast]);
+  }, [selectedPaths, activeView, tracks, toast, onRefreshCounts]);
 
   const handleBatchFlag = useCallback(async () => {
     if (selectedPaths.size === 0) return;
@@ -269,11 +276,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         for (const p of paths) next.add(p);
         return next;
       });
-      toast.success(`Dismissed ${paths.length} track${paths.length !== 1 ? "s" : ""}`);
+      const remaining = tracks.length - paths.length;
+      setBatchComplete({ action: "dismissed", count: paths.length, remaining: remaining > 0 ? remaining : undefined });
+      onRefreshCounts?.();
     } catch (e) {
       toast.error("Batch flag failed", e instanceof Error ? e.message : String(e));
     }
-  }, [selectedPaths, activeView, tracks, toast]);
+  }, [selectedPaths, activeView, tracks, toast, onRefreshCounts]);
 
   // Step 1: pick folder + compute preview
   const handleBatchRelocate = useCallback(async () => {
@@ -318,26 +327,36 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (!relocatePreview) return;
     setBatchRelocating(true);
     try {
-      const result = await invoke<{ rbUpdated: number; srUpdated: number; errors: string[] }>(
+      const result = await invoke<{ rbUpdated: number; srUpdated: number; skipped?: number; errors: string[] }>(
         "batch_relocate_tracks", { relocations: relocatePreview.relocations }
       );
 
       const relocated = new Set(relocatePreview.relocations.map(([old]) => old));
       setTracks(prev => prev.filter(t => !relocated.has(t.filePath)));
       setSelectedPaths(new Set());
+      setScanResult(null); // Clear stale scan results so counts refresh
 
-      if (result.errors.length > 0) {
-        toast.info(`Relocated with ${result.errors.length} warning${result.errors.length !== 1 ? "s" : ""}`, result.errors[0]);
-      } else {
-        toast.success(`Relocated ${relocatePreview.relocations.length} track${relocatePreview.relocations.length !== 1 ? "s" : ""}`);
-      }
+      const actual = relocatePreview.relocations.length - (result.skipped || 0);
+      const warnings = result.errors.length + (result.skipped || 0);
+      const remaining = tracks.length - relocated.size;
+      const breakdown: BatchCompleteInfo["breakdown"] = [];
+      if (result.rbUpdated > 0) breakdown.push({ label: "rekordbox paths updated", value: String(result.rbUpdated), badge: "rb" });
+      if (result.srUpdated > 0) breakdown.push({ label: "Serato paths updated", value: String(result.srUpdated), badge: "sr" });
+      if (result.skipped) breakdown.push({ label: "Skipped (file missing)", value: String(result.skipped), badge: "skip" });
+      setBatchComplete({
+        action: "relocated", count: actual, breakdown,
+        remaining: remaining > 0 ? remaining : undefined,
+        warnings: warnings > 0 ? warnings : undefined,
+        detail: result.errors.length > 0 ? result.errors[0] : undefined,
+      });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
+      onRefreshCounts?.();
     } catch (e) {
       toast.error("Batch relocate failed", e instanceof Error ? e.message : String(e));
     }
     setBatchRelocating(false);
     setRelocatePreview(null);
-  }, [relocatePreview, activeView, toast]);
+  }, [relocatePreview, activeView, tracks, toast, onRefreshCounts]);
 
   // Sync Conflicts detailed data (both rb and sr values) — declared here so batch handler can reference it
   interface SyncConflictDetail {
@@ -406,8 +425,16 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           return next;
         });
         setSelectedPaths(new Set());
-        toast.success(`Resolved ${result.resolved} conflict${result.resolved !== 1 ? "s" : ""} using ${useSource === "rekordbox" ? "Rekordbox" : "Serato"} values`);
-        onRefreshCounts?.(); // Update sidebar badges after resolution
+        const remaining = tracks.length - selectedTracks.length;
+        const targetLib = useSource === "rekordbox" ? "Serato" : "rekordbox";
+        setBatchComplete({
+          action: "resolved", count: result.resolved,
+          breakdown: [
+            { label: `${targetLib} updated to match ${useSource}`, value: `${result.resolved} field${result.resolved !== 1 ? "s" : ""}`, badge: useSource === "rekordbox" ? "rb" : "sr" },
+          ],
+          remaining: remaining > 0 ? remaining : undefined,
+        });
+        onRefreshCounts?.();
       } else if (result.resolved > 0 && result.errors.length > 0) {
         // Partial success — keep all in UI so user can see what failed
         toast.info(
@@ -477,12 +504,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setTracks(prev => prev.filter(t => t.filePath !== oldPath));
       invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
-      onRefreshCounts?.(); // Update sidebar badges after fix
+      onRefreshCounts?.();
     } catch (err) {
       toast.error("Relocate failed", err instanceof Error ? err.message : String(err));
     }
     setScanResults(null);
-  }, [activeView, toast]);
+  }, [activeView, toast, onRefreshCounts]);
 
   const handleFlagTrack = useCallback(async (track: HealthTrack) => {
     try {
@@ -508,8 +535,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         if (nowFlagged) next.add(track.filePath); else next.delete(track.filePath);
         return next;
       });
+      onRefreshCounts?.();
     } catch {} // best-effort
-  }, [activeView, tracks, toast]);
+  }, [activeView, tracks, toast, onRefreshCounts]);
 
   // ── Right-click context menu for Health drilldown rows ──────
   const [drillCtx, setDrillCtx] = useState<{ x: number; y: number; track: HealthTrack } | null>(null);
@@ -539,10 +567,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       // Remove from local list + durable cache (path is now valid — issue resolved)
       setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
       invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
+      onRefreshCounts?.();
     } catch (e) {
       toast.error( "Failed to relocate", e instanceof Error ? e.message : String(e));
     }
-  }, [toast]);
+  }, [activeView, toast, onRefreshCounts]);
 
   // Replace file handler for Low Quality — pick a better file, archive old, update refs
   const handleReplaceTrack = useCallback(async (track: HealthTrack) => {
@@ -560,10 +590,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       // Remove from drilldown — issue is resolved
       setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
       invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
+      onRefreshCounts?.();
     } catch (e) {
       toast.error("Replace failed", e instanceof Error ? e.message : String(e));
     }
-  }, [toast]);
+  }, [activeView, toast, onRefreshCounts]);
 
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
     if (activeView === "health-missing-tags") {
@@ -647,11 +679,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setTracks(prev => prev.filter(t => t.filePath !== path));
       // Clear from durable analysis cache
       invoke("clear_health_track_by_path", { filePath: path }).catch(() => {});
+      if (drilldownCache[activeView]) delete drilldownCache[activeView];
+      onRefreshCounts?.();
     } catch (e) {
       toast.error( "Failed to remove track", e instanceof Error ? e.message : String(e));
     }
     setRemoveMenu(null);
-  }, [toast]);
+  }, [activeView, toast, onRefreshCounts]);
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyTitle?: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "var(--accent-pink)", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
@@ -1134,6 +1168,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                         setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
                         for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
                         if (drilldownCache[activeView]) delete drilldownCache[activeView];
+                        const remaining = tracks.length - paths.length;
+                        setBatchComplete({
+                          action: "enriched", count: paths.length,
+                          breakdown: [{ label: "Missing tags filled", value: `${paths.length} track${paths.length !== 1 ? "s" : ""}`, badge: "tag" }],
+                          remaining: remaining > 0 ? remaining : undefined,
+                        });
+                        onRefreshCounts?.();
                       }} />
                   </UpgradeGate>
                   <button className="hp-drill-btn hp-drill-btn-secondary" disabled={!!analysisProgress} onClick={async () => {
@@ -1391,6 +1432,11 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             </div>
           </div>
         </div>
+      )}
+
+      {/* Batch completion celebration */}
+      {batchComplete && (
+        <BatchCompleteModal info={batchComplete} onDismiss={() => setBatchComplete(null)} />
       )}
 
       {/* Per-library remove menu */}

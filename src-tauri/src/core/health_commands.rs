@@ -242,16 +242,35 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
         return Ok(serde_json::json!({ "rbUpdated": 0, "srUpdated": 0, "errors": [] }));
     }
 
-    for (_, new_path) in relocations {
-        if !std::path::Path::new(new_path).exists() {
-            return Err(format!("New path does not exist: {}", new_path));
-        }
+    // Filter to only relocations where the new path actually exists on disk.
+    // Don't fail the entire batch if some files were moved/deleted since scan.
+    let mut skipped = 0usize;
+    let valid_relocations: Vec<&(String, String)> = relocations.iter()
+        .filter(|(_, new_path)| {
+            if std::path::Path::new(new_path).exists() {
+                true
+            } else {
+                skipped += 1;
+                false
+            }
+        })
+        .collect();
+
+    if valid_relocations.is_empty() {
+        return Ok(serde_json::json!({
+            "rbUpdated": 0, "srUpdated": 0, "skipped": skipped,
+            "errors": ["No valid relocations — all target files are missing from disk"]
+        }));
     }
 
     let home = std::env::var("HOME").unwrap_or_default();
     let mut rb_updated = 0usize;
-    let mut sr_updated = 0usize;
+    let sr_updated: usize;
     let mut errors: Vec<String> = Vec::new();
+
+    if skipped > 0 {
+        errors.push(format!("{} target file(s) no longer exist and were skipped", skipped));
+    }
 
     let master_db = format!("{}/master.db", rb_dir(&home));
     if std::path::Path::new(&master_db).exists() {
@@ -262,7 +281,7 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
             Ok(conn) => {
                 conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
                 let mut any_error = false;
-                for (old_path, new_path) in relocations {
+                for (old_path, new_path) in &valid_relocations {
                     match conn.execute(
                         "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
                         rusqlite::params![new_path, old_path],
@@ -285,8 +304,9 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
         }
     }
 
-    let path_map: Vec<(String, String)> = relocations.to_vec();
-    sr_updated = crate::update_serato_paths(&home, &path_map);
+    // Single owned copy for Serato + undo history
+    let owned_relocations: Vec<(String, String)> = valid_relocations.iter().map(|(o, n)| (o.clone(), n.clone())).collect();
+    sr_updated = crate::update_serato_paths(&home, &owned_relocations);
 
     let db_path = analysis_db_path();
     if let Ok(conn) = rusqlite::Connection::open(&db_path) {
@@ -294,7 +314,7 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
             errors.push(format!("analysis BEGIN: {}", e));
         } else {
             let mut analysis_err = false;
-            for (old_path, _) in relocations {
+            for (old_path, _) in &valid_relocations {
                 if let Err(e) = conn.execute(
                     "DELETE FROM health_tracks WHERE file_path = ?1 COLLATE NOCASE",
                     [old_path],
@@ -311,9 +331,9 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
         }
     }
 
-    // Store relocate history for undo
-    if errors.is_empty() && (rb_updated > 0 || sr_updated > 0) {
-        if let Err(e) = save_relocate_history(relocations) {
+    // Store relocate history for undo (only valid relocations)
+    if rb_updated > 0 || sr_updated > 0 {
+        if let Err(e) = save_relocate_history(&owned_relocations) {
             errors.push(format!("Failed to save undo history: {}", e));
         }
     }
@@ -324,6 +344,7 @@ pub fn batch_relocate_tracks_inner(relocations: &[(String, String)]) -> Result<s
     Ok(serde_json::json!({
         "rbUpdated": rb_updated,
         "srUpdated": sr_updated,
+        "skipped": skipped,
         "errors": errors,
     }))
 }
@@ -521,7 +542,7 @@ pub fn undo_last_relocate_inner() -> Result<serde_json::Value, String> {
     // (relocate only changes DB references, not file locations)
     let home = std::env::var("HOME").unwrap_or_default();
     let mut rb_updated = 0usize;
-    let mut sr_updated = 0usize;
+    let sr_updated: usize;
     let mut errors: Vec<String> = Vec::new();
 
     let master_db = format!("{}/master.db", rb_dir(&home));

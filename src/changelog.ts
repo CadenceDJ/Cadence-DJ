@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.6",
+    date: "2026-04-07",
+    highlights: [
+      "Batch relocate no longer fails silently when a single file is missing — skips unavailable files and processes the rest",
+      "Completion screen after every batch health operation shows exactly what changed, with per-library breakdown",
+      "Sidebar health badges now update immediately after any track fix, not just on page reload",
+      "Single-track fixes (relocate, replace, dismiss, remove) now refresh counts and clear stale cache",
+    ],
+  },
+  {
     version: "0.9.5",
     date: "2026-04-07",
     highlights: [

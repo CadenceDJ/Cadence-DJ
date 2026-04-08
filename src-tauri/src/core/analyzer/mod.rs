@@ -102,9 +102,10 @@ pub fn decode_to_mono_f32(file_path: &str) -> Result<(Vec<f32>, u32), String> {
 // pub mod beatgrid;    // Phase 6
 // pub mod confidence;  // Phase 7
 
-// ── Core types ──────────────────────────────────────────────────
+// ── Core types (used by planned multi-source analysis) ──────────
 
 /// The source of an analysis value.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum AnalysisSource {
     /// Computed by Cadence's own analyzer
@@ -122,6 +123,7 @@ pub enum AnalysisSource {
 }
 
 /// A single analyzed value with confidence, source, and reasoning.
+#[allow(dead_code)]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AnalyzedValue<T: Clone + std::fmt::Debug + serde::Serialize> {
     pub value: T,
@@ -134,6 +136,7 @@ pub struct AnalyzedValue<T: Clone + std::fmt::Debug + serde::Serialize> {
 }
 
 /// Type of cue point.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub enum CueType {
     /// Structural landmark (Start, Drop, Breakdown, Outro)
@@ -147,6 +150,7 @@ pub enum CueType {
 }
 
 /// A single analyzed cue point with confidence and reasoning.
+#[allow(dead_code)]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AnalyzedCue {
     pub time_ms: u32,
@@ -157,6 +161,7 @@ pub struct AnalyzedCue {
 }
 
 /// Result of comparing a value across multiple sources.
+#[allow(dead_code)]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ComparisonResult {
     /// Do the sources agree?
@@ -168,6 +173,7 @@ pub struct ComparisonResult {
 }
 
 /// Cross-source comparison report.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct SourceComparison {
     pub bpm_agreement: Option<ComparisonResult>,
@@ -176,6 +182,7 @@ pub struct SourceComparison {
 }
 
 /// Complete analysis result for a single track.
+#[allow(dead_code)]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AnalysisResult {
     pub bpm: Option<AnalyzedValue<f64>>,
@@ -188,6 +195,7 @@ pub struct AnalysisResult {
 }
 
 /// A beat position in the analyzed beatgrid.
+#[allow(dead_code)]
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct AnalyzedBeat {
     pub time_ms: u32,
@@ -197,6 +205,7 @@ pub struct AnalyzedBeat {
 
 /// Existing analysis data from rekordbox/Serato/tags — passed to analyzers
 /// so they can compare, reuse, or override intelligently.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default)]
 pub struct ExistingData {
     pub rekordbox_bpm: Option<f64>,

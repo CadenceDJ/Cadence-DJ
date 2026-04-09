@@ -233,7 +233,7 @@ fn verify_jwt(token: &str) -> Result<serde_json::Value, String> {
 fn set_entitlement_token(
     token: String,
     expected_fingerprint: String,
-    _plan_hint: Option<String>,
+    plan_hint: Option<String>,
     state: State<'_, EntitlementState>,
 ) -> Result<VerifiedPlan, String> {
     let payload = match verify_jwt(&token) {

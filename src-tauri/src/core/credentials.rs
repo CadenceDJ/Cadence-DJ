@@ -141,42 +141,9 @@ pub fn credentials_init_and_migrate() {
         *guard = Some(creds.clone());
     }
 
-    if !is_dev_build() && creds.as_object().map(|o| o.is_empty()).unwrap_or(true) {
-        let legacy_keys: &[(&str, &str)] = &[
-            ("beatport_token", "beatport"),
-            ("discogs_key", "discogs"),
-            ("discogs_secret", "discogs"),
-        ];
-        let mut migrated_any = false;
-        for (old_key, provider) in legacy_keys {
-            if let Ok(entry) = keyring::Entry::new(KEYCHAIN_SERVICE, old_key) {
-                if let Ok(val) = entry.get_password() {
-                    if let Some(obj) = creds.as_object_mut() {
-                        if *old_key == "beatport_token" {
-                            if let Ok(parsed) = serde_json::from_str::<serde_json::Value>(&val) {
-                                obj.insert(provider.to_string(), parsed);
-                            } else {
-                                obj.insert(provider.to_string(), serde_json::json!({"access_token": val}));
-                            }
-                        } else if *old_key == "discogs_key" {
-                            let prov = obj.entry(provider.to_string()).or_insert_with(|| serde_json::json!({}));
-                            if let Some(pobj) = prov.as_object_mut() { pobj.insert("key".into(), serde_json::Value::String(val)); }
-                        } else if *old_key == "discogs_secret" {
-                            let prov = obj.entry(provider.to_string()).or_insert_with(|| serde_json::json!({}));
-                            if let Some(pobj) = prov.as_object_mut() { pobj.insert("secret".into(), serde_json::Value::String(val)); }
-                        }
-                    }
-                    let _ = entry.delete_credential();
-                    migrated_any = true;
-                    eprintln!("[credentials] migrated legacy entry: {}", old_key);
-                }
-            }
-        }
-        if migrated_any {
-            let _ = credentials_write(&creds);
-            eprintln!("[credentials] legacy migration complete");
-        }
-    }
+    // Legacy migration removed in v0.9.6 — legacy keychain entries (beatport_token,
+    // discogs_key, discogs_secret) predate v0.8 and no longer exist in the wild.
+    // Removing this eliminates 3 keychain access prompts on first launch.
 
     eprintln!("[credentials] initialized ({} providers, store={})",
         creds.as_object().map(|o| o.len()).unwrap_or(0),

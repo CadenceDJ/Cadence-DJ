@@ -16,9 +16,12 @@ only remaining gap before the auth issue can be closed.
 
 ## Open items
 
-- Retest email/password, Google, Apple against installed 0.9.6 on a machine
-  with Cadence credentials. Blocked autonomously by the Tauri-no-computer-use
-  rule plus missing credentials; needs the user or a user-supplied artifact.
+- Retest email/password, Google, Apple against installed 0.9.6. Collect
+  autonomously by default (browser half + deep-link observation); user-side
+  screenshots are a fallback when the system cannot obtain an artifact. The
+  precise remaining constraint is working sign-in credentials — a Cadence
+  account password, a Google test account, and an Apple ID — needed to clear
+  the Turnstile-gated forms.
 - Ship desktop hardening (`2343eab`) in the next build — no version bump, no
   approval beyond the normal release gate.
 - Track: add an end-to-end auth round-trip smoke test covering Cadence.app →

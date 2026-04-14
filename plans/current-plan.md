@@ -46,12 +46,13 @@ cannot silently recur.
 
 ## Blocked
 
-- Autonomous retest is blocked by two concrete limits: (a) the standing
-  user rule "NEVER try computer-use/screenshot on Tauri app" prevents driving
-  Cadence.app, which is both the initiator and the receiver of the sign-in
-  deep link, and (b) no Cadence test credentials, Google test account, or
-  Apple ID available to complete a real sign-in form that gates on a
-  Turnstile captcha. Neither blocker can be removed by tooling alone.
+- Autonomous execution is the default operating model; artifact collection
+  should be done by the system wherever feasible. The precise remaining
+  constraint for the three-method retest is credentials: without a working
+  Cadence account password, a Google test account, and an Apple ID, the
+  Turnstile-gated sign-in forms cannot be completed. Browser-half
+  automation and deep-link observation are tool-feasible. User-supplied
+  screenshots are a fallback, not the default.
 
 ## Below the line (not this workstream)
 
@@ -66,7 +67,7 @@ cannot silently recur.
 
 ## Next highest-value work
 
-User-side retest of the three sign-in methods, OR a temporary suspension of
-the Tauri-no-computer-use rule plus test credentials so the retest can run
-autonomously. On receipt of three pass/fail results the auth issue closes
-immediately and the next highest-value work becomes the smoke test.
+Autonomous three-method retest as soon as working credentials are available;
+user-side screenshots are the fallback path. On receipt of three pass/fail
+results the auth issue closes immediately and the next highest-value work
+becomes the end-to-end auth round-trip smoke test.

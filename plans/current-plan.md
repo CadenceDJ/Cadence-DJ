@@ -25,11 +25,14 @@ Two concurrent beta blockers:
 
 - Desktop app at v0.9.6, HEAD 3ae8f4d, tree clean.
 - Website auth state-passthrough fix pushed to origin/main as 08058de.
-- GitHub deployment API reports 08058de Production `success` with description
-  "Deployment has completed".
-- Production route fingerprint matches new code: `POST {}` returns no
-  `access-control-*` headers; `OPTIONS` returns Next.js auto-204. Old code
-  would have returned CORS headers and a custom 204 respectively.
+- GitHub's Vercel integration reports a Production deployment for 08058de
+  with state `success` ("Deployment has completed"). This confirms the
+  build and deploy succeeded; it is not a per-request guarantee that every
+  user at every edge is already on the new code.
+- A single production-route behavioral probe matched the new code at the
+  time of the probe (`POST {}` returned no `access-control-*` headers;
+  `OPTIONS` returned Next.js auto-204). This is consistent-with, not
+  equivalent-to, full end-to-end retest.
 - Desktop-side hardening committed locally as 2343eab — `handleDeepLink`
   state-mismatch branch in prod now sets a visible `lastError` instead of
   silently returning.
@@ -87,13 +90,23 @@ cannot ship with.
 
 ## Blocked
 
-- Autonomous execution is the default operating model; artifact collection
-  should be done by the system wherever feasible. The precise remaining
-  constraint for the three-method retest is credentials: without a working
-  Cadence account password, a Google test account, and an Apple ID, the
-  Turnstile-gated sign-in forms cannot be completed. Browser-half
-  automation and deep-link observation are tool-feasible. User-supplied
-  screenshots are a fallback, not the default.
+- Autonomous execution is the default operating model, and artifact
+  collection should be done by the system wherever feasible — but for the
+  three-method retest the real constraints stack up, not collapse to a
+  single credential gap:
+  1. Credentials — no working Cadence account password, Google test
+     account, or Apple ID available to the session.
+  2. Turnstile — the sign-in forms are captcha-gated. Browser automation
+     can type the form but cannot clear the captcha.
+  3. Deep-link receipt — the success path requires a `cadence://auth/callback`
+     URL to dispatch to the running desktop app. Observing that end of the
+     round trip depends on driving Cadence.app, which is subject to the
+     standing Tauri-no-computer-use user preference.
+  Practical effect: the auth retest is not cleanly executable by the session
+  alone. A user-supplied retest (three browser screenshots) remains the
+  shortest path to closure; autonomous collection can help with fragments
+  (header fingerprint, deploy-succeeded check) but cannot produce a full
+  three-method pass/fail artifact without external inputs.
 
 ## Below the line (not this workstream)
 
@@ -108,19 +121,21 @@ cannot ship with.
 
 ## Next highest-value work
 
-Two parallel tracks, both Must-Fix-Before-Beta:
+**Single active lane: Activity routing for remediation actions.**
 
-1. **Auth retest.** Autonomous three-method retest as soon as working
-   credentials are available; user-side screenshots are the fallback path.
-   Closes immediately on three pass/fail results.
-2. **Activity routing for remediation actions.** Add task registration +
-   progress events at the four confirmed bypassing call sites in
-   `HealthPanel.tsx` (duplicate cleanup, `batch_relocate_tracks`,
-   `relocate_track`, `export_rekordbox_cleanup_xml`), extend `TaskType`,
-   verify Missing Tags writes, and delete or adopt the dead `missing-scan`
-   type.
+Rationale: both Must-Fix-Before-Beta items are real, but only one is
+executable by the session right now.
+- Auth retest is input-blocked (credentials + Turnstile + Tauri
+  preference on the desktop-side receipt). No amount of session-local
+  work produces a closing artifact without external inputs.
+- Activity routing is fully executable now. Architecture is already in
+  place (`useTaskCenter`, `TaskCenterContext`, `TaskCenter.tsx`). The
+  bypassing call sites are confirmed and co-located in `HealthPanel.tsx`
+  plus their backing Rust commands. No external dependencies, no
+  credentials, no captcha, no OS-level deep-link involvement.
 
-Auth retest is cheaper and nearer-term (just needs credentials); Activity
-routing is deeper (code change across panels + Rust commands) but equally
-blocking for beta trust. Start Activity routing implementation as soon as
-the auth retest is dispatched.
+Parking the auth retest does not lose anything: the fix is already shipped
+on `08058de` and the desktop hardening is committed as `2343eab`. When a
+user-side retest artifact arrives, the auth workstream closes on receipt.
+In the meantime, the session's highest-value work is the single lane that
+is actually unblocked.

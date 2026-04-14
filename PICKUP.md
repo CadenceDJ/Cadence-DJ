@@ -8,18 +8,24 @@
 ## State in one paragraph
 
 Desktop auth sign-in root cause fixed. Website-side fix (state passthrough in
-`desktop-callback` + Apple OAuth cookie `SameSite=None; Secure`) is proven live
-on production as `08058de`. Desktop-side hardening (visible error on state
-mismatch instead of silent 30s stall) is committed locally as `2343eab` but
-not yet pushed or shipped in a binary. The three-method runtime retest is the
-only remaining gap before the auth issue can be closed.
+`desktop-callback` + Apple OAuth cookie `SameSite=None; Secure`) was pushed
+as `08058de`, and GitHub's Vercel integration reports that deploy as
+Production `success`; a single behavioral probe of the live route is
+consistent with the new code, but that is build-and-deploy evidence plus a
+point-in-time probe, not a full end-to-end retest. Desktop-side hardening
+(visible error on state mismatch instead of silent 30s stall) is committed
+locally as `2343eab`, unpushed, not yet in any binary. A three-method runtime
+retest is the remaining gap before the auth issue can be fully closed, and
+it is currently input-blocked by credentials + Turnstile + the standing
+Tauri-no-computer-use preference on the desktop-side deep-link receipt.
 
 ## Open items
 
 - **Must fix before beta (1/2):** Retest email/password, Google, Apple
-  against installed 0.9.6. Collect autonomously by default; user-side
-  screenshots are a fallback. The precise remaining constraint is working
-  sign-in credentials for the Turnstile-gated forms.
+  against installed 0.9.6. Currently input-blocked: no credentials,
+  Turnstile captcha on the forms, and the desktop-side deep-link receipt
+  depends on Cadence.app under the standing Tauri preference. Shortest
+  path to closure is a user-supplied three-screenshot artifact.
 - **Must fix before beta (2/2):** Route long-running remediation actions
   through Activity (Task Center) so the app stays usable under load.
   Duplicate cleanup apply, `batch_relocate_tracks`, `relocate_track`, and

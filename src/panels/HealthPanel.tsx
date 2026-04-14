@@ -326,6 +326,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const executeRelocate = useCallback(async () => {
     if (!relocatePreview) return;
     setBatchRelocating(true);
+    const n = relocatePreview.relocations.length;
+    const taskId = activity.addTask("relocate", `Relocating ${n} missing file${n === 1 ? "" : "s"}`);
     try {
       const result = await invoke<{ rbUpdated: number; srUpdated: number; skipped?: number; errors: string[] }>(
         "batch_relocate_tracks", { relocations: relocatePreview.relocations }
@@ -351,7 +353,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
+      const summary = `Updated ${result.rbUpdated} rekordbox, ${result.srUpdated} Serato${result.skipped ? `, skipped ${result.skipped}` : ""}`;
+      activity.updateTask(taskId, { detail: summary });
+      if (warnings > 0) activity.markNeedsReview(taskId, `Review ${warnings} relocate warning${warnings === 1 ? "" : "s"}`, activeView, warnings);
+      else activity.markCompleted(taskId);
     } catch (e) {
+      activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
       toast.error("Batch relocate failed", e instanceof Error ? e.message : String(e));
     }
     setBatchRelocating(false);
@@ -492,20 +499,26 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   }, [toast]);
 
   const handleScanRelocate = useCallback(async (oldPath: string, newPath: string) => {
+    const fname = oldPath.split("/").pop() || oldPath;
+    const taskId = activity.addTask("relocate", `Relocating "${fname}"`);
     try {
       const result = await invoke<{ rekordboxUpdated: boolean; seratoUpdated: boolean; errors: string[] }>(
         "relocate_track", { oldPath, newPath }
       );
       if (result.errors.length > 0) {
         toast.info("Relocated with warnings", result.errors[0]);
+        activity.updateTask(taskId, { detail: result.errors[0] });
+        activity.markNeedsReview(taskId, `Review warning`, activeView, result.errors.length);
       } else {
         toast.success("File found and relocated");
+        activity.markCompleted(taskId);
       }
       setTracks(prev => prev.filter(t => t.filePath !== oldPath));
       invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
     } catch (err) {
+      activity.markFailed(taskId, err instanceof Error ? err.message : String(err));
       toast.error("Relocate failed", err instanceof Error ? err.message : String(err));
     }
     setScanResults(null);
@@ -552,17 +565,21 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   // Relocate handler for missing files
   const handleRelocateTrack = useCallback(async (track: HealthTrack) => {
+    // Open native file picker first — cancel here is not a remediation task
+    const newPath = await invoke<string | null>("pick_library_file").catch(() => null);
+    if (!newPath) return; // User cancelled
+    const taskId = activity.addTask("relocate", `Relocating "${track.title || track.filePath.split("/").pop() || "track"}"`);
     try {
-      // Open native file picker
-      const newPath = await invoke<string | null>("pick_library_file");
-      if (!newPath) return; // User cancelled
       const result = await invoke<{ rekordboxUpdated: boolean; seratoUpdated: boolean; errors: string[] }>(
         "relocate_track", { oldPath: track.filePath, newPath }
       );
       if (result.errors.length > 0) {
         toast.info( "Relocated with warnings", result.errors.join(", "));
+        activity.updateTask(taskId, { detail: result.errors[0] });
+        activity.markNeedsReview(taskId, `Review ${result.errors.length} warning${result.errors.length === 1 ? "" : "s"}`, activeView, result.errors.length);
       } else {
         toast.success( "Track relocated");
+        activity.markCompleted(taskId);
       }
       // Remove from local list + durable cache (path is now valid — issue resolved)
       setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
@@ -570,6 +587,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
     } catch (e) {
+      activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
       toast.error( "Failed to relocate", e instanceof Error ? e.message : String(e));
     }
   }, [activeView, toast, onRefreshCounts]);
@@ -2099,12 +2117,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   });
                 }
                 if (pathsToRemove.length === 0) { toast.info("No duplicates to export"); return; }
+                const taskId = activity.addTask("rb-cleanup-export", `Exporting rekordbox cleanup XML — ${pathsToRemove.length} tracks`);
                 try {
                   const res = await invoke<{ export_path: string; tracks_removed: number; errors: string[] }>(
                     "export_rekordbox_cleanup_xml", { request: { paths_to_remove: pathsToRemove } }
                   );
                   toast.success(`Cleanup XML exported — ${res.tracks_removed} tracks`, res.export_path);
+                  activity.updateTask(taskId, { detail: `${res.tracks_removed} tracks → ${res.export_path}` });
+                  if (res.errors.length > 0) {
+                    activity.markNeedsReview(taskId, `Review ${res.errors.length} warning${res.errors.length === 1 ? "" : "s"}`, "health-duplicates", res.errors.length);
+                  } else {
+                    activity.markCompleted(taskId);
+                  }
                 } catch (e) {
+                  activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
                   toast.error("XML export failed", e instanceof Error ? e.message : String(e));
                 }
               }}

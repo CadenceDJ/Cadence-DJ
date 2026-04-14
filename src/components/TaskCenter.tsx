@@ -16,15 +16,19 @@ import "./TaskCenter.css";
 
 function TypeIcon({ type }: { type: string }) {
   const d: Record<string, string> = {
-    "health-scan":  "M8 1v3M8 12v3M1 8h3M12 8h3",
-    "enrich":       "M4 2v12M8 5v7M12 3v9",
-    "analyze":      "M2 13L5 7l3 4 2-6 4 8",
-    "dup-scan":     "M3 3h5v5H3zM8 8h5v5H8z",
-    "missing-scan": "M2 2h12v12H2zM7 6v5M5 8.5h4",
-    "consolidate":  "M3 4h4v8H3zM9 4h4v8H9z",
-    "sync":         "M2 5h4L8 2l2 3h4M14 11h-4l-2 3-2-3H2",
-    "export":       "M8 2v8M5 7l3 3 3-3M3 12h10",
-    "backup":       "M4 4h8v2l-2 2H6L4 6z M4 8h8v4H4z",
+    "health-scan":       "M8 1v3M8 12v3M1 8h3M12 8h3",
+    "enrich":            "M4 2v12M8 5v7M12 3v9",
+    "analyze":           "M2 13L5 7l3 4 2-6 4 8",
+    "dup-scan":          "M3 3h5v5H3zM8 8h5v5H8z",
+    "dup-clean":         "M3 3h5v5H3zM8 8h5v5H8zM4 6l3 3",
+    "missing-scan":      "M2 2h12v12H2zM7 6v5M5 8.5h4",
+    "relocate":          "M3 8h10M9 4l4 4-4 4",
+    "rb-cleanup-export": "M2 3h12v4H2zM2 9h12v4H2zM4 5h2M4 11h2",
+    "tag-write":         "M3 8l3 3 7-7M3 3v10h10",
+    "consolidate":       "M3 4h4v8H3zM9 4h4v8H9z",
+    "sync":              "M2 5h4L8 2l2 3h4M14 11h-4l-2 3-2-3H2",
+    "export":            "M8 2v8M5 7l3 3 3-3M3 12h10",
+    "backup":            "M4 4h8v2l-2 2H6L4 6z M4 8h8v4H4z",
   };
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none"
@@ -38,12 +42,17 @@ function TypeIcon({ type }: { type: string }) {
 
 const TYPE_LABELS: Record<string, string> = {
   "health-scan": "Health Scan", "enrich": "Enrichment", "analyze": "Analysis",
-  "dup-scan": "Duplicate Scan", "missing-scan": "Missing Files",
+  "dup-scan": "Duplicate Scan", "dup-clean": "Duplicate Cleanup",
+  "missing-scan": "Missing Files", "relocate": "Relocate Files",
+  "rb-cleanup-export": "rekordbox Cleanup Export", "tag-write": "Tag Write",
   "consolidate": "Organize", "sync": "Library Sync",
   "export": "USB Export", "backup": "Backup",
 };
 
-const DANGEROUS_TYPES = new Set(["consolidate", "sync", "backup"]);
+const DANGEROUS_TYPES = new Set([
+  "consolidate", "sync", "backup",
+  "dup-clean", "relocate", "rb-cleanup-export", "tag-write",
+]);
 
 // ── Component ─────────────────────────────────────────────
 

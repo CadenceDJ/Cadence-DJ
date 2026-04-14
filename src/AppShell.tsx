@@ -1064,6 +1064,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   const taskCenterAPI = {
     addTask: taskCenter.addTask,
+    updateTask: taskCenter.updateTask,
     markNeedsReview: taskCenter.markNeedsReview,
     markCompleted: taskCenter.markCompleted,
     markFailed: taskCenter.markFailed,

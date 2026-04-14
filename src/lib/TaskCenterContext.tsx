@@ -3,10 +3,11 @@
  * Avoids prop-drilling taskCenter through AppShell → Panel → SubComponent.
  */
 import { createContext, useContext } from "react";
-import type { TaskType } from "./useTaskCenter";
+import type { Task, TaskType } from "./useTaskCenter";
 
 interface TaskCenterAPI {
   addTask: (type: TaskType, label: string) => string;
+  updateTask: (id: string, updates: Partial<Task>) => void;
   markNeedsReview: (id: string, reviewAction: string, reviewTarget: string, resultCount?: number) => void;
   markCompleted: (id: string) => void;
   markFailed: (id: string, error: string) => void;
@@ -17,6 +18,7 @@ const noopVoid = () => {};
 
 const TaskCenterContext = createContext<TaskCenterAPI>({
   addTask: noop,
+  updateTask: noopVoid,
   markNeedsReview: noopVoid,
   markCompleted: noopVoid,
   markFailed: noopVoid,

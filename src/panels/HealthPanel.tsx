@@ -1506,8 +1506,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 // ── Main component ────────────────────────────────────────────
 export default function HealthPanel({ activeView, onNavigate, counts, scan, onStartScan, onRefreshCounts, totalTracks, onEditTrackTags, onEnrichTrack }: Props) {
   const toast      = useToast();
-  const activity   = useTaskCenterAPI();
-  const dupTaskRef = useRef<string | null>(null);
+  const activity     = useTaskCenterAPI();
+  const dupTaskRef   = useRef<string | null>(null);
+  const cleanTaskRef = useRef<string | null>(null);
   const isDone     = scan.status === "done";
   // Must be declared before any conditional returns — Rules of Hooks
   const welcomeRef = useRef<HTMLDivElement>(null);
@@ -1767,6 +1768,14 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const uniqueSr = [...new Set(srPaths)];
     const uniqueRb = [...new Set(rbPaths)];
     const uniqueTrash = [...new Set(trashPaths)];
+
+    // Register with Activity so the app stays usable and progress is visible.
+    cleanTaskRef.current = activity.addTask(
+      "dup-clean",
+      `Applying duplicate cleanup — ${bucket.length} item${bucket.length === 1 ? "" : "s"}`,
+    );
+    const cleanTaskId = cleanTaskRef.current;
+
     const res: ApplyResult = {
       seratoRemoved: 0, rekordboxExportPath: null, rekordboxRemoved: 0,
       filesTrashed: 0, errors: [...warnings], backupPaths: [],
@@ -1777,6 +1786,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const trashedPaths: string[] = [];
     try {
       if (uniqueSr.length > 0) {
+        if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 10, detail: `Removing ${uniqueSr.length} from Serato` });
         try {
           const sr = await invoke<{ serato_backup_dir: string | null; cadence_snapshot: string | null; serato_db_removed: number; errors: string[] }>(
             "remove_serato_track_refs", { paths: uniqueSr });
@@ -1788,6 +1798,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         } catch (e: unknown) { res.errors.push(`Serato: ${e instanceof Error ? e.message : String(e)}`); }
       }
       if (uniqueRb.length > 0) {
+        if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 40, detail: `Removing ${uniqueRb.length} from rekordbox` });
         try {
           const rb = await invoke<{ rekordbox_backup_dir: string | null; cadence_snapshot: string | null; rekordbox_removed: number; errors: string[] }>(
             "remove_rekordbox_track_refs", { paths: uniqueRb });
@@ -1799,6 +1810,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         } catch (e: unknown) { res.errors.push(`rekordbox: ${e instanceof Error ? e.message : String(e)}`); }
       }
       if (uniqueTrash.length > 0) {
+        if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 70, detail: `Moving ${uniqueTrash.length} file${uniqueTrash.length === 1 ? "" : "s"} to trash` });
         try {
           const tr = await invoke<{ files_trashed: string[]; files_trash_failed: string[]; errors: string[] }>(
             "trash_audio_files", { request: { paths: uniqueTrash, source: "both", also_remove_refs: false } });
@@ -1821,7 +1833,23 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         trashedFiles: trashedPaths,
         summary: { seratoRemoved: res.seratoRemoved, rekordboxRemoved: res.rekordboxRemoved, filesTrashed: res.filesTrashed },
       });
+      if (cleanTaskId) {
+        const fatalErrors = res.errors.filter(e => !e.startsWith("Skipped trash:"));
+        const summary = `Removed ${res.seratoRemoved} from Serato, ${res.rekordboxRemoved} from rekordbox, trashed ${res.filesTrashed}`;
+        if (fatalErrors.length > 0) {
+          activity.markNeedsReview(cleanTaskId, `Review ${fatalErrors.length} cleanup issue${fatalErrors.length === 1 ? "" : "s"}`, "health-duplicates", fatalErrors.length);
+          activity.updateTask(cleanTaskId, { detail: summary });
+        } else {
+          activity.updateTask(cleanTaskId, { detail: summary });
+          activity.markCompleted(cleanTaskId);
+        }
+        cleanTaskRef.current = null;
+      }
     } catch (e: unknown) {
+      if (cleanTaskId) {
+        activity.markFailed(cleanTaskId, e instanceof Error ? e.message : String(e));
+        cleanTaskRef.current = null;
+      }
       setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("review");
     }
@@ -1856,6 +1884,15 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const uniqueSr = [...new Set(srPaths)];
     const uniqueRb = [...new Set(rbPaths)];
     const uniqueTrash = [...new Set(trashPaths)];
+
+    // Register with Activity so the app stays usable and progress is visible.
+    const groupCount = scopedEntries.length;
+    cleanTaskRef.current = activity.addTask(
+      "dup-clean",
+      `Applying duplicate cleanup — ${groupCount} group${groupCount === 1 ? "" : "s"}`,
+    );
+    const cleanTaskId = cleanTaskRef.current;
+
     const res: ApplyResult = {
       seratoRemoved: 0, rekordboxExportPath: null, rekordboxRemoved: 0,
       filesTrashed: 0, errors: [], backupPaths: [],
@@ -1867,6 +1904,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     try {
       // 1. Serato removal
       if (uniqueSr.length > 0) {
+        if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 10, detail: `Removing ${uniqueSr.length} from Serato` });
         try {
           const sr = await invoke<{
             serato_backup_dir: string | null; cadence_snapshot: string | null;
@@ -1881,6 +1919,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       }
       // 2. Rekordbox direct DB removal
       if (uniqueRb.length > 0) {
+        if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 40, detail: `Removing ${uniqueRb.length} from rekordbox` });
         try {
           const rb = await invoke<{
             rekordbox_backup_dir: string | null; cadence_snapshot: string | null;
@@ -1895,6 +1934,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       }
       // 3. Trash files
       if (uniqueTrash.length > 0) {
+        if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 70, detail: `Moving ${uniqueTrash.length} file${uniqueTrash.length === 1 ? "" : "s"} to trash` });
         try {
           const tr = await invoke<{
             files_trashed: string[]; files_trash_failed: string[]; errors: string[];
@@ -1917,7 +1957,22 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         trashedFiles: trashedPaths2,
         summary: { seratoRemoved: res.seratoRemoved, rekordboxRemoved: res.rekordboxRemoved, filesTrashed: res.filesTrashed },
       });
+      if (cleanTaskId) {
+        const summary = `Removed ${res.seratoRemoved} from Serato, ${res.rekordboxRemoved} from rekordbox, trashed ${res.filesTrashed}`;
+        if (res.errors.length > 0) {
+          activity.markNeedsReview(cleanTaskId, `Review ${res.errors.length} cleanup issue${res.errors.length === 1 ? "" : "s"}`, "health-duplicates", res.errors.length);
+          activity.updateTask(cleanTaskId, { detail: summary });
+        } else {
+          activity.updateTask(cleanTaskId, { detail: summary });
+          activity.markCompleted(cleanTaskId);
+        }
+        cleanTaskRef.current = null;
+      }
     } catch (e: unknown) {
+      if (cleanTaskId) {
+        activity.markFailed(cleanTaskId, e instanceof Error ? e.message : String(e));
+        cleanTaskRef.current = null;
+      }
       setDupError(e instanceof Error ? e.message : String(e));
       setDupPhase("review");
     }

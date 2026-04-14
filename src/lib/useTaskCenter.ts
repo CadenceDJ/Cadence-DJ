@@ -17,7 +17,11 @@ export type TaskType =
   | "enrich"           // batch Missing Tags enrichment
   | "analyze"          // batch BPM/key audio analysis
   | "dup-scan"         // duplicate detection
+  | "dup-clean"        // duplicate cleanup apply — Must-Fix-Before-Beta routing
   | "missing-scan"     // missing files scan
+  | "relocate"         // batch or single missing-file relocation (remediation)
+  | "rb-cleanup-export" // rekordbox cleanup XML export (remediation)
+  | "tag-write"        // Missing Tags write-back (remediation)
   | "consolidate"      // file consolidation / organize
   | "sync"             // cross-library sync operation
   | "export"           // USB export

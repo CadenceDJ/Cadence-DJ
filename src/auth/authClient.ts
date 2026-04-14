@@ -187,7 +187,11 @@ async function handleDeepLink(url: string) {
       if (import.meta.env.DEV) {
         console.warn("[auth] state mismatch or missing — skipping check in dev mode");
       } else {
-        if (import.meta.env.DEV) console.warn("[auth] state mismatch or missing — possible CSRF, ignoring callback");
+        // Prod: surface a visible error instead of silent return so broken
+        // state-passthrough (server or cookie) can't hide as a stalled "signingIn"
+        console.warn("[auth] state mismatch or missing — rejecting callback (possible CSRF or server misconfig)");
+        browserSignInActive = false;
+        setState({ status: "signedOut", lastError: "Sign-in was blocked (state mismatch). Please try again." });
         return;
       }
     }

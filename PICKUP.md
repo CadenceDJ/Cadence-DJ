@@ -1,16 +1,39 @@
 # Cadence — Session Pickup
 
 **Version:** 0.9.6
-**HEAD:** 2343eab
+**HEAD:** 3ae8f4d
 **Last updated:** 2026-04-14
-**Resume keyword:** cadence-v0.9.6-2343eab
+**Resume keyword:** cadence-v0.9.6-auth-verify
+
+## State in one paragraph
+
+Desktop auth sign-in root cause fixed. Website-side fix (state passthrough in
+`desktop-callback` + Apple OAuth cookie `SameSite=None; Secure`) is proven live
+on production as `08058de`. Desktop-side hardening (visible error on state
+mismatch instead of silent 30s stall) is committed locally as `2343eab` but
+not yet pushed or shipped in a binary. The three-method runtime retest is the
+only remaining gap before the auth issue can be closed.
+
+## Open items
+
+- Retest email/password, Google, Apple against installed 0.9.6 on a machine
+  with Cadence credentials. Blocked autonomously by the Tauri-no-computer-use
+  rule plus missing credentials; needs the user or a user-supplied artifact.
+- Ship desktop hardening (`2343eab`) in the next build — no version bump, no
+  approval beyond the normal release gate.
+- Track: add an end-to-end auth round-trip smoke test covering Cadence.app →
+  browser → deep-link → signed-in state for all three methods.
 
 ## Where to look
 
 - Current plan: plans/current-plan.md
 - Operating standard: plans/CADENCE-OPERATING-STANDARD.md
+- North star: plans/product-north-star.md
+- Architecture proposals: plans/ARCHITECTURE-PROPOSALS.md
 - Previous pickup: plans/archive/v0.9.5/PICKUP-0407-v095.md
+- Where things live: WHERE.md
 
 ## Working state
 
-Tree clean at 2343eab. Resume from plans/current-plan.md.
+Tree clean at 3ae8f4d on main. Cleanup commit (plans/docs archive + canonical
+refresh + WHERE.md) is local-only, not pushed. Resume from plans/current-plan.md.

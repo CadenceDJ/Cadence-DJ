@@ -1,6 +1,10 @@
 # Cadence v0.9.4 Beta Launch Matrix
 
 Last updated: 2026-04-06 23:30
+> **2026-04-14 addendum:** body below reflects v0.9.4 surface-by-surface
+> status. For current-version canonical truth see `plans/current-plan.md`.
+> A new Must-Fix-Before-Beta item has been added at the end of this file:
+> "Non-blocking remediation via Activity / Task Center".
 
 ## Legend
 - **RP** = Runtime-Proven (user screenshot or human-verified)
@@ -212,3 +216,37 @@ Last updated: 2026-04-06 23:30
 - Empty state with "Next" repair step guidance
 - Drilldown cache prevents redundant loads
 - All repair actions wired with confirmation gates
+
+---
+
+## Non-blocking remediation via Activity / Task Center
+
+**Purpose:** every long-running, user-committed health/cleanup/remediation
+action must run through the top-right Activity flow so the app stays usable
+under load and never appears hung.
+
+**Beta functionality:** user triggers a remediation → task appears in
+Activity with progress → app remains fully usable → completion surfaces in
+Activity with `needs_review` / `completed` / `failed` state.
+
+**Status:** **FW — partially supported.** Architecture exists
+(`useTaskCenter`, `TaskCenterContext`, `TaskCenter.tsx`). Scans route through
+it today (`health-scan`, `dup-scan`, `analyze`, `enrich`, `consolidate`,
+`sync`, `export`, `backup`). Remediation actions do **not**:
+- Duplicate cleanup apply (`HealthPanel.tsx` ~L1830/L1909) — inline, freezes
+  panel during processing.
+- `batch_relocate_tracks` (`HealthPanel.tsx:331`) — inline.
+- `relocate_track` (`HealthPanel.tsx:497`, `:560`) — inline.
+- `export_rekordbox_cleanup_xml` (`HealthPanel.tsx:2049`) — inline.
+- Missing Tags writes — not seen in addTask caller set; needs verification.
+- Dead type: `missing-scan` defined but never called — adopt or remove.
+
+**Launch risk:** **HIGH.** Remediation actions touch real DJ libraries and
+are the highest-anxiety moments in the app. UI freeze during "Apply cleanup
+for 187 duplicates" is the exact trust failure the beta cannot ship with.
+
+**Classification:** **Must Fix Before Beta.**
+
+**Next action:** add `addTask(...)` + Rust-side progress event emission at
+each bypassing call site; extend `TaskType` union; verify Missing Tags;
+delete or adopt the dead `missing-scan` type.

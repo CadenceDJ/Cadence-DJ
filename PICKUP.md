@@ -16,12 +16,16 @@ only remaining gap before the auth issue can be closed.
 
 ## Open items
 
-- Retest email/password, Google, Apple against installed 0.9.6. Collect
-  autonomously by default (browser half + deep-link observation); user-side
-  screenshots are a fallback when the system cannot obtain an artifact. The
-  precise remaining constraint is working sign-in credentials — a Cadence
-  account password, a Google test account, and an Apple ID — needed to clear
-  the Turnstile-gated forms.
+- **Must fix before beta (1/2):** Retest email/password, Google, Apple
+  against installed 0.9.6. Collect autonomously by default; user-side
+  screenshots are a fallback. The precise remaining constraint is working
+  sign-in credentials for the Turnstile-gated forms.
+- **Must fix before beta (2/2):** Route long-running remediation actions
+  through Activity (Task Center) so the app stays usable under load.
+  Duplicate cleanup apply, `batch_relocate_tracks`, `relocate_track`, and
+  `export_rekordbox_cleanup_xml` currently bypass `addTask` and freeze the
+  panel. Architecture is in place — see `plans/current-plan.md` → Beta
+  blockers for the call-site list and scope.
 - Ship desktop hardening (`2343eab`) in the next build — no version bump, no
   approval beyond the normal release gate.
 - Track: add an end-to-end auth round-trip smoke test covering Cadence.app →

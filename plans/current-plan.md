@@ -14,10 +14,12 @@ the marketing surface, account/auth flows, and beta gating.
 
 ## Current goal
 
-Unblock beta sign-in across all three auth methods (email/password, Google
-OAuth, Apple OAuth) against the installed 0.9.6 desktop binary, then cut a
-hardening-only follow-up build so the class of bug behind this session's fix
-cannot silently recur.
+Two concurrent beta blockers:
+1. Unblock desktop sign-in across email/password, Google, and Apple against
+   installed 0.9.6, then cut a hardening-only follow-up build.
+2. Route every long-running, user-committed remediation action through the
+   top-right Activity (Task Center) so the app stays usable under load and
+   never appears hung. See "Beta blockers" below.
 
 ## Proven (evidence-backed, do not reopen)
 
@@ -33,6 +35,45 @@ cannot silently recur.
   silently returning.
 - Brain cleanup pass applied: v0.9.4 plans archived, v0.9.5 pickup snapshotted,
   pre-rewrite docs archived, WHERE.md anchors added in both repos.
+
+## Beta blockers (must fix before beta)
+
+**Non-blocking remediation through Activity (Task Center).**
+Requirement: when a user commits a long-running health/remediation action,
+the work runs in the top-right Activity flow. The app stays usable, progress
+surfaces, and Cadence never looks hung during destructive or semi-destructive
+operations on a real DJ library.
+
+Implementation state — **partially supported**:
+- Architecture exists: `src/lib/useTaskCenter.ts`, `src/lib/TaskCenterContext.tsx`,
+  `src/components/TaskCenter.tsx`. Task types, statuses, progress events,
+  localStorage persistence all in place.
+- Scans route through Activity today: `health-scan`, `dup-scan`, `analyze`,
+  `enrich`, `consolidate`, `sync`, `export`, `backup`.
+- Remediation actions do **not** route through Activity today. Confirmed
+  bypassing call sites:
+  - `HealthPanel.tsx` duplicate cleanup (Apply Cleanup / Auto Clean execution
+    around line 1830 / 1909) — inline, no `addTask`.
+  - `HealthPanel.tsx:331` `batch_relocate_tracks` (Missing Files bulk
+    resolution) — inline.
+  - `HealthPanel.tsx:497`, `:560` `relocate_track` (individual relocation) —
+    inline.
+  - `HealthPanel.tsx:2049` `export_rekordbox_cleanup_xml` — inline.
+  - Missing Tags writes — not observed in the addTask caller set; needs
+    verification.
+- Dead type: `missing-scan` is defined in `useTaskCenter.ts` but has no
+  caller anywhere. Either adopt it or remove it during the fix pass.
+
+Scope to ship: add `addTask("dup-clean", ...)` / `addTask("relocate", ...)` /
+  `addTask("tag-write", ...)` / `addTask("rb-cleanup-export", ...)` at each
+  remediation call site, emit progress from the corresponding Rust commands,
+  and extend the `TaskType` union in `useTaskCenter.ts` to cover these.
+  Cost is low; architecture carries the weight.
+
+Classification: **Must Fix Before Beta.** Remediation actions touch the user's
+real DJ library — the highest-anxiety moments in the app. A frozen UI during
+"Apply cleanup for 187 duplicates" is the exact trust failure the product
+cannot ship with.
 
 ## Open
 
@@ -67,7 +108,19 @@ cannot silently recur.
 
 ## Next highest-value work
 
-Autonomous three-method retest as soon as working credentials are available;
-user-side screenshots are the fallback path. On receipt of three pass/fail
-results the auth issue closes immediately and the next highest-value work
-becomes the end-to-end auth round-trip smoke test.
+Two parallel tracks, both Must-Fix-Before-Beta:
+
+1. **Auth retest.** Autonomous three-method retest as soon as working
+   credentials are available; user-side screenshots are the fallback path.
+   Closes immediately on three pass/fail results.
+2. **Activity routing for remediation actions.** Add task registration +
+   progress events at the four confirmed bypassing call sites in
+   `HealthPanel.tsx` (duplicate cleanup, `batch_relocate_tracks`,
+   `relocate_track`, `export_rekordbox_cleanup_xml`), extend `TaskType`,
+   verify Missing Tags writes, and delete or adopt the dead `missing-scan`
+   type.
+
+Auth retest is cheaper and nearer-term (just needs credentials); Activity
+routing is deeper (code change across panels + Rust commands) but equally
+blocking for beta trust. Start Activity routing implementation as soon as
+the auth retest is dispatched.

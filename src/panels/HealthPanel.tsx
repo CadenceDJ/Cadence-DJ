@@ -951,14 +951,27 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 <button className="hp-drill-btn hp-drill-btn-primary hp-mf-scan-btn" disabled={scanning} onClick={async () => {
                   setScanning(true);
                   setScanResult(null);
+                  const missingPaths = tracks.map(t => t.filePath);
+                  const totalMissing = missingPaths.length;
+                  const taskId = activity.addTask(
+                    "missing-scan",
+                    `Searching disk for ${totalMissing} missing file${totalMissing === 1 ? "" : "s"}`,
+                  );
                   try {
+                    activity.updateTask(taskId, { progress: 20, detail: "Walking configured drives for track filenames" });
                     const result = await invoke<{ found: [string, string][]; unfound: string[]; files_scanned: number }>("batch_scan_missing_files", {
-                      missingPaths: tracks.map(t => t.filePath),
+                      missingPaths,
                     });
                     setScanResult(result);
-                    toast.success(`Scan complete`, `Found ${result.found.length} of ${tracks.length} tracks`);
+                    toast.success(`Scan complete`, `Found ${result.found.length} of ${totalMissing} tracks`);
+                    activity.updateTask(taskId, {
+                      detail: `Found ${result.found.length} of ${totalMissing} — scanned ${result.files_scanned.toLocaleString()} file${result.files_scanned === 1 ? "" : "s"}`,
+                    });
+                    activity.markCompleted(taskId);
                   } catch (e) {
-                    toast.error("Scan failed", e instanceof Error ? e.message : String(e));
+                    const msg = e instanceof Error ? e.message : String(e);
+                    activity.markFailed(taskId, msg);
+                    toast.error("Scan failed", msg);
                   } finally {
                     setScanning(false);
                   }

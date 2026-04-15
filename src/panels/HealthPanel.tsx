@@ -1295,21 +1295,41 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                       {relocateUndoCount > 0 && (
                         <button className="hp-drill-btn hp-drill-btn-secondary" disabled={undoingRelocate} onClick={async () => {
                           setUndoingRelocate(true);
+                          const undoCount = relocateUndoCount;
+                          const taskId = activity.addTask(
+                            "relocate",
+                            `Undoing last relocate — ${undoCount} path${undoCount === 1 ? "" : "s"}`,
+                          );
                           try {
+                            activity.updateTask(taskId, { progress: 20, detail: "Reverting DB paths" });
                             const res = await invoke<{ rbReverted: number; srReverted: number; errors: string[] }>("undo_last_relocate");
+                            const total = res.rbReverted + res.srReverted;
                             if (res.errors.length > 0) {
                               toast.error("Undo partially failed", res.errors[0]);
+                              activity.updateTask(taskId, { detail: `Reverted ${total} path${total === 1 ? "" : "s"}, ${res.errors.length} error${res.errors.length === 1 ? "" : "s"}` });
+                              activity.markNeedsReview(
+                                taskId,
+                                `Review ${res.errors.length} undo failure${res.errors.length === 1 ? "" : "s"}`,
+                                "health-missing-files",
+                                res.errors.length,
+                              );
                             } else {
-                              toast.success(`Reverted ${res.rbReverted + res.srReverted} path${res.rbReverted + res.srReverted !== 1 ? "s" : ""}`);
+                              toast.success(`Reverted ${total} path${total !== 1 ? "s" : ""}`);
                             }
                             setRelocateUndoCount(0);
                             // Refresh the drilldown
+                            activity.updateTask(taskId, { progress: 70, detail: "Refreshing missing-files list" });
                             setLoading(true);
                             const r = await invoke<{ tracks: HealthTrack[]; folder_groups: { old_prefix: string; track_count: number }[] }>("get_missing_files_with_groups");
                             setTracks(r.tracks);
                             setFolderGroups(r.folder_groups);
                             setLoading(false);
+                            if (res.errors.length === 0) {
+                              activity.updateTask(taskId, { detail: `Reverted ${total} path${total === 1 ? "" : "s"}` });
+                              activity.markCompleted(taskId);
+                            }
                           } catch (e) {
+                            activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
                             toast.error("Undo failed", e instanceof Error ? e.message : String(e));
                           } finally {
                             setUndoingRelocate(false);

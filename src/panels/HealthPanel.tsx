@@ -1643,17 +1643,30 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     if (!lastApply) return;
     setRestoring(true);
     setRestoreResult(null);
+    const taskId = activity.addTask("backup", "Restoring previous duplicate cleanup");
     const msgs: string[] = [];
     let ok = true;
+    let seratoInvoked = false;
+    let seratoRestoredCount = 0;
+    let seratoErrorCount = 0;
+    let seratoThrowMsg: string | null = null;
 
     // 1. Serato restore — copy backup files back
     if (lastApply.seratoBackupDir) {
+      seratoInvoked = true;
+      activity.updateTask(taskId, { progress: 20, detail: "Restoring Serato database from backup" });
       try {
         const r = await invoke<{ restored: string[]; errors: string[] }>(
           "restore_serato_backup", { backupDir: lastApply.seratoBackupDir });
+        seratoRestoredCount = r.restored.length;
+        seratoErrorCount = r.errors.length;
         if (r.restored.length > 0) msgs.push(`Serato: restored ${r.restored.join(", ")}`);
         if (r.errors.length > 0) { ok = false; msgs.push(...r.errors.map((e: string) => `Serato error: ${e}`)); }
-      } catch (e: unknown) { ok = false; msgs.push(`Serato restore failed: ${e instanceof Error ? e.message : String(e)}`); }
+      } catch (e: unknown) {
+        ok = false;
+        seratoThrowMsg = e instanceof Error ? e.message : String(e);
+        msgs.push(`Serato restore failed: ${seratoThrowMsg}`);
+      }
     }
 
     // 2. Rekordbox — DO NOT modify encrypted DB; show instructions
@@ -1670,6 +1683,34 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
     setRestoring(false);
     setRestoreResult({ ok, messages: msgs });
+
+    // Aggregate Task Center terminal state.
+    // Only the Serato invoke actually feeds a running operation — the rekordbox
+    // and trash branches are user-facing instructions, not writes.
+    if (seratoThrowMsg !== null) {
+      activity.markFailed(taskId, seratoThrowMsg);
+    } else if (!seratoInvoked) {
+      // No Serato backup to restore — the action completed with manual notes only.
+      activity.updateTask(taskId, { detail: "No automatic restore needed — see modal for any manual steps" });
+      activity.markCompleted(taskId);
+    } else if (seratoRestoredCount > 0 && seratoErrorCount === 0) {
+      activity.updateTask(taskId, { detail: `${seratoRestoredCount} Serato file${seratoRestoredCount === 1 ? "" : "s"} restored` });
+      activity.markCompleted(taskId);
+    } else if (seratoRestoredCount === 0) {
+      const failMsg = seratoErrorCount > 0
+        ? `Serato restore failed — ${seratoErrorCount} error${seratoErrorCount === 1 ? "" : "s"}`
+        : "No Serato files were restored";
+      activity.markFailed(taskId, failMsg);
+    } else {
+      // Partial success — some restored, some errors
+      activity.updateTask(taskId, { detail: `${seratoRestoredCount} restored, ${seratoErrorCount} error${seratoErrorCount === 1 ? "" : "s"}` });
+      activity.markNeedsReview(
+        taskId,
+        `Review ${seratoErrorCount} Serato restore error${seratoErrorCount === 1 ? "" : "s"}`,
+        "health-duplicates",
+        seratoErrorCount,
+      );
+    }
   }, [lastApply, restoreTrash]);
 
   // Start duplicate detection scan

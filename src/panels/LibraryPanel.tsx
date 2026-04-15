@@ -2946,7 +2946,18 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             const paths = batchEditTracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
             if (paths.length === 0) return;
             setBatchSaving(true);
+            const editedFields = Object.keys(edits).filter(k => (edits as Record<string, unknown>)[k] !== undefined);
+            const fieldLabel = editedFields.length === 0
+              ? "tags"
+              : editedFields.length === 1
+                ? editedFields[0]
+                : `${editedFields.length} fields`;
+            const taskId = activity.addTask(
+              "tag-write",
+              `Writing ${fieldLabel} to ${paths.length} track${paths.length === 1 ? "" : "s"}`,
+            );
             try {
+              activity.updateTask(taskId, { progress: 20, detail: `Writing tag changes to ${paths.length} audio file${paths.length === 1 ? "" : "s"}` });
               const res = await invoke<{ succeeded: number; failed: string[]; errors: string[] }>(
                 "batch_write_tags", { request: { file_paths: paths, ...edits } }
               );
@@ -2987,9 +2998,26 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 const detail = res.errors.length > 0 ? `: ${res.errors[0]}` : "";
                 toast.error(`Failed on ${res.failed.length} file${res.failed.length !== 1 ? "s" : ""}${detail}`);
               }
+              const summary = res.failed.length > 0
+                ? `${res.succeeded} written, ${res.failed.length} failed`
+                : `${res.succeeded} track${res.succeeded === 1 ? "" : "s"} updated`;
+              if (res.failed.length > 0) {
+                activity.updateTask(taskId, { detail: summary });
+                activity.markNeedsReview(
+                  taskId,
+                  `Review ${res.failed.length} tag-write failure${res.failed.length === 1 ? "" : "s"}`,
+                  "library",
+                  res.failed.length,
+                );
+              } else {
+                activity.updateTask(taskId, { detail: summary });
+                activity.markCompleted(taskId);
+              }
               setBatchEditTracks(null);
             } catch (e: unknown) {
-              toast.error(`Tag write failed: ${e instanceof Error ? e.message : String(e)}`);
+              const msg = e instanceof Error ? e.message : String(e);
+              activity.markFailed(taskId, msg);
+              toast.error(`Tag write failed: ${msg}`);
             } finally {
               setBatchSaving(false);
             }

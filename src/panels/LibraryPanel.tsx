@@ -3113,15 +3113,39 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 {pendingPublish.sources.has("sr") && (
                   <button className="lp-publish-btn lp-publish-sr" disabled={publishing} onClick={async () => {
                     setPublishing(true);
+                    const n = pendingPublish.paths.length;
+                    const taskId = activity.addTask(
+                      "tag-write",
+                      `Publishing ${n} track${n === 1 ? "" : "s"} to Serato`,
+                    );
                     try {
+                      activity.updateTask(taskId, { progress: 20, detail: "Writing tag changes into the Serato database" });
                       const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
                         "publish_tags_to_serato", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
                       );
                       if (res.updated > 0) toast.success("Published to Serato", `${res.updated} track${res.updated !== 1 ? "s" : ""} updated in Serato database`);
                       if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found`, "Tracks may have been moved or renamed in Serato");
                       if (res.errors.length > 0) toast.error("Serato error", res.errors[0]);
+                      const issueCount = res.not_found + res.errors.length;
+                      const summary = issueCount > 0
+                        ? `Updated ${res.updated}, not found ${res.not_found}, errors ${res.errors.length}`
+                        : `${res.updated} track${res.updated === 1 ? "" : "s"} updated in Serato`;
+                      if (issueCount > 0) {
+                        activity.updateTask(taskId, { detail: summary });
+                        activity.markNeedsReview(
+                          taskId,
+                          `Review ${issueCount} Serato publish issue${issueCount === 1 ? "" : "s"}`,
+                          "library",
+                          issueCount,
+                        );
+                      } else {
+                        activity.updateTask(taskId, { detail: summary });
+                        activity.markCompleted(taskId);
+                      }
                     } catch (e: unknown) {
-                      toast.error("Serato publish failed", e instanceof Error ? e.message : String(e));
+                      const msg = e instanceof Error ? e.message : String(e);
+                      activity.markFailed(taskId, msg);
+                      toast.error("Serato publish failed", msg);
                     } finally { setPublishing(false); }
                     setPendingPublish(prev => {
                       if (!prev) return null;

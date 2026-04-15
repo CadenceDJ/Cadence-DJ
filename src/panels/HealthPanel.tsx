@@ -232,11 +232,18 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (selectedPaths.size === 0) return;
     setBatchRemoving(true);
     const paths = [...selectedPaths];
+    const targetLabel = target === "both" ? "rekordbox + Serato" : target;
+    const taskId = activity.addTask(
+      "bulk-remove",
+      `Removing ${paths.length} track${paths.length === 1 ? "" : "s"} from ${targetLabel}`,
+    );
     try {
       if (target === "rekordbox" || target === "both") {
+        activity.updateTask(taskId, { progress: 10, detail: `Removing from rekordbox` });
         await invoke("remove_rekordbox_track_refs", { paths });
       }
       if (target === "serato" || target === "both") {
+        activity.updateTask(taskId, { progress: 55, detail: `Removing from Serato` });
         await invoke("remove_serato_track_refs", { paths });
       }
       // Remove from UI
@@ -253,7 +260,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setBatchComplete({ action: "removed", count: paths.length, breakdown, remaining: remaining > 0 ? remaining : undefined });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
+      activity.updateTask(taskId, { detail: `Removed ${paths.length} from ${targetLabel}` });
+      activity.markCompleted(taskId);
     } catch (e) {
+      activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
       toast.error("Batch remove failed", e instanceof Error ? e.message : String(e));
     }
     setBatchRemoving(false);

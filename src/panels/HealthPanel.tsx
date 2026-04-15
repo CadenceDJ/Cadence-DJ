@@ -2117,20 +2117,19 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   });
                 }
                 if (pathsToRemove.length === 0) { toast.info("No duplicates to export"); return; }
-                const taskId = activity.addTask("rb-cleanup-export", `Exporting rekordbox cleanup XML — ${pathsToRemove.length} tracks`);
+                // NOTE: rekordbox cleanup XML export is on a stale path.
+                // Current rekordbox direction is the direct DB-file workflow
+                // (remove_rekordbox_track_refs, used by the main Apply
+                // Cleanup flow which IS routed through Activity). This
+                // button is intentionally NOT routed through Activity —
+                // we do not extend stale paths. The button's eventual
+                // removal lives in product work outside this lane.
                 try {
                   const res = await invoke<{ export_path: string; tracks_removed: number; errors: string[] }>(
                     "export_rekordbox_cleanup_xml", { request: { paths_to_remove: pathsToRemove } }
                   );
                   toast.success(`Cleanup XML exported — ${res.tracks_removed} tracks`, res.export_path);
-                  activity.updateTask(taskId, { detail: `${res.tracks_removed} tracks → ${res.export_path}` });
-                  if (res.errors.length > 0) {
-                    activity.markNeedsReview(taskId, `Review ${res.errors.length} warning${res.errors.length === 1 ? "" : "s"}`, "health-duplicates", res.errors.length);
-                  } else {
-                    activity.markCompleted(taskId);
-                  }
                 } catch (e) {
-                  activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
                   toast.error("XML export failed", e instanceof Error ? e.message : String(e));
                 }
               }}

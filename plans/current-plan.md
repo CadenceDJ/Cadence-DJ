@@ -1,9 +1,5 @@
 # Cadence — Current Plan
 
-**Version:** 0.9.6
-**HEAD:** 3ae8f4d
-**Last updated:** 2026-04-14
-
 ## What this project is
 
 Cadence is the premium DJ library operating system — a Tauri 2 desktop app
@@ -15,29 +11,27 @@ the marketing surface, account/auth flows, and beta gating.
 ## Current goal
 
 Two concurrent beta blockers:
-1. Unblock desktop sign-in across email/password, Google, and Apple against
-   installed 0.9.6, then cut a hardening-only follow-up build.
+1. Unblock desktop sign-in across email/password, Google, and Apple, then
+   cut a hardening-only follow-up build.
 2. Route every long-running, user-committed remediation action through the
    top-right Activity (Task Center) so the app stays usable under load and
    never appears hung. See "Beta blockers" below.
 
 ## Proven (evidence-backed, do not reopen)
 
-- Desktop app at v0.9.6, HEAD 3ae8f4d, tree clean.
-- Website auth state-passthrough fix pushed to origin/main as 08058de.
-- GitHub's Vercel integration reports a Production deployment for 08058de
-  with state `success` ("Deployment has completed"). This confirms the
-  build and deploy succeeded; it is not a per-request guarantee that every
-  user at every edge is already on the new code.
+- Desktop tree clean on main; auth hardening landed locally and pending a
+  binary cut.
+- Website auth state-passthrough fix is pushed and live on production.
+  GitHub's Vercel integration reports the deploy state as `success`
+  ("Deployment has completed"). That is build-and-deploy evidence, not a
+  per-request guarantee at every edge.
 - A single production-route behavioral probe matched the new code at the
   time of the probe (`POST {}` returned no `access-control-*` headers;
-  `OPTIONS` returned Next.js auto-204). This is consistent-with, not
-  equivalent-to, full end-to-end retest.
-- Desktop-side hardening committed locally as 2343eab — `handleDeepLink`
-  state-mismatch branch in prod now sets a visible `lastError` instead of
-  silently returning.
-- Brain cleanup pass applied: v0.9.4 plans archived, v0.9.5 pickup snapshotted,
-  pre-rewrite docs archived, WHERE.md anchors added in both repos.
+  `OPTIONS` returned Next.js auto-204). Consistent-with, not
+  equivalent-to, a full end-to-end retest.
+- Brain cleanup pass applied: historical handoffs archived, live docs
+  consolidated to neutral canonical names, WHERE.md anchors present in
+  both repos.
 
 ## Beta blockers (must fix before beta)
 
@@ -47,31 +41,38 @@ the work runs in the top-right Activity flow. The app stays usable, progress
 surfaces, and Cadence never looks hung during destructive or semi-destructive
 operations on a real DJ library.
 
-Implementation state — **partially supported**:
-- Architecture exists: `src/lib/useTaskCenter.ts`, `src/lib/TaskCenterContext.tsx`,
-  `src/components/TaskCenter.tsx`. Task types, statuses, progress events,
-  localStorage persistence all in place.
-- Scans route through Activity today: `health-scan`, `dup-scan`, `analyze`,
-  `enrich`, `consolidate`, `sync`, `export`, `backup`.
-- Remediation actions do **not** route through Activity today. Confirmed
-  bypassing call sites:
-  - `HealthPanel.tsx` duplicate cleanup (Apply Cleanup / Auto Clean execution
-    around line 1830 / 1909) — inline, no `addTask`.
-  - `HealthPanel.tsx:331` `batch_relocate_tracks` (Missing Files bulk
-    resolution) — inline.
-  - `HealthPanel.tsx:497`, `:560` `relocate_track` (individual relocation) —
-    inline.
-  - `HealthPanel.tsx:2049` `export_rekordbox_cleanup_xml` — inline.
-  - Missing Tags writes — not observed in the addTask caller set; needs
-    verification.
-- Dead type: `missing-scan` is defined in `useTaskCenter.ts` but has no
-  caller anywhere. Either adopt it or remove it during the fix pass.
+Canonical product direction (applies to every remediation we extend):
+- **rekordbox integration is the direct DB-file workflow**, using the
+  established decryption-compatible / DB-safe approach and the newer file
+  handling that does not break the database. `remove_rekordbox_track_refs`
+  is the current path; `export_rekordbox_cleanup_xml` is **stale**.
+- **Backup direction is iCloud-based.** Blob/object-storage backup is the
+  old path and must not remain in live canon as current direction. Any
+  remediation that touches backup/restore must target the iCloud path, not
+  the blob path.
 
-Scope to ship: add `addTask("dup-clean", ...)` / `addTask("relocate", ...)` /
-  `addTask("tag-write", ...)` / `addTask("rb-cleanup-export", ...)` at each
-  remediation call site, emit progress from the corresponding Rust commands,
-  and extend the `TaskType` union in `useTaskCenter.ts` to cover these.
-  Cost is low; architecture carries the weight.
+Implementation state — **landed this lane**:
+- `dup-clean`: `applyBucket` + `applyDupActions` in `HealthPanel.tsx` route
+  through Activity with phased progress (Serato → rekordbox → trash) and
+  completion/needs_review/failed transitions. Uses the current DB-safe
+  rekordbox path.
+- `relocate`: `executeRelocate` (batch), `handleScanRelocate`, and
+  `handleRelocateTrack` route through Activity with outcome summaries.
+
+Implementation state — **not routed, intentionally left alone**:
+- `export_rekordbox_cleanup_xml` button — stale path. Not routed. The
+  button is left in place at current behavior; removing it is product
+  work outside this lane.
+- `doRestore` (backup restore) and `undo_last_relocate` — deferred pending
+  confirmation that each is on the current (iCloud-era) backup direction.
+- `handleBatchRemove`, `batch_resolve_sync_conflicts` — valid remediation
+  targets on the current path, deferred as a follow-up pass.
+- Single-track fast writes (inline tag edits, single `relocate_track`,
+  `replace_audio_file`, `resolve_sync_conflict`) — not long-running, not
+  in scope.
+
+Dead type: `missing-scan` is defined in `useTaskCenter.ts` but has no
+caller anywhere. Adopt or remove in a follow-up pass.
 
 Classification: **Must Fix Before Beta.** Remediation actions touch the user's
 real DJ library — the highest-anxiety moments in the app. A frozen UI during
@@ -80,11 +81,11 @@ cannot ship with.
 
 ## Open
 
-- Runtime retest of all three sign-in methods against installed 0.9.6 on a
-  clean signed-out baseline. One browser screenshot per method is sufficient
-  to close the auth issue; the locked runbook lives in this session's turn
-  history and can be reconstructed from PICKUP.md + this file alone.
-- Ship desktop hardening 2343eab in the next build.
+- Runtime retest of all three sign-in methods against the installed binary
+  on a clean signed-out baseline. One browser screenshot per method closes
+  the auth issue; the locked runbook can be reconstructed from PICKUP.md
+  plus this file alone.
+- Ship the committed desktop auth hardening in the next binary build.
 - Add end-to-end auth round-trip smoke test (Playwright for browser half +
   Tauri test harness for deep-link receipt).
 
@@ -110,32 +111,29 @@ cannot ship with.
 
 ## Below the line (not this workstream)
 
-- Relocating the website repo out of the `Old Versions/` parent folder.
-- Renaming `~/Projects/Old Versions/` → `~/Projects/Cadence-Archive/`.
-- Archiving the predecessor Tauri repo (`Old Versions/Cadence/`) and the four
-  version snapshots (`Cadence-v0.8.1` … `-v0.9.2`).
-- Resolving `~/Projects/Cadence-Website-v2/` (design history, not the live
-  website).
+- Relocating the website repo out of its current `Old Versions/` parent
+  folder, and/or renaming that parent to a non-misleading name.
+- Archiving the predecessor Tauri repo and the stale snapshot folders
+  alongside it.
+- Resolving the standalone `Cadence-Website-v2/` design-history folder.
 - Website build-adjacent clutter (`.wrangler/`, `cadence.db`,
   `tsconfig.tsbuildinfo`).
 
 ## Next highest-value work
 
-**Single active lane: Activity routing for remediation actions.**
+**Active lane: Activity routing for remediation actions.**
 
-Rationale: both Must-Fix-Before-Beta items are real, but only one is
-executable by the session right now.
-- Auth retest is input-blocked (credentials + Turnstile + Tauri
-  preference on the desktop-side receipt). No amount of session-local
-  work produces a closing artifact without external inputs.
-- Activity routing is fully executable now. Architecture is already in
-  place (`useTaskCenter`, `TaskCenterContext`, `TaskCenter.tsx`). The
-  bypassing call sites are confirmed and co-located in `HealthPanel.tsx`
-  plus their backing Rust commands. No external dependencies, no
-  credentials, no captcha, no OS-level deep-link involvement.
+- `dup-clean` and `relocate` call sites are routed and committed. Tree is
+  clean at the head of this lane; nothing is pushed.
+- `handleBatchRemove` and `batch_resolve_sync_conflicts` are the next
+  call sites to route — both on the current DB-safe rekordbox path and
+  both cleanly aligned with canonical direction.
+- `doRestore` and `undo_last_relocate` are deferred until each is
+  confirmed to be on the current iCloud-era backup path. If either is on
+  the blob-era path, it gets redirected in product work, not routed here.
+- `export_rekordbox_cleanup_xml` is left alone as a stale path.
 
-Parking the auth retest does not lose anything: the fix is already shipped
-on `08058de` and the desktop hardening is committed as `2343eab`. When a
-user-side retest artifact arrives, the auth workstream closes on receipt.
-In the meantime, the session's highest-value work is the single lane that
-is actually unblocked.
+Parallel to this lane: the auth retest is input-blocked (credentials +
+Turnstile + Tauri preference on the desktop-side receipt). Not executable
+by the session. On receipt of a three-screenshot artifact the auth
+workstream closes on sight.

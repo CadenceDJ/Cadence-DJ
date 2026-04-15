@@ -506,12 +506,18 @@ export default function BackupsPanel() {
         </div>
         <button className="bp-btn bp-btn--create" disabled={creatingBackup} onClick={async () => {
           setCreatingBackup(true);
+          const taskId = activity.addTask("backup", "Creating manual backup");
           try {
+            activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
             const count = await invoke<number>("create_manual_backup");
             toast.success(`Backup created`, `${count} library backup${count !== 1 ? "s" : ""} saved`);
+            activity.updateTask(taskId, { detail: `${count} library backup${count === 1 ? "" : "s"} saved` });
+            activity.markCompleted(taskId);
             loadBackups();
           } catch (e) {
-            toast.error("Backup failed", e instanceof Error ? e.message : String(e));
+            const msg = e instanceof Error ? e.message : String(e);
+            activity.markFailed(taskId, msg);
+            toast.error("Backup failed", msg);
           } finally {
             setCreatingBackup(false);
           }
@@ -633,12 +639,18 @@ export default function BackupsPanel() {
                                 <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
                                 <button className="bp-btn" disabled={creatingBackup} onClick={async () => {
                                   setCreatingBackup(true);
+                                  const taskId = activity.addTask("backup", "Creating safety backup before restore");
                                   try {
-                                    await invoke<number>("create_manual_backup");
+                                    activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
+                                    const count = await invoke<number>("create_manual_backup");
                                     toast.success("Safety backup created", "Your current library is now backed up.");
+                                    activity.updateTask(taskId, { detail: `${count} library backup${count === 1 ? "" : "s"} saved` });
+                                    activity.markCompleted(taskId);
                                     loadBackups();
                                   } catch (e) {
-                                    toast.error("Backup failed", e instanceof Error ? e.message : String(e));
+                                    const msg = e instanceof Error ? e.message : String(e);
+                                    activity.markFailed(taskId, msg);
+                                    toast.error("Backup failed", msg);
                                   } finally {
                                     setCreatingBackup(false);
                                   }

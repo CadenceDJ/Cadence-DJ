@@ -3067,12 +3067,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     // Aggregate outcome for the one Task Center task
                     const rbUpdated = rbOk?.updated ?? 0;
                     const srUpdated = srOk?.updated ?? 0;
-                    const rbRejected = results[0].status === "rejected";
-                    const srRejected = results[1].status === "rejected";
-                    if (rbRejected && srRejected) {
-                      const rbErr = String(results[0].reason);
-                      const srErr = String(results[1].reason);
-                      activity.markFailed(taskId, `rekordbox: ${rbErr}; Serato: ${srErr}`);
+                    const rbResult = results[0];
+                    const srResult = results[1];
+                    const rbRejectedReason = rbResult.status === "rejected" ? String(rbResult.reason) : null;
+                    const srRejectedReason = srResult.status === "rejected" ? String(srResult.reason) : null;
+                    if (rbRejectedReason !== null && srRejectedReason !== null) {
+                      activity.markFailed(taskId, `rekordbox: ${rbRejectedReason}; Serato: ${srRejectedReason}`);
                     } else if (rbOk && srOk && rbOk.not_found + rbOk.errors.length === 0 && srOk.not_found + srOk.errors.length === 0) {
                       const total = rbUpdated + srUpdated;
                       activity.updateTask(taskId, { detail: `${total} track-write${total === 1 ? "" : "s"} completed — ${rbUpdated} rekordbox / ${srUpdated} Serato` });
@@ -3080,12 +3080,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     } else {
                       const rbIssues = rbOk ? (rbOk.not_found + rbOk.errors.length) : 0;
                       const srIssues = srOk ? (srOk.not_found + srOk.errors.length) : 0;
-                      const issueCount = rbIssues + srIssues + (rbRejected ? 1 : 0) + (srRejected ? 1 : 0);
+                      const issueCount = rbIssues + srIssues + (rbRejectedReason !== null ? 1 : 0) + (srRejectedReason !== null ? 1 : 0);
                       let detail: string;
-                      if (rbRejected && srOk) {
-                        detail = `Serato succeeded (${srUpdated}), rekordbox failed — ${String(results[0].reason)}`;
-                      } else if (srRejected && rbOk) {
-                        detail = `rekordbox succeeded (${rbUpdated}), Serato failed — ${String(results[1].reason)}`;
+                      if (rbRejectedReason !== null && srOk) {
+                        detail = `Serato succeeded (${srUpdated}), rekordbox failed — ${rbRejectedReason}`;
+                      } else if (srRejectedReason !== null && rbOk) {
+                        detail = `rekordbox succeeded (${rbUpdated}), Serato failed — ${srRejectedReason}`;
                       } else {
                         detail = `Updated ${rbUpdated} rekordbox / ${srUpdated} Serato — ${issueCount} issue${issueCount === 1 ? "" : "s"} to review`;
                       }

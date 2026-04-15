@@ -333,17 +333,40 @@ export default function BackupsPanel() {
 
   const handleRestore = async (entry: BackupEntry) => {
     setRestoring(entry.id);
+    const targetLabel = entry.kind === "serato" ? "Serato" : "rekordbox";
+    const taskId = activity.addTask("backup", `Restoring ${targetLabel} from backup`);
     try {
+      activity.updateTask(taskId, { progress: 20, detail: `Restoring ${targetLabel} database files from local backup` });
       const cmd = entry.kind === "serato" ? "restore_serato_backup" : "restore_rekordbox_backup";
       const result = await invoke<{ restored: string[]; errors: string[] }>(cmd, { backupDir: entry.path });
-      if (result.errors.length > 0) {
-        toast.error("Restore completed with errors", result.errors.join(", "));
-      } else {
+      const restoredCount = result.restored.length;
+      const errorCount = result.errors.length;
+      if (restoredCount > 0 && errorCount === 0) {
         const src = entry.kind === "rekordbox" ? "rekordbox" : "Serato";
-        toast.success(`Restored from ${src} backup`, `${result.restored.length} file${result.restored.length !== 1 ? "s" : ""} restored successfully`);
+        toast.success(`Restored from ${src} backup`, `${restoredCount} file${restoredCount !== 1 ? "s" : ""} restored successfully`);
+        activity.updateTask(taskId, { detail: `${restoredCount} file${restoredCount === 1 ? "" : "s"} restored to ${targetLabel}` });
+        activity.markCompleted(taskId);
+      } else if (restoredCount > 0 && errorCount > 0) {
+        toast.error("Restore completed with errors", result.errors.join(", "));
+        activity.updateTask(taskId, { detail: `${restoredCount} restored, ${errorCount} error${errorCount === 1 ? "" : "s"}` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${errorCount} ${targetLabel} restore error${errorCount === 1 ? "" : "s"}`,
+          "library",
+          errorCount,
+        );
+      } else {
+        // restoredCount === 0 — nothing was restored, with or without per-file errors
+        const failMsg = errorCount > 0
+          ? result.errors.join("; ")
+          : `No files restored from ${targetLabel} backup`;
+        toast.error("Restore failed", failMsg);
+        activity.markFailed(taskId, failMsg);
       }
     } catch (e) {
-      toast.error("Restore failed", String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
+      toast.error("Restore failed", msg);
     } finally {
       setRestoring(null);
     }

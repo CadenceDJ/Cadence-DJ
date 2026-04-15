@@ -3066,15 +3066,39 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 {pendingPublish.sources.has("rb") && (
                   <button className="lp-publish-btn lp-publish-rb" disabled={publishing} onClick={async () => {
                     setPublishing(true);
+                    const n = pendingPublish.paths.length;
+                    const taskId = activity.addTask(
+                      "tag-write",
+                      `Publishing ${n} track${n === 1 ? "" : "s"} to rekordbox`,
+                    );
                     try {
+                      activity.updateTask(taskId, { progress: 20, detail: "Writing tag changes into the rekordbox database" });
                       const res = await invoke<{ updated: number; not_found: number; errors: string[] }>(
                         "publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }
                       );
                       if (res.updated > 0) toast.success("Published to rekordbox", `${res.updated} track${res.updated !== 1 ? "s" : ""} updated in rekordbox database`);
                       if (res.not_found > 0) toast.error(`${res.not_found} track${res.not_found !== 1 ? "s" : ""} not found`, "Tracks may have been moved or renamed in rekordbox");
                       if (res.errors.length > 0) toast.error("rekordbox error", res.errors[0]);
+                      const issueCount = res.not_found + res.errors.length;
+                      const summary = issueCount > 0
+                        ? `Updated ${res.updated}, not found ${res.not_found}, errors ${res.errors.length}`
+                        : `${res.updated} track${res.updated === 1 ? "" : "s"} updated in rekordbox`;
+                      if (issueCount > 0) {
+                        activity.updateTask(taskId, { detail: summary });
+                        activity.markNeedsReview(
+                          taskId,
+                          `Review ${issueCount} rekordbox publish issue${issueCount === 1 ? "" : "s"}`,
+                          "library",
+                          issueCount,
+                        );
+                      } else {
+                        activity.updateTask(taskId, { detail: summary });
+                        activity.markCompleted(taskId);
+                      }
                     } catch (e: unknown) {
-                      toast.error("rekordbox publish failed", e instanceof Error ? e.message : String(e));
+                      const msg = e instanceof Error ? e.message : String(e);
+                      activity.markFailed(taskId, msg);
+                      toast.error("rekordbox publish failed", msg);
                     } finally { setPublishing(false); }
                     setPendingPublish(prev => {
                       if (!prev) return null;

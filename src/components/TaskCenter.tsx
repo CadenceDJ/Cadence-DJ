@@ -25,6 +25,7 @@ function TypeIcon({ type }: { type: string }) {
     "relocate":          "M3 8h10M9 4l4 4-4 4",
     "tag-write":         "M3 8l3 3 7-7M3 3v10h10",
     "bulk-remove":       "M3 4h10M5 4v9h6V4M7 7v4M9 7v4M6 4V2h4v2",
+    "sync-resolve":      "M2 5h4L8 2l2 3h4M2 11l4-3 2 3 4-3",
     "consolidate":       "M3 4h4v8H3zM9 4h4v8H9z",
     "sync":              "M2 5h4L8 2l2 3h4M14 11h-4l-2 3-2-3H2",
     "export":            "M8 2v8M5 7l3 3 3-3M3 12h10",
@@ -45,13 +46,14 @@ const TYPE_LABELS: Record<string, string> = {
   "dup-scan": "Duplicate Scan", "dup-clean": "Duplicate Cleanup",
   "missing-scan": "Missing Files", "relocate": "Relocate Files",
   "tag-write": "Tag Write", "bulk-remove": "Bulk Remove",
+  "sync-resolve": "Sync Resolve",
   "consolidate": "Organize", "sync": "Library Sync",
   "export": "USB Export", "backup": "Backup",
 };
 
 const DANGEROUS_TYPES = new Set([
   "consolidate", "sync", "backup",
-  "dup-clean", "relocate", "tag-write", "bulk-remove",
+  "dup-clean", "relocate", "tag-write", "bulk-remove", "sync-resolve",
 ]);
 
 // ── Component ─────────────────────────────────────────────

@@ -403,29 +403,35 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const handleBatchResolveConflicts = useCallback(async (useSource: "rekordbox" | "serato") => {
     if (selectedPaths.size === 0) return;
     setBatchResolving(true);
+    // Build resolution items from syncDetails for all selected tracks
+    const items: { file_path: string; field: string; use_value: string; target: string }[] = [];
+    const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
+
+    for (const t of selectedTracks) {
+      const key = t.filePath.replace(/\\/g, "/").toLowerCase();
+      const detail = syncDetails.get(key);
+      if (!detail) continue;
+      for (const c of detail.conflicts) {
+        const useValue = useSource === "rekordbox" ? c.rb_value : c.sr_value;
+        // Write the chosen value to the OTHER db
+        const target = useSource === "rekordbox" ? "serato" : "rekordbox";
+        items.push({ file_path: t.filePath, field: c.field, use_value: useValue, target });
+      }
+    }
+
+    if (items.length === 0) {
+      toast.info("No conflicts found for selected tracks");
+      setBatchResolving(false);
+      return;
+    }
+
+    const targetLib = useSource === "rekordbox" ? "Serato" : "rekordbox";
+    const taskId = activity.addTask(
+      "sync-resolve",
+      `Resolving ${items.length} sync conflict${items.length === 1 ? "" : "s"} — writing to ${targetLib}`,
+    );
     try {
-      // Build resolution items from syncDetails for all selected tracks
-      const items: { file_path: string; field: string; use_value: string; target: string }[] = [];
-      const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
-
-      for (const t of selectedTracks) {
-        const key = t.filePath.replace(/\\/g, "/").toLowerCase();
-        const detail = syncDetails.get(key);
-        if (!detail) continue;
-        for (const c of detail.conflicts) {
-          const useValue = useSource === "rekordbox" ? c.rb_value : c.sr_value;
-          // Write the chosen value to the OTHER db
-          const target = useSource === "rekordbox" ? "serato" : "rekordbox";
-          items.push({ file_path: t.filePath, field: c.field, use_value: useValue, target });
-        }
-      }
-
-      if (items.length === 0) {
-        toast.info("No conflicts found for selected tracks");
-        setBatchResolving(false);
-        return;
-      }
-
+      activity.updateTask(taskId, { progress: 20, detail: `Using ${useSource} as source` });
       const result = await invoke<{ resolved: number; errors: string[] }>(
         "batch_resolve_sync_conflicts", { items }
       );
@@ -443,7 +449,6 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         });
         setSelectedPaths(new Set());
         const remaining = tracks.length - selectedTracks.length;
-        const targetLib = useSource === "rekordbox" ? "Serato" : "rekordbox";
         setBatchComplete({
           action: "resolved", count: result.resolved,
           breakdown: [
@@ -452,21 +457,30 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           remaining: remaining > 0 ? remaining : undefined,
         });
         onRefreshCounts?.();
+        activity.updateTask(taskId, { detail: `${targetLib} updated to match ${useSource} — ${result.resolved} field${result.resolved !== 1 ? "s" : ""}` });
+        activity.markCompleted(taskId);
       } else if (result.resolved > 0 && result.errors.length > 0) {
         // Partial success — keep all in UI so user can see what failed
         toast.info(
           `Resolved ${result.resolved} but ${result.errors.length} failed`,
           `${result.errors[0]}. Conflicts kept in list — re-check before dismissing.`,
         );
+        activity.updateTask(taskId, { detail: `${result.resolved} resolved, ${result.errors.length} failed` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${result.errors.length} sync-resolve failure${result.errors.length === 1 ? "" : "s"}`,
+          activeView,
+          result.errors.length,
+        );
       } else {
         // Nothing resolved — show clear error, keep everything in UI
-        toast.error(
-          "Could not resolve conflicts",
-          result.errors.length > 0 ? result.errors[0] : `Target "${useSource === "rekordbox" ? "Serato" : "Rekordbox"}" did not accept the write.`,
-        );
+        const errText = result.errors.length > 0 ? result.errors[0] : `Target "${targetLib}" did not accept the write.`;
+        toast.error("Could not resolve conflicts", errText);
+        activity.markFailed(taskId, errText);
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
       toast.error("Batch resolve failed", msg);
     }
     setBatchResolving(false);

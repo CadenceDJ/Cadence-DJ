@@ -22,6 +22,7 @@ export type TaskType =
   | "relocate"         // batch or single missing-file relocation (remediation)
   | "tag-write"        // Missing Tags write-back (remediation)
   | "bulk-remove"      // bulk library DB ref removal from drilldowns (remediation)
+  | "sync-resolve"     // batch sync conflict resolution (remediation)
   | "consolidate"      // file consolidation / organize
   | "sync"             // cross-library sync operation
   | "export"           // USB export

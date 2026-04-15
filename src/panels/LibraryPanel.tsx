@@ -3039,8 +3039,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 {pendingPublish.sources.has("rb") && pendingPublish.sources.has("sr") && (
                   <button className="lp-publish-btn lp-publish-both" disabled={publishing} onClick={async () => {
                     setPublishing(true);
+                    const n = pendingPublish.paths.length;
+                    const taskId = activity.addTask(
+                      "tag-write",
+                      `Publishing ${n} track${n === 1 ? "" : "s"} to rekordbox + Serato`,
+                    );
                     try {
                     type PRes = { updated: number; not_found: number; errors: string[] };
+                    activity.updateTask(taskId, { progress: 20, detail: "Writing tag changes to rekordbox and Serato databases in parallel" });
                     const results = await Promise.allSettled([
                       invoke<PRes>("publish_tags_to_rekordbox", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }),
                       invoke<PRes>("publish_tags_to_serato", { request: { file_paths: pendingPublish.paths, ...pendingPublish.edits } }),
@@ -3057,7 +3063,45 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     if (results[1].status === "rejected") toast.error("Serato publish failed", String(results[1].reason));
                     if (rbOk?.errors.length) toast.error("rekordbox errors", rbOk.errors[0]);
                     if (srOk?.errors.length) toast.error("Serato errors", srOk.errors[0]);
+
+                    // Aggregate outcome for the one Task Center task
+                    const rbUpdated = rbOk?.updated ?? 0;
+                    const srUpdated = srOk?.updated ?? 0;
+                    const rbRejected = results[0].status === "rejected";
+                    const srRejected = results[1].status === "rejected";
+                    if (rbRejected && srRejected) {
+                      const rbErr = String(results[0].reason);
+                      const srErr = String(results[1].reason);
+                      activity.markFailed(taskId, `rekordbox: ${rbErr}; Serato: ${srErr}`);
+                    } else if (rbOk && srOk && rbOk.not_found + rbOk.errors.length === 0 && srOk.not_found + srOk.errors.length === 0) {
+                      const total = rbUpdated + srUpdated;
+                      activity.updateTask(taskId, { detail: `${total} track-write${total === 1 ? "" : "s"} completed — ${rbUpdated} rekordbox / ${srUpdated} Serato` });
+                      activity.markCompleted(taskId);
+                    } else {
+                      const rbIssues = rbOk ? (rbOk.not_found + rbOk.errors.length) : 0;
+                      const srIssues = srOk ? (srOk.not_found + srOk.errors.length) : 0;
+                      const issueCount = rbIssues + srIssues + (rbRejected ? 1 : 0) + (srRejected ? 1 : 0);
+                      let detail: string;
+                      if (rbRejected && srOk) {
+                        detail = `Serato succeeded (${srUpdated}), rekordbox failed — ${String(results[0].reason)}`;
+                      } else if (srRejected && rbOk) {
+                        detail = `rekordbox succeeded (${rbUpdated}), Serato failed — ${String(results[1].reason)}`;
+                      } else {
+                        detail = `Updated ${rbUpdated} rekordbox / ${srUpdated} Serato — ${issueCount} issue${issueCount === 1 ? "" : "s"} to review`;
+                      }
+                      activity.updateTask(taskId, { detail });
+                      activity.markNeedsReview(
+                        taskId,
+                        `Review ${issueCount} publish issue${issueCount === 1 ? "" : "s"}`,
+                        "library",
+                        issueCount,
+                      );
+                    }
                     setPendingPublish(null);
+                    } catch (e: unknown) {
+                      const msg = e instanceof Error ? e.message : String(e);
+                      activity.markFailed(taskId, msg);
+                      toast.error("Publish failed", msg);
                     } finally { setPublishing(false); }
                   }}>
                     Publish to Both

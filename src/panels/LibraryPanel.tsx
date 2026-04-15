@@ -8,6 +8,7 @@ import type { RawLibraryTrack } from "../App";
 import { camelotColor, toCamelot, toMusical, isKeyCompatible, getCompatibleKeys } from "../camelot";
 import { normalizePath } from "../lib/normalizePath";
 import { useToast } from "../components/Toast";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import AudioPreviewManager from "../lib/AudioPreviewManager";
 import { WaveformBar, WaveformOverview, HotCueRow } from "../components/WaveformRenderer";
 import CamelotWheel from "../components/CamelotWheel";
@@ -692,6 +693,7 @@ function BatchEditModal({ tracks, initVals, ratingInit, saving, onSave, onClose 
 // ═══════════════════════════════════════════════════════════════
 export default function LibraryPanel({ activeView, search, prefs, topTracks = [], activeLibrary, playlistFilter, playlistName, preloadedTracks, playlistCount = 0, totalLibraryTracks = 0, membershipPaths, membershipLoading, showStats = false, onCloseStats, cadencePlaylists = [], onPlaylistsChanged, pendingEditPaths, onPendingEditConsumed, healthReturnView, onReturnToHealth, onEnrichTrack }: Props) {
   const toast = useToast();
+  const activity = useTaskCenterAPI();
   // Multi-column sort — up to 3 levels. First entry is primary sort.
   const [sortKeys, setSortKeys] = useState<{ col: string; dir: SortDir }[]>(() => {
     try {
@@ -2004,27 +2006,56 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
     if (paths.length === 0) return;
     setRemoving(true);
+    const targetLabel = activeLibrary === "all" ? "rekordbox + Serato" : activeLibrary;
+    const taskId = activity.addTask(
+      "bulk-remove",
+      `Removing ${paths.length} track${paths.length === 1 ? "" : "s"} from ${targetLabel}`,
+    );
+    const rejections: string[] = [];
     try {
       if (activeLibrary === "all") {
         // Remove from both libraries
+        activity.updateTask(taskId, { progress: 20, detail: `Removing from rekordbox + Serato` });
         const results = await Promise.allSettled([
           invoke("remove_rekordbox_track_refs", { paths }),
           invoke("remove_serato_track_refs", { paths }),
         ]);
         results.forEach((r, i) => {
-          if (r.status === "rejected") { if (import.meta.env.DEV) console.warn(`[library] remove refs[${i}] failed:`, r.reason); }
+          if (r.status === "rejected") {
+            const which = i === 0 ? "rekordbox" : "Serato";
+            const msg = r.reason instanceof Error ? r.reason.message : String(r.reason);
+            rejections.push(`${which}: ${msg}`);
+            if (import.meta.env.DEV) console.warn(`[library] remove refs[${i}] failed:`, r.reason);
+          }
         });
       } else if (activeLibrary === "serato") {
+        activity.updateTask(taskId, { progress: 30, detail: `Removing from Serato` });
         await invoke("remove_serato_track_refs", { paths });
       } else {
+        activity.updateTask(taskId, { progress: 30, detail: `Removing from rekordbox` });
         await invoke("remove_rekordbox_track_refs", { paths });
       }
       // Remove from local state
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectionAnchor(null); setSelectedIdxs(new Set());
+      const summary = `Removed ${paths.length} track${paths.length === 1 ? "" : "s"} from ${targetLabel}`;
+      if (rejections.length > 0) {
+        activity.updateTask(taskId, { detail: `${summary} — ${rejections.length} partial failure${rejections.length === 1 ? "" : "s"}` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${rejections.length} remove failure${rejections.length === 1 ? "" : "s"}`,
+          "library",
+          rejections.length,
+        );
+      } else {
+        activity.updateTask(taskId, { detail: summary });
+        activity.markCompleted(taskId);
+      }
     } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : "An unexpected error occurred";
+      activity.markFailed(taskId, msg);
       if (import.meta.env.DEV) console.error("Remove refs failed:", e);
-      toast.error("Failed to remove track references", e instanceof Error ? e.message : "An unexpected error occurred");
+      toast.error("Failed to remove track references", msg);
     } finally {
       setRemoving(false); setRemoveDialog(null);
     }

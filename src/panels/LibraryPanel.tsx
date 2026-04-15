@@ -2087,7 +2087,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
     if (paths.length === 0) return;
     setRemoving(true);
+    const targetLabel = activeLibrary === "all" ? "rekordbox + Serato" : activeLibrary;
+    const taskId = activity.addTask(
+      "bulk-remove",
+      `Trashing ${paths.length} file${paths.length === 1 ? "" : "s"} — ${targetLabel}`,
+    );
     try {
+      activity.updateTask(taskId, { progress: 15, detail: `Moving files to Trash and removing refs from ${targetLabel}` });
       const res = await invoke<{
         files_trashed: string[];
         files_trash_failed: string[];
@@ -2117,8 +2123,25 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       }
       setLibraryTracks(prev => prev.filter(t => !paths.includes(t.file_path || t.filePath || "")));
       setSelectedIdx(null); setSelectionAnchor(null); setSelectedIdxs(new Set());
+
+      const summary = `Trashed ${res.files_trashed.length}, removed ${res.rekordbox_removed} rekordbox / ${res.serato_db_removed} Serato ref${res.serato_db_removed === 1 ? "" : "s"}`;
+      const reviewCount = res.cross_ref_warnings.length + res.files_trash_failed.length + res.errors.length;
+      if (reviewCount > 0) {
+        activity.updateTask(taskId, { detail: `${summary} — ${reviewCount} issue${reviewCount === 1 ? "" : "s"} to review` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${reviewCount} trash issue${reviewCount === 1 ? "" : "s"}`,
+          "library",
+          reviewCount,
+        );
+      } else {
+        activity.updateTask(taskId, { detail: summary });
+        activity.markCompleted(taskId);
+      }
     } catch (e: unknown) {
-      toast.error(`Trash failed: ${e instanceof Error ? e.message : String(e)}`);
+      const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
+      toast.error(`Trash failed: ${msg}`);
     } finally {
       setRemoving(false); setRemoveDialog(null); setCrossRefDialog(null);
     }

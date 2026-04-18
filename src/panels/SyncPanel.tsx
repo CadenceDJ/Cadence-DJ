@@ -145,11 +145,26 @@ export default function SyncPanel() {
       if (syncTaskRef.current) {
         const backupCount = (data.rb_backup_path ? 1 : 0) + (data.sr_backup_path ? 1 : 0);
         const totalAdded = data.added_to_rekordbox + data.added_to_serato;
-        const detail = backupCount > 0
-          ? `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"} · ${backupCount} safety snapshot${backupCount === 1 ? "" : "s"} saved`
-          : `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"}`;
-        activity.updateTask(syncTaskRef.current, { detail });
-        activity.markCompleted(syncTaskRef.current);
+        const errorCount = data.errors.length;
+        const snapshotTail = backupCount > 0
+          ? ` · ${backupCount} safety snapshot${backupCount === 1 ? "" : "s"} saved`
+          : "";
+        if (errorCount > 0) {
+          // Partial success: the Done state shows the errors honestly; Activity must
+          // match that truth rather than report green "completed".
+          const detail = `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"} · ${errorCount} error${errorCount === 1 ? "" : "s"}${snapshotTail}`;
+          activity.updateTask(syncTaskRef.current, { detail });
+          activity.markNeedsReview(
+            syncTaskRef.current,
+            `Review ${errorCount} sync error${errorCount === 1 ? "" : "s"}`,
+            "sync",
+            errorCount,
+          );
+        } else {
+          const detail = `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"}${snapshotTail}`;
+          activity.updateTask(syncTaskRef.current, { detail });
+          activity.markCompleted(syncTaskRef.current);
+        }
       }
     } catch (e: unknown) {
       unlisten();
@@ -513,6 +528,11 @@ export default function SyncPanel() {
               {result.errors.slice(0, 4).map((e, i) => (
                 <div key={i} className="sync-error-item"><WarnIcon /> {e}</div>
               ))}
+              {result.errors.length > 4 && (
+                <div className="sync-error-item" style={{opacity:0.7}}>
+                  Showing first 4 of {result.errors.length} errors
+                </div>
+              )}
             </div>
           )}
           <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>

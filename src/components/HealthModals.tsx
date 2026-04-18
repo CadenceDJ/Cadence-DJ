@@ -187,6 +187,11 @@ export function BatchConfirmModal({ action, onConfirm, onCancel }: {
             </div>
           )}
           <div className="hp-modal-hint">{warning}</div>
+          {action.kind === "resolve" && (
+            <div className="hp-modal-hint" style={{ marginTop: 8 }}>
+              Cue points, memory cues, and beatgrids are not affected — only metadata fields are written.
+            </div>
+          )}
           {isSerato && (
             <div className="hp-modal-hint" style={{ marginTop: 8 }}>
               A backup of your Serato database is created automatically before any changes.
@@ -213,11 +218,11 @@ export function BatchConfirmModal({ action, onConfirm, onCancel }: {
 // ── BatchCompleteModal — celebration screen after batch ops ──
 
 const actionMeta: Record<BatchCompleteInfo["action"], { past: string; desc: string }> = {
-  relocated: { past: "Tracks Relocated",  desc: "Library references updated to point to new file locations." },
+  relocated: { past: "Tracks Relocated",  desc: "Library references updated to point to new file locations. Cue points, memory cues, and beatgrids preserved." },
   removed:   { past: "Tracks Removed",    desc: "References removed from library databases. Files on disk are untouched." },
-  resolved:  { past: "Conflicts Resolved", desc: "Metadata synchronized between rekordbox and Serato." },
+  resolved:  { past: "Conflicts Resolved", desc: "Metadata synchronized between rekordbox and Serato. Cue points, memory cues, and beatgrids preserved." },
   dismissed: { past: "Tracks Dismissed",  desc: "Flagged items hidden from the health report." },
-  enriched:  { past: "Tags Enriched",     desc: "Missing metadata filled in from matched sources." },
+  enriched:  { past: "Tags Enriched",     desc: "Missing metadata filled in from matched sources. Cue points, memory cues, and beatgrids preserved." },
   cleaned:   { past: "Cleanup Complete",  desc: "Duplicate references cleaned up. Backups saved." },
 };
 

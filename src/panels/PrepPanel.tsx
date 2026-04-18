@@ -158,8 +158,9 @@ export default function PrepPanel() {
             <div className="pp-hero-icon">✦</div>
             <h1 className="pp-hero-title">AI Set Builder</h1>
             <p className="pp-hero-desc">
-              Generate a perfectly flowing DJ set from your library.
-              Harmonic mixing, smooth BPM transitions, and energy flow — built in seconds.
+              Build a DJ set from your library with harmonic mixing and
+              smooth BPM transitions. Energy arc is a preview selector —
+              see the label below.
             </p>
           </div>
 

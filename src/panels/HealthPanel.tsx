@@ -1703,7 +1703,18 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     if (!lastApply) return;
     setRestoring(true);
     setRestoreResult(null);
-    const taskId = activity.addTask("backup", "Restoring previous duplicate cleanup");
+    // Carry the apply's age into the Activity task label so the Task Center
+    // reflects the period being undone, not just "previous cleanup".
+    const applyAgeMs = Date.now() - new Date(lastApply.lastApplyAt).getTime();
+    const relAge = (() => {
+      const m = Math.floor(applyAgeMs / 60000);
+      if (m < 1) return "just now";
+      if (m < 60) return `${m}m ago`;
+      if (m < 1440) return `${Math.floor(m / 60)}h ago`;
+      if (m < 10080) return `${Math.floor(m / 1440)}d ago`;
+      return new Date(lastApply.lastApplyAt).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    })();
+    const taskId = activity.addTask("backup", `Restoring previous duplicate cleanup · ${relAge}`);
     const msgs: string[] = [];
     let ok = true;
     let seratoInvoked = false;
@@ -1754,7 +1765,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       activity.updateTask(taskId, { detail: "No automatic restore needed — see modal for any manual steps" });
       activity.markCompleted(taskId);
     } else if (seratoRestoredCount > 0 && seratoErrorCount === 0) {
-      activity.updateTask(taskId, { detail: `${seratoRestoredCount} Serato file${seratoRestoredCount === 1 ? "" : "s"} restored` });
+      activity.updateTask(taskId, { detail: `${seratoRestoredCount} Serato file${seratoRestoredCount === 1 ? "" : "s"} restored from local backup` });
       activity.markCompleted(taskId);
     } else if (seratoRestoredCount === 0) {
       const failMsg = seratoErrorCount > 0
@@ -1763,7 +1774,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       activity.markFailed(taskId, failMsg);
     } else {
       // Partial success — some restored, some errors
-      activity.updateTask(taskId, { detail: `${seratoRestoredCount} restored, ${seratoErrorCount} error${seratoErrorCount === 1 ? "" : "s"}` });
+      activity.updateTask(taskId, { detail: `${seratoRestoredCount} restored from local backup, ${seratoErrorCount} error${seratoErrorCount === 1 ? "" : "s"}` });
       activity.markNeedsReview(
         taskId,
         `Review ${seratoErrorCount} Serato restore error${seratoErrorCount === 1 ? "" : "s"}`,
@@ -2244,7 +2255,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               onClick={() => { setShowRestoreModal(true); setRestoreResult(null); setRestoreTrash(false); }}
             >
               Restore Previous
-              <span className="hp-restore-ts">
+              <span
+                className="hp-restore-ts"
+                style={(Date.now() - new Date(lastApply.lastApplyAt).getTime()) > 7 * 86400000 ? { color: "var(--amber)" } : undefined}
+              >
                 {new Date(lastApply.lastApplyAt).toLocaleDateString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
               </span>
             </button>
@@ -2642,7 +2656,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   <div className="hp-restore-dialog-body">
                     <p>
                       This will attempt to undo the cleanup applied on{" "}
-                      <strong>{new Date(lastApply.lastApplyAt).toLocaleString()}</strong>.
+                      <strong
+                        style={(Date.now() - new Date(lastApply.lastApplyAt).getTime()) > 7 * 86400000 ? { color: "var(--amber)" } : undefined}
+                      >
+                        {new Date(lastApply.lastApplyAt).toLocaleString()}
+                      </strong>
+                      .
                     </p>
                     {lastApply.seratoBackupDir && (
                       <div className="hp-restore-item">

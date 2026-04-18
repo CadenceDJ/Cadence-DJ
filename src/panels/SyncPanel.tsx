@@ -85,6 +85,7 @@ export default function SyncPanel() {
   const [progress, setProgress] = useState(0);
   const [phase, setPhase] = useState("");
   const [tab, setTab] = useState<"to_rb" | "to_sr" | "playlists">("to_rb");
+  const [confirmingSync, setConfirmingSync] = useState(false);
 
   const unlistenRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -141,7 +142,15 @@ export default function SyncPanel() {
       setProgress(100);
       setResult(data);
       setStage("done");
-      if (syncTaskRef.current) activity.markCompleted(syncTaskRef.current);
+      if (syncTaskRef.current) {
+        const backupCount = (data.rb_backup_path ? 1 : 0) + (data.sr_backup_path ? 1 : 0);
+        const totalAdded = data.added_to_rekordbox + data.added_to_serato;
+        const detail = backupCount > 0
+          ? `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"} · ${backupCount} safety snapshot${backupCount === 1 ? "" : "s"} saved`
+          : `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"}`;
+        activity.updateTask(syncTaskRef.current, { detail });
+        activity.markCompleted(syncTaskRef.current);
+      }
     } catch (e: unknown) {
       unlisten();
       unlistenRef.current = null;
@@ -417,7 +426,7 @@ export default function SyncPanel() {
             <UpgradeGate feature="crossLibrarySync" plan="max">
               <button
                 className="sync-primary-btn"
-                onClick={handleSync}
+                onClick={() => setConfirmingSync(true)}
                 disabled={!canSync}
               >
                 {canSync
@@ -479,6 +488,26 @@ export default function SyncPanel() {
               </div>
             )}
           </div>
+          {(result.rb_backup_path || result.sr_backup_path) && (
+            <div className="sync-trust-summary" style={{marginTop:16, maxWidth:480}}>
+              <div className="sync-trust-line">
+                <CheckIcon />
+                <span style={{fontWeight:600}}>Safety snapshot saved — you can restore from Backups if needed.</span>
+              </div>
+              {result.rb_backup_path && (
+                <div className="sync-trust-line" style={{fontSize:12, opacity:0.75}} title={result.rb_backup_path}>
+                  <span style={{width:11}} />
+                  <span>rekordbox · {result.rb_backup_path.split("/").slice(-2).join("/")}</span>
+                </div>
+              )}
+              {result.sr_backup_path && (
+                <div className="sync-trust-line" style={{fontSize:12, opacity:0.75}} title={result.sr_backup_path}>
+                  <span style={{width:11}} />
+                  <span>Serato · {result.sr_backup_path.split("/").slice(-2).join("/")}</span>
+                </div>
+              )}
+            </div>
+          )}
           {result.errors.length > 0 && (
             <div className="sync-errors-list">
               {result.errors.slice(0, 4).map((e, i) => (
@@ -493,6 +522,45 @@ export default function SyncPanel() {
             onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
             Sync Again
           </button>
+        </div>
+      )}
+
+      {/* ── CONFIRM GATE ── */}
+      {confirmingSync && preview && (
+        <div className="hp-modal-backdrop" onClick={() => setConfirmingSync(false)}>
+          <div className="hp-modal" onClick={e => e.stopPropagation()}>
+            <div className="hp-modal-title">Ready to sync?</div>
+            <div className="hp-modal-body">
+              <div className="hp-modal-summary">
+                {direction !== "rb_to_serato" && toRbCount > 0 && (
+                  <div className="hp-modal-line">
+                    <span className="hp-modal-num">{toRbCount}</span> track{toRbCount !== 1 ? "s" : ""} will be added to rekordbox
+                  </div>
+                )}
+                {direction !== "serato_to_rb" && toSrCount > 0 && (
+                  <div className="hp-modal-line">
+                    <span className="hp-modal-num">{toSrCount}</span> track{toSrCount !== 1 ? "s" : ""} will be added to Serato
+                  </div>
+                )}
+                {syncPlaylists && plCount > 0 && (
+                  <div className="hp-modal-line">
+                    <span className="hp-modal-num">{plCount}</span> playlist{plCount !== 1 ? "s" : ""} will be created or updated
+                  </div>
+                )}
+              </div>
+              <div className="hp-modal-hint">
+                Existing tracks are not modified. Both databases are backed up automatically before any changes — you can restore from Backups if needed.
+              </div>
+            </div>
+            <div className="hp-modal-footer">
+              <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setConfirmingSync(false)}>
+                Cancel
+              </button>
+              <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => { setConfirmingSync(false); handleSync(); }}>
+                Sync
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

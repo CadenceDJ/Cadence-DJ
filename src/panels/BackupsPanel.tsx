@@ -334,7 +334,8 @@ export default function BackupsPanel() {
   const handleRestore = async (entry: BackupEntry) => {
     setRestoring(entry.id);
     const targetLabel = entry.kind === "serato" ? "Serato" : "rekordbox";
-    const taskId = activity.addTask("backup", `Restoring ${targetLabel} from backup`);
+    const age = relativeTime(entry.date);
+    const taskId = activity.addTask("backup", `Restoring ${targetLabel} from local backup · ${age}`);
     try {
       activity.updateTask(taskId, { progress: 20, detail: `Restoring ${targetLabel} database files from local backup` });
       const cmd = entry.kind === "serato" ? "restore_serato_backup" : "restore_rekordbox_backup";
@@ -344,7 +345,7 @@ export default function BackupsPanel() {
       if (restoredCount > 0 && errorCount === 0) {
         const src = entry.kind === "rekordbox" ? "rekordbox" : "Serato";
         toast.success(`Restored from ${src} backup`, `${restoredCount} file${restoredCount !== 1 ? "s" : ""} restored successfully`);
-        activity.updateTask(taskId, { detail: `${restoredCount} file${restoredCount === 1 ? "" : "s"} restored to ${targetLabel}` });
+        activity.updateTask(taskId, { detail: `${restoredCount} file${restoredCount === 1 ? "" : "s"} restored to ${targetLabel} from local backup` });
         activity.markCompleted(taskId);
       } else if (restoredCount > 0 && errorCount > 0) {
         toast.error("Restore completed with errors", result.errors.join(", "));
@@ -658,7 +659,12 @@ export default function BackupsPanel() {
                             </button>
                             {confirmRestore === entry.id ? (
                               <>
-                                <span className="bp-confirm-label">Restore will replace your current {entry.kind} library. This cannot be undone.</span>
+                                <span
+                                  className="bp-confirm-label"
+                                  style={(Date.now() - new Date(entry.date).getTime()) > 7 * 86400000 ? { color: "var(--amber)" } : undefined}
+                                >
+                                  {relativeTime(entry.date)} · Restoring replaces your current {entry.kind} library from this local backup. This cannot be undone.
+                                </span>
                                 <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
                                 <button className="bp-btn" disabled={creatingBackup} onClick={async () => {
                                   setCreatingBackup(true);

@@ -228,6 +228,18 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   // Folder-move detection for Missing Files
   const [folderGroups, setFolderGroups] = useState<{ old_prefix: string; track_count: number }[]>([]);
 
+  // Mirrors Rust `RemovalResult` (src-tauri/src/lib.rs).
+  // We only read the mixed-result fields so we can map full/partial/failed accurately.
+  interface RemovalResult {
+    serato_db_removed?: number;
+    rekordbox_removed?: number;
+    files_trashed?: string[];
+    files_trash_failed?: string[];
+    errors?: string[];
+    cross_ref_warnings?: string[];
+    serato_crates_modified?: string[];
+  }
+
   const handleBatchRemove = useCallback(async (target: "rekordbox" | "serato" | "both") => {
     if (selectedPaths.size === 0) return;
     setBatchRemoving(true);
@@ -237,14 +249,16 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       "bulk-remove",
       `Removing ${paths.length} track${paths.length === 1 ? "" : "s"} from ${targetLabel}`,
     );
+    let rbResult: RemovalResult | null = null;
+    let srResult: RemovalResult | null = null;
     try {
       if (target === "rekordbox" || target === "both") {
         activity.updateTask(taskId, { progress: 10, detail: `Removing from rekordbox` });
-        await invoke("remove_rekordbox_track_refs", { paths });
+        rbResult = await invoke<RemovalResult>("remove_rekordbox_track_refs", { paths });
       }
       if (target === "serato" || target === "both") {
         activity.updateTask(taskId, { progress: 55, detail: `Removing from Serato` });
-        await invoke("remove_serato_track_refs", { paths });
+        srResult = await invoke<RemovalResult>("remove_serato_track_refs", { paths });
       }
       // Remove from UI
       const removedSet = new Set(paths);
@@ -253,15 +267,48 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       for (const p of paths) {
         invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
       }
+
+      // Aggregate mixed-result fields — partial success must route to needs-review,
+      // not be masked as a clean completion.
+      const errors = [...(rbResult?.errors ?? []), ...(srResult?.errors ?? [])];
+      const crossRefWarnings = [...(rbResult?.cross_ref_warnings ?? []), ...(srResult?.cross_ref_warnings ?? [])];
+      const trashFailed = [...(rbResult?.files_trash_failed ?? []), ...(srResult?.files_trash_failed ?? [])];
+      const warningCount = errors.length + crossRefWarnings.length + trashFailed.length;
+
       const remaining = tracks.length - paths.length;
       const breakdown: BatchCompleteInfo["breakdown"] = [];
       if (target === "rekordbox" || target === "both") breakdown.push({ label: "Removed from rekordbox", value: `${paths.length} refs`, badge: "rb" });
       if (target === "serato" || target === "both") breakdown.push({ label: "Removed from Serato", value: `${paths.length} refs`, badge: "sr" });
-      setBatchComplete({ action: "removed", count: paths.length, breakdown, remaining: remaining > 0 ? remaining : undefined });
+
+      const detailParts: string[] = [];
+      if (errors.length > 0) detailParts.push(`${errors.length} error${errors.length === 1 ? "" : "s"}`);
+      if (crossRefWarnings.length > 0) detailParts.push(`${crossRefWarnings.length} cross-ref${crossRefWarnings.length === 1 ? "" : "s"}`);
+      if (trashFailed.length > 0) detailParts.push(`${trashFailed.length} trash failure${trashFailed.length === 1 ? "" : "s"}`);
+      const warnDetail = detailParts.join(" · ");
+
+      setBatchComplete({
+        action: "removed",
+        count: paths.length,
+        breakdown,
+        warnings: warningCount > 0 ? warningCount : undefined,
+        detail: warningCount > 0 ? warnDetail : undefined,
+        remaining: remaining > 0 ? remaining : undefined,
+      });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
-      activity.updateTask(taskId, { detail: `Removed ${paths.length} from ${targetLabel}` });
-      activity.markCompleted(taskId);
+
+      if (warningCount > 0) {
+        activity.updateTask(taskId, { detail: `Removed ${paths.length} · ${warnDetail}` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${warningCount} batch-remove warning${warningCount === 1 ? "" : "s"}`,
+          activeView,
+          warningCount,
+        );
+      } else {
+        activity.updateTask(taskId, { detail: `Removed ${paths.length} from ${targetLabel}` });
+        activity.markCompleted(taskId);
+      }
     } catch (e) {
       activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
       toast.error("Batch remove failed", e instanceof Error ? e.message : String(e));

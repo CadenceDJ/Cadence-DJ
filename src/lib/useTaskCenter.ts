@@ -103,8 +103,22 @@ export function useTaskCenter() {
   }, []);
 
   const markNeedsReview = useCallback((id: string, reviewAction: string, reviewTarget: string, resultCount?: number) => {
+    // Invariant: a needs_review task must have a reachable review path. An empty
+    // reviewTarget is a dev bug — fail honestly rather than creating a stuck task
+    // whose Review button would silently no-op.
+    const target = reviewTarget?.trim();
+    if (!target) {
+      if (import.meta.env.DEV) {
+        console.error(`[TaskCenter] markNeedsReview(${id}) called with empty reviewTarget — transitioning to failed.`);
+      }
+      setTasks(prev => prev.map(t => t.id === id
+        ? { ...t, status: "failed" as TaskStatus, error: "Review path missing", completedAt: Date.now() }
+        : t
+      ));
+      return;
+    }
     setTasks(prev => prev.map(t => t.id === id
-      ? { ...t, status: "needs_review" as TaskStatus, progress: 100, reviewAction, reviewTarget, resultCount, completedAt: Date.now() }
+      ? { ...t, status: "needs_review" as TaskStatus, progress: 100, reviewAction, reviewTarget: target, resultCount, completedAt: Date.now() }
       : t
     ));
   }, []);

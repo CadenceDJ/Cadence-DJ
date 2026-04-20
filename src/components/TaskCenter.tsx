@@ -69,6 +69,12 @@ interface Props {
   onClearCompleted: () => void;
 }
 
+// Invariant: a needs_review task must carry a reachable review path. markNeedsReview
+// enforces this at construction; this predicate is defense-in-depth at the consume site.
+function hasReviewPath(task: Task): boolean {
+  return Boolean(task.reviewTarget && task.reviewTarget.trim());
+}
+
 export default function Activity({ tasks, reviewCount, runningCount, onNavigate, onMarkCompleted, onDismiss, onClearCompleted }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -89,8 +95,8 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
   const hasAny    = tasks.length > 0;
 
   const handleReview = (task: Task) => {
-    if (task.reviewTarget) {
-      onNavigate(task.reviewTarget);
+    if (hasReviewPath(task)) {
+      onNavigate(task.reviewTarget!);
       onMarkCompleted(task.id);
     }
     setOpen(false);
@@ -103,9 +109,9 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
   return (
     <div className="ac-root" ref={ref}>
       <button className="ac-trigger" onClick={() => {
-        // Quick-navigate: if exactly one review task, go directly to it
-        if (review.length === 1 && review[0].reviewTarget && !open) {
-          onNavigate(review[0].reviewTarget);
+        // Quick-navigate: if exactly one review task with a real review path, go directly to it
+        if (review.length === 1 && hasReviewPath(review[0]) && !open) {
+          onNavigate(review[0].reviewTarget!);
           onMarkCompleted(review[0].id);
           return;
         }
@@ -168,20 +174,32 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
           {review.length > 0 && (
             <div className="ac-section ac-section-review">
               <div className="ac-section-label">Needs your attention</div>
-              {review.map(t => (
-                <div key={t.id} className={`ac-card ac-card-review${DANGEROUS_TYPES.has(t.type) ? " ac-card-dangerous" : ""}`}>
-                  <div className="ac-card-row">
-                    <span className="ac-card-icon ac-icon-review"><TypeIcon type={t.type} /></span>
-                    <span className="ac-card-label">{t.label}</span>
+              {review.map(t => {
+                const reviewable = hasReviewPath(t);
+                return (
+                  <div key={t.id} className={`ac-card ac-card-review${DANGEROUS_TYPES.has(t.type) ? " ac-card-dangerous" : ""}`}>
+                    <div className="ac-card-row">
+                      <span className="ac-card-icon ac-icon-review"><TypeIcon type={t.type} /></span>
+                      <span className="ac-card-label">{t.label}</span>
+                    </div>
+                    {t.resultCount != null && (
+                      <div className="ac-card-detail">{t.resultCount} result{t.resultCount !== 1 ? "s" : ""} ready</div>
+                    )}
+                    {reviewable ? (
+                      <button className="ac-card-action" onClick={() => handleReview(t)}>
+                        {DANGEROUS_TYPES.has(t.type) ? "Review & Confirm →" : (t.reviewAction || "Review →")}
+                      </button>
+                    ) : (
+                      <>
+                        <div className="ac-card-detail">Review path unavailable — dismiss to clear.</div>
+                        <button className="ac-card-action" onClick={() => onDismiss(t.id)}>
+                          Dismiss
+                        </button>
+                      </>
+                    )}
                   </div>
-                  {t.resultCount != null && (
-                    <div className="ac-card-detail">{t.resultCount} result{t.resultCount !== 1 ? "s" : ""} ready</div>
-                  )}
-                  <button className="ac-card-action" onClick={() => handleReview(t)}>
-                    {DANGEROUS_TYPES.has(t.type) ? "Review & Confirm →" : (t.reviewAction || "Review →")}
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 

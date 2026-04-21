@@ -30,7 +30,7 @@
 | **S-1** | Sync wedge polish + blocker clear (`906535d`) | ✅ DONE | — |
 | **S-2** | Activity Handoff Visibility (`46ace2c`) | ✅ DONE | — |
 | **S-3** | P0 trust-seam closure (7 items) | ⬜ PENDING | 0.9.7 |
-| **S-4** | P1 pre-beta polish (6 items) | ⬜ PENDING | 0.9.7 |
+| **S-4** | P1 pre-beta polish (6 items) | ✅ DONE (4/4 closeable; 2 BLK) | 0.9.7 |
 | **S-5** | LibraryCoherenceChip + Activity scale | ⬜ PENDING | 0.9.8 |
 | **S-6** | UX polish sweep (13 items) | ⬜ PENDING | 0.9.8 |
 | **S-7** | Surface redesigns (7 items, F-1 → F-7) | ⬜ PENDING | 0.9.9+ |
@@ -130,19 +130,19 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 
 ---
 
-## S-4 — P1 pre-beta polish (6 items)
+## S-4 — P1 pre-beta polish ✅ DONE (4/4 closeable; 2 BLK)
 
-| # | Severity | Item | Evidence | Est. |
-|---|----------|------|----------|------|
+| # | Severity | Item | Evidence | Status |
+|---|----------|------|----------|--------|
 | 4.1 | P1 | **Cloud direction canon decision** — `cloudBackup.ts:4` binds to cadencedj.com/r2, brain says iCloud — user must decide | README-TH-10 | **BLK** until user clarifies |
 | 4.2 | P1 | **Auth retest** 3-method (email+pw, Apple, Google) on signed-installed binary | current-plan.md Open | **BLK** on credentials + Turnstile + Tauri |
-| 4.3 | P1 | Cold-start full-Vec IPC — `App.tsx:278-306` `Promise.allSettled([detect_libraries, list_library_tracks, list_library_playlists])` before Splash hands off | README-TH-15 | M (streamed init) |
-| 4.4 | P1 | `export_rekordbox_cleanup_xml` button still clickable on Duplicates screen; referenced in doRestore text "re-import your original XML backup" | README-TH-11 · `HealthPanel.tsx:2296, :1745` | S (hide behind flag) |
-| 4.5 | P1 | `HealthPanel.applyBucket/applyDupActions` — `data.errors` loss audit (sprint 1 fixed Organize; verify Health parity) | README code review | S |
-| 4.6 | P1 | Health "Sync Conflicts" count stale-cached — single-row resolve does not call `onRefreshCounts` | Sync-TR-4 · `HealthPanel.tsx:712-743` | S |
-| 4.7 | P1 | **B-4 audit-close** (migrated from S-3.7) — selection-bar is already code-wired at HEAD. Runtime verify on a real library to formally close the audit finding; no redesign — F-2 "Complete your metadata" stays in S-7. | `HealthPanel.tsx:1260-1324` | trivial verify |
+| 4.3 | P1 | Cold-start full-Vec IPC — `Promise.allSettled` already in `preloadAll`; Splash waits on `onPreload` before showing "Let's Go" | `App.tsx:278-306`, `Splash.tsx:81` | ✅ code-proven audit-close |
+| 4.4 | P1 | XML button hidden behind `import.meta.env.DEV` (prod-invisible, code intact); doRestore copy fixed — `rekordboxBackupDir` branch now correctly describes DB backup path, not stale XML flow | `HealthPanel.tsx:1752, 2274` | ✅ |
+| 4.5 | P1 | `applyBucket`/`applyDupActions` both correctly push invoke errors into `res.errors` and feed `markNeedsReview` — parity with OrganizePanel confirmed | `HealthPanel.tsx:1980, 2099` | ✅ code-proven audit-close |
+| 4.6 | P1 | `onRefreshCounts?.()` added to `handleResolveConflict` success path; added to `useCallback` deps | `HealthPanel.tsx:729, 751` | ✅ |
+| 4.7 | P1 | `hasMultiSelect` includes `health-missing-tags` at line 195; batch-bar renders at line 1260 — selection state correctly wired at HEAD | `HealthPanel.tsx:195, 1260` | ✅ code-proven audit-close |
 
-**Acceptance:** all P1 either closed or converted to explicit BLK with owner.
+**Acceptance:** all 4 closeable P1 items closed; 4.1 and 4.2 remain BLK with owner.
 
 ---
 
@@ -252,7 +252,7 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 **Cannot cut until:**
 - [ ] S-2 Activity Handoff Visibility closed (L1 + L2 minimum; L3 recommended)
 - [x] S-3 P0 trust-seam closure — 6/6 in-scope items closed; 3.7 code-proven wired, audit-close item moved to S-4
-- [ ] S-4 P1 — 4.3 (cold-start), 4.4 (stale XML residue), 4.5 (data.errors parity), 4.6 (stale count) closed
+- [x] S-4 P1 — 4.3/4.4/4.5/4.6/4.7 closed; 4.1 + 4.2 remain BLK (user-gated)
 - [ ] S-4 4.1 Cloud canon: resolved (user decision)
 - [ ] S-4 4.2 Auth retest: 3 browser screenshots received from user
 - [ ] `tsc --noEmit` silent

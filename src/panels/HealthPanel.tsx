@@ -726,6 +726,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         return;
       }
       activity.markCompleted(taskId);
+      onRefreshCounts?.();
       toast.success("Conflict resolved");
       // Only remove from UI on confirmed success
       setSyncDetails(prev => {
@@ -748,7 +749,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       activity.markFailed(taskId, msg);
       toast.error("Failed to resolve", msg);
     }
-  }, [toast, activity]);
+  }, [toast, activity, onRefreshCounts]);
   // Remove menu state — shows per-library choice, then confirmation
   const [removeMenu, setRemoveMenu] = useState<{ track: HealthTrack; x: number; y: number; confirmTarget?: "rekordbox" | "serato" | "both" } | null>(null);
 
@@ -1748,9 +1749,11 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       }
     }
 
-    // 2. Rekordbox — DO NOT modify encrypted DB; show instructions
-    if (lastApply.rekordboxBackupDir || lastApply.rekordboxExportPath) {
-      msgs.push("rekordbox: Cannot auto-restore encrypted database. If you previously exported a cleanup XML, re-import your original XML backup in rekordbox to undo changes.");
+    // 2. Rekordbox — show manual restore instructions based on which path was used
+    if (lastApply.rekordboxBackupDir) {
+      msgs.push("rekordbox: Changes were made directly to your rekordbox database. A database backup was saved before cleanup — restore it manually from the backup path to undo changes.");
+    } else if (lastApply.rekordboxExportPath) {
+      msgs.push("rekordbox: Cannot auto-restore encrypted database. Re-import your original XML backup in rekordbox to undo changes.");
     }
 
     // 3. Trash — best-effort message
@@ -2271,7 +2274,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               </span>
             </button>
           )}
-          {dupPhase === "review" && dupClusters.length > 0 && (
+          {import.meta.env.DEV && dupPhase === "review" && dupClusters.length > 0 && (
             <button
               className="hp-drill-btn hp-drill-btn-secondary"
               title="Export an XML file that removes flagged duplicates when imported into rekordbox"

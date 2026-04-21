@@ -95,7 +95,12 @@
   background: rgba(var(--accent-pink-rgb),0.06);
   box-shadow: var(--glass-shadow-sm);
 }
-.sync-dir-label { font-size: 13px; font-weight: 700; color: var(--text-1); }
+.sync-dir-label { font-size: 13px; font-weight: 700; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
+.sync-dir-recommended {
+  font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--accent-pink); border: 1px solid rgba(var(--accent-pink-rgb), 0.4);
+  border-radius: 3px; padding: 1px 5px; line-height: 1.4;
+}
 .sync-dir-desc { font-size: 13px; color: var(--text-3); margin-top: 2px; }
 
 /* Checkbox */

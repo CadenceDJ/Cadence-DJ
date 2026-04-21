@@ -44,7 +44,9 @@ export default function UpgradeGate({
   const { has } = useEntitlements();
   const { auth } = useAuth();
   const isSignedIn = auth.status === "signedIn";
-  const unlocked = isSignedIn && has(feature);
+  // Entitlements are server-signed (JWT anti-tamper). has(feature) is the authoritative
+  // gate — requiring isSignedIn is redundant and blocks paid users when auth state lags.
+  const unlocked = has(feature);
 
   if (unlocked) return <>{children}</>;
 

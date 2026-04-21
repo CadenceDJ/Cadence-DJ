@@ -5,7 +5,6 @@ import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import UpgradeGate from "../components/UpgradeGate";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import "./SyncPanel.css";
-import BetaNote from "../components/BetaNote";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -47,6 +46,16 @@ interface SyncResult {
   errors: string[];
   rb_backup_path: string | null;
   sr_backup_path: string | null;
+}
+
+// ── Source chip ────────────────────────────────────────────────────────────
+
+function SourceChip({ source }: { source: "rekordbox" | "serato" }) {
+  return (
+    <span className={`sync-source-badge ${source}`}>
+      {source === "rekordbox" ? "RB" : "SR"}
+    </span>
+  );
 }
 
 // ── Icons ──────────────────────────────────────────────────────────────────
@@ -204,12 +213,11 @@ export default function SyncPanel() {
 
   return (
     <div className="sync-panel">
-      <BetaNote>Sync adds missing tracks between rekordbox and Serato. Backup created automatically. Close DJ software before syncing.</BetaNote>
       {/* Header */}
       <div className="sync-header">
         <div>
           <div className="sync-title"><SyncIcon /> Library Sync</div>
-          <div className="sync-subtitle">Sync tracks and playlists between Rekordbox and Serato</div>
+          <div className="sync-subtitle">Sync tracks and playlists between rekordbox and Serato</div>
         </div>
       </div>
 
@@ -233,16 +241,19 @@ export default function SyncPanel() {
           {/* Direction picker */}
           <div className="sync-direction-picker">
             {([
-              { id: "bidirectional" as Direction, label: "Both Ways", desc: "Sync missing tracks in both directions" },
-              { id: "serato_to_rb" as Direction, label: "Serato → rekordbox", desc: "Add Serato-only tracks to rekordbox" },
-              { id: "rb_to_serato" as Direction, label: "rekordbox → Serato", desc: "Add rekordbox-only tracks to Serato" },
+              { id: "serato_to_rb" as Direction, label: "Serato → rekordbox", desc: "Add Serato-only tracks to rekordbox", recommended: false },
+              { id: "bidirectional" as Direction, label: "Both Ways", desc: "Add tracks missing from either library", recommended: true },
+              { id: "rb_to_serato" as Direction, label: "rekordbox → Serato", desc: "Add rekordbox-only tracks to Serato", recommended: false },
             ]).map(d => (
               <button
                 key={d.id}
                 className={`sync-dir-btn ${direction === d.id ? "active" : ""}`}
                 onClick={() => setDirection(d.id)}
               >
-                <div className="sync-dir-label">{d.label}</div>
+                <div className="sync-dir-label">
+                  {d.label}
+                  {d.recommended && <span className="sync-dir-recommended">Recommended</span>}
+                </div>
                 <div className="sync-dir-desc">{d.desc}</div>
               </button>
             ))}
@@ -271,7 +282,7 @@ export default function SyncPanel() {
         <div className="sync-center-state">
           <div className="sync-spinner" />
           <div className="sync-state-label">Comparing libraries...</div>
-          <div className="sync-state-sub">Reading Rekordbox and Serato databases</div>
+          <div className="sync-state-sub">Reading rekordbox and Serato databases</div>
         </div>
       )}
 
@@ -360,9 +371,9 @@ export default function SyncPanel() {
                     <div className="sync-td sync-td-mono" style={{flex:1}}>{t.bpm}</div>
                     <div className="sync-td sync-td-mono" style={{flex:1}}>{t.key}</div>
                     <div className="sync-td" style={{flex:1}}>
-                      <span className={`sync-source-badge ${t.source}`}>
-                        {t.source === "rekordbox" ? "RB" : "SR"}
-                      </span>
+                      {/* Derive source from tab — backend sends tracks that go TO the tab's target,
+                          meaning they originate FROM the other platform. */}
+                      <SourceChip source={tab === "to_rb" ? "serato" : "rekordbox"} />
                     </div>
                     <div className="sync-td sync-td-playlists" style={{flex:2}}>
                       {t.playlists.length > 0 ? t.playlists.join(", ") : "—"}
@@ -391,9 +402,7 @@ export default function SyncPanel() {
                       <div className="sync-track-name">{d.source_name}</div>
                     </div>
                     <div className="sync-td" style={{flex:1}}>
-                      <span className={`sync-source-badge ${d.source_platform}`}>
-                        {d.source_platform === "rekordbox" ? "RB" : "SR"}
-                      </span>
+                      <SourceChip source={d.source_platform as "rekordbox" | "serato"} />
                     </div>
                     <div className="sync-td sync-td-mono" style={{flex:1}}>{d.track_count}</div>
                     <div className="sync-td" style={{flex:2}}>
@@ -438,6 +447,9 @@ export default function SyncPanel() {
             </div>
           )}
           <div className="sync-cta-row">
+            <button className="sync-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
+              Cancel
+            </button>
             <UpgradeGate feature="crossLibrarySync" plan="max">
               <button
                 className="sync-primary-btn"
@@ -449,9 +461,6 @@ export default function SyncPanel() {
                   : "Libraries are already in sync"}
               </button>
             </UpgradeGate>
-            <button className="sync-ghost-btn" onClick={() => { setStage("pick"); setPreview(null); }}>
-              Cancel
-            </button>
           </div>
         </div>
       )}
@@ -481,25 +490,25 @@ export default function SyncPanel() {
             {result.added_to_rekordbox > 0 && (
               <div className="sync-done-stat">
                 <span style={{color:"#E8052A"}}>{result.added_to_rekordbox}</span>
-                <span>added to RB</span>
+                <span>Added to rekordbox</span>
               </div>
             )}
             {result.added_to_serato > 0 && (
               <div className="sync-done-stat">
                 <span style={{color:"#00C9FF"}}>{result.added_to_serato}</span>
-                <span>added to Serato</span>
+                <span>Added to Serato</span>
               </div>
             )}
             {result.playlists_synced > 0 && (
               <div className="sync-done-stat">
-                <span style={{color:"var(--accent-pink)"}}>{result.playlists_synced}</span>
-                <span>playlists synced</span>
+                <span style={{color:"var(--text-2)"}}>{result.playlists_synced}</span>
+                <span>Playlists synced</span>
               </div>
             )}
             {result.skipped_no_file > 0 && (
               <div className="sync-done-stat">
                 <span style={{color:"var(--text-3)"}}>{result.skipped_no_file}</span>
-                <span>skipped (missing file)</span>
+                <span>Skipped (missing file)</span>
               </div>
             )}
           </div>
@@ -538,10 +547,16 @@ export default function SyncPanel() {
           <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>
             Use Cmd+L to jump to your library, or Cmd+Shift+H to check health.
           </div>
-          <button className="sync-primary-btn" style={{marginTop:12}}
-            onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
-            Sync Again
-          </button>
+          <div style={{display:"flex", gap:10, marginTop:12, justifyContent:"center"}}>
+            <button className="sync-ghost-btn"
+              onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
+              Sync Again
+            </button>
+            <button className="sync-primary-btn"
+              onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
+              Done
+            </button>
+          </div>
         </div>
       )}
 

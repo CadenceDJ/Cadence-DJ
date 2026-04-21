@@ -1574,15 +1574,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             })
             .catch(err => {
               if (import.meta.env.DEV) console.error("[deck] IPC fallback also failed:", err);
-              toast.error("Could not load audio", err instanceof Error ? err.message : String(err));
+              toast.error("Audio file can't be opened", "Check if the file has been moved or removed, then try locating it in Health.");
               if (deckRequestRef.current === reqId) {
                 setDeck(prev => prev ? { ...prev, loading: false } : prev);
               }
             });
         } else if (triedFallback) {
           // Both paths failed
-          const msg = audio.error?.message || "unknown error";
-          toast.error("Could not load audio", msg);
+          toast.error("Audio file can't be opened", "Check if the file has been moved or removed, then try locating it in Health.");
           if (deckRequestRef.current === reqId) {
             setDeck(prev => prev ? { ...prev, loading: false } : prev);
           }

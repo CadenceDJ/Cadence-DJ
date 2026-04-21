@@ -144,6 +144,7 @@ const VIEW_TITLES: Record<string, string> = {
   "health-missing-files": "Missing Files",
   "health-orphans": "Stale Tracks",
   "health-metadata": "Sync Conflicts",
+  "export": "Export to USB",
   "feedback": "Feedback",
   "account": "Account",
   "settings": "Settings",
@@ -1912,7 +1913,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
             {/* Account */}
             {view === "account" && (
-              auth.status !== "signedIn" ? (
+              auth.status !== "signedIn" && plan === "free" ? (
                 <div className="sp-root">
                   <div className="acct-signin-page">
                     {auth.status === "signingIn" ? (

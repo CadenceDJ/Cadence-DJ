@@ -3,12 +3,11 @@
 ## Current State
 
 S-4 P1 pre-beta polish shipped as `b37c041`. All 4 closeable S-4 items done;
-4.1 + 4.2 remain BLK on user. The two real code changes: `onRefreshCounts`
-now fires in `handleResolveConflict` success path (Sync Conflicts count no
-longer stale after single-row resolve); XML cleanup button hidden behind
-`import.meta.env.DEV` (prod-invisible, code intact). doRestore copy fixed —
-`rekordboxBackupDir` path correctly describes DB backup, not stale XML flow.
-Items 4.3/4.5/4.7 closed as code-proven audit items with no changes needed.
+4.1 + 4.2 remain BLK on user. Canon cleaned this session: stale paths corrected
+(`Cadence-Rust`/`Cadence/DJ` → `cadence/dj`), self-invalidating HEAD tracking
+removed, release gate expanded with `src/changelog.ts` prerequisite and explicit
+version-bump location list. Verification suite confirmed passing at `27232b6`:
+tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 0 new warnings.
 
 ## Repo
 
@@ -31,13 +30,13 @@ Items 4.3/4.5/4.7 closed as code-proven audit items with no changes needed.
 
 ## Remaining Blockers (user-gated)
 
-- **4.1 Cloud direction** — `cloudBackup.ts:4` binds to cadencedj.com/r2; brain says iCloud. User decision needed before 0.9.7.
+- **4.1 Cloud direction** — `src/lib/cloudBackup.ts` talks to cadencedj.com/r2; canon says iCloud. Three candidate resolutions in `.context/DECISIONS.md:69–77`. User picks A, B, or C before 0.9.7.
 - **4.2 Auth retest** — 3-method (email+pw, Apple, Google) on signed+notarized binary. Blocked: credentials + Turnstile + Tauri no-computer-use.
 
 ## Release Gate Status
 
 - [x] S-2 · S-3 · S-4 closeable items
-- [ ] 4.1 cloud direction (user decision)
+- [ ] 4.1 cloud direction (user decision — see DECISIONS.md candidates A/B/C)
 - [ ] 4.2 auth retest (3 browser screenshots)
 - [ ] 0.9.7 changelog entry in `src/changelog.ts`
 - [ ] version bump 0.9.6 → 0.9.7: `VERSION` · `package.json` · `Cargo.toml` · `tauri.conf.json` · `changelog.ts` · `TRUTH.md`

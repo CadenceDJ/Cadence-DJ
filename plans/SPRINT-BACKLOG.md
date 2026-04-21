@@ -28,7 +28,7 @@
 |--------|-------|-------|------------|
 | **S-0** | Trust-invariant repair (`2d2ebb8`) | ✅ DONE | — |
 | **S-1** | Sync wedge polish + blocker clear (`906535d`) | ✅ DONE | — |
-| **S-2** | Activity Handoff Visibility (`5762f14`) | ✅ DONE | — |
+| **S-2** | Activity Handoff Visibility (`46ace2c`) | ✅ DONE | — |
 | **S-3** | P0 trust-seam closure (7 items) | ⬜ PENDING | 0.9.7 |
 | **S-4** | P1 pre-beta polish (6 items) | ⬜ PENDING | 0.9.7 |
 | **S-5** | LibraryCoherenceChip + Activity scale | ⬜ PENDING | 0.9.8 |
@@ -75,7 +75,7 @@
 
 ---
 
-## S-2 — Activity Handoff Visibility ✅ DONE (`5762f14`)
+## S-2 — Activity Handoff Visibility ✅ DONE (`46ace2c`)
 
 **Goal:** when a user commits a long-running action, the app must immediately signal that the work was accepted, has moved into Activity, and the user can navigate away.
 

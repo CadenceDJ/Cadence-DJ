@@ -12,8 +12,8 @@ Items 4.3/4.5/4.7 closed as code-proven audit items with no changes needed.
 
 ## Repo
 
-- Branch: `main` · HEAD: `b37c041` · **6 commits ahead of `origin/main`** (do NOT push without user confirmation)
-- Uncommitted: `PICKUP.md`, `plans/current-plan.md`, `plans/CADENCE-OPERATING-STANDARD.md`, `.gitignore`
+- Branch: `main` · HEAD: `cbed861` · **7 commits ahead of `origin/main`** (do NOT push without user confirmation)
+- Uncommitted: none
 - Untracked: `plans/audit-2026-04-21-beta-readiness/`, `.claude/rules/`
 - Version 0.9.6 (no bump; 0.9.7 gated on 4.1 + 4.2 resolution)
 

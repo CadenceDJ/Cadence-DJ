@@ -4,7 +4,7 @@
 > Every item is code-proven or runtime-proven. No inference, no wishful thinking.
 > This file supersedes the flat "what's next" narrative in `current-plan.md` for beta execution.
 
-**HEAD:** `b37c041` · **Branch:** `main` · **6 commits ahead of `origin/main`** · **Version:** 0.9.6 (no bump)
+**HEAD:** `6cdeebd` · **Branch:** `main` · **8 commits ahead of `origin/main`** · **Version:** 0.9.6 (no bump)
 **Audit source:** `plans/audit-2026-04-21-beta-readiness/`
 
 ---

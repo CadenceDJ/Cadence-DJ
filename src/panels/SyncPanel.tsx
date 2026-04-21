@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import UpgradeGate from "../components/UpgradeGate";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
+import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import "./SyncPanel.css";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -469,6 +470,7 @@ export default function SyncPanel() {
       {stage === "syncing" && (
         <div className="sync-center-state">
           <div className="sync-progress-wrap">
+            <ActivityRunningBanner />
             <div className="sync-state-label" style={{marginBottom:16}}>Syncing libraries...</div>
             <div className="sync-progress-track">
               <div className="sync-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>

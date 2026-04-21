@@ -39,7 +39,8 @@ Items 4.3/4.5/4.7 closed as code-proven audit items with no changes needed.
 - [x] S-2 · S-3 · S-4 closeable items
 - [ ] 4.1 cloud direction (user decision)
 - [ ] 4.2 auth retest (3 browser screenshots)
-- [ ] version bump 0.9.6 → 0.9.7 (8 locations)
+- [ ] 0.9.7 changelog entry in `src/changelog.ts`
+- [ ] version bump 0.9.6 → 0.9.7: `VERSION` · `package.json` · `Cargo.toml` · `tauri.conf.json` · `changelog.ts` · `TRUTH.md`
 - [ ] universal build + notarize + Vercel Blob + GitHub Release
 
 ## Resume

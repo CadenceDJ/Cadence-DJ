@@ -260,11 +260,14 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 - [ ] `npm test` pass
 - [ ] `cargo check` no new warnings
 - [ ] `npm run build` succeeds
-- [ ] Version bump 0.9.6 → 0.9.7 across 8 canonical locations
+- [ ] Write 0.9.7 changelog entry in `src/changelog.ts` (Tesla/Apple style — features first; covers S-0–S-4 work)
+- [ ] Version bump 0.9.6 → 0.9.7: `VERSION` · `package.json` · `src-tauri/Cargo.toml` · `src-tauri/tauri.conf.json` · `src/changelog.ts` · `.context/TRUTH.md` (`Cargo.lock` + `package-lock.json` auto-update)
 - [ ] Universal build
 - [ ] Notarize + staple
 - [ ] Upload to Vercel Blob
 - [ ] GitHub Release v0.9.7 with user-facing changelog (Tesla/Apple style — features first)
+
+**Pre-check snapshot (verified at `d2109ba`):** tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 13 pre-existing warnings (0 new)
 
 ---
 

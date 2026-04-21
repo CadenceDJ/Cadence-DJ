@@ -31,6 +31,7 @@
 | **S-2** | Activity Handoff Visibility (`46ace2c`) | ✅ DONE | — |
 | **S-3** | P0 trust-seam closure (6/6 in-scope) (`9e09961`) | ✅ DONE | — |
 | **S-4** | P1 pre-beta polish (6 items) | ✅ DONE (4/4 closeable; 2 BLK) | 0.9.7 |
+| **S-4.5** | Background-progress gap closure (`3a8c3ff` · `2b8ed70` · `63ee212`) | ✅ DONE | 0.9.7 |
 | **S-5** | LibraryCoherenceChip + Activity scale | ⬜ PENDING | 0.9.8 |
 | **S-6** | UX polish sweep (13 items) | ⬜ PENDING | 0.9.8 |
 | **S-7** | Surface redesigns (7 items, F-1 → F-7) | ⬜ PENDING | 0.9.9+ |
@@ -267,7 +268,7 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 - [ ] Upload to Vercel Blob
 - [ ] GitHub Release v0.9.7 with user-facing changelog (Tesla/Apple style — features first)
 
-**Pre-check snapshot (verified at `d2109ba`):** tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 13 pre-existing warnings (0 new)
+**Pre-check snapshot (verified at `63ee212`):** tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 13 pre-existing warnings (0 new)
 
 ---
 

@@ -3,11 +3,13 @@
 ## Current State
 
 S-4 P1 pre-beta polish shipped as `b37c041`. All 4 closeable S-4 items done;
-4.1 + 4.2 remain BLK on user. Canon cleaned this session: stale paths corrected
-(`Cadence-Rust`/`Cadence/DJ` → `cadence/dj`), self-invalidating HEAD tracking
-removed, release gate expanded with `src/changelog.ts` prerequisite and explicit
-version-bump location list. Verification suite confirmed passing at `27232b6`:
-tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 0 new warnings.
+4.1 + 4.2 remain BLK on user. Background-progress gap closure sprint landed
+this session: batch-relocate overlay now dismisses before invoke (no more
+overlay-hang on Missing Files → Relocate), ActivityRunningBanner added to
+dup scan, dup restore modal, missing-files disk scan, and SyncPanel syncing
+stage — every long-running Health/Sync flow now has the consistent
+"running in Activity" signal. Verification suite confirmed passing at `63ee212`:
+tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 13 warnings (0 new).
 
 ## Repo
 
@@ -24,9 +26,18 @@ tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 0 new warnings.
 | S-1 Sync wedge polish + blocker clear | done (`906535d`) |
 | S-2 Activity Handoff Visibility | done (`46ace2c`) |
 | S-3 P0 trust-seam closure | done (`9e09961`) |
-| S-4 P1 pre-beta polish | **done (`b37c041`) — 4/4 closeable; 2 BLK** |
+| S-4 P1 pre-beta polish | done (`b37c041`) — 4/4 closeable; 2 BLK |
+| Background-progress gap closure | done (`3a8c3ff` · `2b8ed70` · `63ee212`) |
 | Activity invariant | complete |
 | Cross-ecosystem atomicity | Serato-first + per-path-gated RB |
+
+## Background-Progress Fixes (this session)
+
+| SHA | Fix |
+|-----|-----|
+| `3a8c3ff` | executeRelocate: dismiss overlay before await; missing-files scan ActivityRunningBanner |
+| `2b8ed70` | HealthPanel: ActivityRunningBanner on dup scan + restore modal |
+| `63ee212` | SyncPanel: ActivityRunningBanner on syncing stage |
 
 ## Remaining Blockers (user-gated)
 
@@ -36,10 +47,13 @@ tsc silent · cargo test 61/0 · npm test 10/10 · cargo check 0 new warnings.
 ## Release Gate Status
 
 - [x] S-2 · S-3 · S-4 closeable items
+- [x] Background-progress gap closure
 - [ ] 4.1 cloud direction (user decision — see DECISIONS.md candidates A/B/C)
 - [ ] 4.2 auth retest (3 browser screenshots)
+- [ ] tsc silent / cargo test pass / npm test pass / cargo check no new warnings
+- [ ] npm run build succeeds
 - [ ] 0.9.7 changelog entry in `src/changelog.ts`
-- [ ] version bump 0.9.6 → 0.9.7: `VERSION` · `package.json` · `Cargo.toml` · `tauri.conf.json` · `changelog.ts` · `TRUTH.md`
+- [ ] version bump 0.9.6 → 0.9.7: `VERSION` · `package.json` · `src-tauri/Cargo.toml` · `src-tauri/tauri.conf.json` · `src/changelog.ts` · `.context/TRUTH.md`
 - [ ] universal build + notarize + Vercel Blob + GitHub Release
 
 ## Resume

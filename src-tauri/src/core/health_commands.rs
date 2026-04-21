@@ -71,57 +71,37 @@ pub struct SyncConflictResolution {
 }
 
 /// Batch resolve sync conflicts implementation.
+///
+/// Cross-ecosystem ordering: Serato first, then rekordbox. For `target="both"` items,
+/// the rekordbox write is gated on the Serato side succeeding for that file_path — so
+/// we never create NEW divergence by committing one side when the other silently failed.
+/// Returns per-side counters (`rb_resolved`, `serato_resolved`) plus the legacy
+/// combined `resolved` field for backward compatibility with existing TS consumers.
 pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) -> Result<serde_json::Value, String> {
     if items.is_empty() {
-        return Ok(serde_json::json!({ "resolved": 0, "errors": [] }));
+        return Ok(serde_json::json!({
+            "resolved": 0, "rb_resolved": 0, "serato_resolved": 0, "errors": []
+        }));
     }
 
     let home = std::env::var("HOME").unwrap_or_default();
-    let mut resolved = 0usize;
+    let mut rb_resolved = 0usize;
+    let mut serato_resolved = 0usize;
     let mut errors: Vec<String> = Vec::new();
 
+    let serato_items: Vec<&SyncConflictResolution> = items.iter()
+        .filter(|i| i.target == "serato" || i.target == "both")
+        .collect();
     let rb_items: Vec<&SyncConflictResolution> = items.iter()
         .filter(|i| i.target == "rekordbox" || i.target == "both")
         .collect();
 
-    if !rb_items.is_empty() {
-        // Backup before writing
-        crate::core::backup::backup_rekordbox(&home)
-            .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
+    // Track which paths committed successfully on Serato so we can gate `both`-target
+    // RB writes on per-path Serato success.
+    let mut serato_success_paths: std::collections::HashSet<String> = std::collections::HashSet::new();
 
-        let master_db = format!("{}/master.db", rb_dir(&home));
-        if std::path::Path::new(&master_db).exists() {
-            match crate::open_rb_master_db_readwrite(&master_db) {
-                Ok(conn) => {
-                    conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
-                    let mut any_error = false;
-                    for item in &rb_items {
-                        match resolve_sync_field_rb(&conn, &item.file_path, &item.field, &item.use_value) {
-                            Ok(()) => resolved += 1,
-                            Err(e) => {
-                                errors.push(format!("{} {}: {}", item.file_path, item.field, e));
-                                any_error = true;
-                            }
-                        }
-                    }
-                    if any_error {
-                        conn.execute("ROLLBACK", []).map_err(|e| format!("rb ROLLBACK: {}", e))?;
-                        resolved = 0;
-                    } else {
-                        conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
-                    }
-                }
-                Err(e) => errors.push(format!("rb open: {}", e)),
-            }
-        }
-    }
-
-    // Serato writes: group items by file_path and write via Serato binary tag rewriter
-    let serato_items: Vec<&SyncConflictResolution> = items.iter()
-        .filter(|i| i.target == "serato" || i.target == "both")
-        .collect();
+    // ── Serato first ──────────────────────────────────────────
     if !serato_items.is_empty() {
-        // Group by file_path — each file gets one PublishTagsRequest with all fields
         let mut by_path: std::collections::HashMap<String, crate::core::tag_commands::PublishTagsRequest> = std::collections::HashMap::new();
         for item in &serato_items {
             let req = by_path.entry(item.file_path.clone()).or_insert_with(|| {
@@ -141,11 +121,14 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
                 _ => errors.push(format!("Unsupported Serato field: {} for {}", item.field, item.file_path)),
             }
         }
-        // Write all grouped requests — backup is handled inside publish_tags_to_serato_inner
+        // Backup handled inside publish_tags_to_serato_inner.
         for (path, req) in &by_path {
             match crate::core::tag_commands::publish_tags_to_serato_inner(req) {
                 Ok(res) => {
-                    resolved += res.updated;
+                    if res.updated > 0 {
+                        serato_resolved += 1;
+                        serato_success_paths.insert(path.clone());
+                    }
                     if res.not_found > 0 {
                         errors.push(format!("{}: not found in Serato database", path));
                     }
@@ -156,11 +139,64 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
         }
     }
 
+    // ── Rekordbox (gate `both` items on per-path Serato success) ──
+    let mut rb_items_filtered: Vec<&SyncConflictResolution> = Vec::with_capacity(rb_items.len());
+    for item in &rb_items {
+        if item.target == "both" {
+            if serato_success_paths.contains(&item.file_path) {
+                rb_items_filtered.push(*item);
+            } else {
+                errors.push(format!(
+                    "{} {}: rekordbox write skipped — Serato side failed for this file",
+                    item.file_path, item.field
+                ));
+            }
+        } else {
+            rb_items_filtered.push(*item);
+        }
+    }
+
+    if !rb_items_filtered.is_empty() {
+        // Backup before writing.
+        crate::core::backup::backup_rekordbox(&home)
+            .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
+
+        let master_db = format!("{}/master.db", rb_dir(&home));
+        if std::path::Path::new(&master_db).exists() {
+            match crate::open_rb_master_db_readwrite(&master_db) {
+                Ok(conn) => {
+                    conn.execute("BEGIN", []).map_err(|e| format!("rb BEGIN: {}", e))?;
+                    let mut tx_resolved = 0usize;
+                    let mut any_error = false;
+                    for item in &rb_items_filtered {
+                        match resolve_sync_field_rb(&conn, &item.file_path, &item.field, &item.use_value) {
+                            Ok(()) => tx_resolved += 1,
+                            Err(e) => {
+                                errors.push(format!("{} {}: {}", item.file_path, item.field, e));
+                                any_error = true;
+                            }
+                        }
+                    }
+                    if any_error {
+                        conn.execute("ROLLBACK", []).map_err(|e| format!("rb ROLLBACK: {}", e))?;
+                        // rb_resolved stays at whatever it was before this tx (0 here).
+                    } else {
+                        conn.execute("COMMIT", []).map_err(|e| format!("rb COMMIT: {}", e))?;
+                        rb_resolved += tx_resolved;
+                    }
+                }
+                Err(e) => errors.push(format!("rb open: {}", e)),
+            }
+        }
+    }
+
     crate::clear_rb_cache();
     crate::clear_health_track_cache();
 
     Ok(serde_json::json!({
-        "resolved": resolved,
+        "resolved": rb_resolved + serato_resolved,
+        "rb_resolved": rb_resolved,
+        "serato_resolved": serato_resolved,
         "errors": errors,
     }))
 }

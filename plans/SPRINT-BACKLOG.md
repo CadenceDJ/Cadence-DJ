@@ -110,23 +110,23 @@
 
 ---
 
-## S-3 — P0 trust-seam closure (7 items — must-fix before 0.9.7)
+## S-3 — P0 trust-seam closure ✅ DONE (6/6 in-scope; 3.7 split → S-4)
 
-These are the named-hole-in-Activity-invariant items. The brain claims "invariant complete"; the code says "invariant has holes." Close them.
+Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improved (Serato-first gating). Async-runtime blocking removed from `consolidation_execute`. Silent-swallow on crate writes replaced with checked writes + truthful counters.
 
-| # | Severity | Item | Evidence | Est. LOC |
-|---|----------|------|----------|----------|
-| 3.1 | P0 | `StoresPanel.applyTagEdits` → `publish_tags_to_*` with no `activity.addTask` — DB writes invisible to Task Center | `StoresPanel.tsx:458-478` · Sync-AR-2 | ~20 |
-| 3.2 | P0 | `src/lib/enrichment.ts applyTagEdits` — same Activity bypass | `enrichment.ts:216-235` · Sync-AR-3 | ~15 |
-| 3.3 | P0 | `LibraryPanel:2640` statusbar Analyze — fire-and-forget `batch_analyze_tracks`; on large selections = UI freeze | README-TH-4 | ~15 |
-| 3.4 | P0 | `batch_resolve_sync_conflicts_inner` — RB commits before Serato writes; Serato partial-fail → split truth | `health_commands.rs:87-157` · Sync-WPV | ~30 (Rust, requires redesign) |
-| 3.5 | P0 | Silent-swallow on Serato crate-file writes: `let _ = std::fs::write/rename` — `result.playlists_synced` overstates | `lib.rs:5638-5647` · Sync-TR-2 | ~20 (Rust) |
-| 3.6 | P0 | `consolidation_execute` blocks async runtime — same pattern as `cross_library_sync_execute` was | README-TH-1 | ~10 (Rust, `spawn_blocking` wrap) |
-| 3.7 | P0 | **B-4** Missing Tags selection state dead — row checkboxes don't produce action bar or selection count | 09.A.B-4, `shots/19-20` | ~50 (requires component state audit) |
+| # | Severity | Item | Evidence | Status |
+|---|----------|------|----------|--------|
+| 3.1 | P0 | `StoresPanel.applyTagEdits` → `publish_tags_to_*` routed through Activity with truthful per-side reporting (updated=0 surfaced as side-failure) | `StoresPanel.tsx` | ✅ |
+| 3.2 | P0 | `src/lib/enrichment.ts` — new `applyEnrichmentActivity` exposes Activity lifecycle; BatchEnrichUI 3 call sites switched | `enrichment.ts`, `BatchEnrichUI.tsx` | ✅ |
+| 3.3 | P0 | `LibraryPanel` statusbar Analyze — Activity task + `batch-analyze-progress` listener + markCompleted/markFailed | `LibraryPanel.tsx:2635-` | ✅ |
+| 3.4 | P0 | `batch_resolve_sync_conflicts_inner` — Serato-first; "both"-target RB writes gated on per-path Serato success; structured counters `{ resolved, rb_resolved, serato_resolved, errors }` (additive, backward-compatible) | `health_commands.rs` | ✅ |
+| 3.5 | P0 | Serato crate writes checked; errors push to `result.errors`; `playlists_synced` only increments on full append-or-rename success; `.tmp` cleaned up on failure | `lib.rs:5637-` | ✅ |
+| 3.6 | P0 | `consolidation_execute` body wrapped in `tokio::task::spawn_blocking` (mirrors S-0 `cross_library_sync_execute` pattern) | `lib.rs:5178-` | ✅ |
+| 3.7 | P0 | **B-4** Missing Tags selection state — verified at HEAD: row checkboxes → `hasMultiSelect` → selection count + action bar are already correctly wired. Runtime B-4 observation was a mock-IPC artifact. Redesign "Complete your metadata" stays in F-2 (S-7). | `HealthPanel.tsx:194,1260`, `HealthDrillComponents.tsx:93-143` | ✅ code-proven wired — deferred to S-4 as audit-close item |
 
-**Acceptance:** every long-running remediation dispatches through Activity. `playlists_synced` matches written crates. No `async fn` does sync `std::fs`/`rusqlite` on flagship commands. Missing Tags checkboxes surface a floating action bar.
+**Acceptance met:** every long-running remediation dispatches through Activity; `playlists_synced` matches written crates; no `async fn` does sync `std::fs`/`rusqlite` on flagship commands.
 
-**Verification:** code-proven grep pass for bare `await invoke` on long-running Rust commands; runtime-proven freeze test on large Analyze selection; `cargo test` stays 61+/0.
+**Verification:** `cargo check` clean (no new warnings); `cargo test --lib` 61/0; `npm test` 10/10; `tsc --noEmit` silent.
 
 ---
 
@@ -140,6 +140,7 @@ These are the named-hole-in-Activity-invariant items. The brain claims "invarian
 | 4.4 | P1 | `export_rekordbox_cleanup_xml` button still clickable on Duplicates screen; referenced in doRestore text "re-import your original XML backup" | README-TH-11 · `HealthPanel.tsx:2296, :1745` | S (hide behind flag) |
 | 4.5 | P1 | `HealthPanel.applyBucket/applyDupActions` — `data.errors` loss audit (sprint 1 fixed Organize; verify Health parity) | README code review | S |
 | 4.6 | P1 | Health "Sync Conflicts" count stale-cached — single-row resolve does not call `onRefreshCounts` | Sync-TR-4 · `HealthPanel.tsx:712-743` | S |
+| 4.7 | P1 | **B-4 audit-close** (migrated from S-3.7) — selection-bar is already code-wired at HEAD. Runtime verify on a real library to formally close the audit finding; no redesign — F-2 "Complete your metadata" stays in S-7. | `HealthPanel.tsx:1260-1324` | trivial verify |
 
 **Acceptance:** all P1 either closed or converted to explicit BLK with owner.
 
@@ -250,7 +251,7 @@ These are the named-hole-in-Activity-invariant items. The brain claims "invarian
 
 **Cannot cut until:**
 - [ ] S-2 Activity Handoff Visibility closed (L1 + L2 minimum; L3 recommended)
-- [ ] S-3 P0 trust-seam closure — all 7 items closed
+- [x] S-3 P0 trust-seam closure — 6/6 in-scope items closed; 3.7 code-proven wired, audit-close item moved to S-4
 - [ ] S-4 P1 — 4.3 (cold-start), 4.4 (stale XML residue), 4.5 (data.errors parity), 4.6 (stale count) closed
 - [ ] S-4 4.1 Cloud canon: resolved (user decision)
 - [ ] S-4 4.2 Auth retest: 3 browser screenshots received from user

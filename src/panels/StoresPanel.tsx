@@ -6,6 +6,7 @@ import { API_BASE } from "../config";
 import { getAccessToken } from "../auth/authClient";
 import { clearLibraryCache } from "../lib/enrichment";
 import { useToast } from "../components/Toast";
+import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import BetaNote from "../components/BetaNote";
 import type { CSSCustomProperties } from "../types/css";
 import appleMusicLogo from "../assets/logos/apple-music.svg";
@@ -306,6 +307,7 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
   const [fingerprintInfo, setFingerprintInfo] = useState<FingerprintInfoState | null>(null);
   const [fieldFlags,  setFieldFlags]  = useState<Record<string,boolean>>({});
   const [error,       setError]       = useState<string|null>(null);
+  const activity = useTaskCenterAPI();
 
   // Auto-analyze when pre-filled from Health bridge (runs once)
   useEffect(() => {
@@ -454,15 +456,40 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
         const result: { file: boolean; rekordbox?: boolean | string; serato?: boolean | string } = { file: true };
         const source = analysis.track_source || "";
         const publishRequest = { file_paths: [filePath], ...tagEdits };
+        const targetsLabel =
+          source === "both" ? "rekordbox + Serato"
+          : source === "rekordbox" ? "rekordbox"
+          : source === "serato" ? "Serato"
+          : "library";
+        const taskId = activity.addTask(
+          "tag-write",
+          `Writing tags to ${targetsLabel} — ${analysis.track_title || filePath.split("/").pop() || filePath}`
+        );
+        let seratoFailed = false;
+        let rbFailed = false;
+        const errorNotes: string[] = [];
 
         if (source === "serato" || source === "both") {
           try {
             const sr = await invoke<{ updated: number; errors: string[] }>(
               "publish_tags_to_serato", { request: publishRequest }
             );
-            result.serato = sr.errors.length > 0 ? sr.errors[0] : true;
+            if (sr.errors.length > 0) {
+              result.serato = sr.errors[0];
+              seratoFailed = true;
+              errorNotes.push(`Serato: ${sr.errors[0]}`);
+            } else if (sr.updated === 0) {
+              result.serato = "not found in Serato database";
+              seratoFailed = true;
+              errorNotes.push("Serato: track not found in database");
+            } else {
+              result.serato = true;
+            }
           } catch (e) {
-            result.serato = e instanceof Error ? e.message : String(e);
+            const msg = e instanceof Error ? e.message : String(e);
+            result.serato = msg;
+            seratoFailed = true;
+            errorNotes.push(`Serato: ${msg}`);
           }
         }
 
@@ -471,10 +498,29 @@ function CrossAnalysisPanel({ prefillTitle, prefillArtist, prefillFilePath }: {
             const rb = await invoke<{ updated: number; errors: string[] }>(
               "publish_tags_to_rekordbox", { request: publishRequest }
             );
-            result.rekordbox = rb.errors.length > 0 ? rb.errors[0] : true;
+            if (rb.errors.length > 0) {
+              result.rekordbox = rb.errors[0];
+              rbFailed = true;
+              errorNotes.push(`rekordbox: ${rb.errors[0]}`);
+            } else if (rb.updated === 0) {
+              result.rekordbox = "not found in rekordbox library";
+              rbFailed = true;
+              errorNotes.push("rekordbox: track not found in library");
+            } else {
+              result.rekordbox = true;
+            }
           } catch (e) {
-            result.rekordbox = e instanceof Error ? e.message : String(e);
+            const msg = e instanceof Error ? e.message : String(e);
+            result.rekordbox = msg;
+            rbFailed = true;
+            errorNotes.push(`rekordbox: ${msg}`);
           }
+        }
+
+        if (seratoFailed || rbFailed) {
+          activity.markFailed(taskId, errorNotes.join(" · "));
+        } else {
+          activity.markCompleted(taskId);
         }
 
         setApplyResult(result);

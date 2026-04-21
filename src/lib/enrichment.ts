@@ -193,11 +193,17 @@ export interface ApplyResult {
   serato?: boolean | string;
 }
 
-export async function applyEnrichment(
+interface ApplyOutcome {
+  result: ApplyResult | null;
+  error: string | null;
+  sideErrors: string[];
+}
+
+async function applyEnrichmentInternal(
   filePath: string,
   fields: Record<string, string | number>,
   source?: string,
-): Promise<{ result: ApplyResult | null; error: string | null }> {
+): Promise<ApplyOutcome> {
   try {
     const tagEdits: Record<string, string> = {};
     for (const [k, v] of Object.entries(fields)) {
@@ -210,6 +216,7 @@ export async function applyEnrichment(
 
     if (res.succeeded > 0) {
       const result: ApplyResult = { file: true };
+      const sideErrors: string[] = [];
       const publishRequest = { file_paths: [filePath], ...tagEdits };
 
       if (source === "serato" || source === "both") {
@@ -217,9 +224,19 @@ export async function applyEnrichment(
           const sr = await invoke<{ updated: number; errors: string[] }>(
             "publish_tags_to_serato", { request: publishRequest }
           );
-          result.serato = sr.errors.length > 0 ? sr.errors[0] : true;
+          if (sr.errors.length > 0) {
+            result.serato = sr.errors[0];
+            sideErrors.push(`Serato: ${sr.errors[0]}`);
+          } else if (sr.updated === 0) {
+            result.serato = "not found in Serato database";
+            sideErrors.push("Serato: track not found in database");
+          } else {
+            result.serato = true;
+          }
         } catch (e) {
-          result.serato = e instanceof Error ? e.message : String(e);
+          const msg = e instanceof Error ? e.message : String(e);
+          result.serato = msg;
+          sideErrors.push(`Serato: ${msg}`);
         }
       }
 
@@ -228,22 +245,82 @@ export async function applyEnrichment(
           const rb = await invoke<{ updated: number; errors: string[] }>(
             "publish_tags_to_rekordbox", { request: publishRequest }
           );
-          result.rekordbox = rb.errors.length > 0 ? rb.errors[0] : true;
+          if (rb.errors.length > 0) {
+            result.rekordbox = rb.errors[0];
+            sideErrors.push(`rekordbox: ${rb.errors[0]}`);
+          } else if (rb.updated === 0) {
+            result.rekordbox = "not found in rekordbox library";
+            sideErrors.push("rekordbox: track not found in library");
+          } else {
+            result.rekordbox = true;
+          }
         } catch (e) {
-          result.rekordbox = e instanceof Error ? e.message : String(e);
+          const msg = e instanceof Error ? e.message : String(e);
+          result.rekordbox = msg;
+          sideErrors.push(`rekordbox: ${msg}`);
         }
       }
 
-      return { result, error: null };
+      return { result, error: null, sideErrors };
     } else if (res.errors.length > 0) {
-      return { result: null, error: `Tag write failed: ${res.errors[0]}` };
+      return { result: null, error: `Tag write failed: ${res.errors[0]}`, sideErrors: [] };
     } else if (res.failed.length > 0) {
-      return { result: null, error: `Failed to write tags to: ${res.failed[0]}` };
+      return { result: null, error: `Failed to write tags to: ${res.failed[0]}`, sideErrors: [] };
     }
-    return { result: null, error: "Unknown write failure" };
+    return { result: null, error: "Unknown write failure", sideErrors: [] };
   } catch (err) {
-    return { result: null, error: err instanceof Error ? err.message : "Failed to write tags." };
+    return { result: null, error: err instanceof Error ? err.message : "Failed to write tags.", sideErrors: [] };
   }
+}
+
+export async function applyEnrichment(
+  filePath: string,
+  fields: Record<string, string | number>,
+  source?: string,
+): Promise<{ result: ApplyResult | null; error: string | null }> {
+  const outcome = await applyEnrichmentInternal(filePath, fields, source);
+  return { result: outcome.result, error: outcome.error };
+}
+
+/** Minimal Activity handle — mirrors the subset of useTaskCenter we need. */
+export interface EnrichmentActivityHandle {
+  addTask: (type: "tag-write", label: string) => string;
+  markCompleted: (id: string) => void;
+  markFailed: (id: string, error: string) => void;
+}
+
+/**
+ * Apply enrichment with Activity/Task Center lifecycle routing.
+ *
+ * Wraps `applyEnrichment` with addTask → markCompleted/markFailed so the
+ * write appears in the Task Center with truthful per-side success state.
+ * A partial failure (file written, but Serato or rekordbox publish failed)
+ * marks the task as failed with both side-errors concatenated.
+ */
+export async function applyEnrichmentActivity(
+  filePath: string,
+  fields: Record<string, string | number>,
+  source: string | undefined,
+  activity: EnrichmentActivityHandle,
+  taskLabel: string,
+): Promise<{ result: ApplyResult | null; error: string | null }> {
+  const targetsLabel =
+    source === "both" ? "rekordbox + Serato"
+    : source === "rekordbox" ? "rekordbox"
+    : source === "serato" ? "Serato"
+    : "library";
+  const taskId = activity.addTask("tag-write", `${taskLabel} → ${targetsLabel}`);
+  const outcome = await applyEnrichmentInternal(filePath, fields, source);
+
+  if (outcome.error) {
+    activity.markFailed(taskId, outcome.error);
+  } else if (outcome.sideErrors.length > 0) {
+    activity.markFailed(taskId, outcome.sideErrors.join(" · "));
+  } else {
+    activity.markCompleted(taskId);
+  }
+
+  return { result: outcome.result, error: outcome.error };
 }
 
 // ── Batch Enrichment (Tier 2 — backend-driven) ──────────────

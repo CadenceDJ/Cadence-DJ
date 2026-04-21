@@ -5197,81 +5197,83 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         });
     }
 
-    // 2. Backup — abort on failure (no safety net = no file moves)
-    let affected_paths: Vec<String> = preview.moves.iter().map(|m| m.current_path.clone()).collect();
-    let backup_path = backup_cadence_snapshot(&home, "file_consolidation", &affected_paths)
-        .map_err(|e| format!("Snapshot backup failed — aborting consolidation: {}", e))?;
-    let backup_path = Some(backup_path);
-    if request.source == "serato" {
-        backup_serato(&home)
-            .map_err(|e| format!("Serato backup failed — aborting consolidation: {}", e))?;
-    }
-
-    // 3. Execute file moves with per-file progress events
-    let total_moves = preview.moves.len();
-    let emit_throttle = (total_moves / 50).max(1);
-
-    let progress_cb = |current: usize, total: usize| {
-        if current % emit_throttle == 0 || current == total {
-            let pct = if total > 0 { (current as f32 / total as f32) * 90.0 + 5.0 } else { 50.0 };
-            let _ = app.emit("organize-progress", ScanProgress {
-                phase: format!("Moving file {} of {}", current, total),
-                progress: pct,
-            });
+    tokio::task::spawn_blocking(move || -> Result<ConsolidationResult, String> {
+        // 2. Backup — abort on failure (no safety net = no file moves)
+        let affected_paths: Vec<String> = preview.moves.iter().map(|m| m.current_path.clone()).collect();
+        let backup_path = backup_cadence_snapshot(&home, "file_consolidation", &affected_paths)
+            .map_err(|e| format!("Snapshot backup failed — aborting consolidation: {}", e))?;
+        let backup_path = Some(backup_path);
+        if request.source == "serato" {
+            backup_serato(&home)
+                .map_err(|e| format!("Serato backup failed — aborting consolidation: {}", e))?;
         }
-    };
 
-    let (path_map, mut result) = core::consolidation_commands::execute_file_moves(
-        &preview, &request.conflict_resolutions, &preview.dest_root, Some(&progress_cb),
-    );
-    result.backup_path = backup_path;
+        // 3. Execute file moves with per-file progress events
+        let total_moves = preview.moves.len();
+        let emit_throttle = (total_moves / 50).max(1);
 
-    // 4. Update library databases
-    let _ = app.emit("organize-progress", ScanProgress {
-        phase: "Updating library database…".to_string(),
-        progress: 95.0,
-    });
-    if request.source == "serato" && !path_map.is_empty() {
-        result.serato_updated = update_serato_paths(&home, &path_map);
-    }
-    if request.source == "rekordbox" && !path_map.is_empty() {
-        let master_db = format!("{}/master.db", rb_dir(&home));
-        if std::path::Path::new(&master_db).exists() {
-            if let Err(e) = backup_rekordbox(&home) {
-                result.errors.push(ConsolidationError {
-                    path: None, source: Some("rekordbox".into()),
-                    error: format!("Backup failed — skipping rb path update: {}", e),
+        let progress_cb = |current: usize, total: usize| {
+            if current % emit_throttle == 0 || current == total {
+                let pct = if total > 0 { (current as f32 / total as f32) * 90.0 + 5.0 } else { 50.0 };
+                let _ = app.emit("organize-progress", ScanProgress {
+                    phase: format!("Moving file {} of {}", current, total),
+                    progress: pct,
                 });
-            } else {
-                match open_rb_master_db_readwrite(&master_db) {
-                    Ok(mut conn) => {
-                        match core::rb_conn::with_transaction(&mut conn, |tx| {
-                            for (old_path, new_path) in &path_map {
-                                tx.execute(
-                                    "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
-                                    rusqlite::params![new_path, old_path],
-                                ).map_err(|e| format!("path update {}: {}", old_path, e))?;
-                            }
-                            Ok(())
-                        }) {
-                            Ok(()) => result.rekordbox_updated = path_map.len(),
-                            Err(e) => result.errors.push(ConsolidationError {
-                                path: None, source: Some("rekordbox".into()),
-                                error: format!("path update failed: {}", e),
-                            }),
-                        }
-                    }
-                    Err(e) => result.errors.push(ConsolidationError {
+            }
+        };
+
+        let (path_map, mut result) = core::consolidation_commands::execute_file_moves(
+            &preview, &request.conflict_resolutions, &preview.dest_root, Some(&progress_cb),
+        );
+        result.backup_path = backup_path;
+
+        // 4. Update library databases
+        let _ = app.emit("organize-progress", ScanProgress {
+            phase: "Updating library database…".to_string(),
+            progress: 95.0,
+        });
+        if request.source == "serato" && !path_map.is_empty() {
+            result.serato_updated = update_serato_paths(&home, &path_map);
+        }
+        if request.source == "rekordbox" && !path_map.is_empty() {
+            let master_db = format!("{}/master.db", rb_dir(&home));
+            if std::path::Path::new(&master_db).exists() {
+                if let Err(e) = backup_rekordbox(&home) {
+                    result.errors.push(ConsolidationError {
                         path: None, source: Some("rekordbox".into()),
-                        error: format!("Cannot open master.db: {}", e),
-                    }),
+                        error: format!("Backup failed — skipping rb path update: {}", e),
+                    });
+                } else {
+                    match open_rb_master_db_readwrite(&master_db) {
+                        Ok(mut conn) => {
+                            match core::rb_conn::with_transaction(&mut conn, |tx| {
+                                for (old_path, new_path) in &path_map {
+                                    tx.execute(
+                                        "UPDATE djmdContent SET FolderPath = ?1 WHERE FolderPath = ?2 COLLATE NOCASE",
+                                        rusqlite::params![new_path, old_path],
+                                    ).map_err(|e| format!("path update {}: {}", old_path, e))?;
+                                }
+                                Ok(())
+                            }) {
+                                Ok(()) => result.rekordbox_updated = path_map.len(),
+                                Err(e) => result.errors.push(ConsolidationError {
+                                    path: None, source: Some("rekordbox".into()),
+                                    error: format!("path update failed: {}", e),
+                                }),
+                            }
+                        }
+                        Err(e) => result.errors.push(ConsolidationError {
+                            path: None, source: Some("rekordbox".into()),
+                            error: format!("Cannot open master.db: {}", e),
+                        }),
+                    }
                 }
             }
         }
-    }
 
-    clear_rb_cache();
-    Ok(result)
+        clear_rb_cache();
+        Ok(result)
+    }).await.map_err(|e| format!("spawn_blocking join: {}", e))?
 }
 
 /// Update Serato database V2 and crate files: replace old paths with new paths.
@@ -5640,17 +5642,37 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
                                     crate_data.extend_from_slice(&build_serato_crate_entry(path));
                                 }
                                 let tmp = format!("{}.tmp", crate_path);
-                                let _ = std::fs::write(&tmp, &crate_data);
-                                let _ = std::fs::rename(&tmp, &crate_path);
-                                result.playlists_synced += 1;
+                                match std::fs::write(&tmp, &crate_data) {
+                                    Ok(()) => match std::fs::rename(&tmp, &crate_path) {
+                                        Ok(()) => { result.playlists_synced += 1; }
+                                        Err(e) => {
+                                            let _ = std::fs::remove_file(&tmp);
+                                            result.errors.push(format!("Serato crate rename failed ({}): {}", crate_path, e));
+                                        }
+                                    },
+                                    Err(e) => {
+                                        let _ = std::fs::remove_file(&tmp);
+                                        result.errors.push(format!("Serato crate write failed ({}): {}", crate_path, e));
+                                    }
+                                }
                             }
                         } else {
                             // Create new crate
                             let crate_data = build_serato_crate_file(&track_paths);
                             let tmp = format!("{}.tmp", crate_path);
-                            let _ = std::fs::write(&tmp, &crate_data);
-                            let _ = std::fs::rename(&tmp, &crate_path);
-                            result.playlists_synced += 1;
+                            match std::fs::write(&tmp, &crate_data) {
+                                Ok(()) => match std::fs::rename(&tmp, &crate_path) {
+                                    Ok(()) => { result.playlists_synced += 1; }
+                                    Err(e) => {
+                                        let _ = std::fs::remove_file(&tmp);
+                                        result.errors.push(format!("Serato crate rename failed ({}): {}", crate_path, e));
+                                    }
+                                },
+                                Err(e) => {
+                                    let _ = std::fs::remove_file(&tmp);
+                                    result.errors.push(format!("Serato crate write failed ({}): {}", crate_path, e));
+                                }
+                            }
                         }
                     }
                 }

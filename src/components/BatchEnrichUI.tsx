@@ -11,7 +11,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { ActivityRunningBanner } from "./ActivityRunningBanner";
 import {
-  analyzeTrack, applyEnrichment, delay,
+  analyzeTrack, applyEnrichmentActivity, delay,
   primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks,
 } from "../lib/enrichment";
 import type { AnalysisResult, DiffField } from "../lib/enrichment";
@@ -261,7 +261,10 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     });
     if (!Object.keys(payload).length) return;
 
-    const { error } = await applyEnrichment(item.analysis.track_file_path, payload, item.analysis.track_source);
+    const trackLabel = item.track.cleanedTitle || item.track.title || item.analysis.track_file_path.split("/").pop() || item.analysis.track_file_path;
+    const { error } = await applyEnrichmentActivity(
+      item.analysis.track_file_path, payload, item.analysis.track_source, activity, trackLabel,
+    );
 
     setEnrichResults(prev => {
       const next = [...prev];
@@ -274,7 +277,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       onTracksEnriched?.([item.track.filePath]);
     }
     else toast.error("Failed to update", error);
-  }, [enrichResults, toast]);
+  }, [enrichResults, toast, activity]);
 
   const handleSkipSingle = useCallback((resultIdx: number) => {
     setEnrichResults(prev => {
@@ -313,7 +316,10 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       });
       if (!Object.keys(payload).length) continue;
 
-      const { error } = await applyEnrichment(item.analysis.track_file_path, payload, item.analysis.track_source);
+      const trackLabel = item.track.cleanedTitle || item.track.title || item.analysis.track_file_path.split("/").pop() || item.analysis.track_file_path;
+      const { error } = await applyEnrichmentActivity(
+        item.analysis.track_file_path, payload, item.analysis.track_source, activity, trackLabel,
+      );
       setEnrichResults(prev => {
         const next = [...prev];
         next[i] = { ...next[i], applied: !error, error: error ?? null };
@@ -325,7 +331,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     }
     if (appliedPaths.length > 0) onTracksEnriched?.(appliedPaths);
     setEnrichPhase("done");
-  }, [enrichResults, onTracksEnriched]);
+  }, [enrichResults, onTracksEnriched, activity]);
 
   const handleDismiss = useCallback(() => {
     enrichCancelRef.current = true;
@@ -381,7 +387,10 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       if (!Object.keys(payload).length) continue;
 
       const idx = enrichResults.indexOf(item);
-      const { error } = await applyEnrichment(item.analysis.track_file_path, payload, item.analysis.track_source);
+      const trackLabel = item.track.cleanedTitle || item.track.title || item.analysis.track_file_path.split("/").pop() || item.analysis.track_file_path;
+      const { error } = await applyEnrichmentActivity(
+        item.analysis.track_file_path, payload, item.analysis.track_source, activity, trackLabel,
+      );
       setEnrichResults(prev => {
         const next = [...prev];
         if (idx >= 0) next[idx] = { ...next[idx], applied: !error, error: error ?? null };
@@ -393,7 +402,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     }
     if (appliedPaths.length > 0) onTracksEnriched?.(appliedPaths);
     setEnrichPhase("reviewing"); // Return to reviewing so user can handle remaining low-confidence items
-  }, [highConfidenceItems, enrichResults, onTracksEnriched]);
+  }, [highConfidenceItems, enrichResults, onTracksEnriched, activity]);
 
   // ── Public trigger (exposed via the button) ─────────────────
 

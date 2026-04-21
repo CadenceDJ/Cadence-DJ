@@ -2337,6 +2337,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         {/* Scanning */}
         {dupPhase === "scanning" && (
           <div className="hp-dup-empty">
+            <ActivityRunningBanner label="Scanning libraries for duplicates. You can keep working — this will finish on its own." />
             <svg className="hp-dup-spinner" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="rgba(255,255,255,0.08)" /><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="url(#dup-grad)" strokeLinecap="round" strokeDasharray="53 54"><animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="0.8s" repeatCount="indefinite" /></circle></svg>
             <div className="hp-dup-empty-title">Scanning Libraries…</div>
             <div className="hp-dup-empty-desc">
@@ -2699,6 +2700,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                       Backups are best-effort. Some changes may not be fully reversible.
                     </p>
                   </div>
+                  {restoring && (
+                    <ActivityRunningBanner label="Restoring backup. You can keep working — this will finish on its own." />
+                  )}
                   <div className="hp-restore-actions">
                     <button className="hp-restore-btn-cancel" onClick={() => setShowRestoreModal(false)} disabled={restoring}>
                       Cancel

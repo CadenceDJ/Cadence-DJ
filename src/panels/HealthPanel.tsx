@@ -383,20 +383,22 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   // Step 2: execute after user confirms preview
   const executeRelocate = useCallback(async () => {
     if (!relocatePreview) return;
+    const preview = relocatePreview; // capture before dismiss
     setBatchRelocating(true);
-    const n = relocatePreview.relocations.length;
+    const n = preview.relocations.length;
     const taskId = activity.addTask("relocate", `Relocating ${n} missing file${n === 1 ? "" : "s"}`);
+    setRelocatePreview(null); // dismiss overlay immediately — task tracked in Activity
     try {
       const result = await invoke<{ rbUpdated: number; srUpdated: number; skipped?: number; errors: string[] }>(
-        "batch_relocate_tracks", { relocations: relocatePreview.relocations }
+        "batch_relocate_tracks", { relocations: preview.relocations }
       );
 
-      const relocated = new Set(relocatePreview.relocations.map(([old]) => old));
+      const relocated = new Set(preview.relocations.map(([old]) => old));
       setTracks(prev => prev.filter(t => !relocated.has(t.filePath)));
       setSelectedPaths(new Set());
       setScanResult(null); // Clear stale scan results so counts refresh
 
-      const actual = relocatePreview.relocations.length - (result.skipped || 0);
+      const actual = preview.relocations.length - (result.skipped || 0);
       const warnings = result.errors.length + (result.skipped || 0);
       const remaining = tracks.length - relocated.size;
       const breakdown: BatchCompleteInfo["breakdown"] = [];
@@ -420,7 +422,6 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       toast.error("Batch relocate failed", e instanceof Error ? e.message : String(e));
     }
     setBatchRelocating(false);
-    setRelocatePreview(null);
   }, [relocatePreview, activeView, tracks, toast, onRefreshCounts]);
 
   // Sync Conflicts detailed data (both rb and sr values) — declared here so batch handler can reference it
@@ -1046,6 +1047,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           {/* Scan progress */}
           {scanning && (
             <div className="hp-mf-scanning">
+              <ActivityRunningBanner label="Scanning drives for missing files. You can keep working — this will finish in the background." />
               <div className="hp-mf-scanning-bar"><div className="hp-mf-scanning-fill" /></div>
               <span className="hp-mf-scanning-text">Searching your drives for missing tracks…</span>
             </div>

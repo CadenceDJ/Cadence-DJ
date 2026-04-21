@@ -31,3 +31,6 @@ audit_screenshots/
 AUDIT.md
 CURRENT_STATE_AUDIT.md
 brand-kit/
+
+# AI session context (local knowledge base)
+.context/

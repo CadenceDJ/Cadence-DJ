@@ -139,6 +139,30 @@ If a real new lesson emerges from a task:
 - Do not let useful lessons stay trapped in temporary session context
 - The goal is that every future session starts smarter than the last
 
+## Sprint Operating Flow
+
+Sessions follow this flow. Each step is a discrete mode; do not leak between them.
+
+1. **START — re-ground in live canon.**
+   Read in order: `PICKUP.md` → `plans/current-plan.md` → `.context/ISSUES.md` → `.context/TRUTH.md`. For UI/UX/design/copy work also read `plans/product-north-star.md`. Do not re-explore code that is already documented in these files.
+2. **SCOPE — pick the active lane from `plans/current-plan.md` → "Next highest-value work."**
+   If that section is stale, re-derive the next lane from current repo truth before proceeding. One lane per sprint. If the sprint spans two targets they must share a single lane theme.
+3. **BOUND — name in-scope and out-of-scope explicitly before implementation.**
+   In-scope items are the only things that may be edited. Out-of-scope items include side lanes, version hygiene, stale paths, and any broadening that does not serve the current lane.
+4. **IMPLEMENT + VERIFY — do the work, then verify.**
+   Per-task tool audit first. Write the edit. Run `npx tsc --noEmit` and relevant tests. Separate confirmed / code-lifecycle-proven / runtime-proven / still-not-observed in the report. Do not overstate readiness.
+5. **RECORD — commit + update canon in one pass.**
+   Commit with a message that states the why, not just the what. Update `plans/current-plan.md` to reflect landed work. If the work produced a real new decision, append to `.context/DECISIONS.md`. If it resolved or introduced an issue, update `.context/ISSUES.md`. If architecture changed, update `.context/TRUTH.md` and/or append to `plans/ARCHITECTURE-PROPOSALS.md`.
+6. **HANDOFF — update `PICKUP.md` at session end.**
+   One-paragraph state. Pointer to `plans/current-plan.md`. No prose that isn't still true.
+7. **NEXT — the next lane is chosen the same way, from the freshly updated canon. Never from memory residue or prior-session summaries.**
+
+### Mode discipline
+- **CANON mode** corrects brain files only. No code.
+- **PLAN mode** chooses scope and bounds. No code.
+- **IMPLEMENT + VERIFY mode** writes code and runs verification. Canon edits in this mode are limited to recording what just happened.
+- **Mixing modes causes drift.** If the lane needs canon correction and implementation, split them into separate passes.
+
 ## What Not to Do
 - Do not follow stale tmux/orchestrator/multi-agent direction
 - Do not create files in the root directory
@@ -146,3 +170,5 @@ If a real new lesson emerges from a task:
 - Do not mention Anthropic or Claude in anything we build
 - Do not run unrelated cleanup passes
 - Do not park critical work as "nice to have" when it clearly affects product quality
+- Do not silently redefine Cadence via documentation — if a change in product framing is warranted, record it as an explicit decision in `.context/DECISIONS.md` first
+- Do not resolve canon-vs-code ambiguities by fiat — flag them OPEN in `DECISIONS.md` and wait for confirmation

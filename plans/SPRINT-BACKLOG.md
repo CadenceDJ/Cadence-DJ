@@ -4,7 +4,7 @@
 > Every item is code-proven or runtime-proven. No inference, no wishful thinking.
 > This file supersedes the flat "what's next" narrative in `current-plan.md` for beta execution.
 
-**HEAD:** `906535d` · **Branch:** `main` · **2 commits ahead of `origin/main`** · **Version:** 0.9.6 (no bump)
+**HEAD:** `b37c041` · **Branch:** `main` · **6 commits ahead of `origin/main`** · **Version:** 0.9.6 (no bump)
 **Audit source:** `plans/audit-2026-04-21-beta-readiness/`
 
 ---
@@ -29,7 +29,7 @@
 | **S-0** | Trust-invariant repair (`2d2ebb8`) | ✅ DONE | — |
 | **S-1** | Sync wedge polish + blocker clear (`906535d`) | ✅ DONE | — |
 | **S-2** | Activity Handoff Visibility (`46ace2c`) | ✅ DONE | — |
-| **S-3** | P0 trust-seam closure (7 items) | ⬜ PENDING | 0.9.7 |
+| **S-3** | P0 trust-seam closure (6/6 in-scope) (`9e09961`) | ✅ DONE | — |
 | **S-4** | P1 pre-beta polish (6 items) | ✅ DONE (4/4 closeable; 2 BLK) | 0.9.7 |
 | **S-5** | LibraryCoherenceChip + Activity scale | ⬜ PENDING | 0.9.8 |
 | **S-6** | UX polish sweep (13 items) | ⬜ PENDING | 0.9.8 |
@@ -250,7 +250,7 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 ## Release Gate Checklist (0.9.7 beta)
 
 **Cannot cut until:**
-- [ ] S-2 Activity Handoff Visibility closed (L1 + L2 minimum; L3 recommended)
+- [x] S-2 Activity Handoff Visibility closed
 - [x] S-3 P0 trust-seam closure — 6/6 in-scope items closed; 3.7 code-proven wired, audit-close item moved to S-4
 - [x] S-4 P1 — 4.3/4.4/4.5/4.6/4.7 closed; 4.1 + 4.2 remain BLK (user-gated)
 - [ ] S-4 4.1 Cloud canon: resolved (user decision)

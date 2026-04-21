@@ -1,56 +1,50 @@
 # Cadence — Session Pickup
 
-## State in one paragraph
+## Current State
 
-Desktop auth sign-in root cause is fixed and the website-side fix (state
-passthrough in `desktop-callback` + Apple OAuth cookie `SameSite=None; Secure`)
-has been pushed and deployed — GitHub's Vercel integration reports that
-commit as Production `success`, and a single behavioral probe of the live
-route matches the new code. That is build-and-deploy evidence plus a
-point-in-time probe, not a full end-to-end retest. Desktop-side hardening
-(visible error on state mismatch instead of silent 30s stall) is committed
-locally but not yet in any binary. A three-method runtime retest is the
-remaining gap before the auth issue can be fully closed, and it is
-currently input-blocked by credentials + Turnstile + the standing
-Tauri-no-computer-use preference on the desktop-side deep-link receipt.
+S-4 P1 pre-beta polish shipped as `b37c041`. All 4 closeable S-4 items done;
+4.1 + 4.2 remain BLK on user. The two real code changes: `onRefreshCounts`
+now fires in `handleResolveConflict` success path (Sync Conflicts count no
+longer stale after single-row resolve); XML cleanup button hidden behind
+`import.meta.env.DEV` (prod-invisible, code intact). doRestore copy fixed —
+`rekordboxBackupDir` path correctly describes DB backup, not stale XML flow.
+Items 4.3/4.5/4.7 closed as code-proven audit items with no changes needed.
 
-The active implementation lane is routing long-running remediation actions
-through the top-right Activity flow so the app stays usable under load.
-Duplicate cleanup apply and the three relocate call sites are landed.
-`handleBatchRemove` and `batch_resolve_sync_conflicts` are the next call
-sites. `doRestore` and `undo_last_relocate` are deferred until each is
-confirmed to be on the current iCloud-era backup path. The rekordbox
-cleanup XML export is intentionally left unrouted — it is on a stale path
-and is not extended by this lane.
+## Repo
 
-## Open items
+- Branch: `main` · HEAD: `b37c041` · **6 commits ahead of `origin/main`** (do NOT push without user confirmation)
+- Uncommitted: `PICKUP.md`, `plans/current-plan.md`, `plans/CADENCE-OPERATING-STANDARD.md`, `.gitignore`
+- Untracked: `plans/audit-2026-04-21-beta-readiness/`, `.claude/rules/`
+- Version 0.9.6 (no bump; 0.9.7 gated on 4.1 + 4.2 resolution)
 
-- **Must fix before beta (1/2):** Three-method auth retest. Currently
-  input-blocked: no credentials, Turnstile captcha on the forms, and the
-  desktop-side deep-link receipt depends on Cadence.app under the standing
-  Tauri preference. Shortest path to closure is a user-supplied
-  three-screenshot artifact.
-- **Must fix before beta (2/2):** Finish routing remaining long-running
-  remediation actions through Activity. See `plans/current-plan.md` → Beta
-  blockers for the authoritative call-site list, current direction rules
-  (rekordbox DB-file workflow, iCloud backup), and deferred/stale paths.
-- Ship the committed desktop auth hardening in the next binary build — no
-  version bump needed, no approval beyond the normal release gate.
-- Track: add an end-to-end auth round-trip smoke test covering
-  Cadence.app → browser → deep-link → signed-in state for all three
-  methods.
+## Truth
 
-## Where to look
+| Item | State |
+|------|-------|
+| S-0 trust-invariant repair | done (`2d2ebb8`) |
+| S-1 Sync wedge polish + blocker clear | done (`906535d`) |
+| S-2 Activity Handoff Visibility | done (`46ace2c`) |
+| S-3 P0 trust-seam closure | done (`9e09961`) |
+| S-4 P1 pre-beta polish | **done (`b37c041`) — 4/4 closeable; 2 BLK** |
+| Activity invariant | complete |
+| Cross-ecosystem atomicity | Serato-first + per-path-gated RB |
 
-- Current plan: plans/current-plan.md
-- Operating standard: plans/CADENCE-OPERATING-STANDARD.md
-- North star: plans/product-north-star.md
-- Architecture proposals: plans/ARCHITECTURE-PROPOSALS.md
-- Where things live: WHERE.md
-- Frozen history: plans/archive/
+## Remaining Blockers (user-gated)
 
-## Working state
+- **4.1 Cloud direction** — `cloudBackup.ts:4` binds to cadencedj.com/r2; brain says iCloud. User decision needed before 0.9.7.
+- **4.2 Auth retest** — 3-method (email+pw, Apple, Google) on signed+notarized binary. Blocked: credentials + Turnstile + Tauri no-computer-use.
 
-Working tree is clean on main. Both the lane's code commits and brain
-refresh commits are local-only — nothing has been pushed. Resume from
-`plans/current-plan.md`.
+## Release Gate Status
+
+- [x] S-2 · S-3 · S-4 closeable items
+- [ ] 4.1 cloud direction (user decision)
+- [ ] 4.2 auth retest (3 browser screenshots)
+- [ ] version bump 0.9.6 → 0.9.7 (8 locations)
+- [ ] universal build + notarize + Vercel Blob + GitHub Release
+
+## Resume
+
+```
+cd /Users/nadim/Projects/cadence/dj
+cat plans/SPRINT-BACKLOG.md
+```

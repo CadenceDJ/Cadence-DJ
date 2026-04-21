@@ -1,6 +1,6 @@
 # Where things live
 
-**Desktop app (this repo):** ~/Projects/Cadence-Rust
+**Desktop app (this repo):** ~/Projects/cadence/dj
 
 **Website:** ~/Projects/Old Versions/Cadence/website
 > The parent folder is literally named "Old Versions" — that is misleading. The website repo nested inside it is the LIVE production site for cadencedj.com.

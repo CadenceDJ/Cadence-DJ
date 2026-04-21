@@ -353,7 +353,7 @@ export default function BackupsPanel() {
         activity.markNeedsReview(
           taskId,
           `Review ${errorCount} ${targetLabel} restore error${errorCount === 1 ? "" : "s"}`,
-          "library",
+          "library-all",
           errorCount,
         );
       } else {

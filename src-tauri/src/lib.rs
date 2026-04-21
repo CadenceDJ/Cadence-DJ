@@ -5527,6 +5527,11 @@ fn cross_library_sync_preview(entitlements: State<'_, EntitlementState>) -> Resu
 #[tauri::command]
 async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<SyncExecuteResult, String> {
     require_plan(&entitlements, "pro")?;
+
+    // Heavy sync/rusqlite/fs work runs on a blocking thread so the Tauri async runtime
+    // stays free to service other commands (Activity refreshes, playlist queries, auth
+    // polls) while a large bidirectional sync is in flight.
+    tokio::task::spawn_blocking(move || -> Result<SyncExecuteResult, String> {
     let home = std::env::var("HOME").unwrap_or_default();
 
     let do_to_rb = request.direction == "serato_to_rb" || request.direction == "bidirectional";
@@ -5840,6 +5845,9 @@ async fn cross_library_sync_execute(app: tauri::AppHandle, request: SyncExecuteR
     }
 
     Ok(result)
+    })
+    .await
+    .map_err(|e| format!("Sync task panicked: {}", e))?
 }
 
 /// Percent-encode a file path for a file:// URL (spaces → %20, etc.)

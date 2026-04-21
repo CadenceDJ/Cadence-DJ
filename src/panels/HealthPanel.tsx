@@ -710,15 +710,21 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   }, [activeView, onNavigate, onEditTrackTags, onEnrichTrack]);
 
   const handleResolveConflict = useCallback(async (filePath: string, field: string, useValue: string, target: string) => {
+    const fileLabel = filePath.split("/").pop() || filePath;
+    const taskId = activity.addTask("sync-resolve", `Resolving ${field} → ${target}: ${fileLabel}`);
     try {
       const result = await invoke<{ ok: boolean; errors: string[] }>(
         "resolve_sync_conflict", { filePath, field, useValue, target }
       );
       if (!result.ok || result.errors.length > 0) {
         // Write didn't fully succeed — keep conflict visible
-        toast.error("Could not resolve conflict", result.errors.length > 0 ? result.errors[0] : `Target "${target}" did not accept the write.`);
+        const errMsg = result.errors.length > 0 ? result.errors[0] : `Target "${target}" did not accept the write.`;
+        activity.updateTask(taskId, { detail: errMsg });
+        activity.markNeedsReview(taskId, `Review conflict: ${field} → ${target}`, "health-metadata", 1);
+        toast.error("Could not resolve conflict", errMsg);
         return;
       }
+      activity.markCompleted(taskId);
       toast.success("Conflict resolved");
       // Only remove from UI on confirmed success
       setSyncDetails(prev => {
@@ -738,9 +744,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
       toast.error("Failed to resolve", msg);
     }
-  }, [toast]);
+  }, [toast, activity]);
   // Remove menu state — shows per-library choice, then confirmation
   const [removeMenu, setRemoveMenu] = useState<{ track: HealthTrack; x: number; y: number; confirmTarget?: "rekordbox" | "serato" | "both" } | null>(null);
 

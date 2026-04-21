@@ -345,7 +345,22 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         };
         unlisten(); unlistenRef.current = null;
         setProgress(100); setResult(merged); setStage("done");
-        if (orgTaskRef.current) activity.markCompleted(orgTaskRef.current);
+        if (orgTaskRef.current) {
+          const errorCount = merged.errors.length;
+          if (errorCount > 0) {
+            activity.updateTask(orgTaskRef.current, {
+              detail: `${merged.moved} moved, ${errorCount} error${errorCount === 1 ? "" : "s"}`,
+            });
+            activity.markNeedsReview(
+              orgTaskRef.current,
+              `Review ${errorCount} organize issue${errorCount === 1 ? "" : "s"}`,
+              "organize",
+              errorCount,
+            );
+          } else {
+            activity.markCompleted(orgTaskRef.current);
+          }
+        }
         if (merged.flagged_no_artist > 0) onUnknownArtistsFlagged(merged.flagged_no_artist);
       } else {
         const data = await invoke<OrgResult>("consolidation_execute", {
@@ -353,7 +368,22 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         });
         unlisten(); unlistenRef.current = null;
         setProgress(100); setResult(data); setStage("done");
-        if (orgTaskRef.current) activity.markCompleted(orgTaskRef.current);
+        if (orgTaskRef.current) {
+          const errorCount = data.errors.length;
+          if (errorCount > 0) {
+            activity.updateTask(orgTaskRef.current, {
+              detail: `${data.moved} moved, ${errorCount} error${errorCount === 1 ? "" : "s"}`,
+            });
+            activity.markNeedsReview(
+              orgTaskRef.current,
+              `Review ${errorCount} organize issue${errorCount === 1 ? "" : "s"}`,
+              "organize",
+              errorCount,
+            );
+          } else {
+            activity.markCompleted(orgTaskRef.current);
+          }
+        }
         if (data.flagged_no_artist > 0) onUnknownArtistsFlagged(data.flagged_no_artist);
       }
     } catch (e) {

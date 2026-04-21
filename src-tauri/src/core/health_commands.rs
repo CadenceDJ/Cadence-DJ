@@ -720,13 +720,25 @@ mod tests {
     }
 
     #[test]
-    fn test_batch_relocate_rejects_nonexistent_paths() {
-        // batch_relocate_tracks_inner should reject if new path doesn't exist
+    fn test_batch_relocate_skips_nonexistent_paths() {
+        // Current product contract (v0.9.6): `batch_relocate_tracks_inner` filters out
+        // relocations whose new path doesn't exist rather than failing the whole batch.
+        // If EVERY new path is missing, it returns Ok with skipped > 0 and a clear error
+        // string in the errors array explaining that all targets were missing.
         let result = batch_relocate_tracks_inner(&[
             ("/music/old.mp3".to_string(), "/nonexistent/path/new.mp3".to_string()),
         ]);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().contains("does not exist"));
+        assert!(result.is_ok(), "batch with only missing targets should resolve Ok, not Err");
+        let val = result.unwrap();
+        assert_eq!(val["rbUpdated"], 0);
+        assert_eq!(val["srUpdated"], 0);
+        assert_eq!(val["skipped"], 1);
+        let errors = val["errors"].as_array().expect("errors array present");
+        assert!(
+            errors.iter().any(|e| e.as_str().unwrap_or("").contains("missing from disk")),
+            "expected an error explaining all targets were missing; got {:?}",
+            errors
+        );
     }
 
     #[test]

@@ -2044,7 +2044,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         activity.markNeedsReview(
           taskId,
           `Review ${rejections.length} remove failure${rejections.length === 1 ? "" : "s"}`,
-          "library",
+          "library-all",
           rejections.length,
         );
       } else {
@@ -2131,7 +2131,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         activity.markNeedsReview(
           taskId,
           `Review ${reviewCount} trash issue${reviewCount === 1 ? "" : "s"}`,
-          "library",
+          "library-all",
           reviewCount,
         );
       } else {
@@ -3006,7 +3006,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                 activity.markNeedsReview(
                   taskId,
                   `Review ${res.failed.length} tag-write failure${res.failed.length === 1 ? "" : "s"}`,
-                  "library",
+                  "library-all",
                   res.failed.length,
                 );
               } else {
@@ -3093,7 +3093,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                       activity.markNeedsReview(
                         taskId,
                         `Review ${issueCount} publish issue${issueCount === 1 ? "" : "s"}`,
-                        "library",
+                        "library-all",
                         issueCount,
                       );
                     }
@@ -3132,7 +3132,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                         activity.markNeedsReview(
                           taskId,
                           `Review ${issueCount} rekordbox publish issue${issueCount === 1 ? "" : "s"}`,
-                          "library",
+                          "library-all",
                           issueCount,
                         );
                       } else {
@@ -3179,7 +3179,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                         activity.markNeedsReview(
                           taskId,
                           `Review ${issueCount} Serato publish issue${issueCount === 1 ? "" : "s"}`,
-                          "library",
+                          "library-all",
                           issueCount,
                         );
                       } else {

@@ -26,7 +26,7 @@ import AccountPanel from "./panels/AccountPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { useToast, NotificationBell } from "./components/Toast";
 import Activity from "./components/TaskCenter";
-import { useTaskCenter } from "./lib/useTaskCenter";
+import { useTaskCenter, type TaskType } from "./lib/useTaskCenter";
 import { TaskCenterProvider } from "./lib/TaskCenterContext";
 import UpdateBanner from "./components/UpdateBanner";
 import Commander from "./components/Commander";
@@ -1064,7 +1064,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   }, []);
 
   const taskCenterAPI = {
-    addTask: taskCenter.addTask,
+    addTask: (type: TaskType, label: string): string => {
+      const id = taskCenter.addTask(type, label);
+      toast.info("Running in Activity", label);
+      return id;
+    },
     updateTask: taskCenter.updateTask,
     markNeedsReview: taskCenter.markNeedsReview,
     markCompleted: taskCenter.markCompleted,

@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import "./OrganizePanel.css";
 import BetaNote from "../components/BetaNote";
+import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import UpgradeGate from "../components/UpgradeGate";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 
@@ -663,6 +664,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {stage === "moving" && (
         <div className="org-center-state">
           <div className="org-progress-wrap">
+            <ActivityRunningBanner />
             <div className="org-state-label" style={{marginBottom:16}}>Organizing your {sourceLabel} library…</div>
             <div className="org-progress-track">
               <div className="org-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>

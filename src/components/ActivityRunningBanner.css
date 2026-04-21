@@ -1,0 +1,51 @@
+.activity-running-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  margin: 0 0 14px 0;
+  border-radius: 8px;
+  background: var(--surface-2, rgba(255,255,255,0.03));
+  border: 1px solid var(--border-1, rgba(255,255,255,0.06));
+  font-size: 12px;
+  color: var(--text-2, rgba(255,255,255,0.72));
+  line-height: 1.4;
+}
+
+.activity-running-banner-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent, #61d2c0);
+  box-shadow: 0 0 0 0 rgba(97, 210, 192, 0.55);
+  animation: activity-running-banner-pulse 1.8s ease-out infinite;
+}
+
+@keyframes activity-running-banner-pulse {
+  0%   { box-shadow: 0 0 0 0 rgba(97, 210, 192, 0.55); }
+  70%  { box-shadow: 0 0 0 8px rgba(97, 210, 192, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(97, 210, 192, 0); }
+}
+
+.activity-running-banner-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.activity-running-banner-link {
+  flex-shrink: 0;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  color: var(--accent, #61d2c0);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.activity-running-banner-link:hover {
+  background: rgba(97, 210, 192, 0.08);
+}

@@ -11,6 +11,7 @@ import { useToast } from "../components/Toast";
 import BatchEnrichUI from "../components/BatchEnrichUI";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
+import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal } from "../components/HealthModals";
 import type { PendingBatchAction, BatchCompleteInfo } from "../components/HealthModals";
 import { DupClusterList, VirtualDrillList } from "../components/HealthDrillComponents";
@@ -2342,6 +2343,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         {/* Applying */}
         {dupPhase === "applying" && (
           <div className="hp-dup-empty">
+            <ActivityRunningBanner />
             <svg className="hp-dup-spinner" width="40" height="40" viewBox="0 0 40 40"><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="rgba(255,255,255,0.08)" /><circle cx="20" cy="20" r="17" fill="none" strokeWidth="3" stroke="url(#dup-grad)" strokeLinecap="round" strokeDasharray="53 54"><animateTransform attributeName="transform" type="rotate" from="0 20 20" to="360 20 20" dur="0.8s" repeatCount="indefinite" /></circle></svg>
             <div className="hp-dup-empty-title">Applying Changes…</div>
             <div className="hp-dup-empty-desc">

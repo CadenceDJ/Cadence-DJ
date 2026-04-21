@@ -2010,6 +2010,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       "bulk-remove",
       `Removing ${paths.length} track${paths.length === 1 ? "" : "s"} from ${targetLabel}`,
     );
+    setRemoveDialog(null);
     const rejections: string[] = [];
     try {
       if (activeLibrary === "all") {
@@ -2091,6 +2092,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       "bulk-remove",
       `Trashing ${paths.length} file${paths.length === 1 ? "" : "s"} — ${targetLabel}`,
     );
+    setRemoveDialog(null); setCrossRefDialog(null);
     try {
       activity.updateTask(taskId, { progress: 15, detail: `Moving files to Trash and removing refs from ${targetLabel}` });
       const res = await invoke<{

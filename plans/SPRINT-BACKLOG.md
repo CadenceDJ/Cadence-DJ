@@ -1,0 +1,292 @@
+# Cadence — Sprint Backlog (Beta → GA)
+
+> Single canonical source derived from the 2026-04-21 beta-readiness audit (9 files, 34 runtime screenshots, 6 subagent reports).
+> Every item is code-proven or runtime-proven. No inference, no wishful thinking.
+> This file supersedes the flat "what's next" narrative in `current-plan.md` for beta execution.
+
+**HEAD:** `906535d` · **Branch:** `main` · **2 commits ahead of `origin/main`** · **Version:** 0.9.6 (no bump)
+**Audit source:** `plans/audit-2026-04-21-beta-readiness/`
+
+---
+
+## Severity Rubric
+
+| Tier | Meaning | Gates |
+|------|---------|-------|
+| **P0** | Beta blocker — trust failure at flagship moment | Must clear before 0.9.7 tag |
+| **P1** | Ship-worthy but landed ugly — pre-beta polish | Should clear before 0.9.7 tag |
+| **P2** | 0.9.8+ polish / UX redesign | Post-beta public cycle |
+| **P3** | Infrastructure / tooling / tech debt | Post-launch |
+| **DEF** | Explicitly deferred post-launch | Tracked, not scheduled |
+| **BLK** | Blocked on user / external input | Held with note |
+
+---
+
+## Sprint Map (release sequence)
+
+| Sprint | Theme | State | Target cut |
+|--------|-------|-------|------------|
+| **S-0** | Trust-invariant repair (`2d2ebb8`) | ✅ DONE | — |
+| **S-1** | Sync wedge polish + blocker clear (`906535d`) | ✅ DONE | — |
+| **S-2** | Activity Handoff Visibility (`5762f14`) | ✅ DONE | — |
+| **S-3** | P0 trust-seam closure (7 items) | ⬜ PENDING | 0.9.7 |
+| **S-4** | P1 pre-beta polish (6 items) | ⬜ PENDING | 0.9.7 |
+| **S-5** | LibraryCoherenceChip + Activity scale | ⬜ PENDING | 0.9.8 |
+| **S-6** | UX polish sweep (13 items) | ⬜ PENDING | 0.9.8 |
+| **S-7** | Surface redesigns (7 items, F-1 → F-7) | ⬜ PENDING | 0.9.9+ |
+| **S-8** | Test / build / CI infrastructure | ⬜ PENDING | 1.0 lead-in |
+| **Release** | Version bump + universal build + notarize + Vercel Blob + GitHub Release | ⬜ PENDING | After S-4 |
+
+---
+
+## S-0 — Trust-invariant repair ✅ DONE (`2d2ebb8`)
+
+| # | Item | Source |
+|---|------|--------|
+| 0.1 | 7 `reviewTarget "library"` → `"library-all"` (Review-button-blank-screen) | README-TR-1 |
+| 0.2 | `cross_library_sync_execute` → `tokio::task::spawn_blocking` (async-runtime block) | README-TR-3 |
+| 0.3 | `OrganizePanel.handleOrganize` partial-success → `markNeedsReview` (honesty) | README-TR-4 |
+| 0.4 | `HealthPanel.handleResolveConflict` dispatches through Activity (single-row bypass) | README-TR-8, Sync-AR-1 |
+| 0.5 | Rust test `test_batch_relocate_skips_nonexistent_paths` (was RED) | README-TR-2 |
+
+**Verification:** `tsc` silent · `cargo test --lib` 61/0 (was 60/1) · `npm test` 10/0 · `cargo check` no new warnings.
+
+---
+
+## S-1 — Sync wedge polish + blocker clear ✅ DONE (`906535d`)
+
+| # | Item | Source |
+|---|------|--------|
+| 1.1 | **B-1 cleared** `UpgradeGate` — removed `isSignedIn &&` redundancy; max users can now Sync | 08.A.B-1 |
+| 1.2 | **B-2 cleared** Account panel — `auth.status !== "signedIn" && plan === "free"`; paid users see AccountPanel | 08.A.B-2 |
+| 1.3 | **B-3 cleared** Raw FFmpegDemuxer error copy replaced with user-facing text | 09.A.B-3 |
+| 1.4 | `Rekordbox` → `rekordbox` (2 sites, subtitle + scanning sub-label) | 08.B, 09.B |
+| 1.5 | `VIEW_TITLES["export"]` = `"Export to USB"` added | 09.D |
+| 1.6 | Direction cards reordered: `serato_to_rb` \| `bidirectional` [Recommended] \| `rb_to_serato` | 09.C, F-4 |
+| 1.7 | "Both Ways" description grammar: "Sync missing" → "Add tracks missing from either library" | 09.B |
+| 1.8 | `SourceChip` component — derives source from tab context (fixes `SR` on every To-Serato row) | 09.D |
+| 1.9 | Footer action order corrected: Cancel left, Primary right (macOS native) | 09.C |
+| 1.10 | Done-stage labels normalized: "Added to rekordbox", "Added to Serato", "Playlists synced" | 09.B, F-5 |
+| 1.11 | Done-stage playlists count color: arbitrary pink → `var(--text-2)` | 09.D |
+| 1.12 | Done-stage CTA: "Done" primary + "Sync Again" ghost (correct post-completion semantics) | 09.F-5 |
+| 1.13 | `BetaNote` removed from SyncPanel (killed 2 of 3 redundant warnings) | 09.C |
+
+**Verification:** `tsc` silent · `cargo test --lib` 61/0 · `npm test` 10/0.
+
+---
+
+## S-2 — Activity Handoff Visibility ✅ DONE (`5762f14`)
+
+**Goal:** when a user commits a long-running action, the app must immediately signal that the work was accepted, has moved into Activity, and the user can navigate away.
+
+**Source:** `07-handoff-ux-audit.md`
+
+### Layer 1 — Modal dismissal on dispatch
+
+| # | Item | File | Line | Status |
+|---|------|------|------|--------|
+| 2.1 | `handleRemoveRefs` — `setRemoveDialog(null)` after `addTask` | `LibraryPanel.tsx` | 2013 | ✅ shipped |
+| 2.2 | `executeTrash` — `setRemoveDialog(null); setCrossRefDialog(null)` after `addTask` | `LibraryPanel.tsx` | 2094 | ✅ shipped |
+| 2.3 | `handleRestore` — (no change) | `BackupsPanel.tsx` | — | ⏭ not applicable — `confirmRestore` already cleared in onClick; `restoring` is per-row busy flag on the Restore button itself (correct behavior) |
+
+### Layer 2 — Centralized "Running in Activity" toast
+
+| # | Item | File | Status |
+|---|------|------|--------|
+| 2.4 | `taskCenterAPI.addTask` now fires `toast.info("Running in Activity", label)` on every dispatch | `AppShell.tsx:1066-1072` | ✅ shipped |
+
+### Layer 3 — ActivityRunningBanner
+
+| # | Item | File | Status |
+|---|------|------|--------|
+| 2.5 | New `ActivityRunningBanner` presentational component | `src/components/ActivityRunningBanner.{tsx,css}` | ✅ shipped |
+| 2.6 | Render above `stage === "moving"` inline progress | `OrganizePanel.tsx` | ✅ shipped |
+| 2.7 | Render above `dupPhase === "applying"` inline progress | `HealthPanel.tsx` | ✅ shipped |
+| 2.8 | Render above `enrichPhase === "enriching"` inline progress | `BatchEnrichUI.tsx` | ✅ shipped |
+
+**Preflight verified:** `removing` guard at `LibraryPanel.tsx:2881/2910/2912/2917` disables overlay-close, Cancel, and primary action while op is in flight — second-dialog-mid-op is impossible. Safe to dismiss the dialog at dispatch.
+
+**Verification:** `tsc` silent · `cargo test --lib` 61/0 · `npm test` 10/0.
+
+---
+
+## S-3 — P0 trust-seam closure (7 items — must-fix before 0.9.7)
+
+These are the named-hole-in-Activity-invariant items. The brain claims "invariant complete"; the code says "invariant has holes." Close them.
+
+| # | Severity | Item | Evidence | Est. LOC |
+|---|----------|------|----------|----------|
+| 3.1 | P0 | `StoresPanel.applyTagEdits` → `publish_tags_to_*` with no `activity.addTask` — DB writes invisible to Task Center | `StoresPanel.tsx:458-478` · Sync-AR-2 | ~20 |
+| 3.2 | P0 | `src/lib/enrichment.ts applyTagEdits` — same Activity bypass | `enrichment.ts:216-235` · Sync-AR-3 | ~15 |
+| 3.3 | P0 | `LibraryPanel:2640` statusbar Analyze — fire-and-forget `batch_analyze_tracks`; on large selections = UI freeze | README-TH-4 | ~15 |
+| 3.4 | P0 | `batch_resolve_sync_conflicts_inner` — RB commits before Serato writes; Serato partial-fail → split truth | `health_commands.rs:87-157` · Sync-WPV | ~30 (Rust, requires redesign) |
+| 3.5 | P0 | Silent-swallow on Serato crate-file writes: `let _ = std::fs::write/rename` — `result.playlists_synced` overstates | `lib.rs:5638-5647` · Sync-TR-2 | ~20 (Rust) |
+| 3.6 | P0 | `consolidation_execute` blocks async runtime — same pattern as `cross_library_sync_execute` was | README-TH-1 | ~10 (Rust, `spawn_blocking` wrap) |
+| 3.7 | P0 | **B-4** Missing Tags selection state dead — row checkboxes don't produce action bar or selection count | 09.A.B-4, `shots/19-20` | ~50 (requires component state audit) |
+
+**Acceptance:** every long-running remediation dispatches through Activity. `playlists_synced` matches written crates. No `async fn` does sync `std::fs`/`rusqlite` on flagship commands. Missing Tags checkboxes surface a floating action bar.
+
+**Verification:** code-proven grep pass for bare `await invoke` on long-running Rust commands; runtime-proven freeze test on large Analyze selection; `cargo test` stays 61+/0.
+
+---
+
+## S-4 — P1 pre-beta polish (6 items)
+
+| # | Severity | Item | Evidence | Est. |
+|---|----------|------|----------|------|
+| 4.1 | P1 | **Cloud direction canon decision** — `cloudBackup.ts:4` binds to cadencedj.com/r2, brain says iCloud — user must decide | README-TH-10 | **BLK** until user clarifies |
+| 4.2 | P1 | **Auth retest** 3-method (email+pw, Apple, Google) on signed-installed binary | current-plan.md Open | **BLK** on credentials + Turnstile + Tauri |
+| 4.3 | P1 | Cold-start full-Vec IPC — `App.tsx:278-306` `Promise.allSettled([detect_libraries, list_library_tracks, list_library_playlists])` before Splash hands off | README-TH-15 | M (streamed init) |
+| 4.4 | P1 | `export_rekordbox_cleanup_xml` button still clickable on Duplicates screen; referenced in doRestore text "re-import your original XML backup" | README-TH-11 · `HealthPanel.tsx:2296, :1745` | S (hide behind flag) |
+| 4.5 | P1 | `HealthPanel.applyBucket/applyDupActions` — `data.errors` loss audit (sprint 1 fixed Organize; verify Health parity) | README code review | S |
+| 4.6 | P1 | Health "Sync Conflicts" count stale-cached — single-row resolve does not call `onRefreshCounts` | Sync-TR-4 · `HealthPanel.tsx:712-743` | S |
+
+**Acceptance:** all P1 either closed or converted to explicit BLK with owner.
+
+---
+
+## S-5 — LibraryCoherenceChip + Activity scale
+
+| # | Severity | Item | Evidence | Est. |
+|---|----------|------|----------|------|
+| 5.1 | P2 | **AppShell `LibraryCoherenceChip`** — "Synced Xh ago" / "Synced Nd ago" amber ≥7d — writes localStorage inside `SyncPanel.handleSync` clean-success branch | current-plan.md "Next highest-value", Sync-TR-3 | M (~80 LOC) |
+| 5.2 | P2 | Activity UI virtualization above 20 tasks + summary header (N running / N review / N done) | README-TH-17 | M (~120 LOC) |
+| 5.3 | P2 | **Cancellation primitive** — any long-running Rust command; currently a wrong-click 187-track cleanup cannot be stopped | README-TH-16, TR-12 | L (Rust + UI button wiring) |
+
+**Prerequisite:** S-3 closed (ambient signal can only inherit honesty from a complete invariant).
+
+---
+
+## S-6 — UX polish sweep (13 items — fine-grained design debt)
+
+| # | Severity | Item | Evidence |
+|---|----------|------|----------|
+| 6.1 | P2 | Typography tokens not adopted — 841 hardcoded font-sizes (40 sub-12px) | README-TH-21, 09.D |
+| 6.2 | P2 | Theme color tokens not adopted — 744 hardcoded hex colors | README-TH-21 |
+| 6.3 | P2 | Sidebar density — 20+ entries flat, 7 Health children not grouped | README-TH-22, 09.E |
+| 6.4 | P2 | 📊 emoji in `InsightsPanel.tsx:42` — breaks SVG icon discipline | 09.D |
+| 6.5 | P2 | 9px "Coming Soon" pill in `Onboarding.tsx:572` — below stated 12px floor | README-DQ |
+| 6.6 | P2 | Backdrop blur on modals — thinner than native macOS (Spotlight/Raycast/QuickTime) | 09.D |
+| 6.7 | P2 | Primary CTA sizing 163×42 / 140×42 — too small for commit moment | 09.D |
+| 6.8 | P2 | Row dividers too thin — table structure disappears at real monitor distance | 09.D |
+| 6.9 | P2 | Title treatment varies — Sync Conflicts amber-gradient vs Low Quality/Missing Tags plain white | 09.D |
+| 6.10 | P2 | Camelot key color coding absent in Sync preview (live in Library) — same field, two treatments | 09.D |
+| 6.11 | P2 | Source chip has 3 treatments — gray text `SR/RB` vs colored pills vs Low Quality form | 09.D |
+| 6.12 | P2 | Beta feedback banner persists on Done hero + Overview "Looking Good" + workflow surfaces | 09.C |
+| 6.13 | P2 | Timestamps — "3d ago" ad nauseam on Backups; no hover precision (DJ pre-gig needs it) | 09.D |
+
+---
+
+## S-7 — Surface redesigns (7 redesigns, F-1 → F-7)
+
+| # | Sev | Surface | Redesign scope | Source |
+|---|-----|---------|----------------|--------|
+| 7.1 | P2 | **Low Quality → "Quality Coach"** | Priority-first diagnostic: stat header + threshold slider + priority formula (play_count × bitrate_gap × prep_bonus × rating_bonus) + per-row "Find high-quality" linking to Music Stores + bulk replace wizard with cue-preservation badge + competitive "vs industry" | 09.F-1 |
+| 7.2 | P2 | **Missing Tags → "Complete your metadata"** | Rename surface; floating action bar on selection; per-row identity-verified candidate preview; AcoustID + 2-of-(Beatport/MusicBrainz/Discogs/AcoustID) multi-provider rule; derivative-cap 0.4 enforcement; title-cleanup rules (strip "01 - ", normalize "(feat. X)", preserve version markers); cue-preservation badge; why-it-matters band | 09.F-2 |
+| 7.3 | P2 | **Feedback → conversational** | Single-column; TYPE as chip row with filled-amber selection state; per-TYPE contextual fields (bug: what were you doing / what happened / repro; feature: problem + description; design: screen picker); shrink textarea to 200-300px | 09.F-3 |
+| 7.4 | P2 | **Sync pick → unified direction picker** | Collapse ecosystem picker + direction cards into one picker; one close-the-apps warning (not three); MAX FEATURE pill gone for max users; authentic rekordbox + Serato brand marks | 09.F-4 |
+| 7.5 | P2 | **Sync Done → bid-worthy polish** | Elapsed time `✓ Synced in 4m 12s`; uniform count colors (white big, colored small labels); Reveal in Finder on backup paths; drawer "View what changed"; beta banner dismissed on this screen | 09.F-5 |
+| 7.6 | P2 | **Account — split from signin** | Already partially addressed in S-1 B-2; verify profile/subscription/device-list/billing surface for signed-in paid users | 09.F-6 |
+| 7.7 | P2 | **Backups → Time Machine-grade** | Visual timeline scrubber; LATEST badge on newest; Restore button AMBER (not green); per-row Reveal in Finder + timestamp hover; Clean Up clarifies which backups will be removed | 09.F-7 |
+
+**Order recommendation:** F-2 (Missing Tags is primary wedge) → F-4 + F-5 (Sync polish) → F-1 (Low Quality) → F-7 (Backups) → F-3 (Feedback) → F-6 (Account).
+
+---
+
+## S-8 — Test / build / CI infrastructure (P3 — post-beta)
+
+| # | Item | Evidence |
+|---|------|----------|
+| 8.1 | Test culture absent — 1 test file × 10 assertions vs 70 source files (<1% meaningful) | README-TH-18 |
+| 8.2 | No coverage tool configured — architecture debt "2% → 60% coverage" understates reality | README-BV |
+| 8.3 | `cargo-audit` not installed — `npm run audit:cargo` silently fails | README-TH-19 |
+| 8.4 | Vite bundle 814 kB unsplit (gzip 217 kB) — over 500 kB warning | README-TH-20 |
+| 8.5 | 2 bundled `.wav` assets at ~1.6 MB + ~1.8 MB shipped inside `dist/assets/` | README-TH-20 |
+| 8.6 | No ESLint, Prettier, husky, `.github/workflows/` | README-TH-18 |
+| 8.7 | E2E scaffold — Playwright for web half + Tauri test harness for deep-link receipt (auth round-trip) | current-plan Open |
+| 8.8 | Rust `#[cfg(cargo-clippy)]` → `#[cfg(clippy)]` cleanup — 12 first-party cfg warnings | README-TH-CM |
+| 8.9 | 57 clippy warnings (30 autofix) | README-BV |
+
+---
+
+## P2 / Long-tail — deeper engine work
+
+| # | Item | Evidence |
+|---|------|----------|
+| 9.1 | Conflict detection model — only 5 fields (title, artist, bpm, key, genre); misses album/comment/label/remixer/year/rating/cue points/hot cues/loops/waveforms/grid/color tags | Sync-CDM, README-TH-12 |
+| 9.2 | Conflict model treats "one side blank" as non-conflict — misses data-gap case | Sync-CDM |
+| 9.3 | Two path-normalization functions — `get_sync_conflicts_detailed_inner` lowercase vs `cross_library_sync_preview_inner` `normalize_path` — can disagree | README-TH-13, Sync-CDM |
+| 9.4 | `batch_analyze_tracks` as one sync `fn` — serializes all tracks on a single blocking thread | README-TH-23 |
+| 9.5 | BatchEnrich apply has no undo primitive | README-TH-25 |
+| 9.6 | RB chunk-commit continues on per-row error — "12 added" may mean 11 real + 1 in errors array | Sync-WPV |
+| 9.7 | Health-Sync integration disjoint — count stale-cached, drilldown uses fresh data | Sync-HS |
+| 9.8 | Sync runs Serato-then-rekordbox serial — no `tokio::try_join!` | README-BR |
+| 9.9 | Features vs Lexicon DJ / rekordbox / Serato: waveform zoom glitchy, no in-deck cue editor, no loop editor, no beatgrid anchor+scale, no BPM halve/double surface | 09.G |
+| 9.10 | Cadence-owned analysis engine (vs reusing rekordbox/Serato waveforms) | DEF — post-launch |
+
+---
+
+## DEFERRED (explicitly not-this-cycle)
+
+- `export_rekordbox_cleanup_xml` button removal — post-launch per 2026-04-18 decision
+- `reviewTarget` precision tightening beyond the `"library"` fix — covered in S-0, further precision is non-blocking
+- Community / Practice / Insights / Stores deepening
+- Cadence-owned analysis engine
+- Traktor / Engine DJ support
+- Windows / multi-device sync / cloud library
+
+---
+
+## BLOCKED
+
+| # | Item | Blocker |
+|---|------|---------|
+| B.1 | Cloud direction canon (4.1) | User decision — cadencedj.com/r2 vs iCloud |
+| B.2 | Auth retest 3-method (4.2) | Credentials + Turnstile + Tauri-no-computer-use (needs user-supplied retest) |
+
+---
+
+## Release Gate Checklist (0.9.7 beta)
+
+**Cannot cut until:**
+- [ ] S-2 Activity Handoff Visibility closed (L1 + L2 minimum; L3 recommended)
+- [ ] S-3 P0 trust-seam closure — all 7 items closed
+- [ ] S-4 P1 — 4.3 (cold-start), 4.4 (stale XML residue), 4.5 (data.errors parity), 4.6 (stale count) closed
+- [ ] S-4 4.1 Cloud canon: resolved (user decision)
+- [ ] S-4 4.2 Auth retest: 3 browser screenshots received from user
+- [ ] `tsc --noEmit` silent
+- [ ] `cargo test --lib` pass
+- [ ] `npm test` pass
+- [ ] `cargo check` no new warnings
+- [ ] `npm run build` succeeds
+- [ ] Version bump 0.9.6 → 0.9.7 across 8 canonical locations
+- [ ] Universal build
+- [ ] Notarize + staple
+- [ ] Upload to Vercel Blob
+- [ ] GitHub Release v0.9.7 with user-facing changelog (Tesla/Apple style — features first)
+
+---
+
+## Drift-Control Rules
+
+1. **No item moves to DONE without a commit SHA + verification method.**
+2. **No sprint starts without the plan skill output approved.**
+3. **No scope creep mid-sprint.** A new finding becomes a new item, not a sprint expansion.
+4. **BLK items are dated.** If an item has been BLK >7 days, escalate — the blocker itself is likely the work.
+5. **Every sprint ends with the gate checklist re-scored, not a "we did some stuff" summary.**
+6. **`PICKUP.md` is updated every session.** `current-plan.md` is the narrative; this file is the board.
+
+---
+
+## Sources (reference)
+
+- `01-sync-coherence.md` — Sync surface truth (write-path verdict per ecosystem, conflict model, activity routing holes)
+- `02-health-activity-routing.md` — Health + Activity routing coverage
+- `03-library-backups-enrich.md` — LibraryPanel / BackupsPanel / Enrich / restore-undo
+- `04-design-native-quality.md` — typography, tokens, native macOS quality
+- `05-responsiveness-blocking-risk.md` — non-blocking matrix, async-runtime hazards, cancellation gap
+- `06-test-build-health.md` — tsc/cargo/npm verification matrix
+- `07-handoff-ux-audit.md` — Activity Handoff Visibility sprint spec
+- `08-runtime-ux-audit.md` — first runtime walkthrough (20 shots, B-1 + B-2 original)
+- `09-deep-runtime-ux-audit.md` — full A→Z runtime (34 shots, per-surface critique, F-1 → F-7 redesigns)
+- `README.md` — synthesis (What Is Strong, What Is Thin/Risky, Trust Risks, Product-Truth Mismatches, Beta Readiness Judgment)

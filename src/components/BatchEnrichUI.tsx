@@ -9,6 +9,7 @@ import { useState, useCallback, useMemo, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
+import { ActivityRunningBanner } from "./ActivityRunningBanner";
 import {
   analyzeTrack, applyEnrichment, delay,
   primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks,
@@ -421,6 +422,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
   if (enrichPhase === "enriching") {
     return (
       <div className="hp-enrich-progress">
+        <ActivityRunningBanner />
         <div className="hp-enrich-progress-bar">
           <div className="hp-enrich-progress-fill" style={{ width: `${enrichTotal > 0 ? (enrichIndex / enrichTotal) * 100 : 0}%` }} />
         </div>

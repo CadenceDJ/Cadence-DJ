@@ -38,7 +38,7 @@ interface DeviceInfo {
 // ── Component ────────────────────────────────────────────
 
 export default function AccountPanel() {
-  const { auth, signOut: authSignOut, signInWithProvider: authLinkProvider } = useAuth();
+  const { auth, signOut: authSignOut, linkProvider } = useAuth();
   const { plan, entitlements } = useEntitlements();
   const toast = useToast();
 
@@ -712,17 +712,14 @@ export default function AccountPanel() {
                       setLinkingProvider(provider);
                       toast.info(`Opening ${provider.charAt(0).toUpperCase() + provider.slice(1)} sign-in...`, "Use the same email as your Cadence account to link.");
                       try {
-                        await authLinkProvider(provider as "google" | "apple");
-                      } catch {
-                        toast.error("Failed to open sign-in.");
-                      }
-                      // Provider linking completes via deep-link callback.
-                      // After the round-trip, the auth session refreshes and profile reloads.
-                      // Clear linking state after a timeout (the callback handles the actual update).
-                      setTimeout(() => {
+                        await linkProvider(provider as "google" | "apple");
+                        await fetchProfile();
+                        toast.success(`${provider.charAt(0).toUpperCase() + provider.slice(1)} linked`);
+                      } catch (e) {
+                        toast.error(e instanceof Error ? e.message : "Failed to link provider.");
+                      } finally {
                         setLinkingProvider(null);
-                        fetchProfile(); // re-fetch to pick up newly linked provider
-                      }, 5000);
+                      }
                     }}
                   >
                     {linkingProvider === provider ? "Linking..." : "Link"}

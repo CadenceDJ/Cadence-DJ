@@ -28,6 +28,11 @@ let listenerInitialized = false;
 let browserSignInActive = false;
 let signInTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
+// Track an in-flight provider link (distinct from fresh sign-in)
+let linkInFlight = false;
+let linkExpectedUserId: string | undefined;
+let linkResolve: ((linked: boolean) => void) | null = null;
+
 // ── Helpers ──────────────────────────────────────────────────
 
 function notify() {
@@ -177,6 +182,15 @@ async function handleDeepLink(url: string) {
     return; // Not for us
   }
 
+  // DIAG-A1: snapshot link-flow state at callback entry — remove after diagnosis
+  console.warn("[A1-DIAG] handleDeepLink entry", {
+    linkInFlight,
+    browserSignInActive,
+    linkExpectedUserId,
+    currentUserId: state.status === "signedIn" ? state.profile?.id : "(not signed in)",
+    url: url.slice(0, 120),
+  });
+
   try {
     const normalized = url.replace("cadence://", "https://cadence.app/");
     const parsed = new URL(normalized);
@@ -191,6 +205,7 @@ async function handleDeepLink(url: string) {
         // state-passthrough (server or cookie) can't hide as a stalled "signingIn"
         console.warn("[auth] state mismatch or missing — rejecting callback (possible CSRF or server misconfig)");
         browserSignInActive = false;
+        if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
         setState({ status: "signedOut", lastError: "Sign-in was blocked (state mismatch). Please try again." });
         return;
       }
@@ -202,6 +217,7 @@ async function handleDeepLink(url: string) {
     if (error) {
       if (import.meta.env.DEV) console.warn("[auth] callback error:", error);
       browserSignInActive = false;
+      if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
       setState({ status: "signedOut", lastError: error });
       return;
     }
@@ -234,6 +250,16 @@ async function handleDeepLink(url: string) {
               avatarUrl: data.user_avatar || null,
             }
           : undefined;
+        // DIAG-A1: code-exchange path guard check — remove after diagnosis
+        console.warn("[A1-DIAG] code-exchange guard", {
+          linkInFlight, linkExpectedUserId, returnedId: profile?.id,
+          willBlock: linkInFlight && profile?.id !== linkExpectedUserId,
+        });
+        if (linkInFlight && profile?.id !== linkExpectedUserId) {
+          browserSignInActive = false; linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null;
+          invoke("close_browser_auth_tab").catch(() => {});
+          return;
+        }
         persistProfile(profile);
         browserSignInActive = false;
         if (import.meta.env.DEV) console.warn("[auth] Setting state to signedIn, profile:", profile);
@@ -248,10 +274,13 @@ async function handleDeepLink(url: string) {
         getCurrentWindow().setFocus().catch(() => {});
         getCurrentWindow().unminimize().catch(() => {});
 
+        if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(true); linkResolve = null; }
+
         return;
       } catch (e: any) {
         if (import.meta.env.DEV) console.error("[auth] code exchange error:", e);
         browserSignInActive = false;
+        if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
         setState({ status: "signedOut", lastError: e?.message || "Code exchange failed" });
         return;
       }
@@ -268,6 +297,7 @@ async function handleDeepLink(url: string) {
         if (expiresIn && (isNaN(expNum) || expNum <= 0)) {
           if (import.meta.env.DEV) console.warn("[auth] invalid expires_in:", expiresIn);
           browserSignInActive = false;
+          if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
           setState({ status: "signedOut", lastError: "Invalid auth response" });
           return;
         }
@@ -285,6 +315,16 @@ async function handleDeepLink(url: string) {
               avatarUrl:   parsed.searchParams.get("user_avatar") || null,
             }
           : undefined;
+        // DIAG-A1: legacy path guard check — remove after diagnosis
+        console.warn("[A1-DIAG] legacy-token guard", {
+          linkInFlight, linkExpectedUserId, returnedId: profile?.id,
+          willBlock: linkInFlight && profile?.id !== linkExpectedUserId,
+        });
+        if (linkInFlight && profile?.id !== linkExpectedUserId) {
+          browserSignInActive = false; linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null;
+          invoke("close_browser_auth_tab").catch(() => {});
+          return;
+        }
         persistProfile(profile);
         browserSignInActive = false;
 
@@ -300,14 +340,18 @@ async function handleDeepLink(url: string) {
         getCurrentWindow().setFocus().catch(() => {}); // best-effort
         getCurrentWindow().unminimize().catch(() => {}); // best-effort
 
+        if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(true); linkResolve = null; }
+
         return;
       }
     } else {
       browserSignInActive = false;
+      if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
       setState({ status: "signedOut", lastError: "No code or tokens in callback" });
     }
   } catch {
     browserSignInActive = false;
+    if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
     setState({ status: "signedOut", lastError: "Failed to parse auth callback" });
   }
 }
@@ -439,6 +483,49 @@ export async function signInWithProvider(provider: "google" | "apple") {
       }
     }
   }, 60_000);
+}
+
+/**
+ * Link an OAuth provider to the currently signed-in account.
+ * Opens the browser OAuth flow without disrupting the existing session.
+ * Resolves when the deep-link callback confirms the link completed.
+ */
+export async function linkProvider(provider: "google" | "apple"): Promise<void> {
+  if (browserSignInActive || linkInFlight) {
+    throw new Error("An auth flow is already in progress");
+  }
+  linkInFlight = true;
+  linkExpectedUserId = state.status === "signedIn" ? state.profile?.id : undefined;
+  if (!linkExpectedUserId) {
+    linkInFlight = false;
+    throw new Error("Cannot link provider: current session has no verified identity");
+  }
+
+  const state_param = crypto.randomUUID();
+  sessionStorage.setItem("cadence_auth_state", state_param);
+  const providerUrl = `${LOGIN_URL}&provider=${provider}&state=${state_param}`;
+
+  try {
+    await invoke("open_url_fallback", { url: providerUrl });
+  } catch {
+    linkInFlight = false;
+    throw new Error("Failed to open browser");
+  }
+
+  return new Promise<void>((resolve, reject) => {
+    linkResolve = (linked: boolean) => {
+      linkResolve = null;
+      if (linked) resolve();
+      else reject(new Error("Provider link failed or was cancelled"));
+    };
+    setTimeout(() => {
+      if (linkResolve) {
+        linkInFlight = false;
+        linkResolve = null;
+        reject(new Error("Provider link timed out"));
+      }
+    }, 60_000);
+  });
 }
 
 /**

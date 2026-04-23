@@ -13,7 +13,7 @@
   display: flex; flex-direction: column; align-items: center;
   justify-content: center; height: 60vh; text-align: center; gap: 12px;
 }
-.ip-empty-icon { font-size: 40px; opacity: 0.3; }
+.ip-empty-icon { color: var(--text-3); opacity: 0.55; display: inline-flex; }
 .ip-empty-title { font-size: 18px; font-weight: 700; color: var(--text-1); }
 .ip-empty-desc { font-size: 13px; color: var(--text-3); max-width: 300px; }
 
@@ -81,12 +81,9 @@
 /* Sources */
 .ip-sources { display: flex; flex-direction: column; gap: 10px; }
 .ip-source-row { display: flex; align-items: center; gap: 10px; }
-.ip-source-badge {
-  font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 4px; /* intentional: compact badge */
-  letter-spacing: 0.05em;
-}
-.ip-source-rb { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.1); }
-.ip-source-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
+/* Source markers now use foundation.css `.chip-source` primitive.
+   Old ip-source-badge / ip-source-rb / ip-source-sr removed in
+   F-2 Foundation Slice 1 (also retired the sub-12px font-size). */
 .ip-source-name { font-size: 13px; font-weight: 600; color: var(--text-2); flex: 1; }
 .ip-source-count { font-size: 14px; font-weight: 700; color: var(--text-1); font-variant-numeric: tabular-nums; }
 

@@ -254,7 +254,9 @@
   padding: 6px 0;
 }
 .ap-method-row + .ap-method-row {
-  border-top: 1px solid var(--border);
+  /* Tokenized — was --border (7%); tightened to --border-glass (10%) for
+     visibility at real monitor distance per F-2 Foundation Slice 1. */
+  border-top: 1px solid var(--border-glass);
 }
 .ap-method-row--dim { opacity: 0.55; }
 
@@ -388,7 +390,9 @@
   padding: 8px 0; gap: 8px;
 }
 .ap-device-row + .ap-device-row {
-  border-top: 1px solid rgba(255,255,255,0.04);
+  /* Tokenized — was rgba 0.04 alpha (audit: disappears at distance);
+     tightened to --border-glass (10%) per F-2 Foundation Slice 1. */
+  border-top: 1px solid var(--border-glass);
 }
 .ap-device-info { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .ap-device-dot {

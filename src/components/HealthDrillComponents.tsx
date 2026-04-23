@@ -220,7 +220,7 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                 </span>
               )}
               <span className="hp-drill-col hp-drill-col-source">
-                <span className={`hp-drill-source hp-drill-source-${t.source === "rekordbox" ? "rb" : t.source === "serato" ? "sr" : t.source}`}>
+                <span className="chip-source" data-source={t.source}>
                   {sourceLabel(t.source)}
                 </span>
               </span>

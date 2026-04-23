@@ -1,0 +1,161 @@
+/* ═══════════════════════════════════════════════════════════
+   foundation.css — primitive layer for Cadence.
+   Loaded before panel CSS; panels reference these primitives
+   rather than re-declaring sizes, weights, chips, or sizing.
+
+   Slice 1 scope: type roles, button sizes, row dividers,
+   unified source chip. Future slices extend this file, they
+   do not re-scatter these primitives across panels.
+   ═══════════════════════════════════════════════════════════ */
+
+/* ── Type role primitives ──────────────────────────────────
+   Each class encodes a full semantic role (size + weight +
+   line-height + tracking + where relevant case/tracking).
+   Values align with the existing --text-* scale in AppShell.css
+   but bundle the full role so panels stop composing role
+   treatment ad-hoc.
+
+   12px is the floor. Do not introduce sub-12px type.
+   ────────────────────────────────────────────────────────── */
+.type-title {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+.type-subtitle {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.type-body-lg {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.type-body {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.type-body-sm {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.type-caption {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.type-label {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* ── Button size primitives ────────────────────────────────
+   Paint (color, gradient, background) stays on existing
+   per-surface button variants (e.g. .hp-drill-btn-primary).
+   Sizing moves here so commit/action moments can't drift
+   below the macOS-native comfortable hit target.
+   ────────────────────────────────────────────────────────── */
+.btn-size-lg {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  font-weight: 700;
+  border-radius: 8px;
+}
+.btn-size-md {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 7px;
+}
+.btn-size-sm {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+/* ── Row divider primitives ────────────────────────────────
+   Row table/list dividers. Weak dividers disappear at real
+   monitor distance; these are the Cadence-approved levels.
+   ────────────────────────────────────────────────────────── */
+.divider {
+  border-top: 1px solid var(--border-glass-strong);
+}
+.divider-subtle {
+  border-top: 1px solid var(--border-glass);
+}
+
+/* ── Source chip primitive ─────────────────────────────────
+   Unified rekordbox / Serato / both / orphan marker.
+   Replaces per-surface variants (hp-drill-source-*,
+   hp-dup-badge-*, ip-source-badge-*).
+
+   Usage: <span className="chip-source" data-source="rekordbox">RB</span>
+   ────────────────────────────────────────────────────────── */
+.chip-source {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+  border: 1px solid transparent;
+  flex-shrink: 0;
+}
+.chip-source[data-source="rekordbox"] {
+  background: rgba(var(--accent-orange-rgb), 0.12);
+  color: rgba(var(--accent-orange-rgb), 0.9);
+  border-color: rgba(var(--accent-orange-rgb), 0.18);
+}
+.chip-source[data-source="serato"] {
+  background: rgba(var(--accent-cyan-rgb), 0.12);
+  color: rgba(var(--accent-cyan-rgb), 0.9);
+  border-color: rgba(var(--accent-cyan-rgb), 0.18);
+}
+.chip-source[data-source="both"] {
+  background: rgba(var(--accent-green-rgb), 0.12);
+  color: rgba(var(--accent-green-rgb), 0.9);
+  border-color: rgba(var(--accent-green-rgb), 0.18);
+}
+.chip-source[data-source="orphan"],
+.chip-source[data-source="file"] {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-3);
+  border-color: var(--border-glass);
+}
+
+[data-theme="light"] .chip-source[data-source="rekordbox"] {
+  background: rgba(var(--accent-orange-rgb), 0.08);
+  color: rgba(var(--accent-orange-rgb), 1);
+  border-color: rgba(var(--accent-orange-rgb), 0.22);
+}
+[data-theme="light"] .chip-source[data-source="serato"] {
+  background: rgba(var(--accent-cyan-rgb), 0.08);
+  color: rgba(0, 140, 170, 1);
+  border-color: rgba(var(--accent-cyan-rgb), 0.25);
+}
+[data-theme="light"] .chip-source[data-source="both"] {
+  background: rgba(var(--accent-green-rgb), 0.08);
+  color: rgba(30, 140, 70, 1);
+  border-color: rgba(var(--accent-green-rgb), 0.25);
+}
+[data-theme="light"] .chip-source[data-source="orphan"],
+[data-theme="light"] .chip-source[data-source="file"] {
+  background: rgba(0, 0, 0, 0.04);
+  color: rgba(0, 0, 20, 0.55);
+  border-color: rgba(0, 0, 0, 0.1);
+}

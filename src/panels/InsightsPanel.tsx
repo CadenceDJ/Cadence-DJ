@@ -39,7 +39,12 @@ export default function InsightsPanel() {
   if (!data || data.trackCount === 0) return (
     <div className="ip-root">
       <div className="ip-empty">
-        <div className="ip-empty-icon">📊</div>
+        <div className="ip-empty-icon" aria-hidden="true">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="M7 14l4-4 3 3 5-5" />
+          </svg>
+        </div>
         <div className="ip-empty-title">No library data yet</div>
         <div className="ip-empty-desc">Import your rekordbox or Serato library to see analytics.</div>
       </div>
@@ -183,12 +188,12 @@ export default function InsightsPanel() {
           <div className="ip-card-title">Library Sources</div>
           <div className="ip-sources">
             <div className="ip-source-row">
-              <span className="ip-source-badge ip-source-rb">RB</span>
+              <span className="chip-source" data-source="rekordbox">RB</span>
               <span className="ip-source-name">rekordbox</span>
               <span className="ip-source-count">{data.sources.rekordbox.toLocaleString()}</span>
             </div>
             <div className="ip-source-row">
-              <span className="ip-source-badge ip-source-sr">SR</span>
+              <span className="chip-source" data-source="serato">SR</span>
               <span className="ip-source-name">Serato</span>
               <span className="ip-source-count">{data.sources.serato.toLocaleString()}</span>
             </div>

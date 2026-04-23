@@ -1688,12 +1688,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 <div className="hp-remove-menu-title">Remove "{removeMenu.track.title || "track"}"</div>
                 {(removeMenu.track.source === "rekordbox" || removeMenu.track.source === "both") && (
                   <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "rekordbox")}>
-                    <span className="hp-drill-source hp-drill-source-rb">RB</span> Remove from rekordbox
+                    <span className="chip-source" data-source="rekordbox">RB</span> Remove from rekordbox
                   </button>
                 )}
                 {(removeMenu.track.source === "serato" || removeMenu.track.source === "both") && (
                   <button className="hp-remove-menu-item" onClick={() => executeRemove(removeMenu.track, "serato")}>
-                    <span className="hp-drill-source hp-drill-source-sr">SR</span> Remove from Serato
+                    <span className="chip-source" data-source="serato">SR</span> Remove from Serato
                   </button>
                 )}
                 {removeMenu.track.source === "both" && (
@@ -2541,7 +2541,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                               <span className="hp-dup-info-dur">{t.duration || "—"}</span>
                               {t.bitrate && <span className="hp-dup-info-br">{t.bitrate}k</span>}
                               {t.sources.map(s => (
-                                <span key={s} className={`hp-dup-badge hp-dup-badge-${s}`}>
+                                <span key={s} className="chip-source" data-source={s === "rb" ? "rekordbox" : "serato"}>
                                   {s === "rb" ? "RB" : "SR"}
                                 </span>
                               ))}
@@ -2699,7 +2699,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 <div className="hp-done-summary">
                   {dupApply.seratoRemoved > 0 && (
                     <div className="hp-done-item">
-                      <span className="hp-dup-badge hp-dup-badge-sr">SR</span>
+                      <span className="chip-source" data-source="serato">SR</span>
                       <span className="hp-done-item-text">
                         {dupApply.seratoRemoved} track{dupApply.seratoRemoved !== 1 ? "s" : ""} removed
                       </span>
@@ -2708,7 +2708,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   )}
                   {dupApply.rekordboxRemoved > 0 && (
                     <div className="hp-done-item">
-                      <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
+                      <span className="chip-source" data-source="rekordbox">RB</span>
                       <span className="hp-done-item-text">
                         {dupApply.rekordboxRemoved} track{dupApply.rekordboxRemoved !== 1 ? "s" : ""} removed from rekordbox
                       </span>
@@ -2774,13 +2774,13 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                     </p>
                     {lastApply.seratoBackupDir && (
                       <div className="hp-restore-item">
-                        <span className="hp-dup-badge hp-dup-badge-sr">SR</span>
+                        <span className="chip-source" data-source="serato">SR</span>
                         Restore Serato database from backup
                       </div>
                     )}
                     {(lastApply.rekordboxBackupDir || lastApply.rekordboxExportPath) && (
                       <div className="hp-restore-item">
-                        <span className="hp-dup-badge hp-dup-badge-rb">RB</span>
+                        <span className="chip-source" data-source="rekordbox">RB</span>
                         rekordbox: manual re-import required (encrypted DB)
                       </div>
                     )}

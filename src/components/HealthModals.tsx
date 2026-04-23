@@ -226,9 +226,9 @@ const actionMeta: Record<BatchCompleteInfo["action"], { past: string; desc: stri
   cleaned:   { past: "Cleanup Complete",  desc: "Duplicate references cleaned up. Backups saved." },
 };
 
+// Source markers (rb/sr) render via foundation .chip-source primitive.
+// Non-source badges keep their bc-badge variants.
 const badgeClass: Record<string, string> = {
-  rb: "hp-dup-badge hp-dup-badge-rb",
-  sr: "hp-dup-badge hp-dup-badge-sr",
   file: "hp-bc-badge hp-bc-badge-file",
   tag: "hp-bc-badge hp-bc-badge-tag",
   skip: "hp-bc-badge hp-bc-badge-skip",
@@ -273,7 +273,11 @@ export function BatchCompleteModal({ info, onDismiss }: {
           </div>
           {info.breakdown?.map((row, i) => (
             <div key={i} className="hp-complete-stat-row">
-              {row.badge && <span className={badgeClass[row.badge] || ""}>{row.badge === "rb" ? "RB" : row.badge === "sr" ? "SR" : ""}</span>}
+              {row.badge === "rb" && <span className="chip-source" data-source="rekordbox">RB</span>}
+              {row.badge === "sr" && <span className="chip-source" data-source="serato">SR</span>}
+              {row.badge && row.badge !== "rb" && row.badge !== "sr" && (
+                <span className={badgeClass[row.badge] || ""}></span>
+              )}
               <span className="hp-complete-stat-label">{row.label}</span>
               <span className="hp-complete-stat-val">{row.value}</span>
             </div>

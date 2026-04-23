@@ -485,3 +485,45 @@ export async function batchEnrichTracks(
 // ── Delay utility for throttling ──────────────────────────────
 
 export const delay = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+
+// ── Review-phase bucketing (F-2 Layer 2) ──────────────────────
+
+export interface BucketableItem {
+  analysis: AnalysisResult | null;
+  applied: boolean;
+  skipped: boolean;
+}
+
+export interface EnrichBucketCounts {
+  high: number;
+  review: number;
+  derivative: number;
+}
+
+/**
+ * Tri-state bucketing of review items for the commit-moment trust surface.
+ * Derivative cap wins over score: if any diff field is `is_derivative_match`,
+ * the item lands in `derivative` regardless of `best_score`.
+ *
+ * Applied, skipped, and no-match items are excluded from all buckets.
+ */
+export function bucketEnrichResults(items: readonly BucketableItem[]): EnrichBucketCounts {
+  let high = 0, review = 0, derivative = 0;
+  for (const item of items) {
+    if (item.applied || item.skipped) continue;
+    const analysis = item.analysis;
+    if (!analysis?.best_match) continue;
+    if (analysis.diff.some(d => d.is_derivative_match)) {
+      derivative++;
+    } else if (analysis.best_score >= 80) {
+      high++;
+    } else {
+      review++;
+    }
+  }
+  return { high, review, derivative };
+}
+
+export function hasDerivativeFlag(item: BucketableItem): boolean {
+  return !!item.analysis?.best_match && item.analysis.diff.some(d => d.is_derivative_match);
+}

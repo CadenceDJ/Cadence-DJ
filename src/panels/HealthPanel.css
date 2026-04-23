@@ -2824,6 +2824,108 @@
   border-color: rgba(var(--accent-orange-rgb),0.18);
 }
 
+/* ── F-2 Layer 2 — tri-state buckets, derivative filter, preservation copy, title-cleanup diff ── */
+.hp-enrich-buckets {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.hp-enrich-bucket {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.06);
+  color: var(--text-2);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.hp-enrich-bucket:hover { background: rgba(255,255,255,0.07); }
+.hp-enrich-bucket--active {
+  background: rgba(255,255,255,0.09);
+  border-color: rgba(255,255,255,0.16);
+  color: var(--text-1);
+}
+.hp-enrich-bucket[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+.hp-enrich-bucket[aria-disabled="true"]:hover { background: rgba(255,255,255,0.04); }
+.hp-enrich-bucket-count {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+.hp-enrich-bucket-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.hp-enrich-bucket--high .hp-enrich-bucket-count { color: #4ade80; }
+.hp-enrich-bucket--review .hp-enrich-bucket-count { color: var(--accent-orange); }
+.hp-enrich-bucket--derivative .hp-enrich-bucket-count { color: #ef4444; }
+
+.hp-enrich-filter-banner {
+  font-size: 12px;
+  color: var(--text-2);
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: rgba(var(--accent-orange-rgb),0.05);
+  border: 1px solid rgba(var(--accent-orange-rgb),0.18);
+  border-radius: 6px;
+  line-height: 1.5;
+}
+
+.hp-enrich-preservation {
+  font-size: 12px;
+  color: var(--text-3);
+  margin-top: 8px;
+  padding: 0;
+  line-height: 1.5;
+}
+.hp-enrich-preservation strong {
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.hp-enrich-title-diff {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-3);
+  padding: 2px 6px;
+  background: rgba(255,255,255,0.05);
+  border-radius: 4px;
+  margin-left: 6px;
+  white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+[data-theme="light"] .hp-enrich-bucket {
+  background: rgba(0,0,0,0.03);
+  border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .hp-enrich-bucket:hover { background: rgba(0,0,0,0.05); }
+[data-theme="light"] .hp-enrich-bucket--active {
+  background: rgba(0,0,0,0.07);
+  border-color: rgba(0,0,0,0.14);
+}
+[data-theme="light"] .hp-enrich-filter-banner {
+  background: rgba(var(--accent-orange-rgb),0.04);
+  border-color: rgba(var(--accent-orange-rgb),0.15);
+}
+[data-theme="light"] .hp-enrich-title-diff {
+  background: rgba(0,0,0,0.04);
+  color: rgba(0,0,20,0.55);
+}
+
 /* ── Folder-move detection banners ── */
 /* ── Missing Files header ── */
 .hp-missing-files-header {

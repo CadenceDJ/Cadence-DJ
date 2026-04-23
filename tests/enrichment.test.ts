@@ -5,7 +5,13 @@
  * Functions that call `invoke()` or `fetch()` are integration-tested separately.
  */
 import { describe, it, expect } from "vitest";
-import { batchResultToAnalysis, delay } from "../src/lib/enrichment";
+import {
+  batchResultToAnalysis, delay,
+  bucketEnrichResults, hasDerivativeFlag,
+} from "../src/lib/enrichment";
+import type {
+  AnalysisResult, DiffField, TrackResult, BucketableItem,
+} from "../src/lib/enrichment";
 
 // ── batchResultToAnalysis ─────────────────────────────────────
 
@@ -131,5 +137,154 @@ describe("delay", () => {
     await delay(50);
     const elapsed = Date.now() - start;
     expect(elapsed).toBeGreaterThanOrEqual(40); // allow 10ms tolerance
+  });
+});
+
+// ── F-2 Layer 2 review-phase helpers ─────────────────────────
+
+const makeTrack = (overrides: Partial<TrackResult> = {}): TrackResult => ({
+  source: "musicbrainz", title: "X", artist: "Y", album: "", genre: "",
+  year: null, duration_ms: null, artwork_url: "",
+  store_url: "", preview_url: "", track_number: null,
+  isrc: null, label: null, bpm: null, key: null,
+  popularity: null,
+  ...overrides,
+});
+
+const makeDiff = (overrides: Partial<DiffField> = {}): DiffField => ({
+  field: "genre",
+  current: null,
+  suggested: "Techno",
+  changed: true,
+  confidence: 90,
+  apply: true,
+  is_derivative_match: false,
+  ...overrides,
+});
+
+const makeAnalysis = (overrides: Partial<AnalysisResult> = {}): AnalysisResult => ({
+  track_id: 1,
+  track_title: "Track",
+  track_artist: "Artist",
+  best_match: makeTrack(),
+  best_score: 85,
+  diff: [makeDiff()],
+  service_counts: {},
+  top_results: [],
+  ...overrides,
+});
+
+const makeItem = (overrides: Partial<BucketableItem> = {}): BucketableItem => ({
+  analysis: makeAnalysis(),
+  applied: false,
+  skipped: false,
+  ...overrides,
+});
+
+describe("bucketEnrichResults", () => {
+  it("bumps 'high' for actionable score≥80 with no derivative flag", () => {
+    const items = [makeItem({ analysis: makeAnalysis({ best_score: 95 }) })];
+    expect(bucketEnrichResults(items)).toEqual({ high: 1, review: 0, derivative: 0 });
+  });
+
+  it("bumps 'review' for actionable score<80 with no derivative flag", () => {
+    const items = [makeItem({ analysis: makeAnalysis({ best_score: 70 }) })];
+    expect(bucketEnrichResults(items)).toEqual({ high: 0, review: 1, derivative: 0 });
+  });
+
+  it("places derivative items in 'derivative' regardless of score — derivative cap wins", () => {
+    const items = [
+      makeItem({
+        analysis: makeAnalysis({
+          best_score: 95,
+          diff: [makeDiff({ is_derivative_match: true })],
+        }),
+      }),
+      makeItem({
+        analysis: makeAnalysis({
+          best_score: 40,
+          diff: [makeDiff({ is_derivative_match: true })],
+        }),
+      }),
+    ];
+    expect(bucketEnrichResults(items)).toEqual({ high: 0, review: 0, derivative: 2 });
+  });
+
+  it("excludes applied, skipped, and no-match items from all buckets", () => {
+    const items = [
+      makeItem({ applied: true }),
+      makeItem({ skipped: true }),
+      makeItem({ analysis: makeAnalysis({ best_match: null }) }),
+      makeItem({ analysis: null }),
+      makeItem({ analysis: makeAnalysis({ best_score: 90 }) }), // the one real count
+    ];
+    expect(bucketEnrichResults(items)).toEqual({ high: 1, review: 0, derivative: 0 });
+  });
+
+  it("counts the mixed case accurately", () => {
+    const items = [
+      makeItem({ analysis: makeAnalysis({ best_score: 95 }) }),
+      makeItem({ analysis: makeAnalysis({ best_score: 90 }) }),
+      makeItem({ analysis: makeAnalysis({ best_score: 65 }) }),
+      makeItem({ analysis: makeAnalysis({ best_score: 55 }) }),
+      makeItem({ analysis: makeAnalysis({ best_score: 42 }) }),
+      makeItem({
+        analysis: makeAnalysis({
+          best_score: 88,
+          diff: [makeDiff({ is_derivative_match: true })],
+        }),
+      }),
+      makeItem({ applied: true }),
+    ];
+    expect(bucketEnrichResults(items)).toEqual({ high: 2, review: 3, derivative: 1 });
+  });
+
+  it("returns zeros for empty input", () => {
+    expect(bucketEnrichResults([])).toEqual({ high: 0, review: 0, derivative: 0 });
+  });
+
+  it("boundary: score exactly 80 is 'high'", () => {
+    const items = [makeItem({ analysis: makeAnalysis({ best_score: 80 }) })];
+    expect(bucketEnrichResults(items)).toEqual({ high: 1, review: 0, derivative: 0 });
+  });
+
+  it("boundary: score exactly 79 is 'review'", () => {
+    const items = [makeItem({ analysis: makeAnalysis({ best_score: 79 }) })];
+    expect(bucketEnrichResults(items)).toEqual({ high: 0, review: 1, derivative: 0 });
+  });
+});
+
+describe("hasDerivativeFlag", () => {
+  it("returns true when any diff field is derivative", () => {
+    const item = makeItem({
+      analysis: makeAnalysis({
+        diff: [makeDiff({ is_derivative_match: false }), makeDiff({ is_derivative_match: true })],
+      }),
+    });
+    expect(hasDerivativeFlag(item)).toBe(true);
+  });
+
+  it("returns false when no diff field is derivative", () => {
+    const item = makeItem({
+      analysis: makeAnalysis({
+        diff: [makeDiff({ is_derivative_match: false })],
+      }),
+    });
+    expect(hasDerivativeFlag(item)).toBe(false);
+  });
+
+  it("returns false when best_match is null even if a diff is flagged", () => {
+    const item = makeItem({
+      analysis: makeAnalysis({
+        best_match: null,
+        diff: [makeDiff({ is_derivative_match: true })],
+      }),
+    });
+    expect(hasDerivativeFlag(item)).toBe(false);
+  });
+
+  it("returns false when analysis is null", () => {
+    const item = makeItem({ analysis: null });
+    expect(hasDerivativeFlag(item)).toBe(false);
   });
 });

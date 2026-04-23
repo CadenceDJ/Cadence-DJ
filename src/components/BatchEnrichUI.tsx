@@ -13,8 +13,11 @@ import { ActivityRunningBanner } from "./ActivityRunningBanner";
 import {
   analyzeTrack, applyEnrichmentActivity, delay,
   primeLibraryCache, clearLibraryCache, batchEnrichTracks, getLibraryTracks,
+  bucketEnrichResults, hasDerivativeFlag,
 } from "../lib/enrichment";
 import type { AnalysisResult, DiffField } from "../lib/enrichment";
+
+type ReviewFilter = "all" | "derivative";
 
 interface ProviderStatus {
   musicbrainz: boolean;
@@ -85,6 +88,9 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     trackCount: number;
     fieldCount: number;
   } | null>(null);
+
+  // ── Review-phase filter (F-2 Layer 2) ──────────────────────
+  const [reviewFilter, setReviewFilter] = useState<ReviewFilter>("all");
 
   // ── Activity Center integration ─────────────────────────────
   const activity = useTaskCenterAPI();
@@ -390,6 +396,30 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     [enrichResults],
   );
 
+  // Review-phase buckets (F-2 Layer 2) — high / review / derivative counts
+  const buckets = useMemo(() => bucketEnrichResults(enrichResults), [enrichResults]);
+
+  // Actionable edit/remix/VIP items — drives the "Review N edits & remixes" button
+  const derivativeItems = useMemo(() =>
+    enrichResults.filter(r => !r.applied && !r.skipped && hasDerivativeFlag(r)),
+    [enrichResults],
+  );
+
+  // Filter applied to rendered review cards. Keeps original index so
+  // handleFieldToggle / handleApplySingle / handleSkipSingle still target enrichResults correctly.
+  const visibleCards = useMemo(() => {
+    const entries = enrichResults.map((r, i) => ({ r, i }));
+    if (reviewFilter === "derivative") return entries.filter(({ r }) => hasDerivativeFlag(r));
+    return entries;
+  }, [enrichResults, reviewFilter]);
+
+  // Reset filter whenever a fresh enrichment run populates results.
+  useEffect(() => {
+    if (enrichPhase === "reviewing" && reviewFilter === "derivative" && derivativeItems.length === 0) {
+      setReviewFilter("all");
+    }
+  }, [enrichPhase, reviewFilter, derivativeItems.length]);
+
   // Gate: count what "Accept High-Confidence" would touch
   const requestAcceptHighConfidence = useCallback(() => {
     let fieldCount = 0;
@@ -508,12 +538,22 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
         <span className="hp-enrich-review-title">
           {enrichPhase === "done" ? "Enrichment Complete" : enrichPhase === "applying" ? "Applying changes…" : "Review Suggestions"}
         </span>
-        {enrichPhase === "reviewing" && highConfidenceItems.length > 0 && (
+        {enrichPhase === "reviewing" && reviewFilter !== "derivative" && highConfidenceItems.length > 0 && (
           <button className="hp-drill-btn hp-drill-btn-primary" onClick={requestAcceptHighConfidence}>
-            Accept {highConfidenceItems.length} High-Confidence
+            Accept {highConfidenceItems.length} safe match{highConfidenceItems.length !== 1 ? "es" : ""}
           </button>
         )}
-        {enrichPhase === "reviewing" && enrichResults.some(r => r.analysis?.best_match && !r.applied && !r.skipped) && (
+        {enrichPhase === "reviewing" && reviewFilter !== "derivative" && derivativeItems.length > 0 && (
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setReviewFilter("derivative")}>
+            Review {derivativeItems.length} {derivativeItems.length === 1 ? "edit or remix" : "edits & remixes"}
+          </button>
+        )}
+        {enrichPhase === "reviewing" && reviewFilter === "derivative" && (
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setReviewFilter("all")}>
+            Show All
+          </button>
+        )}
+        {enrichPhase === "reviewing" && reviewFilter !== "derivative" && enrichResults.some(r => r.analysis?.best_match && !r.applied && !r.skipped) && (
           <button className="hp-drill-btn hp-drill-btn-enrich" onClick={requestApplyAll}>
             Apply All Remaining
           </button>
@@ -522,6 +562,53 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           {enrichPhase === "done" ? "Dismiss" : "Cancel"}
         </button>
       </div>
+
+      {/* Tri-state buckets — F-2 Layer 2 commit-moment trust surface */}
+      {enrichPhase === "reviewing" && (buckets.high + buckets.review + buckets.derivative) > 0 && (
+        <div className="hp-enrich-buckets" role="group" aria-label="Filter by match quality">
+          <button
+            type="button"
+            className={`hp-enrich-bucket hp-enrich-bucket--high${reviewFilter === "all" ? " hp-enrich-bucket--active" : ""}`}
+            onClick={() => setReviewFilter("all")}
+            aria-pressed={reviewFilter === "all"}
+            title="Strong match across title, artist, and provider agreement — safe to apply together."
+          >
+            <span className="hp-enrich-bucket-count">{buckets.high}</span>
+            <span className="hp-enrich-bucket-label">likely safe</span>
+          </button>
+          <button
+            type="button"
+            className="hp-enrich-bucket hp-enrich-bucket--review"
+            onClick={() => setReviewFilter("all")}
+            aria-disabled={true}
+            title="Less certain match — check each before applying."
+          >
+            <span className="hp-enrich-bucket-count">{buckets.review}</span>
+            <span className="hp-enrich-bucket-label">worth a check</span>
+          </button>
+          <button
+            type="button"
+            className={`hp-enrich-bucket hp-enrich-bucket--derivative${reviewFilter === "derivative" ? " hp-enrich-bucket--active" : ""}`}
+            onClick={() => {
+              if (buckets.derivative === 0) return;
+              setReviewFilter(reviewFilter === "derivative" ? "all" : "derivative");
+            }}
+            aria-pressed={reviewFilter === "derivative"}
+            aria-disabled={buckets.derivative === 0}
+            title="Looks like an edit, remix, or VIP of another track — apply each one yourself so you don't overwrite the original's title or artist."
+          >
+            <span className="hp-enrich-bucket-count">{buckets.derivative}</span>
+            <span className="hp-enrich-bucket-label">edits &amp; remixes</span>
+          </button>
+        </div>
+      )}
+
+      {/* Manual-only framing when filter is on edits & remixes */}
+      {enrichPhase === "reviewing" && reviewFilter === "derivative" && (
+        <div className="hp-enrich-filter-banner">
+          Looks like edits, remixes, or VIPs of other tracks. Apply each one yourself — a bulk apply here can write the right name onto the wrong version.
+        </div>
+      )}
 
       {/* Auth-limited banner — shown when API fallback was blocked */}
       {authLimited && enrichSummary.noMatch > 0 && (enrichPhase === "reviewing" || enrichPhase === "done") && (
@@ -544,7 +631,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       {confirmAction && (
         <div className="hp-enrich-confirm">
           <div className="hp-enrich-confirm-icon">⚠</div>
-          <div className="hp-enrich-confirm-title">Confirm Batch Tag Write</div>
+          <div className="hp-enrich-confirm-title">Confirm tag update</div>
           <div className="hp-enrich-confirm-body">
             This will write to <strong>{confirmAction.trackCount} track{confirmAction.trackCount !== 1 ? "s" : ""}</strong>,
             changing <strong>{confirmAction.fieldCount} field{confirmAction.fieldCount !== 1 ? "s" : ""}</strong> total.
@@ -552,23 +639,27 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
           <div className="hp-enrich-confirm-detail">
             Changes are written to file tags, rekordbox, and Serato where applicable. This cannot be undone automatically.
           </div>
+          <div className="hp-enrich-preservation">
+            <strong>Your cue points, memory cues, and beatgrids</strong> are preserved.
+          </div>
           <div className="hp-enrich-confirm-actions">
             <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setConfirmAction(null)}>
               Go Back
             </button>
             <button className="hp-drill-btn hp-drill-btn-primary hp-enrich-confirm-apply"
               onClick={confirmAction.type === "accept-high" ? handleAcceptHighConfidence : handleApplyAll}>
-              Write {confirmAction.trackCount} Track{confirmAction.trackCount !== 1 ? "s" : ""}
+              Apply to {confirmAction.trackCount} track{confirmAction.trackCount !== 1 ? "s" : ""}
             </button>
           </div>
         </div>
       )}
 
       <div className="hp-enrich-cards">
-        {enrichResults.map((r, idx) => {
+        {visibleCards.map(({ r, i: idx }) => {
           const changedFields = r.analysis?.diff.filter(d => d.changed) ?? [];
           const trackName = r.track.cleanedTitle || r.track.title || r.track.filePath.split("/").pop() || "Unknown";
           const isActionable = !r.applied && !r.skipped && changedFields.length > 0;
+          const titleWasCleaned = !!r.track.cleanedTitle && !!r.track.title && r.track.cleanedTitle !== r.track.title;
           return (
             <div key={r.track.filePath} className={`hp-enrich-card${r.applied ? " hp-enrich-card-applied" : ""}${r.skipped ? " hp-enrich-card-skipped" : ""}`}>
               <div className="hp-enrich-card-head">
@@ -576,6 +667,14 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
                   <img className="hp-enrich-card-art" src={r.analysis.best_match.artwork_url} alt="" loading="lazy" />
                 )}
                 <span className="hp-enrich-card-name" title={trackName}>{trackName}</span>
+                {titleWasCleaned && (
+                  <span
+                    className="hp-enrich-title-diff"
+                    title={`Looked up using: ${r.track.cleanedTitle}\nFile title: ${r.track.title}`}
+                  >
+                    from file: {r.track.title}
+                  </span>
+                )}
                 <span className="hp-enrich-card-artist">{r.track.artist}</span>
                 {r.analysis?.best_match && (
                   <span
@@ -591,7 +690,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
               {changedFields.some(d => (d as DiffField).is_derivative_match) && !r.applied && (
                 <div className="hp-enrich-card-derivative">
-                  ⚠ Possible edit/remix/derivative — suggestions are reference only. Review carefully before applying.
+                  ⚠ Looks like an edit, remix, or VIP of another track. Treat this as a hint — apply only if you're sure.
                 </div>
               )}
 

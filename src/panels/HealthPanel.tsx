@@ -9,6 +9,8 @@ import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
 import BatchEnrichUI, { type BatchEnrichHandle } from "../components/BatchEnrichUI";
+import SelectAllControl from "../components/SelectAllControl";
+import { pruneSelectionToVisible } from "../lib/selection";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
@@ -962,6 +964,24 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     return keyed.map(k => list[k.i]);
   }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter]);
 
+  // Flow Slice 1B — when the visible (filtered) set changes, drop any
+  // selected paths that are no longer visible. Prevents hidden-but-selected
+  // items from lingering invisibly when the user changes filters. The pure
+  // helper returns the same Set reference if nothing was pruned, so this
+  // effect cannot loop on its own setState.
+  useEffect(() => {
+    if (!hasMultiSelect) return;
+    const visiblePaths = filtered.map(t => t.filePath);
+    setSelectedPaths(prev => pruneSelectionToVisible(prev, visiblePaths));
+  }, [filtered, hasMultiSelect]);
+
+  // Memoized count of selected items currently visible — drives the
+  // SelectAllControl indeterminate state and the batch-bar count language.
+  const selectedInFilteredCount = useMemo(
+    () => filtered.reduce((n, t) => (selectedPaths.has(t.filePath) ? n + 1 : n), 0),
+    [filtered, selectedPaths],
+  );
+
   const handleSort = (col: typeof sortCol) => {
     if (sortCol === col) setSortAsc(p => !p);
     else { setSortCol(col); setSortAsc(true); }
@@ -1370,11 +1390,21 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       })()}
 
       {!loading && !error && tracks.length > 0 && (
-        <div className="hp-drill-list">
+        <div className="hp-drill-list" data-multiselect-scope={hasMultiSelect ? "true" : undefined}>
           {/* Batch action toolbar for multi-select drilldowns */}
           {hasMultiSelect && selectedPaths.size > 0 && (
             <div className="hp-drill-batch-bar">
-              <span className="hp-drill-batch-count">{selectedPaths.size} selected</span>
+              <span className="hp-drill-batch-count">
+                {selectedInFilteredCount} of {filtered.length} selected
+              </span>
+              <button
+                type="button"
+                className="hp-drill-batch-clear"
+                onClick={() => setSelectedPaths(new Set())}
+                title="Clear selection (⌘A toggles)"
+              >
+                Clear
+              </button>
 
               {/* Missing Tags actions — Edit Tags + Analyze; Enrich is in the persistent CTA zone above */}
               {isMissingTags && (
@@ -1541,12 +1571,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
           <div className="hp-drill-list-header">
             {hasMultiSelect && (
-              <span className="hp-drill-col hp-drill-col-check">
-                <input type="checkbox"
-                  checked={filtered.length > 0 && filtered.every(t => selectedPaths.has(t.filePath))}
-                  onChange={() => toggleSelectAll(filtered)}
-                />
-              </span>
+              <SelectAllControl
+                className="hp-drill-col hp-drill-col-check"
+                total={filtered.length}
+                selectedCount={selectedInFilteredCount}
+                onSelectAll={() => toggleSelectAll(filtered)}
+                onClear={() => setSelectedPaths(new Set())}
+              />
             )}
             <span className="hp-drill-col hp-drill-col-title hp-drill-sortable" onClick={() => handleSort("title")}>
               Title {sortCol === "title" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}

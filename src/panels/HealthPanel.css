@@ -572,7 +572,21 @@
   font-size: 12px;
 }
 .hp-drill-batch-count {
-  font-weight: 600; color: var(--text-2); margin-right: auto;
+  font-weight: 600; color: var(--text-2);
+}
+/* Flow Slice 1B — explicit Clear affordance for the active selection.
+   Inline text-button next to the count, before the action buttons. */
+.hp-drill-batch-clear {
+  margin-right: auto;
+  background: none; border: none; padding: 0 0 0 4px;
+  font-family: var(--font); cursor: pointer;
+  font-size: 12px; font-weight: 600; color: var(--text-3);
+  transition: color 0.12s;
+}
+.hp-drill-batch-clear:hover { color: var(--text-1); text-decoration: underline; }
+.hp-drill-batch-clear:focus-visible {
+  outline: 2px solid rgba(var(--accent-purple-rgb), 0.4);
+  outline-offset: 2px; border-radius: 3px;
 }
 
 /* Analysis progress bar */

@@ -344,6 +344,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   });
   const isScanningRef = useRef(false);
   const scanUnlistenRef = useRef<(() => void) | null>(null);
+  // F-2 Flow Slice 1A — flipped true once the get_last_analysis probe resolves,
+  // regardless of outcome. Gates the launch-scan-on-startup trigger so it
+  // waits for the persisted-analysis check rather than racing it.
+  const [analysisLoaded, setAnalysisLoaded] = useState(false);
   // Refresh health counts from persisted analysis (no full re-scan)
   const refreshHealthCounts = useCallback(() => {
     invoke<{ counts: HealthCounts; scanDate: string; trackCount: number; libFilter: string } | null>("get_last_analysis")
@@ -360,8 +364,9 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         } else if (import.meta.env.DEV) {
           console.warn("[health] cold-launch: no persisted analysis found");
         }
+        setAnalysisLoaded(true);
       })
-      .catch(() => {}); // best-effort
+      .catch(() => { setAnalysisLoaded(true); }); // best-effort; still flip so launch-scan can decide
   }, [scanState.status]);
 
   // Load persisted analysis summary from disk on mount
@@ -937,6 +942,34 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       scanUnlistenRef.current = null;
     }
   }, [toast]);
+
+  // F-2 Flow Slice 1A — launch-scan-on-startup. When the persisted analysis
+  // probe (refreshHealthCounts) resolves with no fresh data — meaning either
+  // no prior scan or the rekordbox/Serato source DB mtimes have changed since
+  // the last scan (per is_analysis_fresh in core::db) — automatically kick
+  // off a Health scan so Cadence delivers on its proactive-scan product
+  // promise on every launch where the library has changed.
+  //
+  // Gates: probe must have resolved (analysisLoaded), no fresh persisted
+  // counts surfaced (scanState.status === "idle"), user is entitled
+  // (analyze_libraries requires "pro"), and at least one library is
+  // detected. handleStartScan has its own re-entrancy guard, but a ref here
+  // prevents the effect from re-arming when handleStartScan's identity
+  // changes mid-scan.
+  //
+  // No Cancel UI is added — analyze_libraries has no cancellation primitive
+  // today and the scan runs through TaskCenter, so the user can navigate
+  // away without blocking on it.
+  const launchScanTriggeredRef = useRef(false);
+  useEffect(() => {
+    if (launchScanTriggeredRef.current) return;
+    if (!analysisLoaded) return;
+    if (scanState.status !== "idle") return;
+    if (plan === "free") return;
+    if (detected.length === 0) return;
+    launchScanTriggeredRef.current = true;
+    handleStartScan();
+  }, [analysisLoaded, scanState.status, plan, detected.length, handleStartScan]);
 
   const handleTooltipsDone = useCallback((ids: TooltipId[]) => {
     setDismissedTooltipIds(ids);

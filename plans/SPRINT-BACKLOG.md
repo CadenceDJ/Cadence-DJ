@@ -32,7 +32,8 @@
 | **S-3** | P0 trust-seam closure (6/6 in-scope) (`9e09961`) | ✅ DONE | — |
 | **S-4** | P1 pre-beta polish (6 items) | ✅ DONE (4/4 closeable; 2 BLK) | 0.9.7 |
 | **S-4.5** | Background-progress gap closure (`3a8c3ff` · `2b8ed70` · `63ee212`) | ✅ DONE | 0.9.7 |
-| **S-5** | LibraryCoherenceChip + Activity scale | ⬜ PENDING | 0.9.8 |
+| **S-5a** | Background/Activity/responsiveness (pre-release) | ⬜ PENDING | 0.9.7 |
+| **S-5b** | LibraryCoherenceChip (post-release) | ⬜ PENDING | 0.9.8 |
 | **S-6** | UX polish sweep (13 items) | ⬜ PENDING | 0.9.8 |
 | **S-7** | Surface redesigns (7 items, F-1 → F-7) | ⬜ PENDING | 0.9.9+ |
 | **S-8** | Test / build / CI infrastructure | ⬜ PENDING | 1.0 lead-in |
@@ -147,15 +148,26 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 
 ---
 
-## S-5 — LibraryCoherenceChip + Activity scale
+## S-5a — Background/Activity/responsiveness (pre-release)
+
+Background execution integrity, Activity Center queue clarity, and no-hang responsiveness are pre-release product contract — not cosmetic polish. A product that cannot surface queue state at scale or stop a wrong-click 187-track cleanup is not shippable.
+
+| # | Severity | Item | Evidence | Est. |
+|---|----------|------|----------|------|
+| 5.2 | P1 | Activity UI summary header (N running · N need review · N done) + virtual scroll above 20 tasks — without this, review-needed items are buried off-screen at scale | README-TH-17 | M (~120 LOC) |
+| 5.3 | P1 | **Cancellation primitive** — any long-running Rust command; a wrong-click 187-track cleanup currently cannot be stopped after dispatch | README-TH-16, TR-12 | L (Rust + UI wiring) |
+
+**Prerequisite:** S-3 and S-4.5 closed (invariants proven, background dispatch patterns established).
+
+---
+
+## S-5b — LibraryCoherenceChip (post-release)
 
 | # | Severity | Item | Evidence | Est. |
 |---|----------|------|----------|------|
 | 5.1 | P2 | **AppShell `LibraryCoherenceChip`** — "Synced Xh ago" / "Synced Nd ago" amber ≥7d — writes localStorage inside `SyncPanel.handleSync` clean-success branch | current-plan.md "Next highest-value", Sync-TR-3 | M (~80 LOC) |
-| 5.2 | P2 | Activity UI virtualization above 20 tasks + summary header (N running / N review / N done) | README-TH-17 | M (~120 LOC) |
-| 5.3 | P2 | **Cancellation primitive** — any long-running Rust command; currently a wrong-click 187-track cleanup cannot be stopped | README-TH-16, TR-12 | L (Rust + UI button wiring) |
 
-**Prerequisite:** S-3 closed (ambient signal can only inherit honesty from a complete invariant).
+**Prerequisite:** S-3 closed (ambient signal inherits honesty from complete invariant).
 
 ---
 
@@ -243,8 +255,11 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 
 | # | Item | Blocker |
 |---|------|---------|
-| B.1 | Cloud direction canon (4.1) | User decision — cadencedj.com/r2 vs iCloud |
-| B.2 | Auth retest 3-method (4.2) | Credentials + Turnstile + Tauri-no-computer-use (needs user-supplied retest) |
+| B.1 | iCloud Drive backup implementation (4.1 cloud) | Code work — new Rust commands + BackupsPanel rewiring |
+| B.2 | Provider link fix (4.1 auth) | Code work — `linkProvider()` + server `/api/account/link-oauth` |
+| B.3 | Auth retest 3-method (4.2) | Requires signed notarized binary + user-supplied test (Tauri: no computer-use) |
+| B.4 | Activity UI summary header + virtual scroll (5.2) | Code work |
+| B.5 | Cancellation primitive (5.3) | Code work — Rust abort signal wiring |
 
 ---
 
@@ -254,8 +269,11 @@ Named-hole-in-Activity-invariant items closed. Cross-ecosystem atomicity improve
 - [x] S-2 Activity Handoff Visibility closed
 - [x] S-3 P0 trust-seam closure — 6/6 in-scope items closed; 3.7 code-proven wired, audit-close item moved to S-4
 - [x] S-4 P1 — 4.3/4.4/4.5/4.6/4.7 closed; 4.1 + 4.2 remain BLK (user-gated)
-- [ ] S-4 4.1 Cloud canon: resolved (user decision)
-- [ ] S-4 4.2 Auth retest: 3 browser screenshots received from user
+- [ ] S-4 4.1 Cloud canon: iCloud Drive backup implemented + R2 path removed/gated
+- [ ] S-4 4.1 Auth link: `linkProvider()` wired with bearer token; AccountPanel line 715 fixed
+- [ ] S-4 4.2 Auth retest: 3-method (email, Apple, Google) on notarized binary — 3 confirmation screenshots
+- [ ] S-5a 5.2 Activity UI: summary header + virtual scroll above 20 tasks
+- [ ] S-5a 5.3 Cancellation primitive: at minimum one abort signal on highest-risk long-running command
 - [ ] `tsc --noEmit` silent
 - [ ] `cargo test --lib` pass
 - [ ] `npm test` pass

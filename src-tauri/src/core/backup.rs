@@ -312,4 +312,37 @@ mod tests {
             let _ = std::fs::remove_dir_all(e.path());
         }
     }
+
+    /// Real end-to-end: backup_rekordbox → mirror_to_icloud → confirm iCloud file exists.
+    /// Mirrors exactly what create_manual_backup does for the rekordbox leg.
+    #[test]
+    #[ignore]
+    fn create_backup_then_mirror_real_end_to_end() {
+        let home = std::env::var("HOME").expect("HOME must be set");
+
+        let rb_db = format!("{}/master.db", rb_dir(&home));
+        if !std::path::Path::new(&rb_db).exists() {
+            eprintln!("[skip] rekordbox master.db not found at {}; skipping", rb_db);
+            return;
+        }
+
+        // Step 1: create the local backup (same call as create_manual_backup)
+        let local_path = backup_rekordbox(&home).expect("backup_rekordbox failed");
+        let local_dir = std::path::Path::new(&local_path);
+        assert!(local_dir.exists(), "local backup dir not created");
+        assert!(local_dir.join("master.db").exists(), "master.db missing from local backup");
+
+        // Step 2: mirror to iCloud (same call as create_manual_backup)
+        let icloud_path = mirror_to_icloud(&local_path, &home).expect("mirror_to_icloud failed");
+        let icloud_dir = std::path::Path::new(&icloud_path);
+        assert!(icloud_dir.exists(), "iCloud backup dir not created");
+        assert!(icloud_dir.join("master.db").exists(), "master.db missing from iCloud backup");
+
+        // Step 3: prune (same call as create_manual_backup)
+        prune_icloud_backups(&home, "rekordbox-");
+
+        eprintln!("[A2-verify] local: {}", local_path);
+        eprintln!("[A2-verify] iCloud: {}", icloud_path);
+        eprintln!("[A2-verify] PASS — full backup→mirror chain confirmed");
+    }
 }

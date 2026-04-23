@@ -8,7 +8,7 @@ import type { DuplicateCluster, DuplicateResult, ApplyResult, BucketItem, LastAp
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
-import BatchEnrichUI from "../components/BatchEnrichUI";
+import BatchEnrichUI, { type BatchEnrichHandle } from "../components/BatchEnrichUI";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
@@ -192,6 +192,31 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   // Multi-select for batch operations (missing-tags, quality, orphans, missing-files)
   const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
   const isMissingTags = activeView === "health-missing-tags";
+
+  // F-2 Layer 3A — cached enrichment counts for the Complete-your-metadata header.
+  // null = not yet fetched; populated shape (even all-zero) = honest cold/warm cache state.
+  const [cachedCounts, setCachedCounts] = useState<{ matches: number; worthCheck: number; derivatives: number } | null>(null);
+  const enrichRef = useRef<BatchEnrichHandle>(null);
+  const refreshCachedCounts = useCallback(async (pathsOverride?: string[]) => {
+    if (!isMissingTags) return;
+    const paths = pathsOverride ?? tracks.map(t => t.filePath);
+    if (paths.length === 0) {
+      setCachedCounts({ matches: 0, worthCheck: 0, derivatives: 0 });
+      return;
+    }
+    try {
+      const result = await invoke<{ matches: number; worth_check: number; derivatives: number }>(
+        "get_cached_enrichment_counts", { filePaths: paths },
+      );
+      setCachedCounts({ matches: result.matches, worthCheck: result.worth_check, derivatives: result.derivatives });
+    } catch {
+      setCachedCounts({ matches: 0, worthCheck: 0, derivatives: 0 });
+    }
+  }, [isMissingTags, tracks]);
+  useEffect(() => {
+    if (isMissingTags && tracks.length > 0) refreshCachedCounts();
+    else if (!isMissingTags) setCachedCounts(null);
+  }, [isMissingTags, tracks, refreshCachedCounts]);
   const hasMultiSelect = ["health-missing-tags", "health-quality", "health-orphans", "health-missing-files", "health-metadata"].includes(activeView);
   const toggleSelectPath = useCallback((fp: string) => {
     setSelectedPaths(prev => {
@@ -976,64 +1001,92 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         <div className="hp-drill-desc">{cfg.description}</div>
       )}
 
-      {/* Missing Tags — stat block + why band + persistent enrich CTA */}
-      {isMissingTags && !loading && !error && tracks.length > 0 && (
-        <div className="hp-mt-header">
-          <div className="hp-mt-stats">
-            <span className="hp-mt-stat">
-              <span className="hp-mt-stat-num">{tracks.length}</span>
-              <span className="hp-mt-stat-label">tracks incomplete</span>
-            </span>
-            {Object.entries(fieldCounts)
-              .sort(([, a], [, b]) => b - a)
-              .slice(0, 5)
-              .map(([field, count]) => (
-                <span key={field} className="hp-mt-stat">
-                  <span className="hp-mt-stat-num">{count}</span>
-                  <span className="hp-mt-stat-label">missing {field}</span>
+      {/* Missing Tags — identity-match stat block + why band + persistent enrich CTA */}
+      {isMissingTags && !loading && !error && tracks.length > 0 && (() => {
+        const totalBucketed = cachedCounts
+          ? cachedCounts.matches + cachedCounts.worthCheck + cachedCounts.derivatives
+          : 0;
+        const isCold = cachedCounts !== null && totalBucketed === 0;
+        const trackWord = (n: number) => `${n} track${n !== 1 ? "s" : ""}`;
+        return (
+          <div className="hp-mt-header">
+            <div className="hp-mt-stats">
+              <span className="hp-mt-stat">
+                <span className="hp-mt-stat-num">{tracks.length}</span>
+                <span className="hp-mt-stat-label">incomplete</span>
+              </span>
+              {cachedCounts && cachedCounts.matches > 0 && (
+                <span className="hp-mt-stat hp-mt-stat--match">
+                  <span className="hp-mt-stat-num">{cachedCounts.matches}</span>
+                  <span className="hp-mt-stat-label">likely safe</span>
                 </span>
-              ))}
-          </div>
-          {(fieldCounts["bpm"] !== undefined || fieldCounts["key"] !== undefined || fieldCounts["genre"] !== undefined) && (
-            <div className="hp-mt-why">
-              {[
-                fieldCounts["bpm"] !== undefined ? "Missing BPM — can't sync-lock or tempo-match" : null,
-                fieldCounts["key"] !== undefined ? "Missing Key — Camelot wheel and harmonic mixing won't work" : null,
-                fieldCounts["genre"] !== undefined ? "Missing Genre — smart playlists won't sort correctly" : null,
-              ].filter(Boolean).map((msg, i) => (
-                <span key={i}>
-                  {i > 0 && <span className="hp-mt-sep"> · </span>}
-                  {msg}
+              )}
+              {cachedCounts && cachedCounts.worthCheck > 0 && (
+                <span className="hp-mt-stat hp-mt-stat--review">
+                  <span className="hp-mt-stat-num">{cachedCounts.worthCheck}</span>
+                  <span className="hp-mt-stat-label">worth a check</span>
                 </span>
-              ))}
+              )}
+              {cachedCounts && cachedCounts.derivatives > 0 && (
+                <span className="hp-mt-stat hp-mt-stat--derivative">
+                  <span className="hp-mt-stat-num">{cachedCounts.derivatives}</span>
+                  <span className="hp-mt-stat-label">edits &amp; remixes</span>
+                </span>
+              )}
             </div>
-          )}
-          <div className="hp-mt-cta-zone">
-            <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
-              <BatchEnrichUI
-                tracks={tracks}
-                selectedPaths={selectedPaths}
-                toast={toast}
-                onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
-                onTracksEnriched={(paths) => {
-                  const enrichedSet = new Set(paths);
-                  setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
-                  setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
-                  for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
-                  if (drilldownCache[activeView]) delete drilldownCache[activeView];
-                  const remaining = tracks.length - paths.length;
-                  setBatchComplete({
-                    action: "enriched", count: paths.length,
-                    breakdown: [{ label: "Missing tags filled", value: `${paths.length} track${paths.length !== 1 ? "s" : ""}`, badge: "tag" }],
-                    remaining: remaining > 0 ? remaining : undefined,
-                  });
-                  onRefreshCounts?.();
-                }}
-              />
-            </UpgradeGate>
+            {(fieldCounts["bpm"] !== undefined || fieldCounts["key"] !== undefined || fieldCounts["genre"] !== undefined) && (
+              <div className="hp-mt-why">
+                {[
+                  fieldCounts["bpm"] !== undefined ? "Missing BPM — can't sync-lock or tempo-match" : null,
+                  fieldCounts["key"] !== undefined ? "Missing Key — Camelot wheel and harmonic mixing won't work" : null,
+                  fieldCounts["genre"] !== undefined ? "Missing Genre — smart playlists won't sort correctly" : null,
+                ].filter(Boolean).map((msg, i) => (
+                  <span key={i}>
+                    {i > 0 && <span className="hp-mt-sep"> · </span>}
+                    {msg}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="hp-mt-cta-zone">
+              <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
+                {isCold && (
+                  <button
+                    className="hp-mt-find-btn"
+                    onClick={() => enrichRef.current?.scanTracks(new Set(tracks.map(t => t.filePath)))}
+                  >
+                    {tracks.length === 1 ? "Find a match for 1 track" : `Find matches for ${trackWord(tracks.length)}`}
+                  </button>
+                )}
+                <BatchEnrichUI
+                  ref={enrichRef}
+                  tracks={tracks}
+                  selectedPaths={selectedPaths}
+                  toast={toast}
+                  hideIdleHint={isCold}
+                  onScanCompleted={() => { refreshCachedCounts(); }}
+                  onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
+                  onTracksEnriched={(paths) => {
+                    const enrichedSet = new Set(paths);
+                    setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
+                    setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
+                    for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+                    if (drilldownCache[activeView]) delete drilldownCache[activeView];
+                    const remaining = tracks.length - paths.length;
+                    setBatchComplete({
+                      action: "enriched", count: paths.length,
+                      breakdown: [{ label: "Missing tags filled", value: `${paths.length} track${paths.length !== 1 ? "s" : ""}`, badge: "tag" }],
+                      remaining: remaining > 0 ? remaining : undefined,
+                    });
+                    onRefreshCounts?.();
+                    // cached counts auto-refresh via tracks-change useEffect
+                  }}
+                />
+              </UpgradeGate>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Trust labels — honest context for destructive or complex surfaces */}
       {activeView === "health-missing-files" && !loading && !error && tracks.length > 0 && (

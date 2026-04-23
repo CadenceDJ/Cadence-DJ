@@ -4592,6 +4592,13 @@ fn get_enrichment_suggestions(file_path: String) -> core::enrichment_commands::E
     }
 }
 
+/// F-2 Layer 3A — bulk cached-counts for a set of file paths. Pure read
+/// against the local suggestion cache. Zero network cost.
+#[tauri::command]
+fn get_cached_enrichment_counts(file_paths: Vec<String>) -> core::enrichment::CachedEnrichmentCounts {
+    core::enrichment::bucket_cached_counts(&file_paths)
+}
+
 #[tauri::command]
 fn get_enrichment_history(file_path: String) -> Result<Vec<core::enrichment::AppliedEnrichment>, String> {
     Ok(core::enrichment::load_audit_trail(&file_path))
@@ -6013,6 +6020,7 @@ pub fn run() {
             batch_analyze_tracks,
             lookup_acoustid,
             get_enrichment_suggestions,
+            get_cached_enrichment_counts,
             get_enrichment_history,
             revert_enrichment,
             apply_enrichment,

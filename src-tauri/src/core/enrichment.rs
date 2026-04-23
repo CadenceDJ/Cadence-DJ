@@ -560,6 +560,52 @@ pub fn merge_provider_results(
     suggestions
 }
 
+// ── Cached-counts helper (F-2 Layer 3A) ─────────────────────────
+
+/// Counts of cached enrichment matches across a set of tracks, bucketed by
+/// the Layer 2 semantics surfaced in BatchEnrichUI: derivative flag wins
+/// over confidence score.
+#[derive(serde::Serialize, Debug, Default, PartialEq)]
+pub struct CachedEnrichmentCounts {
+    pub matches: u32,
+    pub worth_check: u32,
+    pub derivatives: u32,
+}
+
+/// Pure bucketing helper. Given one slot of cached suggestions per track
+/// (in any order), produce the three counts. Empty slots — tracks with no
+/// cached suggestions — contribute nothing, which is the honest cold
+/// count for a track the cache has never seen.
+pub fn bucket_counts_from_suggestions(per_track: &[Vec<EnrichmentSuggestion>]) -> CachedEnrichmentCounts {
+    let mut counts = CachedEnrichmentCounts::default();
+    for suggestions in per_track {
+        if suggestions.is_empty() {
+            continue;
+        }
+        if suggestions.iter().any(|s| s.is_derivative_match) {
+            counts.derivatives += 1;
+            continue;
+        }
+        let max_conf = suggestions.iter().map(|s| s.confidence).fold(0.0_f64, f64::max);
+        if max_conf >= 0.80 {
+            counts.matches += 1;
+        } else {
+            counts.worth_check += 1;
+        }
+    }
+    counts
+}
+
+/// Load cached suggestions for each path and bucket them. Read-only
+/// SQLite; returns zeros for every track the cache does not yet know.
+pub fn bucket_cached_counts(file_paths: &[String]) -> CachedEnrichmentCounts {
+    let per_track: Vec<Vec<EnrichmentSuggestion>> = file_paths
+        .iter()
+        .map(|p| load_suggestions(p))
+        .collect();
+    bucket_counts_from_suggestions(&per_track)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -625,5 +671,61 @@ mod tests {
         assert_eq!(count, 1);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn make_suggestion(confidence: f64, derivative: bool) -> EnrichmentSuggestion {
+        EnrichmentSuggestion {
+            field: "title".into(),
+            current_value: "".into(),
+            suggested_value: "X".into(),
+            source_provider: "musicbrainz".into(),
+            confidence,
+            is_derivative_match: derivative,
+        }
+    }
+
+    #[test]
+    fn bucket_counts_from_suggestions_semantics() {
+        let per_track = vec![
+            vec![make_suggestion(0.95, false)],                                    // matches
+            vec![make_suggestion(0.80, false)],                                    // matches (boundary)
+            vec![make_suggestion(0.79, false)],                                    // worth_check
+            vec![make_suggestion(0.30, false)],                                    // worth_check
+            vec![make_suggestion(0.95, true)],                                     // derivatives (cap wins)
+            vec![make_suggestion(0.40, true)],                                     // derivatives
+            vec![make_suggestion(0.90, false), make_suggestion(0.20, true)],       // derivatives (any flag wins)
+            vec![],                                                                // no-cache — excluded
+        ];
+        let counts = bucket_counts_from_suggestions(&per_track);
+        assert_eq!(counts, CachedEnrichmentCounts { matches: 2, worth_check: 2, derivatives: 3 });
+    }
+
+    #[test]
+    fn bucket_counts_from_suggestions_empty_input() {
+        assert_eq!(
+            bucket_counts_from_suggestions(&[]),
+            CachedEnrichmentCounts::default(),
+        );
+    }
+
+    #[test]
+    fn bucket_counts_from_suggestions_all_empty_slots() {
+        let per_track: Vec<Vec<EnrichmentSuggestion>> = vec![vec![], vec![], vec![]];
+        assert_eq!(
+            bucket_counts_from_suggestions(&per_track),
+            CachedEnrichmentCounts::default(),
+        );
+    }
+
+    #[test]
+    fn bucket_counts_from_suggestions_max_confidence_rule() {
+        // Track with multiple non-derivative fields — bucket by MAX confidence
+        let per_track = vec![vec![
+            make_suggestion(0.40, false),
+            make_suggestion(0.85, false),
+            make_suggestion(0.60, false),
+        ]];
+        let counts = bucket_counts_from_suggestions(&per_track);
+        assert_eq!(counts, CachedEnrichmentCounts { matches: 1, worth_check: 0, derivatives: 0 });
     }
 }

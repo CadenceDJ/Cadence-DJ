@@ -5,7 +5,7 @@
  * State machine: idle → enriching → reviewing → applying → done
  * Handles: progress events, per-field toggles, apply/skip/apply-all, derivative warnings.
  */
-import { useState, useCallback, useMemo, useRef, useEffect } from "react";
+import { useState, useCallback, useMemo, useRef, useEffect, forwardRef, useImperativeHandle } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
@@ -53,6 +53,15 @@ interface Props {
   onDismiss?: () => void;
   onSearchInStores?: (track: { title: string; artist: string; filePath: string }) => void;
   onTracksEnriched?: (filePaths: string[]) => void;
+  /** F-2 Layer 3A — fires once when a scan completes and results reach the reviewing phase. */
+  onScanCompleted?: () => void;
+  /** F-2 Layer 3A — suppress the "Select tracks below" idle hint when the parent renders its own primary CTA. */
+  hideIdleHint?: boolean;
+}
+
+/** F-2 Layer 3A — imperative handle allowing the parent to start a scan over an arbitrary path set. */
+export interface BatchEnrichHandle {
+  scanTracks: (filePaths: Set<string>) => void;
 }
 
 // ── Constants ─────────────────────────────────────────────────
@@ -64,7 +73,10 @@ const FIELD_LABELS: Record<string, string> = {
 
 // ── Component ─────────────────────────────────────────────────
 
-export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss, onSearchInStores, onTracksEnriched }: Props) {
+const BatchEnrichUI = forwardRef<BatchEnrichHandle, Props>(function BatchEnrichUI(
+  { tracks, selectedPaths, toast, onDismiss, onSearchInStores, onTracksEnriched, onScanCompleted, hideIdleHint },
+  ref,
+) {
   const [enrichPhase, setEnrichPhase] = useState<EnrichPhase>("idle");
   const [enrichResults, setEnrichResults] = useState<EnrichTrackResult[]>([]);
   const [enrichIndex, setEnrichIndex] = useState(0);
@@ -98,8 +110,9 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
   // ── Start batch enrichment ──────────────────────────────────
 
-  const startBatchEnrich = useCallback(async () => {
-    const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
+  const startBatchEnrich = useCallback(async (overridePaths?: Set<string>) => {
+    const activePaths = overridePaths ?? selectedPaths;
+    const selectedTracks = tracks.filter(t => activePaths.has(t.filePath));
     if (selectedTracks.length === 0) return;
 
     taskIdRef.current = activity.addTask("enrich", `Enriching ${selectedTracks.length} tracks`);
@@ -220,6 +233,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
             if (matchCount > 0) activity.markNeedsReview(taskIdRef.current, `Review ${matchCount} matches`, "health-missing-tags", matchCount);
             else activity.markCompleted(taskIdRef.current);
           }
+          onScanCompleted?.();
           return;
         }
       } finally {
@@ -253,6 +267,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
         if (matchCount > 0) activity.markNeedsReview(taskIdRef.current, `Review ${matchCount} matches`, "health-missing-tags", matchCount);
         else activity.markCompleted(taskIdRef.current);
       }
+      onScanCompleted?.();
     } catch (err) {
       toast.error("Enrichment failed", err instanceof Error ? err.message : String(err));
       if (taskIdRef.current) activity.markFailed(taskIdRef.current, err instanceof Error ? err.message : String(err));
@@ -263,7 +278,16 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     } finally {
       clearLibraryCache();
     }
-  }, [tracks, selectedPaths, toast, activity]);
+  }, [tracks, selectedPaths, toast, activity, onScanCompleted]);
+
+  // F-2 Layer 3A — imperative scan entry point for the parent. Accepts an
+  // arbitrary path set so the parent can drive a full-library scan without
+  // touching the controlled selectedPaths used for review rendering.
+  useImperativeHandle(ref, () => ({
+    scanTracks: (paths: Set<string>) => {
+      if (enrichPhase === "idle") startBatchEnrich(paths);
+    },
+  }), [enrichPhase, startBatchEnrich]);
 
   // ── Handlers ────────────────────────────────────────────────
 
@@ -467,6 +491,9 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
   if (enrichPhase === "idle") {
     const activeCount = providers ? [providers.musicbrainz, providers.beatport, providers.discogs, providers.acoustid].filter(Boolean).length : 0;
     if (selectedPaths.size === 0) {
+      // F-2 Layer 3A — parent may render its own cold-state CTA (Find matches).
+      // In that case, suppress this secondary hint so the primary action reads clean.
+      if (hideIdleHint) return null;
       return (
         <div className="hp-enrich-idle hp-enrich-idle--empty">
           <span className="hp-enrich-idle-hint">Select tracks using the checkboxes below to enrich metadata</span>
@@ -484,7 +511,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     }
     return (
       <div className="hp-enrich-idle">
-        <button className="hp-drill-btn hp-drill-btn-enrich" onClick={startBatchEnrich}>
+        <button className="hp-drill-btn hp-drill-btn-enrich" onClick={() => { startBatchEnrich(); }}>
           ✦ Enrich Selected ({selectedPaths.size})
         </button>
         {providers && (
@@ -758,4 +785,6 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       </div>
     </div>
   );
-}
+});
+
+export default BatchEnrichUI;

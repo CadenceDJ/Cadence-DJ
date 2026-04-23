@@ -788,7 +788,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   const config: Record<string, { command: string; title: string; icon: string; color: string; emptyTitle?: string; emptyMsg: string; description: string }> = {
     "health-quality":      { command: "get_low_quality_tracks",  title: "Low Quality",              icon: "\u25BD", color: "var(--accent-pink)", emptyTitle: "Sound quality is solid", emptyMsg: "Every track in your library meets your quality threshold. Your audience hears what you intended.", description: "Tracks with bitrate below your quality threshold. Lossless formats are excluded." },
-    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Missing Tags",                 icon: "\u2298", color: "var(--accent-purple)", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
+    "health-missing-tags": { command: "get_missing_tags_tracks", title: "Complete your metadata",                 icon: "\u2298", color: "var(--accent-purple)", emptyTitle: "Metadata is complete", emptyMsg: "Every track has title, artist, genre, BPM, and key. Search, sort, and smart playlists will work reliably.", description: "Tracks missing essential metadata fields like artist, title, genre, BPM, or key." },
     "health-missing-files":{ command: "get_missing_files_tracks",title: "Missing Files",            icon: "\u26A0", color: "#ef4444", emptyTitle: "All files accounted for", emptyMsg: "Every track in your library points to a real file on disk. Nothing is broken or missing.", description: "Tracks whose audio files can't be found. Search your drives, reconnect moved files, or clean up dead references." },
     "health-orphans":      { command: "get_stale_tracks",        title: "Stale Tracks",     icon: "\u29D6", color: "#00d4ff", emptyTitle: "All tracks have software plays", emptyMsg: "Every track in your library has been played at least once in rekordbox or Serato, or was added recently.", description: "Tracks with zero rekordbox or Serato software plays after 30+ days. CDJ/XDJ hardware plays are not tracked. A large number here is normal — most DJs have a deep collection." },
     "health-metadata":     { command: "get_metadata_issues",     title: "Sync Conflicts",           icon: "\u21C4", color: "var(--accent-orchid)", emptyTitle: "Libraries are in sync", emptyMsg: "Rekordbox and Serato agree on all metadata. You can switch between apps without surprises.", description: "Tracks where rekordbox and Serato have different metadata values." },
@@ -971,9 +971,68 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         </span>
       </div>
 
-      {/* Description bar */}
-      {!loading && !error && tracks.length > 0 && (
+      {/* Description bar — skipped for missing-tags (replaced by stat block below) */}
+      {!loading && !error && tracks.length > 0 && !isMissingTags && (
         <div className="hp-drill-desc">{cfg.description}</div>
+      )}
+
+      {/* Missing Tags — stat block + why band + persistent enrich CTA */}
+      {isMissingTags && !loading && !error && tracks.length > 0 && (
+        <div className="hp-mt-header">
+          <div className="hp-mt-stats">
+            <span className="hp-mt-stat">
+              <span className="hp-mt-stat-num">{tracks.length}</span>
+              <span className="hp-mt-stat-label">tracks incomplete</span>
+            </span>
+            {Object.entries(fieldCounts)
+              .sort(([, a], [, b]) => b - a)
+              .slice(0, 5)
+              .map(([field, count]) => (
+                <span key={field} className="hp-mt-stat">
+                  <span className="hp-mt-stat-num">{count}</span>
+                  <span className="hp-mt-stat-label">missing {field}</span>
+                </span>
+              ))}
+          </div>
+          {(fieldCounts["bpm"] !== undefined || fieldCounts["key"] !== undefined || fieldCounts["genre"] !== undefined) && (
+            <div className="hp-mt-why">
+              {[
+                fieldCounts["bpm"] !== undefined ? "Missing BPM — can't sync-lock or tempo-match" : null,
+                fieldCounts["key"] !== undefined ? "Missing Key — Camelot wheel and harmonic mixing won't work" : null,
+                fieldCounts["genre"] !== undefined ? "Missing Genre — smart playlists won't sort correctly" : null,
+              ].filter(Boolean).map((msg, i) => (
+                <span key={i}>
+                  {i > 0 && <span className="hp-mt-sep"> · </span>}
+                  {msg}
+                </span>
+              ))}
+            </div>
+          )}
+          <div className="hp-mt-cta-zone">
+            <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
+              <BatchEnrichUI
+                tracks={tracks}
+                selectedPaths={selectedPaths}
+                toast={toast}
+                onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
+                onTracksEnriched={(paths) => {
+                  const enrichedSet = new Set(paths);
+                  setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
+                  setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
+                  for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+                  if (drilldownCache[activeView]) delete drilldownCache[activeView];
+                  const remaining = tracks.length - paths.length;
+                  setBatchComplete({
+                    action: "enriched", count: paths.length,
+                    breakdown: [{ label: "Missing tags filled", value: `${paths.length} track${paths.length !== 1 ? "s" : ""}`, badge: "tag" }],
+                    remaining: remaining > 0 ? remaining : undefined,
+                  });
+                  onRefreshCounts?.();
+                }}
+              />
+            </UpgradeGate>
+          </div>
+        </div>
       )}
 
       {/* Trust labels — honest context for destructive or complex surfaces */}
@@ -1264,7 +1323,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             <div className="hp-drill-batch-bar">
               <span className="hp-drill-batch-count">{selectedPaths.size} selected</span>
 
-              {/* Missing Tags actions — Edit Tags (secondary) + Enrich Selected (accent) as peer buttons */}
+              {/* Missing Tags actions — Edit Tags + Analyze; Enrich is in the persistent CTA zone above */}
               {isMissingTags && (
                 <>
                   <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => {
@@ -1272,24 +1331,6 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   }}>
                     Edit Tags ({selectedPaths.size})
                   </button>
-                  <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
-                    <BatchEnrichUI tracks={tracks} selectedPaths={selectedPaths} toast={toast}
-                      onSearchInStores={onEnrichTrack ? (t) => onEnrichTrack({ title: t.title, artist: t.artist, filePath: t.filePath }) : undefined}
-                      onTracksEnriched={(paths) => {
-                        const enrichedSet = new Set(paths);
-                        setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
-                        setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
-                        for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
-                        if (drilldownCache[activeView]) delete drilldownCache[activeView];
-                        const remaining = tracks.length - paths.length;
-                        setBatchComplete({
-                          action: "enriched", count: paths.length,
-                          breakdown: [{ label: "Missing tags filled", value: `${paths.length} track${paths.length !== 1 ? "s" : ""}`, badge: "tag" }],
-                          remaining: remaining > 0 ? remaining : undefined,
-                        });
-                        onRefreshCounts?.();
-                      }} />
-                  </UpgradeGate>
                   <button className="hp-drill-btn hp-drill-btn-secondary" disabled={!!analysisProgress} onClick={async () => {
                     // Batch analyze: run BPM + Key detection on all selected tracks
                     const paths = [...selectedPaths];
@@ -1461,7 +1502,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Artist {sortCol === "artist" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
             {activeView === "health-quality" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Bitrate {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}
-            {activeView === "health-missing-tags" && <span className="hp-drill-col hp-drill-col-info">Missing</span>}
+            {activeView === "health-missing-tags" && <span className="hp-drill-col hp-drill-col-info">Missing fields</span>}
             {activeView === "health-metadata" && <span className="hp-drill-col hp-drill-col-info">Differs</span>}
             {activeView === "health-missing-files" && <span className="hp-drill-col hp-drill-col-info">Expected Path</span>}
             {activeView === "health-orphans" && <span className="hp-drill-col hp-drill-col-info hp-drill-sortable" onClick={() => handleSort("info")}>Added {sortCol === "info" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}</span>}

@@ -787,6 +787,48 @@
   line-height: 1.5;
 }
 
+/* ── Missing Tags — Complete your metadata ─────────────────── */
+.hp-mt-header {
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.hp-mt-stats {
+  display: flex; align-items: baseline; gap: 20px; flex-wrap: wrap;
+  padding: 14px 20px 8px;
+}
+.hp-mt-stat {
+  display: flex; align-items: baseline; gap: 5px;
+}
+.hp-mt-stat-num {
+  font-size: 22px; font-weight: 800; letter-spacing: -0.03em;
+  color: var(--text-1); font-variant-numeric: tabular-nums; line-height: 1;
+}
+.hp-mt-stat:first-child .hp-mt-stat-num {
+  color: rgba(102,86,178,0.9);
+}
+.hp-mt-stat-label {
+  font-size: 12px; color: var(--text-3); line-height: 1;
+}
+.hp-mt-why {
+  padding: 4px 20px 10px;
+  font-size: 12px; color: var(--text-4);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0;
+  line-height: 1.6;
+}
+.hp-mt-sep { color: var(--text-5, rgba(255,255,255,0.15)); }
+.hp-mt-cta-zone {
+  padding: 10px 20px 12px;
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+/* BatchEnrichUI empty state */
+.hp-enrich-idle--empty { display: flex; align-items: center; gap: 12px; }
+.hp-enrich-idle-hint {
+  font-size: 12px; color: var(--text-4); flex-shrink: 0;
+}
+[data-theme="light"] .hp-mt-stat:first-child .hp-mt-stat-num { color: rgba(80,60,160,0.85); }
+[data-theme="light"] .hp-mt-why { color: var(--text-4); }
+[data-theme="light"] .hp-enrich-idle-hint { color: var(--text-4); }
+
 /* Hardware DJ disclaimer */
 .hp-drill-disclaimer {
   padding: 6px 20px;

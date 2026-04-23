@@ -436,6 +436,22 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
   if (enrichPhase === "idle") {
     const activeCount = providers ? [providers.musicbrainz, providers.beatport, providers.discogs, providers.acoustid].filter(Boolean).length : 0;
+    if (selectedPaths.size === 0) {
+      return (
+        <div className="hp-enrich-idle hp-enrich-idle--empty">
+          <span className="hp-enrich-idle-hint">Select tracks using the checkboxes below to enrich metadata</span>
+          {providers && (
+            <div className="hp-enrich-providers">
+              <span className={`hp-enrich-prov${providers.musicbrainz ? " active" : ""}`} title="MusicBrainz — always available">MB</span>
+              <span className={`hp-enrich-prov${providers.beatport ? " active" : ""}`} title={providers.beatport ? "Beatport — connected" : "Beatport — connect in Stores"}>BP</span>
+              <span className={`hp-enrich-prov${providers.discogs ? " active" : ""}`} title={providers.discogs ? "Discogs — connected" : "Discogs — add credentials in Settings"}>DC</span>
+              <span className={`hp-enrich-prov${providers.acoustid ? " active" : ""}`} title={providers.acoustid ? "AcoustID — API key configured" : "AcoustID — no API key (fingerprint matching unavailable)"}>AID</span>
+              {activeCount <= 1 && <span className="hp-enrich-prov-hint">Connect more providers for better results</span>}
+            </div>
+          )}
+        </div>
+      );
+    }
     return (
       <div className="hp-enrich-idle">
         <button className="hp-drill-btn hp-drill-btn-enrich" onClick={startBatchEnrich}>

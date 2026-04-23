@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { useToast } from "../components/Toast";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
+import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import "./ExportPanel.css";
 import BetaNote from "../components/BetaNote";
 
@@ -48,6 +49,7 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
     .reduce((sum, p) => sum + p.trackCount, 0);
 
   const handleExport = async () => {
+    if (exporting) return;
     if (selectedPlaylists.size === 0) { toast.error("Select at least one playlist"); return; }
 
     try {
@@ -183,14 +185,17 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
 
           {/* Export button */}
           {exporting ? (
-            <div className="ep-progress">
-              <div className="ep-progress-bar">
-                <div className="ep-progress-fill" style={{ width: `${progress.total > 0 ? (progress.current / progress.total) * 100 : 0}%` }} />
+            <>
+              <ActivityRunningBanner label="Exporting to USB. You can keep working — this will finish in the background." />
+              <div className="ep-progress">
+                <div className="ep-progress-bar">
+                  <div className="ep-progress-fill" style={{ width: `${progress.total > 0 ? (progress.current / progress.total) * 100 : 0}%` }} />
+                </div>
+                <div className="ep-progress-text">
+                  Exporting {progress.current} of {progress.total} · {progress.track}
+                </div>
               </div>
-              <div className="ep-progress-text">
-                Exporting {progress.current} of {progress.total} · {progress.track}
-              </div>
-            </div>
+            </>
           ) : (
             <button className="ep-btn ep-btn-primary" onClick={handleExport} disabled={selectedPlaylists.size === 0}>
               Export to USB

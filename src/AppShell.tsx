@@ -790,8 +790,8 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         return `${r.tracks.length} tracks in set`;
       });
       await test("create_manual_backup", async () => {
-        const n = await invoke<number>("create_manual_backup");
-        return `${n} backups created`;
+        const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
+        return `${result.count} backups created${result.icloud_paths.length > 0 ? ` · iCloud: ${result.icloud_paths.length}` : ""}`;
       });
       await test("get_last_analysis", async () => {
         const r = await invoke<{ counts: Record<string, number> } | null>("get_last_analysis");
@@ -1073,6 +1073,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     markNeedsReview: taskCenter.markNeedsReview,
     markCompleted: taskCenter.markCompleted,
     markFailed: taskCenter.markFailed,
+    markCancelled: taskCenter.markCancelled,
   };
 
   return (

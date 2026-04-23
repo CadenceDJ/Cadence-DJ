@@ -13,6 +13,7 @@ import {
   type CloudBackup,
 } from "../lib/cloudBackup";
 import { getAccessToken } from "../auth/authClient";
+import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import "./BackupsPanel.css";
 import BetaNote from "../components/BetaNote";
 
@@ -533,10 +534,14 @@ export default function BackupsPanel() {
           const taskId = activity.addTask("backup", "Creating manual backup");
           try {
             activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
-            const count = await invoke<number>("create_manual_backup");
+            const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
+            const { count, icloud_paths, icloud_warning } = result;
             toast.success(`Backup created`, `${count} library backup${count !== 1 ? "s" : ""} saved`);
-            activity.updateTask(taskId, { detail: `${count} library backup${count === 1 ? "" : "s"} saved` });
+            let detail = `${count} library backup${count === 1 ? "" : "s"} saved`;
+            if (icloud_paths.length > 0) detail += ` · iCloud Drive/Cadence/Backups`;
+            activity.updateTask(taskId, { detail });
             activity.markCompleted(taskId);
+            if (icloud_warning) toast.info("iCloud backup unavailable", icloud_warning);
             loadBackups();
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
@@ -548,6 +553,9 @@ export default function BackupsPanel() {
         }}>
           {creatingBackup ? "Creating..." : "Create Backup Now"}
         </button>
+        {(creatingBackup || !!restoring) && (
+          <ActivityRunningBanner label="Backup operation in progress. You can keep working — this will finish on its own." />
+        )}
         <div className="bp-tabs">
           <button className={`bp-tab${tab === "local" ? " bp-tab--active" : ""}`} onClick={() => setTab("local")}>
             Local
@@ -671,10 +679,14 @@ export default function BackupsPanel() {
                                   const taskId = activity.addTask("backup", "Creating safety backup before restore");
                                   try {
                                     activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
-                                    const count = await invoke<number>("create_manual_backup");
+                                    const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
+                                    const { count, icloud_paths, icloud_warning } = result;
                                     toast.success("Safety backup created", "Your current library is now backed up.");
-                                    activity.updateTask(taskId, { detail: `${count} library backup${count === 1 ? "" : "s"} saved` });
+                                    let detail = `${count} library backup${count === 1 ? "" : "s"} saved`;
+                                    if (icloud_paths.length > 0) detail += ` · iCloud Drive/Cadence/Backups`;
+                                    activity.updateTask(taskId, { detail });
                                     activity.markCompleted(taskId);
+                                    if (icloud_warning) toast.info("iCloud backup unavailable", icloud_warning);
                                     loadBackups();
                                   } catch (e) {
                                     const msg = e instanceof Error ? e.message : String(e);

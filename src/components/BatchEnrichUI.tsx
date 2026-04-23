@@ -68,6 +68,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
   const [enrichTotal, setEnrichTotal] = useState(0);
   const [enrichCurrentTrack, setEnrichCurrentTrack] = useState("");
   const [enrichStatus, setEnrichStatus] = useState("");
+  const [enrichCancelling, setEnrichCancelling] = useState(false);
   const enrichCancelRef = useRef(false);
   const enrichUnlistenRef = useRef<(() => void) | null>(null);
 
@@ -97,6 +98,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
 
     taskIdRef.current = activity.addTask("enrich", `Enriching ${selectedTracks.length} tracks`);
     enrichCancelRef.current = false;
+    setEnrichCancelling(false);
     setEnrichPhase("enriching");
     setEnrichResults([]);
     setEnrichIndex(0);
@@ -140,7 +142,22 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       enrichUnlistenRef.current = unlisten;
 
       try {
-        const { results: batchResults, error: batchError } = await batchEnrichTracks(batchInputs);
+        const { results: batchResults, error: batchError, cancelled: wasCancelled } = await batchEnrichTracks(batchInputs);
+
+        if (wasCancelled) {
+          const processed = batchResults.length;
+          if (taskIdRef.current) {
+            activity.markCancelled(taskIdRef.current, `Cancelled — ${processed} of ${selectedTracks.length} processed`);
+            taskIdRef.current = null;
+          }
+          setEnrichCancelling(false);
+          setEnrichPhase("idle");
+          setEnrichResults([]);
+          setEnrichIndex(0);
+          setEnrichTotal(0);
+          setEnrichStatus("");
+          return;
+        }
 
         if (!batchError && batchResults.length === selectedTracks.length) {
           // Build initial results from batch
@@ -234,12 +251,13 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
       toast.error("Enrichment failed", err instanceof Error ? err.message : String(err));
       if (taskIdRef.current) activity.markFailed(taskIdRef.current, err instanceof Error ? err.message : String(err));
       if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
+      setEnrichCancelling(false);
       setEnrichPhase("idle");
       setEnrichStatus("");
     } finally {
       clearLibraryCache();
     }
-  }, [tracks, selectedPaths, toast]);
+  }, [tracks, selectedPaths, toast, activity]);
 
   // ── Handlers ────────────────────────────────────────────────
 
@@ -333,8 +351,18 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     setEnrichPhase("done");
   }, [enrichResults, onTracksEnriched, activity]);
 
+  const handleCancelRequest = useCallback(() => {
+    enrichCancelRef.current = true;
+    setEnrichCancelling(true);
+    if (taskIdRef.current) {
+      activity.updateTask(taskIdRef.current, { detail: "Cancelling…" });
+    }
+    invoke("cancel_operation").catch(() => {});
+  }, [activity]);
+
   const handleDismiss = useCallback(() => {
     enrichCancelRef.current = true;
+    setEnrichCancelling(false);
     if (enrichUnlistenRef.current) { enrichUnlistenRef.current(); enrichUnlistenRef.current = null; }
     setEnrichPhase("idle");
     setEnrichResults([]);
@@ -342,7 +370,7 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
     setEnrichTotal(0);
     setEnrichStatus("");
     onDismiss?.();
-  }, [onDismiss]);
+  }, [onDismiss, activity]);
 
   const enrichSummary = useMemo(() => {
     const applied = enrichResults.filter(r => r.applied).length;
@@ -445,8 +473,12 @@ export default function BatchEnrichUI({ tracks, selectedPaths, toast, onDismiss,
             </span>
           )}
         </div>
-        <button className="hp-drill-btn hp-drill-btn-secondary hp-enrich-cancel-btn" onClick={handleDismiss}>
-          Cancel
+        <button
+          className="hp-drill-btn hp-drill-btn-secondary hp-enrich-cancel-btn"
+          onClick={enrichCancelling ? undefined : handleCancelRequest}
+          disabled={enrichCancelling}
+        >
+          {enrichCancelling ? "Cancelling…" : "Cancel"}
         </button>
       </div>
     );

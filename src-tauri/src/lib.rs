@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use std::process::Command;
 use std::sync::Mutex;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{Emitter, Manager, State};
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
@@ -2967,6 +2968,12 @@ fn get_enrichment_provider_status() -> EnrichmentProviderStatus {
     }
 }
 
+#[derive(serde::Serialize)]
+struct BatchEnrichBatchResponse {
+    results: Vec<BatchTrackResult>,
+    cancelled: bool,
+}
+
 #[tauri::command]
 async fn batch_enrich_tracks(
     app: tauri::AppHandle,
@@ -2974,7 +2981,11 @@ async fn batch_enrich_tracks(
     providers: Vec<String>,
     fields: Vec<String>,
     fill_mode: String,
-) -> Result<Vec<BatchTrackResult>, String> {
+    cancel: State<'_, EnrichCancelFlag>,
+) -> Result<BatchEnrichBatchResponse, String> {
+    // Reset any stale cancel flag from a previous run before starting.
+    cancel.0.store(false, Ordering::Relaxed);
+
     let client = reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(30))
         .build().map_err(|e| format!("HTTP client error: {e}"))?;
@@ -2985,8 +2996,14 @@ async fn batch_enrich_tracks(
 
     let mut results = Vec::with_capacity(tracks.len());
     let total = tracks.len();
+    let mut was_cancelled = false;
 
     for (idx, track) in tracks.iter().enumerate() {
+        if cancel.0.load(Ordering::Relaxed) {
+            was_cancelled = true;
+            eprintln!("[enrich] cancel requested — stopping after {}/{} tracks", idx, total);
+            break;
+        }
         let mut matches: Vec<ProviderMatch> = Vec::new();
 
         // Emit "analyzing" progress event
@@ -3229,8 +3246,18 @@ async fn batch_enrich_tracks(
         });
     }
 
-    eprintln!("[enrich] batch complete: {} tracks processed", results.len());
-    Ok(results)
+    eprintln!("[enrich] batch {}: {}/{} tracks processed",
+        if was_cancelled { "cancelled" } else { "complete" }, results.len(), total);
+    Ok(BatchEnrichBatchResponse { results, cancelled: was_cancelled })
+}
+
+/// Cancel flag for long-running enrich operations.
+/// Reset to false at the start of each batch; set to true by cancel_operation.
+struct EnrichCancelFlag(Arc<AtomicBool>);
+
+#[tauri::command]
+fn cancel_operation(cancel: State<'_, EnrichCancelFlag>) {
+    cancel.0.store(true, Ordering::Relaxed);
 }
 
 /// Shared state for dev-mode auth callback polling.
@@ -3534,28 +3561,57 @@ fn list_backups() -> Vec<BackupEntry> {
     core::backup_commands::list_backups_inner()
 }
 
-/// Create a manual backup of rekordbox and/or Serato databases.
-/// Returns the number of backups created.
-#[tauri::command]
-fn create_manual_backup() -> Result<u32, String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut created = 0u32;
+#[derive(serde::Serialize)]
+pub struct ManualBackupResult {
+    pub count: u32,
+    pub icloud_paths: Vec<String>,
+    pub icloud_warning: Option<String>,
+}
 
-    // Backup rekordbox if master.db exists
+/// Create a manual backup of rekordbox and/or Serato databases.
+/// Local backup failure is fatal. iCloud mirror failure is non-fatal (returned as warning).
+#[tauri::command]
+fn create_manual_backup() -> Result<ManualBackupResult, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut count = 0u32;
+    let mut icloud_paths: Vec<String> = Vec::new();
+    let mut icloud_warning: Option<String> = None;
+
     let rb_db = format!("{}/master.db", core::config::rb_dir(&home));
     if std::path::Path::new(&rb_db).exists() {
-        core::backup::backup_rekordbox(&home)?;
-        created += 1;
+        let rb_path = core::backup::backup_rekordbox(&home)?;
+        count += 1;
+        match core::backup::mirror_to_icloud(&rb_path, &home) {
+            Ok(p) => {
+                icloud_paths.push(p);
+                core::backup::prune_icloud_backups(&home, "rekordbox-");
+            }
+            Err(e) => {
+                if icloud_warning.is_none() {
+                    icloud_warning = Some(e);
+                }
+            }
+        }
     }
 
-    // Backup Serato if database V2 exists
     let sr_db = format!("{}/database V2", core::config::serato_dir(&home));
     if std::path::Path::new(&sr_db).exists() {
-        core::backup::backup_serato(&home)?;
-        created += 1;
+        let sr_path = core::backup::backup_serato(&home)?;
+        count += 1;
+        match core::backup::mirror_to_icloud(&sr_path, &home) {
+            Ok(p) => {
+                icloud_paths.push(p);
+                core::backup::prune_icloud_backups(&home, "serato-");
+            }
+            Err(e) => {
+                if icloud_warning.is_none() {
+                    icloud_warning = Some(e);
+                }
+            }
+        }
     }
 
-    Ok(created)
+    Ok(ManualBackupResult { count, icloud_paths, icloud_warning })
 }
 
 #[tauri::command]
@@ -5896,12 +5952,14 @@ pub fn run() {
             }))
         .manage(EntitlementState(Mutex::new(VerifiedPlan::default())))
         .manage(AuthCallbackState(Arc::new(Mutex::new(None))))
+        .manage(EnrichCancelFlag(Arc::new(AtomicBool::new(false))))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_window_state::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             open_url_fallback,
+            cancel_operation,
             poll_auth_callback,
             close_browser_auth_tab,
             keychain_store,

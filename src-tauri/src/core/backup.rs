@@ -124,6 +124,50 @@ pub fn backup_rekordbox(home: &str) -> Result<String, String> {
     Ok(backup_dir)
 }
 
+const ICLOUD_MIRROR_KEEP: usize = 5;
+
+/// Returns the iCloud Drive Cadence/Backups path if iCloud Drive is available.
+pub fn icloud_backup_root(home: &str) -> Option<std::path::PathBuf> {
+    let cloud_docs = std::path::PathBuf::from(format!(
+        "{}/Library/Mobile Documents/com~apple~CloudDocs",
+        home
+    ));
+    if cloud_docs.exists() {
+        Some(cloud_docs.join("Cadence/Backups"))
+    } else {
+        None
+    }
+}
+
+/// Mirror a local backup directory into iCloud Drive.
+/// Returns the iCloud destination path on success.
+/// Non-fatal by design — caller must not propagate as a local backup failure.
+pub fn mirror_to_icloud(local_path: &str, home: &str) -> Result<String, String> {
+    let icloud_root = icloud_backup_root(home)
+        .ok_or_else(|| "iCloud Drive not available".to_string())?;
+
+    let local = std::path::Path::new(local_path);
+    let backup_name = local
+        .file_name()
+        .ok_or_else(|| format!("invalid backup path: {}", local_path))?;
+
+    std::fs::create_dir_all(&icloud_root)
+        .map_err(|e| format!("mkdir iCloud Backups: {}", e))?;
+
+    let dest = icloud_root.join(backup_name);
+    copy_dir_recursive(local, &dest)?;
+    Ok(dest.to_string_lossy().to_string())
+}
+
+/// Prune old iCloud backups for a given prefix, keeping ICLOUD_MIRROR_KEEP most recent.
+pub fn prune_icloud_backups(home: &str, prefix: &str) {
+    if let Some(icloud_root) = icloud_backup_root(home) {
+        if let Some(root_str) = icloud_root.to_str() {
+            prune_backups(root_str, prefix, ICLOUD_MIRROR_KEEP);
+        }
+    }
+}
+
 /// Write a Cadence state snapshot JSON.
 pub fn backup_cadence_snapshot(
     home: &str,
@@ -151,4 +195,121 @@ pub fn backup_cadence_snapshot(
     .map_err(|e| format!("write snapshot: {}", e))?;
     prune_backups(&backup_dir, "cadence-backup-", 10);
     Ok(snapshot_path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icloud_backup_root_returns_none_for_missing_home() {
+        let result = icloud_backup_root("/nonexistent/home/path");
+        assert!(result.is_none());
+    }
+
+    #[test]
+    fn mirror_to_icloud_errors_when_icloud_unavailable() {
+        let result = mirror_to_icloud("/some/local/path", "/nonexistent/home/path");
+        assert!(result.is_err());
+        assert!(result.unwrap_err().contains("iCloud Drive not available"));
+    }
+
+    #[test]
+    fn mirror_to_icloud_copies_directory_contents() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let tmp = std::env::temp_dir().join(format!("cadence_icloud_test_{}", nanos));
+
+        // Simulate iCloud Drive being present
+        let cloud_docs =
+            tmp.join("Library/Mobile Documents/com~apple~CloudDocs");
+        std::fs::create_dir_all(&cloud_docs).unwrap();
+
+        // Create a local backup dir with a file inside
+        let local_backup = tmp.join("local/serato-20260423-120000");
+        std::fs::create_dir_all(&local_backup).unwrap();
+        std::fs::write(local_backup.join("database V2"), b"test data").unwrap();
+
+        let home = tmp.to_string_lossy().to_string();
+        let local_str = local_backup.to_string_lossy().to_string();
+
+        let result = mirror_to_icloud(&local_str, &home);
+        assert!(result.is_ok(), "mirror failed: {:?}", result);
+
+        let dest = std::path::PathBuf::from(result.unwrap());
+        assert!(dest.join("database V2").exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn prune_icloud_backups_silent_when_no_icloud() {
+        prune_icloud_backups("/nonexistent/home", "serato-");
+    }
+
+    /// Real iCloud roundtrip: mirrors a temp local dir into the actual iCloud path and cleans up.
+    #[test]
+    #[ignore]
+    fn mirror_to_icloud_real_home_roundtrip() {
+        let home = std::env::var("HOME").expect("HOME must be set");
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+
+        // Create a temp local backup dir
+        let local_backup = std::env::temp_dir()
+            .join(format!("cadence_real_roundtrip_{}", nanos))
+            .join(format!("serato-real-{}", nanos));
+        std::fs::create_dir_all(&local_backup).unwrap();
+        std::fs::write(local_backup.join("probe_file.txt"), b"roundtrip_ok").unwrap();
+
+        let local_str = local_backup.to_string_lossy().to_string();
+        let result = mirror_to_icloud(&local_str, &home);
+        assert!(result.is_ok(), "real mirror failed: {:?}", result);
+
+        let icloud_dest = std::path::PathBuf::from(result.unwrap());
+        assert!(icloud_dest.exists(), "iCloud dest dir missing");
+        assert!(
+            icloud_dest.join("probe_file.txt").exists(),
+            "probe file not found in iCloud dest"
+        );
+
+        // Cleanup: remove iCloud copy and temp local dir
+        let _ = std::fs::remove_dir_all(&icloud_dest);
+        let _ = std::fs::remove_dir_all(local_backup.parent().unwrap());
+    }
+
+    /// Real iCloud prune: creates 6 test dirs with a unique prefix, prunes to 5, verifies, cleans up.
+    #[test]
+    #[ignore]
+    fn prune_icloud_backups_real_keeps_five() {
+        let home = std::env::var("HOME").expect("HOME must be set");
+        let icloud_root = icloud_backup_root(&home).expect("iCloud not available");
+        std::fs::create_dir_all(&icloud_root).unwrap();
+
+        let prefix = "zzz_cadence_prune_test_";
+        // Create 6 dirs with sequential names (lexicographic sort determines age)
+        for i in 1..=6u8 {
+            let dir = icloud_root.join(format!("{}00{}", prefix, i));
+            std::fs::create_dir_all(&dir).unwrap();
+        }
+
+        // Prune — should keep 5, removing the lexicographically smallest
+        prune_backups(icloud_root.to_str().unwrap(), prefix, 5);
+
+        let remaining: Vec<_> = std::fs::read_dir(&icloud_root)
+            .unwrap()
+            .flatten()
+            .filter(|e| e.file_name().to_string_lossy().starts_with(prefix))
+            .collect();
+        assert_eq!(remaining.len(), 5, "expected 5 after prune, got {}", remaining.len());
+
+        // Cleanup
+        for e in remaining {
+            let _ = std::fs::remove_dir_all(e.path());
+        }
+    }
 }

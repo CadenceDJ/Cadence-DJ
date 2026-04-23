@@ -91,6 +91,7 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
   const running   = tasks.filter(t => t.status === "running" || t.status === "queued");
   const review    = tasks.filter(t => t.status === "needs_review");
   const completed = tasks.filter(t => t.status === "completed");
+  const cancelled = tasks.filter(t => t.status === "cancelled");
   const failed    = tasks.filter(t => t.status === "failed");
   const hasAny    = tasks.length > 0;
 
@@ -130,8 +131,19 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
       {open && (
         <div className="ac-panel">
           <div className="ac-header">
-            <span className="ac-title">Activity</span>
-            {completed.length > 0 && (
+            <div className="ac-header-left">
+              <span className="ac-title">Activity</span>
+              {(running.length > 0 || review.length > 0 || failed.length > 0) && (
+                <span className="ac-summary">
+                  {[
+                    running.length > 0 && `${running.length} running`,
+                    review.length > 0 && `${review.length} need${review.length === 1 ? "s" : ""} review`,
+                    failed.length > 0 && `${failed.length} failed`,
+                  ].filter(Boolean).join(" · ")}
+                </span>
+              )}
+            </div>
+            {(completed.length > 0 || cancelled.length > 0) && (
               <button className="ac-clear" onClick={onClearCompleted}>Clear</button>
             )}
           </div>
@@ -219,14 +231,22 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
             </div>
           )}
 
-          {/* ── Completed (compressed) ── */}
-          {completed.length > 0 && (
+          {/* ── Completed + Cancelled (compressed) ── */}
+          {(completed.length > 0 || cancelled.length > 0) && (
             <div className="ac-section ac-section-done">
               {completed.map(t => (
                 <div key={t.id} className="ac-done-row">
                   <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#4ade80" strokeWidth="1.4" strokeLinecap="round"><path d="M2 5l2 2 4-4"/></svg>
                   <span>{TYPE_LABELS[t.type] || t.type}</span>
                   <span className="ac-done-label">{t.label}</span>
+                  <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
+                </div>
+              ))}
+              {cancelled.map(t => (
+                <div key={t.id} className="ac-done-row ac-done-row-cancelled">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg>
+                  <span>{TYPE_LABELS[t.type] || t.type}</span>
+                  <span className="ac-done-label">{t.detail || "Cancelled"}</span>
                   <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
                 </div>
               ))}

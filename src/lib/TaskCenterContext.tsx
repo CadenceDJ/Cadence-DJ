@@ -11,6 +11,7 @@ interface TaskCenterAPI {
   markNeedsReview: (id: string, reviewAction: string, reviewTarget: string, resultCount?: number) => void;
   markCompleted: (id: string) => void;
   markFailed: (id: string, error: string) => void;
+  markCancelled: (id: string, detail?: string) => void;
 }
 
 const noop = () => "";
@@ -22,6 +23,7 @@ const TaskCenterContext = createContext<TaskCenterAPI>({
   markNeedsReview: noopVoid,
   markCompleted: noopVoid,
   markFailed: noopVoid,
+  markCancelled: noopVoid,
 });
 
 export const TaskCenterProvider = TaskCenterContext.Provider;

@@ -426,7 +426,7 @@ export interface BatchTrackInput_FE {
  */
 export async function batchEnrichTracks(
   tracks: BatchTrackInput_FE[],
-): Promise<{ results: { analysis: AnalysisResult | null; error: string | null }[]; error: string | null }> {
+): Promise<{ results: { analysis: AnalysisResult | null; error: string | null }[]; error: string | null; cancelled: boolean }> {
   try {
     const inputs: BatchTrackInput[] = tracks.map(t => ({
       title: t.title,
@@ -450,12 +450,14 @@ export async function batchEnrichTracks(
     // Others (apple, spotify, tidal, deezer, soundcloud) are single-track via website API only.
     const providers = ["musicbrainz", "beatport"];
 
-    const batchResults = await invoke<BatchTrackResult[]>("batch_enrich_tracks", {
+    const raw = await invoke<{ results: BatchTrackResult[]; cancelled: boolean }>("batch_enrich_tracks", {
       tracks: inputs,
       providers,
       fields,
       fillMode: "empty_only",
     });
+    const batchResults = raw.results;
+    const wasCancelled = raw.cancelled;
 
     // Build a source lookup from library cache
     const libraryTracks = await getLibraryTracks();
@@ -474,9 +476,9 @@ export async function batchEnrichTracks(
       return { analysis: batchResultToAnalysis(r, source), error: null as string | null };
     });
 
-    return { results, error: null };
+    return { results, error: null, cancelled: wasCancelled };
   } catch (err) {
-    return { results: [], error: err instanceof Error ? err.message : "Batch enrichment failed." };
+    return { results: [], error: err instanceof Error ? err.message : "Batch enrichment failed.", cancelled: false };
   }
 }
 

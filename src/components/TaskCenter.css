@@ -67,9 +67,13 @@
   display: flex; align-items: center; justify-content: space-between;
   padding: 14px 16px 10px;
 }
+.ac-header-left { display: flex; flex-direction: column; gap: 2px; }
 .ac-title {
   font-size: 13px; font-weight: 700; color: var(--text-2);
   text-transform: uppercase; letter-spacing: 0.08em;
+}
+.ac-summary {
+  font-size: 11px; color: var(--text-4); letter-spacing: 0.01em;
 }
 .ac-clear {
   font-size: 12px; font-weight: 500; color: var(--text-4);
@@ -216,6 +220,8 @@
   transition: opacity 0.15s;
 }
 .ac-done-row:hover .ac-done-dismiss { opacity: 1; }
+.ac-done-row-cancelled { color: var(--text-4); }
+.ac-done-row-cancelled svg { opacity: 0.4; }
 
 /* ── Light theme ────────────────────────────────────────── */
 

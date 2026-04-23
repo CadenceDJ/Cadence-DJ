@@ -137,6 +137,13 @@ export function useTaskCenter() {
     ));
   }, []);
 
+  const markCancelled = useCallback((id: string, detail?: string) => {
+    setTasks(prev => prev.map(t => t.id === id
+      ? { ...t, status: "cancelled" as TaskStatus, detail, completedAt: Date.now() }
+      : t
+    ));
+  }, []);
+
   const dismissTask = useCallback((id: string) => {
     setTasks(prev => prev.filter(t => t.id !== id));
   }, []);
@@ -243,6 +250,7 @@ export function useTaskCenter() {
     markNeedsReview,
     markCompleted,
     markFailed,
+    markCancelled,
     dismissTask,
     clearCompleted,
     runningCount,

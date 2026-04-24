@@ -52,6 +52,7 @@ interface OrgResult {
   rekordbox_updated: number;
   serato_updated:    number;
   backup_path?:      string;
+  cancelled?:        boolean;
 }
 interface Props {
   onUnknownArtistsFlagged: (count: number) => void;
@@ -184,6 +185,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const activity = useTaskCenterAPI();
   const orgTaskRef = useRef<string | null>(null);
   const [stage,       setStage]       = useState<Stage>("pick");
+  // S-5a 5.3 Slice 2 — local-only label for the Cancel button. The Task
+  // Center stays "running" until Rust returns with cancelled:true.
+  const [isCancellingOrganize, setIsCancellingOrganize] = useState(false);
   const [source,      setSource]      = useState<LibrarySource>("rekordbox");
   const sourceLabel = source === "both" ? "both libraries" : source === "rekordbox" ? "rekordbox" : "Serato";
   const DEFAULT_DEST = "~/Music/Cadence/Organized Collection";
@@ -303,7 +307,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   async function handleOrganize() {
     if (!summary) return;
-    setStage("moving"); setProgress(0); setPhase("");
+    setStage("moving"); setProgress(0); setPhase(""); setIsCancellingOrganize(false);
     orgTaskRef.current = activity.addTask("consolidate", `Organizing ${summary.total} tracks`);
 
     // Listen for real progress from backend
@@ -334,7 +338,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         const srData = await invoke<OrgResult>("consolidation_execute", {
           request: { source: "serato", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
         });
-        // Merge results
+        // Merge results — cancelled on either side propagates to the merge.
         const merged: OrgResult = {
           moved: rbData.moved + srData.moved,
           skipped: rbData.skipped + srData.skipped,
@@ -343,12 +347,15 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           rekordbox_updated: rbData.rekordbox_updated + srData.rekordbox_updated,
           serato_updated: rbData.serato_updated + srData.serato_updated,
           backup_path: rbData.backup_path || srData.backup_path,
+          cancelled: !!(rbData.cancelled || srData.cancelled),
         };
         unlisten(); unlistenRef.current = null;
         setProgress(100); setResult(merged); setStage("done");
         if (orgTaskRef.current) {
           const errorCount = merged.errors.length;
-          if (errorCount > 0) {
+          if (merged.cancelled) {
+            activity.markCancelled(orgTaskRef.current, `Moved ${merged.moved} of ${summary.total}`);
+          } else if (errorCount > 0) {
             activity.updateTask(orgTaskRef.current, {
               detail: `${merged.moved} moved, ${errorCount} error${errorCount === 1 ? "" : "s"}`,
             });
@@ -371,7 +378,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         setProgress(100); setResult(data); setStage("done");
         if (orgTaskRef.current) {
           const errorCount = data.errors.length;
-          if (errorCount > 0) {
+          if (data.cancelled) {
+            activity.markCancelled(orgTaskRef.current, `Moved ${data.moved} of ${summary.total}`);
+          } else if (errorCount > 0) {
             activity.updateTask(orgTaskRef.current, {
               detail: `${data.moved} moved, ${errorCount} error${errorCount === 1 ? "" : "s"}`,
             });
@@ -670,6 +679,23 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               <div className="org-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>
             </div>
             <div className="org-state-sub">{phase || `Moving files and updating ${sourceLabel} database`}</div>
+            <div className="org-cancel-row">
+              <button
+                type="button"
+                className="org-ghost-btn org-cancel-btn"
+                disabled={isCancellingOrganize}
+                onClick={() => {
+                  // Optimistic local label only. Rust is still running until its
+                  // current iteration breaks — the Task Center stays "running"
+                  // until the invoke returns with cancelled:true.
+                  setIsCancellingOrganize(true);
+                  invoke("cancel_consolidation").catch(() => { /* best-effort */ });
+                }}
+                title="Stop at the next file. Files already moved stay moved; library DB stays coherent."
+              >
+                {isCancellingOrganize ? "Cancelling…" : "Cancel"}
+              </button>
+            </div>
           </div>
         </div>
       )}

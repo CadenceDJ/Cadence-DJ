@@ -240,6 +240,16 @@
 
 /* Progress bar */
 .org-progress-wrap { width: 100%; max-width: 360px; text-align: center; }
+
+/* S-5a 5.3 Slice 2 — Cancel button during moving stage. */
+.org-cancel-row {
+  display: flex; align-items: center; justify-content: center;
+  margin-top: 18px;
+}
+.org-cancel-btn {
+  font-size: 12px;
+  padding: 6px 14px;
+}
 .org-progress-track {
   width: 100%; height: 6px; border-radius: 3px;
   background: var(--border-glass); overflow: hidden;

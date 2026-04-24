@@ -65,6 +65,10 @@ pub struct ConsolidationResult {
     pub rekordbox_updated: usize,
     pub serato_updated: usize,
     pub backup_path: Option<String>,
+    /// True if the move loop was interrupted by a cancel signal. DB
+    /// updates for files that did move still run (see lib.rs:consolidation_execute)
+    /// so library state stays coherent with what's on disk.
+    pub cancelled: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -247,6 +251,7 @@ pub fn execute_file_moves(
     conflict_resolutions: &HashMap<String, String>,
     dest_root: &str,
     on_progress: Option<&dyn Fn(usize, usize)>,
+    should_cancel: Option<&dyn Fn() -> bool>,
 ) -> (Vec<(String, String)>, ConsolidationResult) {
     let mut result = ConsolidationResult {
         moved: 0,
@@ -256,12 +261,19 @@ pub fn execute_file_moves(
         rekordbox_updated: 0,
         serato_updated: 0,
         backup_path: None,
+        cancelled: false,
     };
 
     let mut path_map: Vec<(String, String)> = Vec::new();
 
     let total_count = preview.moves.len();
     for (move_idx, m) in preview.moves.iter().enumerate() {
+        // Truthful cancel checkpoint at top of each iteration. Break leaves
+        // already-moved files moved + DB-update phase will run for them.
+        if should_cancel.map_or(false, |f| f()) {
+            result.cancelled = true;
+            break;
+        }
         let track_key = m.track_id.to_string();
 
         let final_dest = if m.has_conflict {
@@ -376,4 +388,71 @@ pub fn execute_file_moves(
     }
 
     (path_map, result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::cell::Cell;
+
+    fn make_preview(n: usize, dest_root: &str) -> ConsolidationPreview {
+        let moves: Vec<ConsolidationMoveItem> = (0..n)
+            .map(|i| ConsolidationMoveItem {
+                track_id: i,
+                title: format!("t{}", i),
+                artist: "a".into(),
+                current_path: format!("/tmp/cadence-test-nonexistent/src{}.mp3", i),
+                dest_path: format!("{}/a/t{}.mp3", dest_root, i),
+                artist_folder: "a".into(),
+                flagged_no_artist: false,
+                filename: format!("t{}.mp3", i),
+                current_location: "Other".into(),
+                has_conflict: false,
+                source: "rekordbox".into(),
+            })
+            .collect();
+        ConsolidationPreview {
+            moves, total: n, flagged_count: 0, conflict_count: 0,
+            already_organized: 0, missing: 0,
+            dest_root: dest_root.to_string(), source: "rekordbox".into(),
+            cached_at: std::time::Instant::now(),
+        }
+    }
+
+    /// Cancel closure that fires true on the 2nd call. The loop checks at
+    /// the TOP of each iteration, so the first iteration runs (and then
+    /// errors on nonexistent src), the second call sees cancelled=true
+    /// and breaks before entering its own body.
+    #[test]
+    fn execute_file_moves_honors_cancel() {
+        let preview = make_preview(5, "/tmp/cadence-test-dest");
+        let resolutions: HashMap<String, String> = HashMap::new();
+        let calls = Cell::new(0u32);
+        let should_cancel = || {
+            let n = calls.get();
+            calls.set(n + 1);
+            n >= 1 // cancel on 2nd check onward
+        };
+        let (_path_map, result) = execute_file_moves(
+            &preview, &resolutions, "/tmp/cadence-test-dest",
+            None, Some(&should_cancel),
+        );
+        assert!(result.cancelled, "cancelled flag must be true after break");
+        // At most one iteration body executed (which likely failed since
+        // the source path is fake). The remaining 4 iterations were
+        // skipped. Count check: cancel closure was called at least twice
+        // (first call returned false, second returned true → break).
+        assert!(calls.get() >= 2, "should_cancel must have been consulted at least twice");
+    }
+
+    #[test]
+    fn execute_file_moves_no_cancel_flag_runs_all() {
+        let preview = make_preview(3, "/tmp/cadence-test-dest");
+        let resolutions: HashMap<String, String> = HashMap::new();
+        let (_path_map, result) = execute_file_moves(
+            &preview, &resolutions, "/tmp/cadence-test-dest",
+            None, None,
+        );
+        assert!(!result.cancelled);
+    }
 }

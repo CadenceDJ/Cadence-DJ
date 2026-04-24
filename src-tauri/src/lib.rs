@@ -3271,6 +3271,17 @@ fn cancel_batch_analyze(cancel: State<'_, AnalyzeCancelFlag>) {
     cancel.0.store(true, Ordering::Relaxed);
 }
 
+/// Cancel flag for consolidation_execute. Destructive (moves real files +
+/// updates DB refs), so cancel only gates the move loop — DB updates for
+/// whatever files did move still complete so the library stays coherent
+/// with disk. Reset at entry; set by cancel_consolidation.
+struct ConsolidateCancelFlag(Arc<AtomicBool>);
+
+#[tauri::command]
+fn cancel_consolidation(cancel: State<'_, ConsolidateCancelFlag>) {
+    cancel.0.store(true, Ordering::Relaxed);
+}
+
 /// Shared state for dev-mode auth callback polling.
 /// The dev server stores the deep-link URL here, and the frontend polls for it.
 struct AuthCallbackState(Arc<Mutex<Option<String>>>);
@@ -5313,7 +5324,7 @@ fn consolidation_preview_page(offset: usize, limit: usize) -> Result<Consolidati
 }
 
 #[tauri::command]
-async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExecuteRequest, entitlements: State<'_, EntitlementState>) -> Result<ConsolidationResult, String> {
+async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExecuteRequest, entitlements: State<'_, EntitlementState>, cancel: State<'_, ConsolidateCancelFlag>) -> Result<ConsolidationResult, String> {
     require_plan(&entitlements, "max")?;
     let home = std::env::var("HOME").unwrap_or_default();
 
@@ -5331,8 +5342,14 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
         return Ok(ConsolidationResult {
             moved: 0, skipped: 0, errors: vec![], flagged_no_artist: 0,
             rekordbox_updated: 0, serato_updated: 0, backup_path: None,
+            cancelled: false,
         });
     }
+
+    // Reset at entry so a stale cancel from a prior run cannot poison this one.
+    // Clone the Arc so the inner spawn_blocking closure can check it.
+    cancel.0.store(false, Ordering::Relaxed);
+    let cancel_flag: Arc<AtomicBool> = Arc::clone(&cancel.0);
 
     tokio::task::spawn_blocking(move || -> Result<ConsolidationResult, String> {
         // 2. Backup — abort on failure (no safety net = no file moves)
@@ -5359,8 +5376,10 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
             }
         };
 
+        let should_cancel = move || cancel_flag.load(Ordering::Relaxed);
         let (path_map, mut result) = core::consolidation_commands::execute_file_moves(
             &preview, &request.conflict_resolutions, &preview.dest_root, Some(&progress_cb),
+            Some(&should_cancel),
         );
         result.backup_path = backup_path;
 
@@ -6035,6 +6054,7 @@ pub fn run() {
         .manage(AuthCallbackState(Arc::new(Mutex::new(None))))
         .manage(EnrichCancelFlag(Arc::new(AtomicBool::new(false))))
         .manage(AnalyzeCancelFlag(Arc::new(AtomicBool::new(false))))
+        .manage(ConsolidateCancelFlag(Arc::new(AtomicBool::new(false))))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
@@ -6043,6 +6063,7 @@ pub fn run() {
             open_url_fallback,
             cancel_operation,
             cancel_batch_analyze,
+            cancel_consolidation,
             poll_auth_callback,
             close_browser_auth_tab,
             keychain_store,

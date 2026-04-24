@@ -622,12 +622,51 @@ pub fn bucket_cached_counts(file_paths: &[String]) -> CachedEnrichmentCounts {
 /// Per-track enrichment tier — used by the Missing Tags drilldown to
 /// render confidence indicators row-by-row. Mirrors the same classifier
 /// as `bucket_counts_from_suggestions` so aggregates and per-row chips
-/// agree.
+/// agree. `top_suggestions` surfaces the best proposed values per field
+/// (deduped, confidence-sorted, truncated to 3) so the tier chip's
+/// tooltip can show what's actually being proposed before the DJ applies.
 #[derive(serde::Serialize, Debug)]
 pub struct TrackTier {
     pub file_path: String,
     pub tier: String,
     pub best_confidence: Option<f64>,
+    pub top_suggestions: Vec<TopSuggestion>,
+}
+
+#[derive(serde::Serialize, Debug, Clone)]
+pub struct TopSuggestion {
+    pub field: String,
+    pub suggested_value: String,
+    pub confidence: f64,
+}
+
+/// Reduce raw suggestions into at most 3 top-confidence values, one per
+/// field. Dedupes by field (best confidence wins), sorts by confidence
+/// descending, truncates to 3.
+pub fn top_suggestions_of(suggestions: &[EnrichmentSuggestion]) -> Vec<TopSuggestion> {
+    use std::collections::HashMap;
+    let mut by_field: HashMap<String, TopSuggestion> = HashMap::new();
+    for s in suggestions {
+        let entry = by_field
+            .entry(s.field.clone())
+            .or_insert_with(|| TopSuggestion {
+                field: s.field.clone(),
+                suggested_value: s.suggested_value.clone(),
+                confidence: s.confidence,
+            });
+        if s.confidence > entry.confidence {
+            entry.suggested_value = s.suggested_value.clone();
+            entry.confidence = s.confidence;
+        }
+    }
+    let mut top: Vec<TopSuggestion> = by_field.into_values().collect();
+    top.sort_by(|a, b| {
+        b.confidence
+            .partial_cmp(&a.confidence)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    top.truncate(3);
+    top
 }
 
 pub fn load_cached_tiers(file_paths: &[String]) -> Vec<TrackTier> {
@@ -640,6 +679,7 @@ pub fn load_cached_tiers(file_paths: &[String]) -> Vec<TrackTier> {
                 file_path: p.clone(),
                 tier: tier.to_string(),
                 best_confidence: conf,
+                top_suggestions: top_suggestions_of(&suggestions),
             }
         })
         .collect()
@@ -809,5 +849,59 @@ mod tests {
         assert_eq!(classify_tier(&[make_suggestion(0.72, false)]).0, "worth_check");
         assert!(classify_tier(&[make_suggestion(0.72, false)]).1.unwrap() - 0.72 < 0.001);
         assert_eq!(classify_tier(&[make_suggestion(0.91, true)]).0, "derivative");
+    }
+
+    fn make_suggestion_named(field: &str, value: &str, confidence: f64) -> EnrichmentSuggestion {
+        EnrichmentSuggestion {
+            field: field.into(),
+            current_value: "".into(),
+            suggested_value: value.into(),
+            source_provider: "musicbrainz".into(),
+            confidence,
+            is_derivative_match: false,
+        }
+    }
+
+    #[test]
+    fn top_suggestions_dedupes_by_field_and_keeps_highest_confidence() {
+        // Two title suggestions (different providers), one artist, one bpm.
+        // Expect one entry per field with the higher-confidence value.
+        let raw = vec![
+            make_suggestion_named("title", "Strobe (Radio)", 0.62),
+            make_suggestion_named("title", "Strobe (Extended Mix)", 0.88),
+            make_suggestion_named("artist", "deadmau5", 0.90),
+            make_suggestion_named("bpm", "128", 0.70),
+        ];
+        let top = top_suggestions_of(&raw);
+        assert_eq!(top.len(), 3);
+        // Sorted by confidence desc
+        assert_eq!(top[0].field, "artist");
+        assert_eq!(top[0].suggested_value, "deadmau5");
+        assert_eq!(top[1].field, "title");
+        assert_eq!(top[1].suggested_value, "Strobe (Extended Mix)");
+        assert!(top[1].confidence > 0.87);
+        assert_eq!(top[2].field, "bpm");
+    }
+
+    #[test]
+    fn top_suggestions_truncates_to_three() {
+        let raw = vec![
+            make_suggestion_named("title", "A", 0.95),
+            make_suggestion_named("artist", "B", 0.90),
+            make_suggestion_named("bpm", "128", 0.85),
+            make_suggestion_named("key", "8A", 0.80),
+            make_suggestion_named("genre", "House", 0.75),
+        ];
+        let top = top_suggestions_of(&raw);
+        assert_eq!(top.len(), 3);
+        // Top 3 by confidence
+        assert_eq!(top[0].field, "title");
+        assert_eq!(top[1].field, "artist");
+        assert_eq!(top[2].field, "bpm");
+    }
+
+    #[test]
+    fn top_suggestions_empty_input_returns_empty() {
+        assert!(top_suggestions_of(&[]).is_empty());
     }
 }

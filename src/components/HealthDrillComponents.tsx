@@ -108,7 +108,11 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
   onRowContextMenu?: (track: HealthTrack, e: React.MouseEvent) => void;
   priorityRankByPath?: Map<string, number>;
   qualityThreshold?: number;
-  enrichmentTiersByPath?: Map<string, { tier: "match" | "worth_check" | "derivative" | "none"; conf: number | null }>;
+  enrichmentTiersByPath?: Map<string, {
+    tier: "match" | "worth_check" | "derivative" | "none";
+    conf: number | null;
+    top?: { field: string; suggested_value: string; confidence: number }[];
+  }>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -176,11 +180,20 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                 const tier = tierInfo?.tier ?? "none";
                 const confPct = tierInfo?.conf != null ? Math.round(tierInfo.conf * 100) : null;
                 const tierLabel = tier === "match" ? "Match" : tier === "worth_check" ? "Review" : tier === "derivative" ? "Remix" : null;
-                const tierTitle =
+                const headline =
                   tier === "match" ? `${confPct ?? ""}% match — ready to apply`
                   : tier === "worth_check" ? `${confPct ?? ""}% — review before applying`
                   : tier === "derivative" ? `Derivative match detected — manual check only${confPct != null ? ` (${confPct}%)` : ""}`
                   : "No match cached — run Find matches";
+                const top = tierInfo?.top ?? [];
+                let tierTitle = headline;
+                if (top.length > 0) {
+                  const lines = top.map(s => {
+                    const v = (s.suggested_value || "").slice(0, 80);
+                    return `  ${s.field}: ${v}`;
+                  });
+                  tierTitle = `${headline}\nProposed:\n${lines.join("\n")}`;
+                }
                 return (
                   <span className="hp-drill-col hp-drill-col-info">
                     {tierLabel && (

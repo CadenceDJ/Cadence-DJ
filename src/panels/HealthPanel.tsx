@@ -215,8 +215,11 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   // null = not yet fetched; populated shape (even all-zero) = honest cold/warm cache state.
   const [cachedCounts, setCachedCounts] = useState<{ matches: number; worthCheck: number; derivatives: number } | null>(null);
   // F-2 Slice 4 — per-track tier so the drilldown can render a confidence chip per row.
+  // Slice 5 — top_suggestions per track so the chip tooltip can preview what's being proposed.
   type EnrichTier = "match" | "worth_check" | "derivative" | "none";
-  const [enrichmentTiersByPath, setEnrichmentTiersByPath] = useState<Map<string, { tier: EnrichTier; conf: number | null }> | null>(null);
+  interface EnrichTopSuggestion { field: string; suggested_value: string; confidence: number }
+  interface EnrichTierInfo { tier: EnrichTier; conf: number | null; top: EnrichTopSuggestion[] }
+  const [enrichmentTiersByPath, setEnrichmentTiersByPath] = useState<Map<string, EnrichTierInfo> | null>(null);
   const [tierFilter, setTierFilter] = useState<EnrichTier | null>(null);
   const enrichRef = useRef<BatchEnrichHandle>(null);
   const refreshCachedCounts = useCallback(async (pathsOverride?: string[]) => {
@@ -232,15 +235,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         invoke<{ matches: number; worth_check: number; derivatives: number }>(
           "get_cached_enrichment_counts", { filePaths: paths },
         ),
-        invoke<Array<{ file_path: string; tier: string; best_confidence: number | null }>>(
+        invoke<Array<{ file_path: string; tier: string; best_confidence: number | null; top_suggestions: EnrichTopSuggestion[] }>>(
           "get_cached_enrichment_tiers", { filePaths: paths },
         ),
       ]);
       setCachedCounts({ matches: counts.matches, worthCheck: counts.worth_check, derivatives: counts.derivatives });
-      const m = new Map<string, { tier: EnrichTier; conf: number | null }>();
+      const m = new Map<string, EnrichTierInfo>();
       for (const t of tiers) {
         const tier = (t.tier === "match" || t.tier === "worth_check" || t.tier === "derivative") ? t.tier : "none";
-        m.set(t.file_path, { tier: tier as EnrichTier, conf: t.best_confidence ?? null });
+        m.set(t.file_path, {
+          tier: tier as EnrichTier,
+          conf: t.best_confidence ?? null,
+          top: Array.isArray(t.top_suggestions) ? t.top_suggestions : [],
+        });
       }
       setEnrichmentTiersByPath(m);
     } catch {

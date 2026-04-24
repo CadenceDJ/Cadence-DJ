@@ -90,7 +90,7 @@ export function DupClusterList({ clusters, selCluster, selectedClusters, onSelec
 
 // ── VirtualDrillList ─────────────────────────────────────
 
-export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold, enrichmentTiersByPath, conflictClassByPath }: {
+export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold, enrichmentTiersByPath, conflictClassByPath, scanOutcomeByPath }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -114,6 +114,7 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
     top?: { field: string; suggested_value: string; confidence: number }[];
   }>;
   conflictClassByPath?: Map<string, "gap-only" | "has-mismatches" | "none">;
+  scanOutcomeByPath?: Map<string, { kind: "found"; newPath: string } | { kind: "unfound" }>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -269,8 +270,21 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                 const parts = t.filePath.split("/");
                 const fileName = parts[parts.length - 1] || "";
                 const folder = parts[parts.length - 2] || "";
+                const outcome = scanOutcomeByPath?.get(t.filePath);
+                const scanChip = outcome?.kind === "found" ? (
+                  <span className="hp-drill-scan-chip hp-drill-scan-chip--found" title={`Found at: ${outcome.newPath}`}>
+                    <span className="hp-drill-scan-chip-dot" aria-hidden="true" />
+                    Found
+                  </span>
+                ) : outcome?.kind === "unfound" ? (
+                  <span className="hp-drill-scan-chip hp-drill-scan-chip--unfound" title="Not found in your search roots — remove the reference or scan more drives">
+                    <span className="hp-drill-scan-chip-dot" aria-hidden="true" />
+                    Not found
+                  </span>
+                ) : null;
                 return (
                   <span className="hp-drill-col hp-drill-col-info hp-drill-path-info" title={t.filePath}>
+                    {scanChip}
                     <span className="hp-drill-path-folder">{folder}/</span>{fileName}
                   </span>
                 );

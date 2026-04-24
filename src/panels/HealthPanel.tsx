@@ -1172,6 +1172,22 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     return map;
   }, [activeView, tracks, syncDetails]);
 
+  // Missing Files Slice 1 — lift the aggregate scan report (N found · M unfound)
+  // into per-row chips. Empty map when no scan result exists (pre-scan or
+  // dismissed) so chips vanish automatically on dismiss.
+  type ScanOutcome = { kind: "found"; newPath: string } | { kind: "unfound" };
+  const scanOutcomeByPath = useMemo<Map<string, ScanOutcome> | null>(() => {
+    if (activeView !== "health-missing-files" || !scanResult) return null;
+    const m = new Map<string, ScanOutcome>();
+    for (const [oldPath, newPath] of scanResult.found) {
+      m.set(oldPath, { kind: "found", newPath });
+    }
+    for (const p of scanResult.unfound) {
+      m.set(p, { kind: "unfound" });
+    }
+    return m;
+  }, [activeView, scanResult]);
+
   const conflictClassCounts = useMemo(() => {
     if (!conflictClassByPath) return { fillable: 0, mismatches: 0 };
     let fillable = 0, mismatches = 0;
@@ -2173,7 +2189,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} qualityThreshold={qualityThreshold} enrichmentTiersByPath={activeView === "health-missing-tags" ? enrichmentTiersByPath ?? undefined : undefined} conflictClassByPath={activeView === "health-metadata" ? conflictClassByPath ?? undefined : undefined} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} qualityThreshold={qualityThreshold} enrichmentTiersByPath={activeView === "health-missing-tags" ? enrichmentTiersByPath ?? undefined : undefined} conflictClassByPath={activeView === "health-metadata" ? conflictClassByPath ?? undefined : undefined} scanOutcomeByPath={activeView === "health-missing-files" ? scanOutcomeByPath ?? undefined : undefined} />
         </div>
       )}
 

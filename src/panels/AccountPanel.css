@@ -349,13 +349,109 @@
   line-height: 1.5; padding-top: 2px;
 }
 
-/* ── Two-column ── Stacks to single column below ~520px so Subscription/
-   Devices and Notifications/Referral stay readable at narrow panel widths. */
+/* ── Two-column ── Stacks to single column below ~520px so Notifications/
+   Referral stay readable at narrow panel widths. */
 .ap-two-col {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 12px;
 }
+
+/* ── Subscription hero card ── Paying-user status lives at the top of the
+   page and reads like a membership dashboard, not a key/value settings
+   row. */
+.ap-card--hero {
+  padding: 16px 18px;
+  gap: 10px;
+}
+.ap-sub-hero-row {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; flex-wrap: wrap;
+}
+.ap-sub-hero-text {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0;
+}
+.ap-sub-plan-name {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 22px; font-weight: 800;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.ap-sub-plan-mark {
+  color: var(--accent-orange);
+  font-size: 18px;
+  line-height: 1;
+}
+.ap-sub-plan-comp {
+  font-size: 11px;
+}
+.ap-sub-meta {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px;
+  color: var(--text-3);
+  letter-spacing: 0.005em;
+  flex-wrap: wrap;
+}
+.ap-sub-meta-dot { color: var(--text-4); }
+.ap-sub-meta-renews { color: var(--text-2); font-weight: 500; }
+.ap-sub-hero-cta {
+  align-self: center;
+  margin-top: 0;
+}
+
+/* ── Security group ── Password + Sign-in methods live together because
+   they're one concern. */
+.ap-group {
+  margin-bottom: 14px;
+  display: flex; flex-direction: column;
+  gap: 8px;
+}
+.ap-group-title {
+  font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--text-4);
+  padding-left: 2px;
+}
+.ap-section--inner {
+  margin-bottom: 0;
+}
+.ap-inner-title {
+  font-size: 13px; font-weight: 700;
+  color: var(--text-2);
+  margin: 0 0 6px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.ap-section--inner .ap-section-header .ap-inner-title {
+  margin-bottom: 0;
+}
+
+/* ── Empty state ── Used by Devices when none registered. */
+.ap-empty-state {
+  text-align: center;
+  padding: 20px 12px 16px;
+}
+.ap-empty-state-label {
+  font-size: 13px; font-weight: 600;
+  color: var(--text-3);
+  margin-bottom: 4px;
+}
+.ap-empty-state-sub {
+  font-size: 12px; color: var(--text-4);
+  line-height: 1.5;
+}
+
+[data-theme="light"] .ap-sub-plan-name { color: rgba(0,0,20,0.92); }
+[data-theme="light"] .ap-sub-plan-mark { color: #c4872a; }
+[data-theme="light"] .ap-sub-meta { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .ap-sub-meta-dot { color: rgba(0,0,20,0.30); }
+[data-theme="light"] .ap-sub-meta-renews { color: rgba(0,0,20,0.78); }
+[data-theme="light"] .ap-group-title { color: rgba(0,0,20,0.40); }
+[data-theme="light"] .ap-inner-title { color: rgba(0,0,20,0.72); }
+[data-theme="light"] .ap-empty-state-label { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .ap-empty-state-sub { color: rgba(0,0,20,0.40); }
 
 /* ── Divider ── */
 .ap-divider {

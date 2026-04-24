@@ -571,16 +571,150 @@ export default function AccountPanel() {
           </div>}
         </div>
 
-        {/* ── Password (inline when collapsed) ── */}
+        {/* ── Subscription hero — primary status for paying users ── */}
         <div className="ap-section">
-          <div className="ap-section-header">
-            <h3 className="ap-section-title">{profileHasPassword ? "Password" : "Set Password"}</h3>
-            {!pwExpanded && (
-              <button className="ap-link" onClick={() => setPwExpanded(true)}>
-                {profileHasPassword ? "Change" : "Set"}
-              </button>
-            )}
+          <h3 className="ap-section-title">Subscription</h3>
+          <div className="ap-card ap-card--hero">
+            <div className="ap-sub-hero-row">
+              <div className="ap-sub-hero-text">
+                <div className="ap-sub-plan-name">
+                  {(plan === "max" || plan === "friends_family") && <span className="ap-sub-plan-mark" aria-hidden="true">✦</span>}
+                  {plan === "friends_family" ? "Max" : planLabel(plan)}
+                  {sub?.isComp && <span className="ap-badge-comp ap-sub-plan-comp">Comp</span>}
+                </div>
+                {sub && (
+                  <div className="ap-sub-meta">
+                    <span className={`ap-status ap-status--${sub.status}`}>
+                      {sub.status === "active" ? "Active" : sub.status.charAt(0).toUpperCase() + sub.status.slice(1)}
+                    </span>
+                    <span className="ap-sub-meta-dot" aria-hidden="true">·</span>
+                    <span className="ap-sub-meta-renews">
+                      Renews {new Date(sub.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
+                    </span>
+                  </div>
+                )}
+                {!sub && plan === "free" && (
+                  <div className="ap-sub-meta">
+                    <span className="ap-status ap-status--free">Beta access</span>
+                  </div>
+                )}
+              </div>
+              {sub && !sub.isComp && (
+                <button className="ap-btn ap-btn--ghost ap-btn--manage-billing ap-sub-hero-cta" onClick={async () => {
+                  try {
+                    const res = await apiFetch("/billing/portal", { method: "POST" });
+                    const data = await res.json();
+                    if (data.url) {
+                      invoke("open_url_fallback", { url: data.url }).catch(() => { window.open(data.url, "_blank"); });
+                    } else {
+                      toast.error(data.error || "Could not open billing portal.");
+                    }
+                  } catch {
+                    toast.error("Could not open billing portal.");
+                  }
+                }}>
+                  Manage billing
+                </button>
+              )}
+            </div>
           </div>
+        </div>
+
+        {/* ── Devices ── */}
+        {entitlements.features.maxDevices > 0 && (
+          <div className="ap-section">
+            <h3 className="ap-section-title">Devices</h3>
+            <div className="ap-card">
+              <div className="ap-detail-row">
+                <span className="ap-detail-key">Active</span>
+                <span className="ap-detail-val">
+                  {entitlements.seat ? entitlements.seat.activeDeviceIds.length : 0} of {entitlements.features.maxDevices}
+                </span>
+              </div>
+              {entitlements.seat && (
+                <div className="ap-detail-row">
+                  <span className="ap-detail-key">Transfers</span>
+                  <span className="ap-detail-val">
+                    {entitlements.seat.transfersRemaining} left
+                    {sub?.currentPeriodEnd && (() => {
+                      const months = Math.max(0, Math.ceil((new Date(sub.currentPeriodEnd).getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 30)));
+                      return months > 0 ? ` · ${months}mo` : "";
+                    })()}
+                  </span>
+                </div>
+              )}
+
+              {deviceList.length > 0 && (
+                <div className="ap-device-list">
+                  {deviceList.map(d => {
+                    const isThis = deviceThisName && d.name === deviceThisName;
+                    const lastSeen = new Date(d.lastSeenAt);
+                    const isRecent = Date.now() - lastSeen.getTime() < 1000 * 60 * 60;
+                    return (
+                      <div key={d.id} className={`ap-device-row${isThis ? " ap-device-row--this" : ""}`}>
+                        <div className="ap-device-info">
+                          <span className={`ap-device-dot${d.isActive ? " ap-device-dot--active" : ""}`} />
+                          <div>
+                            <div className="ap-device-name">
+                              {d.name || "Unknown device"}
+                              {isThis && <span className="ap-device-this-badge">This device</span>}
+                            </div>
+                            <div className="ap-device-meta">
+                              {d.isActive ? "Active" : "Inactive"}
+                              {" · "}
+                              {isRecent ? "Just now" : lastSeen.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                            </div>
+                          </div>
+                        </div>
+                        {d.isActive && !isThis && (
+                          <div className="ap-device-actions">
+                            {deviceDeactivateConfirm === d.id ? (
+                              <div className="ap-unlink-confirm">
+                                <button
+                                  className="ap-unlink-btn"
+                                  disabled={deviceDeactivating === d.id}
+                                  onClick={() => handleDeactivateDevice(d.id)}
+                                >
+                                  {deviceDeactivating === d.id ? "..." : "Confirm"}
+                                </button>
+                                <button className="ap-link ap-link--muted" onClick={() => setDeviceDeactivateConfirm(null)}>Cancel</button>
+                              </div>
+                            ) : (
+                              <button className="ap-link ap-link--muted" onClick={() => setDeviceDeactivateConfirm(d.id)}>
+                                Deactivate
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {deviceList.length === 0 && (
+                <div className="ap-empty-state">
+                  <div className="ap-empty-state-label">No devices registered</div>
+                  <div className="ap-empty-state-sub">Your signed-in devices will appear here.</div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── Security group — password + sign-in methods ── */}
+        <div className="ap-group">
+          <div className="ap-group-title">Security</div>
+
+          {/* Password (inline when collapsed) */}
+          <div className="ap-section ap-section--inner">
+            <div className="ap-section-header">
+              <h4 className="ap-inner-title">{profileHasPassword ? "Password" : "Set Password"}</h4>
+              {!pwExpanded && (
+                <button className="ap-link" onClick={() => setPwExpanded(true)}>
+                  {profileHasPassword ? "Change" : "Set"}
+                </button>
+              )}
+            </div>
           {pwExpanded && (
             <div className="ap-card">
               {profileHasPassword && (
@@ -616,10 +750,10 @@ export default function AccountPanel() {
           )}
         </div>
 
-        {/* ── Sign-in Methods ── */}
-        <div className="ap-section">
-          <h3 className="ap-section-title">Sign-in Methods</h3>
-          <div className="ap-card">
+        {/* ── Sign-in Methods (inside Security group) ── */}
+          <div className="ap-section ap-section--inner">
+            <h4 className="ap-inner-title">Sign-in Methods</h4>
+            <div className="ap-card">
             {/* Password row */}
             <div className="ap-method-row">
               <div className="ap-method-info">
@@ -741,138 +875,8 @@ export default function AccountPanel() {
             )}
           </div>
         </div>
+        </div>{/* /ap-group Security */}
 
-        {/* ── Subscription + Devices ── */}
-        <div className="ap-two-col">
-          <div className="ap-section">
-            <h3 className="ap-section-title">Subscription</h3>
-            <div className="ap-card">
-              <div className="ap-detail-row">
-                <span className="ap-detail-key">Plan</span>
-                <span className="ap-detail-val">{planLabel(plan)}</span>
-              </div>
-              {sub && (
-                <>
-                  <div className="ap-detail-row">
-                    <span className="ap-detail-key">Status</span>
-                    <span className={`ap-status ap-status--${sub.status}`}>
-                      {sub.status === "active" ? "Active" : sub.status.charAt(0).toUpperCase() + sub.status.slice(1)}
-                    </span>
-                  </div>
-                  <div className="ap-detail-row">
-                    <span className="ap-detail-key">Renews</span>
-                    <span className="ap-detail-val">
-                      {new Date(sub.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}
-                    </span>
-                  </div>
-                  {!sub.isComp && (
-                    <button className="ap-btn ap-btn--ghost ap-btn--manage-billing" onClick={async () => {
-                      try {
-                        const res = await apiFetch("/billing/portal", { method: "POST" });
-                        const data = await res.json();
-                        if (data.url) {
-                          invoke("open_url_fallback", { url: data.url }).catch(() => { window.open(data.url, "_blank"); });
-                        } else {
-                          toast.error(data.error || "Could not open billing portal.");
-                        }
-                      } catch {
-                        toast.error("Could not open billing portal.");
-                      }
-                    }}>
-                      Manage billing
-                    </button>
-                  )}
-                </>
-              )}
-              {!sub && plan === "free" && (
-                <div className="ap-detail-row">
-                  <span className="ap-detail-key">Status</span>
-                  <span className="ap-status ap-status--free">Beta</span>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {entitlements.features.maxDevices > 0 && (
-            <div className="ap-section">
-              <h3 className="ap-section-title">Devices</h3>
-              <div className="ap-card">
-                <div className="ap-detail-row">
-                  <span className="ap-detail-key">Active</span>
-                  <span className="ap-detail-val">
-                    {entitlements.seat ? entitlements.seat.activeDeviceIds.length : 0} of {entitlements.features.maxDevices}
-                  </span>
-                </div>
-                {entitlements.seat && (
-                  <div className="ap-detail-row">
-                    <span className="ap-detail-key">Transfers</span>
-                    <span className="ap-detail-val">
-                      {entitlements.seat.transfersRemaining} left
-                      {sub?.currentPeriodEnd && (() => {
-                        const months = Math.max(0, Math.ceil((new Date(sub.currentPeriodEnd).getTime() - Date.now()) / (1000 * 60 * 60 * 24 * 30)));
-                        return months > 0 ? ` · ${months}mo` : "";
-                      })()}
-                    </span>
-                  </div>
-                )}
-
-                {/* ── Device list ── */}
-                {deviceList.length > 0 && (
-                  <div className="ap-device-list">
-                    {deviceList.map(d => {
-                      const isThis = deviceThisName && d.name === deviceThisName;
-                      const lastSeen = new Date(d.lastSeenAt);
-                      const isRecent = Date.now() - lastSeen.getTime() < 1000 * 60 * 60; // within 1hr
-                      return (
-                        <div key={d.id} className={`ap-device-row${isThis ? " ap-device-row--this" : ""}`}>
-                          <div className="ap-device-info">
-                            <span className={`ap-device-dot${d.isActive ? " ap-device-dot--active" : ""}`} />
-                            <div>
-                              <div className="ap-device-name">
-                                {d.name || "Unknown device"}
-                                {isThis && <span className="ap-device-this-badge">This device</span>}
-                              </div>
-                              <div className="ap-device-meta">
-                                {d.isActive ? "Active" : "Inactive"}
-                                {" · "}
-                                {isRecent ? "Just now" : lastSeen.toLocaleDateString(undefined, { month: "short", day: "numeric" })}
-                              </div>
-                            </div>
-                          </div>
-                          {d.isActive && !isThis && (
-                            <div className="ap-device-actions">
-                              {deviceDeactivateConfirm === d.id ? (
-                                <div className="ap-unlink-confirm">
-                                  <button
-                                    className="ap-unlink-btn"
-                                    disabled={deviceDeactivating === d.id}
-                                    onClick={() => handleDeactivateDevice(d.id)}
-                                  >
-                                    {deviceDeactivating === d.id ? "..." : "Confirm"}
-                                  </button>
-                                  <button className="ap-link ap-link--muted" onClick={() => setDeviceDeactivateConfirm(null)}>Cancel</button>
-                                </div>
-                              ) : (
-                                <button className="ap-link ap-link--muted" onClick={() => setDeviceDeactivateConfirm(d.id)}>
-                                  Deactivate
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                {deviceList.length === 0 && (
-                  <div className="ap-detail-row">
-                    <span className="ap-detail-key ap-detail-key--dim">No devices registered</span>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
 
         {/* ── Notifications + Referral + Danger Zone ── */}
         <div className="ap-two-col">
@@ -906,9 +910,9 @@ export default function AccountPanel() {
           <div className="ap-section">
             <h3 className="ap-section-title">Referral</h3>
             <div className="ap-card">
-              <div className="ap-toggle-desc">Share with friends — 10% off for both.</div>
               {referralCode ? (
                 <>
+                  <div className="ap-toggle-desc">Share with friends — 10% off for both.</div>
                   <div className="ap-referral-code">
                     <code>{referralCode}</code>
                     <button className="ap-link" onClick={() => { navigator.clipboard.writeText(referralCode); toast.success("Copied!"); }}>Copy</button>
@@ -916,9 +920,12 @@ export default function AccountPanel() {
                   <div className="ap-toggle-desc">{referralRedemptions} referral{referralRedemptions !== 1 ? "s" : ""}</div>
                 </>
               ) : (
-                <button className="ap-btn ap-btn--primary" disabled={referralLoading} onClick={handleGenerateReferral}>
-                  {referralLoading ? "..." : "Generate Code"}
-                </button>
+                <>
+                  <div className="ap-toggle-desc">Create your code — friends get 10% off and so do you.</div>
+                  <button className="ap-btn ap-btn--primary" disabled={referralLoading} onClick={handleGenerateReferral}>
+                    {referralLoading ? "..." : "Generate Code"}
+                  </button>
+                </>
               )}
             </div>
           </div>

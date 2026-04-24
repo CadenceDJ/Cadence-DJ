@@ -204,13 +204,13 @@
 }
 
 .bp-btn--restore {
-  color: #4ade80;
-  border-color: rgba(74,222,128,0.20);
-  background: rgba(74,222,128,0.06);
+  color: var(--amber);
+  border-color: rgba(232,169,62,0.25);
+  background: rgba(232,169,62,0.07);
 }
 .bp-btn--restore:hover {
-  background: rgba(74,222,128,0.12);
-  border-color: rgba(74,222,128,0.35);
+  background: rgba(232,169,62,0.14);
+  border-color: rgba(232,169,62,0.40);
 }
 
 .bp-btn--delete {
@@ -353,6 +353,36 @@
   color: var(--red);
 }
 
+/* Latest badge */
+.bp-latest-badge {
+  display: inline-block; margin-left: 7px;
+  padding: 1px 6px; border-radius: 3px;
+  font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.04em;
+  color: var(--accent-pink);
+  border: 1px solid rgba(var(--accent-pink-rgb),0.30);
+  background: rgba(var(--accent-pink-rgb),0.07);
+  vertical-align: middle;
+  line-height: 1.5;
+}
+
+/* Reveal in Finder button */
+.bp-btn--reveal {
+  color: var(--text-4);
+  border-color: transparent;
+  background: transparent;
+}
+.bp-btn--reveal:hover {
+  color: var(--text-2);
+  background: var(--bg-glass-hover);
+  border-color: var(--border-glass);
+}
+[data-theme="light"] .bp-btn--reveal { color: rgba(0,0,20,0.30); }
+[data-theme="light"] .bp-btn--reveal:hover {
+  color: rgba(0,0,20,0.60);
+  background: rgba(0,0,0,0.04);
+}
+
 /* Expanded log */
 .bp-row--snapshot { flex-direction: row; }
 .bp-row--expanded { flex-wrap: wrap; }
@@ -437,13 +467,13 @@
 }
 
 [data-theme="light"] .bp-btn--restore {
-  color: #22a855;
-  border-color: rgba(34,168,85,0.20);
-  background: rgba(34,168,85,0.06);
+  color: #9a6200;
+  border-color: rgba(154,98,0,0.22);
+  background: rgba(154,98,0,0.05);
 }
 [data-theme="light"] .bp-btn--restore:hover {
-  background: rgba(34,168,85,0.12);
-  border-color: rgba(34,168,85,0.30);
+  background: rgba(154,98,0,0.10);
+  border-color: rgba(154,98,0,0.32);
 }
 
 [data-theme="light"] .bp-btn--delete:hover {

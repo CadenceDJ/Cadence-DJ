@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { invoke } from "@tauri-apps/api/core";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useToast } from "../components/Toast";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import {
@@ -606,7 +607,7 @@ export default function BackupsPanel() {
                 confirmCleanup ? (
                   <div style={{ display: "flex", gap: 6 }}>
                     <button className="bp-btn bp-btn--danger" disabled={cleaning} onClick={handleCleanup}>
-                      {cleaning ? "Cleaning..." : "Confirm"}
+                      {cleaning ? "Cleaning..." : `Remove ${cleanupTargets.length} backup${cleanupTargets.length !== 1 ? "s" : ""}`}
                     </button>
                     <button className="bp-btn" onClick={() => setConfirmCleanup(false)}>Cancel</button>
                   </div>
@@ -634,96 +635,117 @@ export default function BackupsPanel() {
               </div>
             )}
 
-            {!loading && dbBackups.length > 0 && (
-              <div className="bp-section">
-                <h3 className="bp-section-title">Library Backups</h3>
-                <div className="bp-list">
-                  {dbBackups.map(entry => (
-                    <div key={entry.id} className="bp-row">
-                      <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
-                        <KindIcon kind={entry.kind} />
-                      </div>
-                      <div className="bp-row-info">
-                        <div className="bp-row-label">{entry.label}</div>
-                        <div className="bp-row-meta">
-                          {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+            {!loading && dbBackups.length > 0 && (() => {
+              // Latest per kind — max date wins (defensive; does not assume sort order)
+              const latestByKind: Record<string, { id: string; date: string }> = {};
+              for (const entry of dbBackups) {
+                const cur = latestByKind[entry.kind];
+                if (!cur || new Date(entry.date) > new Date(cur.date)) {
+                  latestByKind[entry.kind] = { id: entry.id, date: entry.date };
+                }
+              }
+              const latestIds = new Set(Object.values(latestByKind).map(v => v.id));
+              return (
+                <div className="bp-section">
+                  <h3 className="bp-section-title">Library Backups</h3>
+                  <div className="bp-list">
+                    {dbBackups.map(entry => (
+                      <div key={entry.id} className="bp-row">
+                        <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
+                          <KindIcon kind={entry.kind} />
+                        </div>
+                        <div className="bp-row-info">
+                          <div className="bp-row-label">
+                            {entry.label}
+                            {latestIds.has(entry.id) && <span className="bp-latest-badge">Latest</span>}
+                          </div>
+                          <div className="bp-row-meta" title={relativeTime(entry.date)}>
+                            {formatDate(entry.date)} · {formatSize(entry.size_bytes)}
+                          </div>
+                        </div>
+                        <div className="bp-row-actions">
+                          {confirmDelete === entry.id ? (
+                            <>
+                              <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
+                              <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                className="bp-btn bp-btn--cloud-up"
+                                disabled={!!uploading}
+                                onClick={() => handleUploadToCloud(entry)}
+                                title="Upload to cloud"
+                              >
+                                {uploading === entry.id ? "…" : <CloudIcon />}
+                              </button>
+                              {confirmRestore === entry.id ? (
+                                <>
+                                  <span
+                                    className="bp-confirm-label"
+                                    style={(Date.now() - new Date(entry.date).getTime()) > 7 * 86400000 ? { color: "var(--amber)" } : undefined}
+                                  >
+                                    {formatDate(entry.date)} · Restoring replaces your current {entry.kind} library from this local backup. This cannot be undone.
+                                  </span>
+                                  <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
+                                  <button className="bp-btn" disabled={creatingBackup} onClick={async () => {
+                                    setCreatingBackup(true);
+                                    const taskId = activity.addTask("backup", "Creating safety backup before restore");
+                                    try {
+                                      activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
+                                      const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
+                                      const { count, icloud_paths, icloud_warning } = result;
+                                      toast.success("Safety backup created", "Your current library is now backed up.");
+                                      let detail = `${count} library backup${count === 1 ? "" : "s"} saved`;
+                                      if (icloud_paths.length > 0) detail += ` · iCloud Drive/Cadence/Backups`;
+                                      activity.updateTask(taskId, { detail });
+                                      activity.markCompleted(taskId);
+                                      if (icloud_warning) toast.info("iCloud backup unavailable", icloud_warning);
+                                      loadBackups();
+                                    } catch (e) {
+                                      const msg = e instanceof Error ? e.message : String(e);
+                                      activity.markFailed(taskId, msg);
+                                      toast.error("Backup failed", msg);
+                                    } finally {
+                                      setCreatingBackup(false);
+                                    }
+                                  }}>
+                                    {creatingBackup ? "Backing up..." : "Back Up First"}
+                                  </button>
+                                  <button className="bp-btn bp-btn--restore" disabled={restoring === entry.id || creatingBackup} onClick={() => { setConfirmRestore(null); handleRestore(entry); }}>
+                                    {restoring === entry.id ? "Restoring..." : "Restore"}
+                                  </button>
+                                </>
+                              ) : (
+                                <>
+                                  <button
+                                    className="bp-btn bp-btn--reveal"
+                                    onClick={() => revealItemInDir(entry.path).catch(() => {})}
+                                    title="Show in Finder"
+                                  >
+                                    Reveal
+                                  </button>
+                                  <button
+                                    className="bp-btn bp-btn--restore"
+                                    disabled={restoring === entry.id}
+                                    onClick={() => setConfirmRestore(entry.id)}
+                                  >
+                                    {restoring === entry.id ? "Restoring..." : "Restore"}
+                                  </button>
+                                  <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
+                                    Delete
+                                  </button>
+                                </>
+                              )}
+                            </>
+                          )}
                         </div>
                       </div>
-                      <div className="bp-row-actions">
-                        {confirmDelete === entry.id ? (
-                          <>
-                            <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(entry)}>Confirm</button>
-                            <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              className="bp-btn bp-btn--cloud-up"
-                              disabled={!!uploading}
-                              onClick={() => handleUploadToCloud(entry)}
-                              title="Upload to cloud"
-                            >
-                              {uploading === entry.id ? "…" : <CloudIcon />}
-                            </button>
-                            {confirmRestore === entry.id ? (
-                              <>
-                                <span
-                                  className="bp-confirm-label"
-                                  style={(Date.now() - new Date(entry.date).getTime()) > 7 * 86400000 ? { color: "var(--amber)" } : undefined}
-                                >
-                                  {relativeTime(entry.date)} · Restoring replaces your current {entry.kind} library from this local backup. This cannot be undone.
-                                </span>
-                                <button className="bp-btn" onClick={() => setConfirmRestore(null)}>Cancel</button>
-                                <button className="bp-btn" disabled={creatingBackup} onClick={async () => {
-                                  setCreatingBackup(true);
-                                  const taskId = activity.addTask("backup", "Creating safety backup before restore");
-                                  try {
-                                    activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
-                                    const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
-                                    const { count, icloud_paths, icloud_warning } = result;
-                                    toast.success("Safety backup created", "Your current library is now backed up.");
-                                    let detail = `${count} library backup${count === 1 ? "" : "s"} saved`;
-                                    if (icloud_paths.length > 0) detail += ` · iCloud Drive/Cadence/Backups`;
-                                    activity.updateTask(taskId, { detail });
-                                    activity.markCompleted(taskId);
-                                    if (icloud_warning) toast.info("iCloud backup unavailable", icloud_warning);
-                                    loadBackups();
-                                  } catch (e) {
-                                    const msg = e instanceof Error ? e.message : String(e);
-                                    activity.markFailed(taskId, msg);
-                                    toast.error("Backup failed", msg);
-                                  } finally {
-                                    setCreatingBackup(false);
-                                  }
-                                }}>
-                                  {creatingBackup ? "Backing up..." : "Back Up First"}
-                                </button>
-                                <button className="bp-btn bp-btn--restore" disabled={restoring === entry.id || creatingBackup} onClick={() => { setConfirmRestore(null); handleRestore(entry); }}>
-                                  {restoring === entry.id ? "Restoring..." : "Restore"}
-                                </button>
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  className="bp-btn bp-btn--restore"
-                                  disabled={restoring === entry.id}
-                                  onClick={() => setConfirmRestore(entry.id)}
-                                >
-                                  {restoring === entry.id ? "Restoring..." : "Restore"}
-                                </button>
-                                <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(entry.id)}>
-                                  Delete
-                                </button>
-                              </>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {!loading && snapshots.length > 0 && (
               <div className="bp-section">
@@ -736,8 +758,8 @@ export default function BackupsPanel() {
                       </div>
                       <div className="bp-row-info">
                         <div className="bp-row-label">{entry.detail || entry.label}</div>
-                        <div className="bp-row-meta">
-                          {relativeTime(entry.date)} · {formatSize(entry.size_bytes)}
+                        <div className="bp-row-meta" title={relativeTime(entry.date)}>
+                          {formatDate(entry.date)} · {formatSize(entry.size_bytes)}
                         </div>
                       </div>
                       <div className="bp-row-actions">

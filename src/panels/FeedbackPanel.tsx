@@ -31,13 +31,53 @@ function compressImage(dataUrl: string): Promise<string> {
 }
 
 const CATEGORIES = [
-  { id: "bug", label: "Bug Report", icon: "⊘", desc: "Something isn't working right" },
-  { id: "feature", label: "Feature Request", icon: "◈", desc: "Something you'd love to see" },
-  { id: "design", label: "Design Feedback", icon: "◎", desc: "UI or visual improvements" },
-  { id: "other", label: "Other", icon: "◇", desc: "General thoughts or questions" },
+  { id: "bug", label: "Bug", icon: "⊘" },
+  { id: "feature", label: "Feature", icon: "◈" },
+  { id: "design", label: "Design", icon: "◎" },
+  { id: "other", label: "Other", icon: "◇" },
 ] as const;
 
 type Category = typeof CATEGORIES[number]["id"];
+
+interface FieldDef {
+  key: string;
+  label: string;
+  placeholder: string;
+  multiline?: boolean;
+  rows?: number;
+  optional?: boolean;
+}
+
+const FIELD_DEFS: Record<Category, FieldDef[]> = {
+  bug: [
+    { key: "tryingTo", label: "What were you trying to do?", placeholder: "e.g. Sync my library to Serato", multiline: true, rows: 2 },
+    { key: "happened", label: "What happened instead?", placeholder: "e.g. The app froze for 30 seconds and then closed", multiline: true, rows: 3 },
+    { key: "repro", label: "Any steps to reproduce?", placeholder: "e.g. 1) Open Sync  2) Pick Both Ways  3) Hit Sync", multiline: true, rows: 3, optional: true },
+  ],
+  feature: [
+    { key: "problem", label: "What problem would this solve?", placeholder: "e.g. I can't quickly see which tracks I played at my last gig", multiline: true, rows: 2 },
+    { key: "description", label: "Describe the feature", placeholder: "e.g. A 'Last played' column in the library with a date filter", multiline: true, rows: 4 },
+  ],
+  design: [
+    { key: "screen", label: "Which screen?", placeholder: "e.g. Sync preview · Health Overview · Library deck" },
+    { key: "feels", label: "What feels off?", placeholder: "e.g. The SOURCE column shows the same label on both tabs", multiline: true, rows: 4 },
+  ],
+  other: [
+    { key: "thoughts", label: "What's on your mind?", placeholder: "Thoughts, questions, ideas — whatever.", multiline: true, rows: 6 },
+  ],
+};
+
+function serializeFields(category: Category, fields: Record<string, string>): string {
+  const defs = FIELD_DEFS[category];
+  return defs
+    .map(def => {
+      const v = (fields[def.key] ?? "").trim();
+      if (!v) return null;
+      return `${def.label}\n${v}`;
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 interface FeedbackPanelProps {
   initialCategory?: Category;
@@ -46,13 +86,17 @@ interface FeedbackPanelProps {
 export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = {}) {
   const { auth } = useAuth();
   const [category, setCategory] = useState<Category | null>(initialCategory ?? null);
-  const [message, setMessage] = useState("");
+  const [fields, setFields] = useState<Record<string, string>>({});
   const [screenshots, setScreenshots] = useState<{ name: string; dataUrl: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (initialCategory) setCategory(initialCategory);
   }, [initialCategory]);
+  // Reset contextual fields when the category changes — each type has its own schema.
+  useEffect(() => {
+    setFields({});
+  }, [category]);
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -88,6 +132,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
     ]);
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 30_000);
+    const serialized = category ? serializeFields(category, fields) : "";
     try {
       const res = await fetch(`${API_BASE}/feedback`, {
         method: "POST",
@@ -97,7 +142,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         },
         body: JSON.stringify({
           category,
-          message: message.trim(),
+          message: serialized,
           ...sysInfo,
           ...(screenshots.length > 0 ? { screenshots: screenshots.map(s => ({ name: s.name, dataUrl: s.dataUrl })) } : {}),
         }),
@@ -123,17 +168,23 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
   }
 
   async function handleSubmit() {
-    if (!category || !message.trim()) return;
+    if (!category) return;
+    const serialized = serializeFields(category, fields);
+    if (!serialized.trim()) return;
     setSending(true);
     setResult(null);
+
+    const resetForm = () => {
+      setCategory(null);
+      setFields({});
+      setScreenshots([]);
+    };
 
     try {
       const outcome = await doSendFeedback();
       if (outcome.type === "ok") {
         setResult(outcome);
-        setCategory(null);
-        setMessage("");
-        setScreenshots([]);
+        resetForm();
       } else if (outcome.text === "Please sign in to send feedback.") {
         setResult(outcome);
       } else {
@@ -142,9 +193,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
           const retry = await doSendFeedback();
           if (retry.type === "ok") {
             setResult(retry);
-            setCategory(null);
-            setMessage("");
-            setScreenshots([]);
+            resetForm();
           } else {
             setResult(retry);
           }
@@ -158,9 +207,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         const retry = await doSendFeedback();
         if (retry.type === "ok") {
           setResult(retry);
-          setCategory(null);
-          setMessage("");
-          setScreenshots([]);
+          resetForm();
         } else {
           setResult(retry);
         }
@@ -176,7 +223,12 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
   }
 
   const isSignedIn = auth.status === "signedIn";
-  const canSubmit = !!category && !!message.trim() && !sending && message.length <= 2000 && isSignedIn;
+  const serialized = category ? serializeFields(category, fields) : "";
+  const serializedLength = serialized.length;
+  const requiredFilled = category
+    ? FIELD_DEFS[category].every(def => def.optional || (fields[def.key] ?? "").trim().length > 0)
+    : false;
+  const canSubmit = !!category && requiredFilled && !sending && serializedLength <= 2000 && isSignedIn;
 
   return (
     <div className="fb-root">
@@ -184,7 +236,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         <div className="fb-header-left">
           <h1 className="fb-title">Feedback</h1>
           <p className="fb-subtitle">
-            Report bugs, request features, or tell us what could look better.
+            Tell us what's breaking, missing, or off.
           </p>
         </div>
         <div className="fb-beta-badge">Beta v{__APP_VERSION__}</div>
@@ -196,93 +248,108 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
         </div>
       )}
 
-      <div className="fb-main">
-        <div className="fb-left">
-          <div className="fb-section-title">Type</div>
-          <div className="fb-categories">
-            {CATEGORIES.map(cat => (
-              <button
-                key={cat.id}
-                className={`fb-cat ${category === cat.id ? "fb-cat--active" : ""}`}
-                onClick={() => setCategory(cat.id)}
-              >
-                <span className="fb-cat-icon">{cat.icon}</span>
-                <div className="fb-cat-text">
-                  <span className="fb-cat-label">{cat.label}</span>
-                </div>
-              </button>
-            ))}
-          </div>
+      <div className="fb-form">
+        <div className="fb-types-row" role="radiogroup" aria-label="Feedback type">
+          {CATEGORIES.map(cat => (
+            <button
+              key={cat.id}
+              type="button"
+              role="radio"
+              aria-checked={category === cat.id}
+              className={`fb-type-chip${category === cat.id ? " fb-type-chip--active" : ""}`}
+              onClick={() => setCategory(cat.id)}
+            >
+              <span className="fb-type-chip-icon" aria-hidden="true">{cat.icon}</span>
+              <span className="fb-type-chip-label">{cat.label}</span>
+            </button>
+          ))}
         </div>
 
-        <div className="fb-right">
-          <div className="fb-section-title">Details</div>
-          <textarea
-            className="fb-textarea"
-            value={message}
-            onChange={e => setMessage(e.target.value)}
-            placeholder={
-              category === "bug"
-                ? "What happened? What did you expect? Steps to reproduce..."
-                : category === "feature"
-                ? "Describe the feature and how it would help your workflow..."
-                : category === "design"
-                ? "What could look or feel better? Be specific about where..."
-                : "What's on your mind?"
-            }
-          />
-
-          {/* Screenshot upload area */}
-          <div className="fb-screenshots">
-            <input ref={fileRef} type="file" accept="image/*" multiple onChange={handleFileSelect} style={{ display: "none" }} />
-            {screenshots.map((s, i) => (
-              <div key={i} className="fb-screenshot-thumb">
-                <img src={s.dataUrl} alt={s.name} />
-                <button className="fb-screenshot-remove" onClick={() => removeScreenshot(i)} title="Remove">×</button>
+        {category && (
+          <div className="fb-fields">
+            {FIELD_DEFS[category].map(def => (
+              <div key={def.key} className="fb-field">
+                <label className="fb-field-label" htmlFor={`fb-${def.key}`}>
+                  {def.label}
+                  {def.optional && <span className="fb-field-label-optional"> · optional</span>}
+                </label>
+                {def.multiline ? (
+                  <textarea
+                    id={`fb-${def.key}`}
+                    className="fb-field-textarea"
+                    value={fields[def.key] ?? ""}
+                    onChange={e => setFields(prev => ({ ...prev, [def.key]: e.target.value }))}
+                    placeholder={def.placeholder}
+                    rows={def.rows ?? 3}
+                  />
+                ) : (
+                  <input
+                    id={`fb-${def.key}`}
+                    className="fb-field-input"
+                    type="text"
+                    value={fields[def.key] ?? ""}
+                    onChange={e => setFields(prev => ({ ...prev, [def.key]: e.target.value }))}
+                    placeholder={def.placeholder}
+                  />
+                )}
               </div>
             ))}
-            {screenshots.length < 3 && (
-              <button className="fb-screenshot-add" onClick={() => fileRef.current?.click()}>
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-                  <rect x="2" y="2" width="12" height="12" rx="2" />
-                  <circle cx="5.5" cy="5.5" r="1" />
-                  <path d="M14 10.5l-3-3-5 5" />
-                  <path d="M8 7v0" />
-                </svg>
-                <span>{screenshots.length === 0 ? "Add screenshot" : "Add more"}</span>
-              </button>
-            )}
-          </div>
 
-          <div className="fb-right-bottom">
-            <div className="fb-char-count">{message.length} / 2000</div>
-            <div className="fb-actions">
-              {userEmail && (
-                <span className="fb-signed-as">
-                  Sending as {userEmail}
-                </span>
-              )}
-              {!isSignedIn && (
-                <span className="fb-signed-as" style={{ color: "rgba(232,169,62,0.7)" }}>
-                  Sign in to send feedback
-                </span>
-              )}
-              <button
-                className="fb-submit"
-                disabled={!canSubmit}
-                onClick={handleSubmit}
-              >
-                {sending ? "Sending..." : "Send Feedback"}
-              </button>
+            <div className="fb-field">
+              <div className="fb-field-label">
+                Screenshots
+                <span className="fb-field-label-optional"> · optional, max 3</span>
+              </div>
+              <div className="fb-screenshots">
+                <input ref={fileRef} type="file" accept="image/*" multiple onChange={handleFileSelect} style={{ display: "none" }} />
+                {screenshots.map((s, i) => (
+                  <div key={i} className="fb-screenshot-thumb">
+                    <img src={s.dataUrl} alt={s.name} />
+                    <button className="fb-screenshot-remove" onClick={() => removeScreenshot(i)} title="Remove">×</button>
+                  </div>
+                ))}
+                {screenshots.length < 3 && (
+                  <button type="button" className="fb-screenshot-add" onClick={() => fileRef.current?.click()}>
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+                      <rect x="2" y="2" width="12" height="12" rx="2" />
+                      <circle cx="5.5" cy="5.5" r="1" />
+                      <path d="M14 10.5l-3-3-5 5" />
+                      <path d="M8 7v0" />
+                    </svg>
+                    <span>{screenshots.length === 0 ? "Add screenshot" : "Add more"}</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </div>
+        )}
 
-      <div className="fb-reward">
-        <div className="fb-reward-icon">✦</div>
-        <div>
-          <div className="fb-reward-title">Earn free usage time</div>
+        <div className="fb-footer">
+          <div className="fb-footer-left">
+            {category && (
+              <span className="fb-char-count">{serializedLength.toLocaleString()} / 2,000</span>
+            )}
+            {isSignedIn && userEmail && (
+              <span className="fb-signed-as">Sending as {userEmail}</span>
+            )}
+            {!isSignedIn && (
+              <span className="fb-signed-as fb-signed-as--warn">Sign in from the sidebar to send.</span>
+            )}
+          </div>
+          <button
+            className="fb-submit"
+            disabled={!canSubmit}
+            onClick={handleSubmit}
+          >
+            {sending ? "Sending…" : "Send Feedback"}
+          </button>
+        </div>
+
+        <div className="fb-reward">
+          <span className="fb-reward-icon" aria-hidden="true">✦</span>
+          <span className="fb-reward-title">
+            Cadence credits free usage time when your feedback becomes a fix or a feature.
+          </span>
         </div>
       </div>
     </div>

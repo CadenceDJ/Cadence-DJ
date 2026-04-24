@@ -224,6 +224,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [tierFilter, setTierFilter] = useState<EnrichTier | null>(null);
   const [applyingSafe, setApplyingSafe] = useState(false);
   const [applyProgress, setApplyProgress] = useState<{ current: number; total: number } | null>(null);
+  // Sync Conflicts Slice 1 — filter rows by conflict class (gaps vs mismatches).
+  const [conflictClassFilter, setConflictClassFilter] = useState<"gap-only" | "has-mismatches" | null>(null);
   const enrichRef = useRef<BatchEnrichHandle>(null);
   const refreshCachedCounts = useCallback(async (pathsOverride?: string[]) => {
     if (!isMissingTags) return;
@@ -1046,6 +1048,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     setUserPickedSort(false);
     setTop5Only(false);
     setTierFilter(null);
+    setConflictClassFilter(null);
     sessionStartCount.current = 0;
     sessionStartCaptured.current = false;
     // Use cache if available
@@ -1141,6 +1144,43 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     counts.forEach((n, g) => { if (n > bestN) { bestN = n; best = g; } });
     return bestN >= 2 ? best : null;
   }, [activeView, tracks]);
+
+  // Sync Conflicts — classify each track as "gap-only" (every conflict is
+  // one side empty, the other filled) vs "has-mismatches" (at least one
+  // conflict is a real value disagreement). Strict empty-after-trim rule
+  // so placeholder values like "Unknown" or "0" count as mismatches, not
+  // gaps. Lets the UI say "N fillable · M judgment calls" without claiming
+  // a real disagreement is trivially resolvable.
+  type ConflictClass = "gap-only" | "has-mismatches" | "none";
+  const conflictClassByPath = useMemo<Map<string, ConflictClass> | null>(() => {
+    if (activeView !== "health-metadata") return null;
+    const map = new Map<string, ConflictClass>();
+    tracks.forEach(t => {
+      const key = t.filePath.replace(/\\/g, "/").toLowerCase();
+      const detail = syncDetails.get(key);
+      if (!detail || detail.conflicts.length === 0) {
+        map.set(t.filePath, "none");
+        return;
+      }
+      const allGaps = detail.conflicts.every(c => {
+        const rb = (c.rb_value ?? "").trim();
+        const sr = (c.sr_value ?? "").trim();
+        return (rb === "" && sr !== "") || (rb !== "" && sr === "");
+      });
+      map.set(t.filePath, allGaps ? "gap-only" : "has-mismatches");
+    });
+    return map;
+  }, [activeView, tracks, syncDetails]);
+
+  const conflictClassCounts = useMemo(() => {
+    if (!conflictClassByPath) return { fillable: 0, mismatches: 0 };
+    let fillable = 0, mismatches = 0;
+    conflictClassByPath.forEach(v => {
+      if (v === "gap-only") fillable += 1;
+      else if (v === "has-mismatches") mismatches += 1;
+    });
+    return { fillable, mismatches };
+  }, [conflictClassByPath]);
 
   // Quality Coach priority ranking — score = bitrate_gap × play-count boost.
   // Tracks with the widest gap from the threshold, weighted by what the DJ actually plays.
@@ -1245,6 +1285,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (tierFilter && activeView === "health-missing-tags" && enrichmentTiersByPath) {
       list = list.filter(t => (enrichmentTiersByPath.get(t.filePath)?.tier ?? "none") === tierFilter);
     }
+    // Conflict class filter (Sync Conflicts — narrow to gaps or mismatches)
+    if (conflictClassFilter && activeView === "health-metadata" && conflictClassByPath) {
+      list = list.filter(t => conflictClassByPath.get(t.filePath) === conflictClassFilter);
+    }
     // Search
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -1291,7 +1335,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       return lower.map(k => list[k.i]);
     }
     return keyed.map(k => list[k.i]);
-  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter, bitrateTierFilter, userPickedSort, priorityByPath, top5Only, tierFilter, enrichmentTiersByPath]);
+  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter, bitrateTierFilter, userPickedSort, priorityByPath, top5Only, tierFilter, enrichmentTiersByPath, conflictClassFilter, conflictClassByPath]);
 
   // Flow Slice 1B — when the visible (filtered) set changes, drop any
   // selected paths that are no longer visible. Prevents hidden-but-selected
@@ -1663,6 +1707,55 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   </span>
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Sync Conflicts — gap vs mismatch classification (Slice 1) */}
+          {activeView === "health-metadata" && (conflictClassCounts.fillable + conflictClassCounts.mismatches) > 0 && (
+            <div className="hp-drill-chip-group hp-drill-chip-group--cclass">
+              <div className="hp-sc-stats">
+                {conflictClassCounts.fillable > 0 && (
+                  <span className="hp-sc-stat hp-sc-stat--gap">
+                    <span className="hp-sc-stat-num">{conflictClassCounts.fillable}</span>
+                    <span className="hp-sc-stat-label">fillable gap{conflictClassCounts.fillable === 1 ? "" : "s"}</span>
+                  </span>
+                )}
+                {conflictClassCounts.mismatches > 0 && (
+                  <span className="hp-sc-stat hp-sc-stat--mismatch">
+                    <span className="hp-sc-stat-num">{conflictClassCounts.mismatches}</span>
+                    <span className="hp-sc-stat-label">judgment call{conflictClassCounts.mismatches === 1 ? "" : "s"}</span>
+                  </span>
+                )}
+              </div>
+              {conflictClassCounts.fillable > 0 && (
+                <button
+                  type="button"
+                  className={`hp-drill-chip hp-drill-chip--cclass hp-drill-chip--cclass-gap${conflictClassFilter === "gap-only" ? " hp-drill-chip--active" : ""}`}
+                  onClick={() => setConflictClassFilter(prev => prev === "gap-only" ? null : "gap-only")}
+                  aria-pressed={conflictClassFilter === "gap-only"}
+                  title="One side empty, other filled — fillable without judgment"
+                >
+                  Fillable
+                  <span className="hp-drill-chip-count">{conflictClassCounts.fillable}</span>
+                </button>
+              )}
+              {conflictClassCounts.mismatches > 0 && (
+                <button
+                  type="button"
+                  className={`hp-drill-chip hp-drill-chip--cclass hp-drill-chip--cclass-mismatch${conflictClassFilter === "has-mismatches" ? " hp-drill-chip--active" : ""}`}
+                  onClick={() => setConflictClassFilter(prev => prev === "has-mismatches" ? null : "has-mismatches")}
+                  aria-pressed={conflictClassFilter === "has-mismatches"}
+                  title="Both sides have values that disagree — needs judgment"
+                >
+                  Mismatches
+                  <span className="hp-drill-chip-count">{conflictClassCounts.mismatches}</span>
+                </button>
+              )}
+              {conflictClassFilter !== null && (
+                <button className="hp-drill-chip hp-drill-chip--clear" onClick={() => setConflictClassFilter(null)}>
+                  Clear
+                </button>
+              )}
             </div>
           )}
 
@@ -2080,7 +2173,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} qualityThreshold={qualityThreshold} enrichmentTiersByPath={activeView === "health-missing-tags" ? enrichmentTiersByPath ?? undefined : undefined} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} qualityThreshold={qualityThreshold} enrichmentTiersByPath={activeView === "health-missing-tags" ? enrichmentTiersByPath ?? undefined : undefined} conflictClassByPath={activeView === "health-metadata" ? conflictClassByPath ?? undefined : undefined} />
         </div>
       )}
 

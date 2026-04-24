@@ -90,7 +90,7 @@ export function DupClusterList({ clusters, selCluster, selectedClusters, onSelec
 
 // ── VirtualDrillList ─────────────────────────────────────
 
-export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold, enrichmentTiersByPath }: {
+export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold, enrichmentTiersByPath, conflictClassByPath }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -113,6 +113,7 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
     conf: number | null;
     top?: { field: string; suggested_value: string; confidence: number }[];
   }>;
+  conflictClassByPath?: Map<string, "gap-only" | "has-mismatches" | "none">;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -210,9 +211,22 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
               })()}
               {activeView === "health-metadata" && (() => {
                 const detail = syncDetails?.get(t.filePath.replace(/\\/g, "/").toLowerCase());
+                const cls = conflictClassByPath?.get(t.filePath);
+                const classChip = cls === "gap-only" ? (
+                  <span className="hp-drill-cclass hp-drill-cclass--gap" title="One side empty, other filled — fillable without judgment">
+                    <span className="hp-drill-cclass-dot" aria-hidden="true" />
+                    Gap only
+                  </span>
+                ) : cls === "has-mismatches" ? (
+                  <span className="hp-drill-cclass hp-drill-cclass--mismatch" title="At least one conflict has values on both sides that disagree">
+                    <span className="hp-drill-cclass-dot" aria-hidden="true" />
+                    Mismatch
+                  </span>
+                ) : null;
                 if (detail) {
                   return (
                     <span className="hp-drill-col hp-drill-col-info hp-sync-conflicts">
+                      {classChip}
                       {detail.conflicts.map(c => {
                         const canResolve = ["title", "bpm", "artist", "key", "genre"].includes(c.field);
                         return (

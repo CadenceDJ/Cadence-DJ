@@ -1143,9 +1143,107 @@
 @keyframes dupSpin { to { transform: rotate(360deg); } }
 
 /* ── Review layout — sidebar + detail ──────────────────── */
+/* hp-dup-body retained for Auto Clean / bucket review compatibility, but the
+   default review render no longer uses it (see .hp-dup-stream below). */
 .hp-dup-body {
   flex: 1; display: flex; overflow: hidden;
 }
+
+/* ── Duplicates Slice 1 — single-stream cluster cards ──── */
+.hp-dup-stream {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(255,255,255,0.01);
+}
+.hp-dup-stream-header {
+  flex-shrink: 0;
+  padding: 14px 24px;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border-bottom: 1px solid var(--border-glass);
+  background: rgba(255,255,255,0.015);
+}
+.hp-dup-stream-count {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--accent-orange);
+  font-variant-numeric: tabular-nums;
+}
+.hp-dup-stream-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.hp-dup-stream-meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+  letter-spacing: 0.01em;
+}
+.hp-dup-stream-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.hp-dup-stream-list::-webkit-scrollbar { width: 6px; }
+.hp-dup-stream-list::-webkit-scrollbar-thumb {
+  background: var(--border-glass-strong);
+  border-radius: 3px;
+}
+
+.hp-dup-card {
+  background: var(--glass-bg);
+  border: 1px solid var(--border-glass);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--glass-shadow-sm);
+  transition: border-color 0.15s ease;
+}
+.hp-dup-card:hover { border-color: var(--border-glass-strong); }
+.hp-dup-card-head {
+  padding: 14px 18px 10px;
+  border-bottom: 1px solid var(--border-glass);
+}
+.hp-dup-card-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-1);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hp-dup-card-artist {
+  font-size: 13px;
+  color: var(--text-3);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hp-dup-card-meta {
+  font-size: 12px;
+  color: var(--text-4);
+  margin-top: 6px;
+  letter-spacing: 0.01em;
+}
+.hp-dup-card-tracks {
+  padding: 12px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+[data-theme="light"] .hp-dup-stream { background: rgba(0,0,0,0.01); }
+[data-theme="light"] .hp-dup-stream-header { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.08); }
+[data-theme="light"] .hp-dup-card-head { border-color: rgba(0,0,0,0.06); }
 
 /* ── Sidebar — cluster list (glass panel) ──────────────── */
 .hp-dup-sidebar {
@@ -1381,7 +1479,8 @@
   display: flex; align-items: center; justify-content: center;
   font-size: 11px; /* intentional: compact badge */ color: #fff; font-weight: 700;
 }
-.hp-dup-toggle-label { user-select: none; }
+/* 12px floor — was 11px (sub-floor violation, Foundation token discipline). */
+.hp-dup-toggle-label { user-select: none; font-size: 12px; }
 .hp-dup-toggle-trash .hp-dup-toggle-label { color: var(--accent-red, #ef4444); }
 
 /* ── Action bar (bottom) — glass strip ─────────────────── */
@@ -1851,6 +1950,52 @@
 
 .hp-done-backup {
   font-size: 12px; color: var(--text-4); margin-bottom: 20px;
+}
+
+/* Duplicates Slice 1 — premium completion band: prominent backup-restore
+   affordance and dual-action footer ("Scan again" / "Done"). */
+.hp-done-backup-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  max-width: 480px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: rgba(74,222,128,0.06);
+  border: 1px solid rgba(74,222,128,0.18);
+  border-radius: var(--radius-md);
+}
+.hp-done-backup-text {
+  font-size: 13px;
+  color: var(--text-2);
+  line-height: 1.5;
+  flex: 1;
+  min-width: 0;
+}
+.hp-done-backup-text strong {
+  color: var(--text-1);
+  font-weight: 700;
+}
+[data-theme="light"] .hp-done-backup-band {
+  background: rgba(74,222,128,0.07);
+  border-color: rgba(74,222,128,0.22);
+}
+
+.hp-done-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.hp-done-empty-desc {
+  font-size: 13px;
+  color: var(--text-3);
+  margin: 6px 0 18px;
+  text-align: center;
+  max-width: 360px;
+  line-height: 1.5;
 }
 
 /* ── Batch Complete Celebration ──────────────────────── */

@@ -16,7 +16,7 @@ import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal } from "../components/HealthModals";
 import type { PendingBatchAction, BatchCompleteInfo } from "../components/HealthModals";
-import { DupClusterList, VirtualDrillList } from "../components/HealthDrillComponents";
+import { VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 
@@ -1786,16 +1786,14 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
   const [dupError, setDupError]               = useState<string | null>(null);
 
   // ── Cluster multi-select state ───────────────────────────
-  const [selectedClusters, setSelectedClusters] = useState<Set<string>>(new Set());
-
-  const toggleClusterSel = useCallback((id: string) => {
-    setSelectedClusters(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }, []);
-  // selectAllClusters / selectNoneClusters removed — sidebar simplified to navigation only
+  // selectedClusters retained as a read-only empty Set after Duplicates Slice 1
+  // removed the sidebar selection chrome. Apply paths (applyDupActions /
+  // confirmBeforeApplyDup) still branch on selectedClusters.size > 0; with no
+  // setter wired, they consistently take the "all clusters" branch — exactly
+  // what the new single-stream review intends. The Set stays in shape so a
+  // future per-card multi-select can re-introduce a setter without rewiring
+  // every apply path.
+  const [selectedClusters] = useState<Set<string>>(new Set());
 
   // ── Confirmation modal state ───────────────────────────
   const [confirmModal, setConfirmModal] = useState<{
@@ -2369,9 +2367,6 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
   // ── Duplicates drilldown ────────────────────────────────────
   if (activeView === "health-duplicates") {
-    const cluster = dupClusters[selCluster];
-    const action  = cluster ? dupActions[cluster.id] : undefined;
-
     return (
       <div className="hp-dup-root hp-view-transition" key={viewKey}>
         {/* Hidden SVG defs for spinner gradient */}
@@ -2514,111 +2509,100 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           </div>
         )}
 
-        {/* Review — cluster list + detail */}
+        {/* Review — single-stream cluster cards (rewritten in Duplicates Slice 1).
+            Each cluster is a self-contained card; user picks Keep on a row by
+            click. No sidebar, no nav arrows, no per-cluster click-through. */}
         {dupPhase === "review" && dupClusters.length > 0 && !bucketView && (
-          <div className="hp-dup-body">
-            {/* Cluster sidebar — clean navigation, no checkboxes */}
-            <div className="hp-dup-sidebar">
-              <div className="hp-dup-sidebar-head">
-                <span className="hp-dup-sidebar-count">{dupClusters.length}</span> duplicate groups
-              </div>
-              <DupClusterList
-                clusters={dupClusters}
-                selCluster={selCluster}
-                selectedClusters={selectedClusters}
-                onSelectCluster={setSelCluster}
-                onToggleClusterSel={toggleClusterSel}
-              />
+          <div className="hp-dup-stream">
+            <div className="hp-dup-stream-header">
+              <span className="hp-dup-stream-count">{dupClusters.length}</span>
+              <span className="hp-dup-stream-label">duplicate group{dupClusters.length !== 1 ? "s" : ""}</span>
+              <span className="hp-dup-stream-meta">
+                {dupTotalScanned.toLocaleString()} scanned · matched on title, artist, BPM
+              </span>
             </div>
 
-            {/* Detail panel — simplified */}
-            <div className="hp-dup-detail">
-              {cluster && action && (
-                <>
-                  <div className="hp-dup-detail-head">
-                    <div className="hp-dup-detail-title">{cluster.tracks[0]?.title}</div>
-                    <div className="hp-dup-detail-artist">{cluster.tracks[0]?.artist}</div>
-                    <div className="hp-dup-detail-nav">
-                      <button className="hp-dup-nav-btn" disabled={selCluster === 0} onClick={() => setSelCluster(selCluster - 1)}>←</button>
-                      <span className="hp-dup-nav-pos">{selCluster + 1} / {dupClusters.length}</span>
-                      <button className="hp-dup-nav-btn" disabled={selCluster >= dupClusters.length - 1} onClick={() => setSelCluster(selCluster + 1)}>→</button>
+            <div className="hp-dup-stream-list">
+              {dupClusters.map(cl => {
+                const act = dupActions[cl.id];
+                if (!act) return null;
+                return (
+                  <div key={cl.id} className="hp-dup-card">
+                    <div className="hp-dup-card-head">
+                      <div className="hp-dup-card-title">{cl.tracks[0]?.title || "(untitled)"}</div>
+                      <div className="hp-dup-card-artist">{cl.tracks[0]?.artist || "—"}</div>
+                      <div className="hp-dup-card-meta">{cl.tracks.length} copies in this group</div>
                     </div>
-                  </div>
-                  <div className="hp-dup-candidates">
-                    {cluster.tracks.map((t, i) => {
-                      const isKeep = action.keepIdx === i;
-                      const rem    = action.removals[i];
-                      return (
-                        <div
-                          key={`${cluster.id}:${i}`}
-                          className={`hp-dup-candidate${isKeep ? " keep" : " remove"}`}
-                          onClick={() => { if (!isKeep) changeKeep(cluster.id, i); }}
-                          style={{ cursor: isKeep ? "default" : "pointer" }}
-                        >
-                          {/* Keep/Remove indicator — visual, no radio */}
-                          <div className="hp-dup-status-col">
-                            {isKeep ? (
-                              <span className="hp-dup-status-keep">✓ Keep</span>
-                            ) : (
-                              <span className="hp-dup-status-remove">Remove</span>
+                    <div className="hp-dup-card-tracks">
+                      {cl.tracks.map((t, i) => {
+                        const isKeep = act.keepIdx === i;
+                        const rem    = act.removals[i];
+                        return (
+                          <div
+                            key={`${cl.id}:${i}`}
+                            className={`hp-dup-candidate${isKeep ? " keep" : " remove"}`}
+                            onClick={() => { if (!isKeep) changeKeep(cl.id, i); }}
+                            style={{ cursor: isKeep ? "default" : "pointer" }}
+                          >
+                            <div className="hp-dup-status-col">
+                              {isKeep ? (
+                                <span className="hp-dup-status-keep">✓ Keep</span>
+                              ) : (
+                                <span className="hp-dup-status-remove">Remove</span>
+                              )}
+                            </div>
+                            <div className="hp-dup-info">
+                              <div className="hp-dup-info-row">
+                                <span className="hp-dup-info-bpm">{t.bpm || "—"} BPM</span>
+                                <span className="hp-dup-info-key" style={{ color: camelotColor(t.key), background: `${camelotColor(t.key)}15`, borderColor: `${camelotColor(t.key)}25` }}>{t.key || "—"}</span>
+                                <span className="hp-dup-info-dur">{t.duration || "—"}</span>
+                                {t.bitrate && <span className="hp-dup-info-br">{t.bitrate}k</span>}
+                                {t.sources.map(s => (
+                                  <span key={s} className="chip-source" data-source={s === "rb" ? "rekordbox" : "serato"}>
+                                    {s === "rb" ? "RB" : "SR"}
+                                  </span>
+                                ))}
+                              </div>
+                              <div className="hp-dup-info-path" title={t.file_path}>
+                                {t.file_path.split("/").slice(-2).join("/")}
+                              </div>
+                            </div>
+                            {!isKeep && rem && (
+                              <div className="hp-dup-trash-col" onClick={e => e.stopPropagation()}>
+                                <label className="hp-dup-toggle hp-dup-toggle-trash" title="Also delete the file from disk">
+                                  <input type="checkbox" checked={rem.moveToTrash}
+                                    onChange={() => toggleRemoval(cl.id, i, "moveToTrash")} />
+                                  <span className="hp-dup-toggle-label">Trash</span>
+                                </label>
+                              </div>
                             )}
                           </div>
-
-                          {/* Track info */}
-                          <div className="hp-dup-info">
-                            <div className="hp-dup-info-row">
-                              <span className="hp-dup-info-bpm">{t.bpm || "—"} BPM</span>
-                              <span className="hp-dup-info-key" style={{ color: camelotColor(t.key), background: `${camelotColor(t.key)}15`, borderColor: `${camelotColor(t.key)}25` }}>{t.key || "—"}</span>
-                              <span className="hp-dup-info-dur">{t.duration || "—"}</span>
-                              {t.bitrate && <span className="hp-dup-info-br">{t.bitrate}k</span>}
-                              {t.sources.map(s => (
-                                <span key={s} className="chip-source" data-source={s === "rb" ? "rekordbox" : "serato"}>
-                                  {s === "rb" ? "RB" : "SR"}
-                                </span>
-                              ))}
-                            </div>
-                            <div className="hp-dup-info-path" title={t.file_path}>
-                              {t.file_path.split("/").slice(-2).join("/")}
-                            </div>
-                          </div>
-
-                          {/* Trash toggle — only for non-kept tracks, minimal */}
-                          {!isKeep && rem && (
-                            <div className="hp-dup-trash-col" onClick={e => e.stopPropagation()}>
-                              <label className="hp-dup-toggle hp-dup-toggle-trash" title="Also delete the file from disk">
-                                <input type="checkbox" checked={rem.moveToTrash}
-                                  onChange={() => toggleRemoval(cluster.id, i, "moveToTrash")} />
-                                <span className="hp-dup-toggle-label">Trash</span>
-                              </label>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                </>
-              )}
+                );
+              })}
+            </div>
 
-              {/* Bottom action bar — simplified */}
-              <div className="hp-dup-actionbar">
-                {dupError && <div className="hp-dup-error">{dupError}</div>}
-                <div className="hp-dup-actionbar-summary">
-                  {dupRemovalCount} duplicate{dupRemovalCount !== 1 ? "s" : ""} to remove across {dupClusters.length} group{dupClusters.length !== 1 ? "s" : ""}
-                </div>
-                <div className="hp-dup-actionbar-btns">
-                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
-                    Re-scan
+            <div className="hp-dup-actionbar">
+              {dupError && <div className="hp-dup-error">{dupError}</div>}
+              <div className="hp-dup-actionbar-summary">
+                {dupRemovalCount} duplicate{dupRemovalCount !== 1 ? "s" : ""} to remove across {dupClusters.length} group{dupClusters.length !== 1 ? "s" : ""}
+              </div>
+              <div className="hp-dup-actionbar-btns">
+                <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
+                  Re-scan
+                </button>
+                <UpgradeGate feature="duplicateRemoval" plan="pro">
+                  <button
+                    className="hp-drill-btn hp-drill-btn-primary"
+                    disabled={dupRemovalCount === 0}
+                    onClick={confirmBeforeApplyDup}
+                  >
+                    Clean All ({dupRemovalCount})
                   </button>
-                  <UpgradeGate feature="duplicateRemoval" plan="pro">
-                    <button
-                        className="hp-drill-btn hp-drill-btn-primary"
-                        disabled={dupRemovalCount === 0}
-                        onClick={confirmBeforeApplyDup}
-                      >
-                        Clean All ({dupRemovalCount})
-                      </button>
-                  </UpgradeGate>
-                </div>
+                </UpgradeGate>
               </div>
             </div>
           </div>
@@ -2712,19 +2696,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           </div>
         )}
 
-        {/* Done — results */}
+        {/* Done — results (rewritten in Duplicates Slice 1 to Health-Complete bar). */}
         {dupPhase === "done" && (
           <div className="hp-dup-empty">
             {dupApply ? (
               <>
                 <div className="hp-done-hero">
                   <div className="hp-done-check">
-                    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
-                      <circle cx="16" cy="16" r="15" stroke="#28c840" strokeWidth="2" opacity="0.3"/>
-                      <path d="M10 16.5L14 20.5L22 12.5" stroke="#28c840" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
+                    <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+                      <circle cx="22" cy="22" r="20" stroke="rgba(40,200,64,0.25)" strokeWidth="2" />
+                      <circle cx="22" cy="22" r="20" stroke="#28c840" strokeWidth="2" strokeDasharray="126" strokeDashoffset="0" strokeLinecap="round" transform="rotate(-90 22 22)" />
+                      <path d="M14 22.5L19.5 28L30 17" stroke="#28c840" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                   </div>
-                  <div className="hp-done-title">Cleanup Complete</div>
+                  <div className="hp-done-title">Cleanup complete</div>
                 </div>
 
                 <div className="hp-done-summary">
@@ -2747,7 +2732,11 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                   )}
                   {dupApply.filesTrashed > 0 && (
                     <div className="hp-done-item">
-                      <span className="hp-done-item-icon">&#x1F5D1;</span>
+                      <span className="hp-done-item-icon" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                          <path d="M3 5h10M6 5V3.5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1V5M5 5l.5 8a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1L11 5" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </span>
                       <span className="hp-done-item-text">
                         {dupApply.filesTrashed} file{dupApply.filesTrashed !== 1 ? "s" : ""} moved to Trash
                       </span>
@@ -2762,25 +2751,47 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
                 )}
 
                 {dupApply.backupPaths.length > 0 && (
-                  <div className="hp-done-backup">Backup saved — restore anytime from this screen</div>
+                  <div className="hp-done-backup-band">
+                    <div className="hp-done-backup-text">
+                      <strong>Backup saved.</strong> You can restore the previous state anytime.
+                    </div>
+                    <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => setShowRestoreModal(true)}>
+                      Restore previous
+                    </button>
+                  </div>
                 )}
 
-                <div className="hp-drill-actions">
-                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => { setDupPhase("idle"); setDupApply(null); setDupClusters([]); }}>
+                <div className="hp-done-actions">
+                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
+                    Scan again
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => { setDupPhase("idle"); setDupApply(null); setDupClusters([]); }}>
                     Done
                   </button>
                 </div>
               </>
             ) : (
               <>
-                <div className="hp-dup-done-icon">✓</div>
-                <div className="hp-dup-empty-title">No Duplicates Found</div>
-                <div className="hp-dup-empty-desc">
-                  Scanned {dupTotalScanned.toLocaleString()} tracks — your library is clean!
+                <div className="hp-done-hero">
+                  <div className="hp-done-check">
+                    <svg width="44" height="44" viewBox="0 0 44 44" fill="none" aria-hidden="true">
+                      <circle cx="22" cy="22" r="20" stroke="rgba(40,200,64,0.25)" strokeWidth="2" />
+                      <path d="M14 22.5L19.5 28L30 17" stroke="#28c840" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </div>
+                  <div className="hp-done-title">No duplicates found</div>
                 </div>
-                <button className="hp-drill-btn hp-drill-btn-secondary" onClick={() => { setDupPhase("idle"); onNavigate("health-overview"); }}>
-                  Back to Overview
-                </button>
+                <div className="hp-done-empty-desc">
+                  Scanned {dupTotalScanned.toLocaleString()} tracks — your library is clean.
+                </div>
+                <div className="hp-done-actions">
+                  <button className="hp-drill-btn hp-drill-btn-secondary" onClick={startDupScan}>
+                    Scan again
+                  </button>
+                  <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => { setDupPhase("idle"); onNavigate("health-overview"); }}>
+                    Back to Overview
+                  </button>
+                </div>
               </>
             )}
           </div>

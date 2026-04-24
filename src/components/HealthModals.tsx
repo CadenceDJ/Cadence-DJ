@@ -130,7 +130,7 @@ function formatSampleRate(hz: number): string {
   return `${(hz / 1000).toFixed(1)} kHz`;
 }
 
-function ProbeCard({ label, probe, filenameFallback }: {
+export function ProbeCard({ label, probe, filenameFallback }: {
   label: string;
   probe: AudioProbe | null;
   filenameFallback: string;
@@ -263,6 +263,167 @@ export function ReplaceCompareModal({ candidate, onConfirm, onCancel }: {
           <button className="hp-drill-btn hp-drill-btn-primary" onClick={onConfirm} disabled={!canApply}>
             Replace &amp; move original to Trash
           </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ── WalkthroughStep + WalkthroughFinale (Quality Coach — guided session) ─
+
+export interface WalkthroughResult {
+  path: string;
+  outcome: "replaced" | "skipped";
+  oldBitrateKbps?: number;
+  newBitrateKbps?: number;
+  oldLossless?: boolean;
+  newLossless?: boolean;
+}
+
+interface WalkthroughTrackLite {
+  title: string;
+  artist: string;
+  filePath: string;
+}
+
+export function WalkthroughStep({
+  track, probe, rank, reason, stepIndex, total, results, onPickReplacement, onSkip, onExit, busy
+}: {
+  track: WalkthroughTrackLite;
+  probe: AudioProbe | null;
+  rank: number | null;
+  reason: string;
+  stepIndex: number;
+  total: number;
+  results: WalkthroughResult[];
+  onPickReplacement: () => void;
+  onSkip: () => void;
+  onExit: () => void;
+  busy?: boolean;
+}) {
+  const replacedCount = results.filter(r => r.outcome === "replaced").length;
+  const skippedCount = results.filter(r => r.outcome === "skipped").length;
+  const filename = track.filePath.split("/").pop() || track.filePath;
+
+  return (
+    <div className="hp-modal-backdrop" onClick={onExit}>
+      <div className="hp-walkthrough" onClick={e => e.stopPropagation()}>
+        <div className="hp-walkthrough-header">
+          <div className="hp-walkthrough-header-text">
+            <div className="hp-walkthrough-title">Walk through your selection</div>
+            <div className="hp-walkthrough-progress">
+              <span>Step {stepIndex + 1} of {total}</span>
+              {(replacedCount > 0 || skippedCount > 0) && <span className="hp-walkthrough-progress-divider">·</span>}
+              {replacedCount > 0 && (
+                <span className="hp-walkthrough-prog-replaced">✓ {replacedCount} replaced</span>
+              )}
+              {skippedCount > 0 && (
+                <span className="hp-walkthrough-prog-skipped">⊝ {skippedCount} skipped</span>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="hp-walkthrough-close"
+            onClick={onExit}
+            aria-label="Exit walkthrough"
+            title="Exit walkthrough"
+          >×</button>
+        </div>
+
+        <div className="hp-walkthrough-body">
+          <div className="hp-walkthrough-track">
+            {rank != null && <span className="hp-walkthrough-rank">#{rank}</span>}
+            <div className="hp-walkthrough-track-text">
+              <div className="hp-walkthrough-track-title">{track.title || filename || "(untitled)"}</div>
+              {track.artist && <div className="hp-walkthrough-track-artist">{track.artist}</div>}
+            </div>
+          </div>
+          <div className="hp-walkthrough-reason">{reason}</div>
+          <div className="hp-walkthrough-current">
+            <ProbeCard label="Current" probe={probe} filenameFallback={filename} />
+          </div>
+        </div>
+
+        <div className="hp-walkthrough-actions">
+          <button
+            type="button"
+            className="hp-drill-btn hp-drill-btn-primary"
+            onClick={onPickReplacement}
+            disabled={busy}
+          >
+            Pick replacement…
+          </button>
+          <button
+            type="button"
+            className="hp-drill-btn hp-drill-btn-secondary"
+            onClick={onSkip}
+            disabled={busy}
+          >
+            Skip this one
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WalkthroughFinale({ results, onClose }: {
+  results: WalkthroughResult[];
+  onClose: () => void;
+}) {
+  const replaced = results.filter(r => r.outcome === "replaced");
+  const skipped = results.filter(r => r.outcome === "skipped").length;
+
+  let avgDelta = 0;
+  if (replaced.length > 0) {
+    const sum = replaced.reduce((s, r) => {
+      const o = r.oldBitrateKbps ?? 0;
+      const n = r.newBitrateKbps ?? 0;
+      return s + (n - o);
+    }, 0);
+    avgDelta = Math.round(sum / replaced.length);
+  }
+  const losslessUpgrades = replaced.filter(r => !r.oldLossless && r.newLossless).length;
+  const losslessKept = replaced.filter(r => r.oldLossless && r.newLossless).length;
+
+  return (
+    <div className="hp-modal-backdrop" onClick={onClose}>
+      <div className="hp-walkthrough hp-walkthrough--finale" onClick={e => e.stopPropagation()}>
+        <div className="hp-walkthrough-title">Done with {results.length} track{results.length !== 1 ? "s" : ""}</div>
+
+        <div className="hp-walkthrough-finale-body">
+          {replaced.length > 0 && (
+            <div className="hp-walkthrough-finale-row hp-walkthrough-finale-row--replaced">
+              <span className="hp-walkthrough-finale-icon">✓</span>
+              <div className="hp-walkthrough-finale-text">
+                <div className="hp-walkthrough-finale-main">{replaced.length} replaced</div>
+                {(avgDelta !== 0 || losslessUpgrades > 0) && (
+                  <div className="hp-walkthrough-finale-sub">
+                    {avgDelta > 0 && <>Avg delta: +{avgDelta} kbps</>}
+                    {avgDelta < 0 && <>Avg delta: {avgDelta} kbps</>}
+                    {avgDelta === 0 && losslessUpgrades === 0 && losslessKept > 0 && <>Lossless preserved</>}
+                    {losslessUpgrades > 0 && <> · {losslessUpgrades} upgraded to lossless</>}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+          {skipped > 0 && (
+            <div className="hp-walkthrough-finale-row hp-walkthrough-finale-row--skipped">
+              <span className="hp-walkthrough-finale-icon">⊝</span>
+              <div className="hp-walkthrough-finale-text">
+                <div className="hp-walkthrough-finale-main">{skipped} skipped</div>
+              </div>
+            </div>
+          )}
+          {replaced.length === 0 && skipped === 0 && (
+            <div className="hp-walkthrough-finale-empty">Nothing handled this time.</div>
+          )}
+        </div>
+
+        <div className="hp-walkthrough-finale-footer">
+          <button type="button" className="hp-drill-btn hp-drill-btn-primary" onClick={onClose}>Close</button>
         </div>
       </div>
     </div>

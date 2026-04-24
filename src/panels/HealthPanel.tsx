@@ -14,8 +14,8 @@ import { pruneSelectionToVisible } from "../lib/selection";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
-import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal, ReplaceCompareModal } from "../components/HealthModals";
-import type { PendingBatchAction, BatchCompleteInfo, AudioProbe, ReplaceCandidate } from "../components/HealthModals";
+import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal, ReplaceCompareModal, WalkthroughStep, WalkthroughFinale } from "../components/HealthModals";
+import type { PendingBatchAction, BatchCompleteInfo, AudioProbe, ReplaceCandidate, WalkthroughResult } from "../components/HealthModals";
 import { VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
@@ -712,6 +712,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [replaceCandidate, setReplaceCandidate] = useState<ReplaceCandidate | null>(null);
   const [replaceApplying, setReplaceApplying] = useState(false);
 
+  // Walkthrough — guided session over a selected priority queue.
+  interface WalkthroughEntry { track: HealthTrack; probe: AudioProbe | null }
+  interface WalkthroughState { entries: WalkthroughEntry[]; index: number; results: WalkthroughResult[] }
+  const [walkthrough, setWalkthrough] = useState<WalkthroughState | null>(null);
+  const [walkthroughStarting, setWalkthroughStarting] = useState(false);
+
   const handleReplaceTrack = useCallback(async (track: HealthTrack) => {
     try {
       const newPath = await invoke<string | null>("pick_library_file");
@@ -760,6 +766,24 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
+      // If walking through a selection, record the delta and advance.
+      setWalkthrough(prev => {
+        if (!prev) return prev;
+        const cur = prev.entries[prev.index];
+        if (!cur || cur.track.filePath !== oldPath) return prev;
+        return {
+          ...prev,
+          index: prev.index + 1,
+          results: [...prev.results, {
+            path: oldPath,
+            outcome: "replaced",
+            oldBitrateKbps: current?.bitrateKbps,
+            newBitrateKbps: candidate?.bitrateKbps,
+            oldLossless: current?.isLossless,
+            newLossless: candidate?.isLossless,
+          }],
+        };
+      });
     } catch (e) {
       toast.error("Replace failed", e instanceof Error ? e.message : String(e));
     } finally {
@@ -767,6 +791,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setReplaceCandidate(null);
     }
   }, [replaceCandidate, activeView, toast, onRefreshCounts]);
+
+  // Walkthrough handlers are declared after priorityByPath (below) to avoid TDZ.
 
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
     if (activeView === "health-missing-tags") {
@@ -998,6 +1024,54 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       .forEach(([path], i) => ranks.set(path, i + 1));
     return { scores, ranks };
   }, [activeView, tracks, qualityThreshold]);
+
+  // Walkthrough handlers — declared here to follow priorityByPath (TDZ-safe).
+  const startWalkthrough = useCallback(async () => {
+    if (selectedPaths.size === 0 || walkthroughStarting) return;
+    const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
+    if (selectedTracks.length === 0) return;
+    const ranks = priorityByPath?.ranks;
+    const ordered = ranks
+      ? [...selectedTracks].sort((a, b) =>
+          (ranks.get(a.filePath) ?? 9999) - (ranks.get(b.filePath) ?? 9999))
+      : selectedTracks;
+    setWalkthroughStarting(true);
+    try {
+      const probes = await Promise.all(
+        ordered.map(t =>
+          invoke<AudioProbe>("probe_audio_file", { filePath: t.filePath }).catch(() => null))
+      );
+      const entries: WalkthroughEntry[] = ordered.map((track, i) => ({ track, probe: probes[i] }));
+      setWalkthrough({ entries, index: 0, results: [] });
+      setSelectedPaths(new Set());
+    } finally {
+      setWalkthroughStarting(false);
+    }
+  }, [selectedPaths, tracks, priorityByPath, walkthroughStarting]);
+
+  const walkthroughSkip = useCallback(() => {
+    setWalkthrough(prev => {
+      if (!prev) return prev;
+      const cur = prev.entries[prev.index];
+      if (!cur) return prev;
+      return {
+        ...prev,
+        index: prev.index + 1,
+        results: [...prev.results, { path: cur.track.filePath, outcome: "skipped" }],
+      };
+    });
+  }, []);
+
+  const walkthroughExit = useCallback(() => {
+    setWalkthrough(null);
+  }, []);
+
+  const walkthroughPickReplacement = useCallback(() => {
+    if (!walkthrough) return;
+    const cur = walkthrough.entries[walkthrough.index];
+    if (!cur) return;
+    handleReplaceTrack(cur.track);
+  }, [walkthrough, handleReplaceTrack]);
 
   // Source counts
   const sourceCounts = useMemo(() => {
@@ -1662,7 +1736,15 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {/* Low Quality actions */}
                   {activeView === "health-quality" && (
                     <>
-                      <button className="hp-drill-btn hp-drill-btn-primary" onClick={handleBatchFlag}>
+                      <button
+                        className="hp-drill-btn hp-drill-btn-primary"
+                        onClick={startWalkthrough}
+                        disabled={walkthroughStarting}
+                        title="Review each selected track in priority order"
+                      >
+                        {walkthroughStarting ? "Preparing…" : `Walk through (${selectedPaths.size})`}
+                      </button>
+                      <button className="hp-drill-btn hp-drill-btn-secondary" onClick={handleBatchFlag}>
                         Dismiss ({selectedPaths.size})
                       </button>
                       <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => setPendingBatchAction({ kind: "remove", view: "health-quality", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchRemoving}>
@@ -1903,6 +1985,41 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {/* Batch completion celebration */}
       {batchComplete && (
         <BatchCompleteModal info={batchComplete} onDismiss={() => setBatchComplete(null)} />
+      )}
+
+      {/* Quality Coach — walkthrough step (renders beneath the compare modal when picking) */}
+      {walkthrough && walkthrough.index < walkthrough.entries.length && !replaceCandidate && (() => {
+        const entry = walkthrough.entries[walkthrough.index];
+        if (!entry) return null;
+        const rank = priorityByPath?.ranks.get(entry.track.filePath) ?? null;
+        const pc = entry.track.playCount ?? 0;
+        const gap = Math.max(0, qualityThreshold - (entry.track.bitrate ?? 0));
+        const reason = gap > 0
+          ? `${pc} play${pc === 1 ? "" : "s"} · ${gap} kbps below your ${qualityThreshold} kbps threshold`
+          : `${pc} play${pc === 1 ? "" : "s"}`;
+        return (
+          <WalkthroughStep
+            track={{ title: entry.track.title, artist: entry.track.artist, filePath: entry.track.filePath }}
+            probe={entry.probe}
+            rank={rank}
+            reason={reason}
+            stepIndex={walkthrough.index}
+            total={walkthrough.entries.length}
+            results={walkthrough.results}
+            onPickReplacement={walkthroughPickReplacement}
+            onSkip={walkthroughSkip}
+            onExit={walkthroughExit}
+            busy={replaceApplying}
+          />
+        );
+      })()}
+
+      {/* Quality Coach — walkthrough finale */}
+      {walkthrough && walkthrough.index >= walkthrough.entries.length && (
+        <WalkthroughFinale
+          results={walkthrough.results}
+          onClose={() => setWalkthrough(null)}
+        />
       )}
 
       {/* Quality Coach — compare-before-replace modal */}

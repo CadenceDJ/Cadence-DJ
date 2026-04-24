@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import UpgradeGate from "../components/UpgradeGate";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
@@ -96,8 +97,10 @@ export default function SyncPanel() {
   const [phase, setPhase] = useState("");
   const [tab, setTab] = useState<"to_rb" | "to_sr" | "playlists">("to_rb");
   const [confirmingSync, setConfirmingSync] = useState(false);
+  const [elapsedStr, setElapsedStr] = useState<string | null>(null);
 
   const unlistenRef = useRef<(() => void) | null>(null);
+  const syncStartedAt = useRef<number | null>(null);
   useEffect(() => {
     return () => { unlistenRef.current?.(); };
   }, []);
@@ -132,6 +135,8 @@ export default function SyncPanel() {
 
   async function handleSync() {
     if (!preview) return;
+    syncStartedAt.current = Date.now();
+    setElapsedStr(null);
     setStage("syncing"); setProgress(0); setPhase("");
     syncTaskRef.current = activity.addTask("sync", `Syncing ${direction === "bidirectional" ? "both directions" : direction === "serato_to_rb" ? "Serato → rekordbox" : "rekordbox → Serato"}`);
 
@@ -150,6 +155,11 @@ export default function SyncPanel() {
       unlisten();
       unlistenRef.current = null;
       setProgress(100);
+      const elapsedMs = Date.now() - (syncStartedAt.current ?? Date.now());
+      const totalSec = Math.round(elapsedMs / 1000);
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      setElapsedStr(mins > 0 ? (secs > 0 ? `${mins}m ${secs}s` : `${mins}m`) : `${totalSec}s`);
       setResult(data);
       setStage("done");
       if (syncTaskRef.current) {
@@ -234,10 +244,6 @@ export default function SyncPanel() {
             </div>
             <div className="sync-lib-badge"><SeratoLogo /><span>Serato</span></div>
           </div>
-
-          <p className="sync-idle-desc">
-            Find tracks that exist in one library but not the other, and sync them across.
-          </p>
 
           {/* Direction picker */}
           <div className="sync-direction-picker">
@@ -488,6 +494,9 @@ export default function SyncPanel() {
             <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
           </svg>
           <div className="sync-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Your libraries are in sync</div>
+          {elapsedStr && (
+            <div className="sync-done-elapsed">Synced in {elapsedStr}</div>
+          )}
           <div className="sync-done-stats">
             {result.added_to_rekordbox > 0 && (
               <div className="sync-done-stat">
@@ -521,15 +530,17 @@ export default function SyncPanel() {
                 <span style={{fontWeight:600}}>Safety snapshot saved — you can restore from Backups if needed.</span>
               </div>
               {result.rb_backup_path && (
-                <div className="sync-trust-line" style={{fontSize:12, opacity:0.75}} title={result.rb_backup_path}>
+                <div className="sync-trust-line sync-backup-row" title={result.rb_backup_path}>
                   <span style={{width:11}} />
-                  <span>rekordbox · {result.rb_backup_path.split("/").slice(-2).join("/")}</span>
+                  <span className="sync-backup-path">rekordbox · {result.rb_backup_path.split("/").slice(-2).join("/")}</span>
+                  <button className="sync-reveal-btn" onClick={() => revealItemInDir(result.rb_backup_path!).catch(() => {})}>Reveal</button>
                 </div>
               )}
               {result.sr_backup_path && (
-                <div className="sync-trust-line" style={{fontSize:12, opacity:0.75}} title={result.sr_backup_path}>
+                <div className="sync-trust-line sync-backup-row" title={result.sr_backup_path}>
                   <span style={{width:11}} />
-                  <span>Serato · {result.sr_backup_path.split("/").slice(-2).join("/")}</span>
+                  <span className="sync-backup-path">Serato · {result.sr_backup_path.split("/").slice(-2).join("/")}</span>
+                  <button className="sync-reveal-btn" onClick={() => revealItemInDir(result.sr_backup_path!).catch(() => {})}>Reveal</button>
                 </div>
               )}
             </div>
@@ -551,11 +562,11 @@ export default function SyncPanel() {
           </div>
           <div style={{display:"flex", gap:10, marginTop:12, justifyContent:"center"}}>
             <button className="sync-ghost-btn"
-              onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
+              onClick={() => { setStage("pick"); setPreview(null); setResult(null); setElapsedStr(null); }}>
               Sync Again
             </button>
             <button className="sync-primary-btn"
-              onClick={() => { setStage("pick"); setPreview(null); setResult(null); }}>
+              onClick={() => { setStage("pick"); setPreview(null); setResult(null); setElapsedStr(null); }}>
               Done
             </button>
           </div>

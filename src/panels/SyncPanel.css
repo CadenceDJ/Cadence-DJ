@@ -76,11 +76,11 @@
   display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
 }
 .sync-dir-btn {
-  padding: 12px 18px; border-radius: var(--radius-md);
+  padding: 14px 20px; border-radius: var(--radius-md);
   background: var(--bg-glass);
   border: 1px solid var(--border-glass);
   cursor: pointer; transition: all 0.15s;
-  text-align: left; min-width: 160px;
+  text-align: left; min-width: 175px;
   font-family: var(--font);
   backdrop-filter: blur(var(--blur));
   -webkit-backdrop-filter: blur(var(--blur));
@@ -97,7 +97,7 @@
 }
 .sync-dir-label { font-size: 13px; font-weight: 700; color: var(--text-1); display: flex; align-items: center; gap: 6px; }
 .sync-dir-recommended {
-  font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+  font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
   color: var(--accent-pink); border: 1px solid rgba(var(--accent-pink-rgb), 0.4);
   border-radius: 3px; padding: 1px 5px; line-height: 1.4;
 }
@@ -124,7 +124,7 @@
 
 /* ── Buttons ───────────────────────────────────────────── */
 .sync-primary-btn {
-  padding: 12px 32px; border-radius: var(--radius-md);
+  padding: 14px 40px; border-radius: var(--radius-md);
   border: none;
   background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
   color: #fff; font-size: 14px; font-weight: 700;
@@ -321,15 +321,52 @@
 }
 
 /* ── Done ──────────────────────────────────────────────── */
+.sync-done-elapsed {
+  font-size: 13px; color: var(--text-3);
+  letter-spacing: 0.01em; margin-top: -4px; margin-bottom: 4px;
+}
 .sync-done-stats {
-  display: flex; gap: 24px; margin-top: 8px;
+  display: flex; gap: 32px; margin-top: 8px;
 }
 .sync-done-stat {
-  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
   font-size: 12px; color: var(--text-3);
 }
 .sync-done-stat span:first-child {
-  font-size: 22px; font-weight: 800;
+  font-size: 28px; font-weight: 800; letter-spacing: -0.02em;
+}
+
+/* Backup path rows in done state */
+.sync-backup-row {
+  font-size: 12px;
+}
+.sync-backup-path {
+  flex: 1; min-width: 0;
+  font-size: 12px; color: var(--text-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  opacity: 0.8;
+}
+.sync-reveal-btn {
+  flex-shrink: 0; margin-left: 6px;
+  padding: 2px 8px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border-glass);
+  background: transparent;
+  color: var(--text-3); font-size: 12px; font-weight: 600;
+  font-family: var(--font); cursor: pointer;
+  transition: all 0.12s; line-height: 1.5;
+}
+.sync-reveal-btn:hover {
+  background: var(--bg-glass-hover);
+  color: var(--text-1);
+  border-color: var(--border-glass-strong);
+}
+[data-theme="light"] .sync-reveal-btn {
+  border-color: rgba(0,0,0,0.08);
+  color: rgba(0,0,20,0.45);
+}
+[data-theme="light"] .sync-reveal-btn:hover {
+  background: rgba(0,0,0,0.04);
+  color: rgba(0,0,20,0.70);
 }
 .sync-errors-list {
   margin-top: 16px; max-width: 400px;

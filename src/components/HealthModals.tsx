@@ -89,6 +89,186 @@ export function ConfirmCleanupModal({ items, onConfirm, onCancel }: {
   );
 }
 
+// ── ReplaceCompareModal (Quality Coach — trust moment before replace) ─────
+
+export interface AudioProbe {
+  bitrateKbps: number;
+  durationSec: number;
+  sampleRateHz: number;
+  channels: number;
+  sizeBytes: number;
+  format: string;
+  isLossless: boolean;
+}
+
+export interface ReplaceCandidate {
+  trackTitle: string;
+  trackArtist: string;
+  oldPath: string;
+  newPath: string;
+  current: AudioProbe | null;
+  candidate: AudioProbe | null;
+}
+
+function formatDuration(secs: number): string {
+  if (!secs || secs <= 0) return "—";
+  const m = Math.floor(secs / 60);
+  const s = Math.floor(secs % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function formatSize(bytes: number): string {
+  if (!bytes || bytes <= 0) return "—";
+  const mb = bytes / (1024 * 1024);
+  if (mb < 1) return `${(bytes / 1024).toFixed(0)} KB`;
+  if (mb < 100) return `${mb.toFixed(1)} MB`;
+  return `${mb.toFixed(0)} MB`;
+}
+
+function formatSampleRate(hz: number): string {
+  if (!hz || hz <= 0) return "—";
+  return `${(hz / 1000).toFixed(1)} kHz`;
+}
+
+function ProbeCard({ label, probe, filenameFallback }: {
+  label: string;
+  probe: AudioProbe | null;
+  filenameFallback: string;
+}) {
+  if (!probe) {
+    return (
+      <div className="hp-replace-compare-card hp-replace-compare-card--unknown">
+        <div className="hp-replace-compare-label">{label}</div>
+        <div className="hp-replace-compare-filename" title={filenameFallback}>{filenameFallback}</div>
+        <div className="hp-replace-compare-stats">
+          <div className="hp-replace-compare-stat-hero">—</div>
+          <div className="hp-replace-compare-stat-hero-unit">could not probe</div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="hp-replace-compare-card">
+      <div className="hp-replace-compare-header">
+        <span className="hp-replace-compare-label">{label}</span>
+        <span className={`hp-replace-compare-format${probe.isLossless ? " hp-replace-compare-format--lossless" : ""}`}>
+          {probe.format.toUpperCase() || "—"}
+        </span>
+      </div>
+      <div className="hp-replace-compare-stats">
+        <div className="hp-replace-compare-stat-hero">
+          {probe.isLossless ? "LOSSLESS" : (probe.bitrateKbps > 0 ? probe.bitrateKbps.toLocaleString() : "—")}
+        </div>
+        <div className="hp-replace-compare-stat-hero-unit">{probe.isLossless ? "" : "kbps"}</div>
+      </div>
+      <div className="hp-replace-compare-substats">
+        <span>{formatDuration(probe.durationSec)}</span>
+        <span className="hp-replace-compare-divider">·</span>
+        <span>{formatSampleRate(probe.sampleRateHz)}</span>
+        <span className="hp-replace-compare-divider">·</span>
+        <span>{formatSize(probe.sizeBytes)}</span>
+      </div>
+    </div>
+  );
+}
+
+export function ReplaceCompareModal({ candidate, onConfirm, onCancel }: {
+  candidate: ReplaceCandidate;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const { current, candidate: next, newPath, trackTitle, trackArtist } = candidate;
+  const newFilename = newPath.split("/").pop() || newPath;
+
+  // Classify the change: losslessUp / losslessDown / up / down / same / unknown
+  const isDowngrade = (() => {
+    if (!current || !next) return false;
+    if (current.isLossless && !next.isLossless) return true;
+    if (!current.isLossless && next.isLossless) return false;
+    if (current.isLossless && next.isLossless) return false;
+    return next.bitrateKbps > 0 && next.bitrateKbps < current.bitrateKbps;
+  })();
+  const isSame = (() => {
+    if (!current || !next) return false;
+    if (current.isLossless !== next.isLossless) return false;
+    return current.bitrateKbps === next.bitrateKbps;
+  })();
+  const isUpgrade = !!current && !!next && !isDowngrade && !isSame;
+
+  const deltaLabel = (() => {
+    if (!current || !next) return "?";
+    if (current.isLossless && !next.isLossless) return `↓ lossless → ${next.format.toUpperCase() || "lossy"}`;
+    if (!current.isLossless && next.isLossless) return `↑ → LOSSLESS`;
+    const d = next.bitrateKbps - current.bitrateKbps;
+    if (d === 0) return "= same bitrate";
+    return d > 0 ? `↑ +${d} kbps` : `↓ ${d} kbps`;
+  })();
+  const deltaVariant = isUpgrade ? "up" : isDowngrade ? "down" : "same";
+
+  const [confirmText, setConfirmText] = useState("");
+  const requiresTypedConfirm = isDowngrade || !current || !next;
+  const canApply = !requiresTypedConfirm || confirmText === "DOWNGRADE";
+
+  return (
+    <div className="hp-modal-backdrop" onClick={onCancel}>
+      <div className="hp-modal hp-modal--replace" onClick={e => e.stopPropagation()}>
+        <div className="hp-modal-title">Replace audio file</div>
+        <div className="hp-modal-body">
+          <div className="hp-replace-track">
+            <span className="hp-replace-track-title">{trackTitle || "(untitled)"}</span>
+            {trackArtist && <span className="hp-replace-track-artist"> · {trackArtist}</span>}
+          </div>
+
+          <div className="hp-replace-compare">
+            <ProbeCard label="Current" probe={current} filenameFallback={candidate.oldPath.split("/").pop() || ""} />
+            <div className={`hp-replace-delta hp-replace-delta--${deltaVariant}`}>
+              {deltaLabel}
+            </div>
+            <ProbeCard label="Replacing with" probe={next} filenameFallback={newFilename} />
+          </div>
+
+          {isDowngrade && (
+            <div className="hp-modal-warn">
+              <div className="hp-modal-warn-title">This replacement is lower quality</div>
+              <div className="hp-modal-warn-body">
+                You're about to replace a better file with a worse one. This is usually not what you want on the Low Quality surface.
+              </div>
+            </div>
+          )}
+
+          {(!current || !next) && (
+            <div className="hp-modal-warn">
+              <div className="hp-modal-warn-title">Could not read audio metadata</div>
+              <div className="hp-modal-warn-body">
+                {!current ? "The current file could not be probed — it may be missing or corrupt. " : ""}
+                {!next ? "The replacement file could not be probed — it may be corrupt or in an unsupported format. " : ""}
+                Proceed at your own discretion.
+              </div>
+            </div>
+          )}
+
+          {requiresTypedConfirm && (
+            <div className="hp-modal-confirm-input">
+              <label>Type <strong>DOWNGRADE</strong> to confirm:</label>
+              <input type="text" value={confirmText} onChange={e => setConfirmText(e.target.value)} placeholder="DOWNGRADE" autoFocus />
+            </div>
+          )}
+
+          <div className="hp-modal-hint">
+            Both libraries back up automatically. The original file moves to Trash — you can restore it from there.
+          </div>
+        </div>
+        <div className="hp-modal-footer">
+          <button className="hp-drill-btn hp-drill-btn-secondary" onClick={onCancel}>Cancel</button>
+          <button className="hp-drill-btn hp-drill-btn-primary" onClick={onConfirm} disabled={!canApply}>
+            Replace &amp; move original to Trash
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── AutoCleanConsentModal ───────────────────────────────────
 
 export function AutoCleanConsentModal({ mode, clusterCount, onConfirm, onCancel }: {

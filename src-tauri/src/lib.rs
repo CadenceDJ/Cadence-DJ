@@ -3905,6 +3905,46 @@ fn replace_audio_file(old_path: String, new_path: String) -> Result<serde_json::
     core::health_commands::replace_audio_file_inner(&old_path, &new_path)
 }
 
+/// Read basic audio metadata for a single file. Used by the Quality Coach
+/// compare-before-replace flow so the user can see bitrate/format/duration
+/// of what they're about to swap in before the destructive apply.
+#[tauri::command]
+fn probe_audio_file(file_path: String) -> Result<serde_json::Value, String> {
+    use lofty::prelude::*;
+
+    let path = std::path::Path::new(&file_path);
+    if !path.exists() {
+        return Err(format!("File not found: {}", file_path));
+    }
+    let real_path = std::fs::canonicalize(path)
+        .map_err(|e| format!("resolve: {}", e))?;
+    let size_bytes = std::fs::metadata(&real_path).map(|m| m.len()).unwrap_or(0);
+    let format = real_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let is_lossless = matches!(format.as_str(), "flac" | "alac" | "wav" | "aiff" | "aif");
+
+    let tagged = lofty::read_from_path(&real_path)
+        .map_err(|e| format!("read: {}", e))?;
+    let props = tagged.properties();
+    let bitrate_kbps = props.audio_bitrate().unwrap_or(0);
+    let duration_sec = props.duration().as_secs();
+    let sample_rate_hz = props.sample_rate().unwrap_or(0);
+    let channels = props.channels().unwrap_or(0);
+
+    Ok(serde_json::json!({
+        "bitrateKbps": bitrate_kbps,
+        "durationSec": duration_sec,
+        "sampleRateHz": sample_rate_hz,
+        "channels": channels,
+        "sizeBytes": size_bytes,
+        "format": format,
+        "isLossless": is_lossless,
+    }))
+}
+
 /// Relocate a track: update its file path in rekordbox DB + Serato DB.
 /// Used by the Missing Files Health drilldown to fix broken paths.
 #[tauri::command]
@@ -6030,6 +6070,7 @@ pub fn run() {
             get_last_relocate_batch,
             undo_last_relocate,
             replace_audio_file,
+            probe_audio_file,
             clear_health_track_by_path,
             toggle_health_track_flag,
             batch_flag_tracks,

@@ -14,8 +14,8 @@ import { pruneSelectionToVisible } from "../lib/selection";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
-import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal } from "../components/HealthModals";
-import type { PendingBatchAction, BatchCompleteInfo } from "../components/HealthModals";
+import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal, ReplaceCompareModal } from "../components/HealthModals";
+import type { PendingBatchAction, BatchCompleteInfo, AudioProbe, ReplaceCandidate } from "../components/HealthModals";
 import { VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
@@ -707,28 +707,66 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     }
   }, [activeView, toast, onRefreshCounts]);
 
-  // Replace file handler for Low Quality — pick a better file, archive old, update refs
+  // Replace file flow for Low Quality — split into: pick → probe both files → compare modal → apply.
+  // The trust moment lives in the modal; this handler only opens it.
+  const [replaceCandidate, setReplaceCandidate] = useState<ReplaceCandidate | null>(null);
+  const [replaceApplying, setReplaceApplying] = useState(false);
+
   const handleReplaceTrack = useCallback(async (track: HealthTrack) => {
     try {
       const newPath = await invoke<string | null>("pick_library_file");
       if (!newPath) return;
+      if (newPath === track.filePath) {
+        toast.info("Same file", "The selected file is the same as the current one.");
+        return;
+      }
+      const [current, candidate] = await Promise.all([
+        invoke<AudioProbe>("probe_audio_file", { filePath: track.filePath }).catch(() => null),
+        invoke<AudioProbe>("probe_audio_file", { filePath: newPath }).catch(() => null),
+      ]);
+      setReplaceCandidate({
+        trackTitle: track.title,
+        trackArtist: track.artist,
+        oldPath: track.filePath,
+        newPath,
+        current,
+        candidate,
+      });
+    } catch (e) {
+      toast.error("Could not prepare replacement", e instanceof Error ? e.message : String(e));
+    }
+  }, [toast]);
+
+  const confirmReplaceTrack = useCallback(async () => {
+    if (!replaceCandidate) return;
+    const { oldPath, newPath, trackTitle, current, candidate } = replaceCandidate;
+    setReplaceApplying(true);
+    try {
       const result = await invoke<{ oldTrashed: boolean; rbUpdated: number; srUpdated: number; errors: string[] }>(
-        "replace_audio_file", { oldPath: track.filePath, newPath }
+        "replace_audio_file", { oldPath, newPath }
       );
       if (result.errors.length > 0) {
         toast.info("Replaced with warnings", result.errors[0]);
       } else {
-        toast.success("Track replaced with HQ version", result.oldTrashed ? "Old file moved to Trash" : "Library references updated");
+        let detail = result.oldTrashed ? "Original moved to Trash" : "Library references updated";
+        if (current && candidate) {
+          const before = current.isLossless ? "Lossless" : `${current.bitrateKbps} kbps`;
+          const after = candidate.isLossless ? "Lossless" : `${candidate.bitrateKbps} kbps`;
+          detail = `${before} → ${after}`;
+        }
+        toast.success(trackTitle ? `Replaced ${trackTitle}` : "Track replaced", detail);
       }
-      // Remove from drilldown — issue is resolved
-      setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
-      invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
+      setTracks(prev => prev.filter(t => t.filePath !== oldPath));
+      invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
     } catch (e) {
       toast.error("Replace failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      setReplaceApplying(false);
+      setReplaceCandidate(null);
     }
-  }, [activeView, toast, onRefreshCounts]);
+  }, [replaceCandidate, activeView, toast, onRefreshCounts]);
 
   const handleEnrichTrack = useCallback((track: HealthTrack) => {
     if (activeView === "health-missing-tags") {
@@ -1865,6 +1903,15 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {/* Batch completion celebration */}
       {batchComplete && (
         <BatchCompleteModal info={batchComplete} onDismiss={() => setBatchComplete(null)} />
+      )}
+
+      {/* Quality Coach — compare-before-replace modal */}
+      {replaceCandidate && !replaceApplying && (
+        <ReplaceCompareModal
+          candidate={replaceCandidate}
+          onConfirm={confirmReplaceTrack}
+          onCancel={() => setReplaceCandidate(null)}
+        />
       )}
 
       {/* Per-library remove menu */}

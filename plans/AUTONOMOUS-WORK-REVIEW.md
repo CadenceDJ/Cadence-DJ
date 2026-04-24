@@ -207,3 +207,48 @@ autonomously.
 - Whether the Rust `top_suggestions_of` reducer's `HashMap` iteration
   order is a real concern worth making deterministic.
 
+---
+
+## 2026-04-24 · F-2 copy truth correction — "Remix" → "Version"
+
+**Commit:** `bb0c5bd`
+
+**Why this slice:** Direct user correction. The derivative tier label I
+shipped in Slice 4 as "Remix" was too specific — the `is_derivative_match`
+flag fires on remix, edit, VIP, intro, outro, extended, club, radio,
+instrumental, acapella markers plus the AcoustID low-score cap, not just
+remixes. Unfaithful labeling is a premium-signal failure; DJ-native must
+also be truthful-native.
+
+**Files changed:**
+- `src/components/HealthDrillComponents.tsx` — row tier chip label +
+  tooltip headline.
+- `src/panels/HealthPanel.tsx` — filter chip label + filter chip tooltip
+  + Layer 3A header stat label (swept to stay internally consistent with
+  the renamed row chip).
+
+**Patch vs bounded rewrite:** Patch. Text-only. Zero behavior, zero CSS,
+zero classifier, zero data shape changes.
+
+**Verification run:**
+- `npx tsc --noEmit` → silent
+- `npm test` → 28/28 pass
+- Rust not touched; cargo skipped.
+
+**Known risks:**
+- Minor chance "Version" reads as ambiguous standalone on the chip. The
+  pink dot + filter tooltip + row tooltip carry the "manual-check"
+  context so the chip itself doesn't need to be self-explanatory.
+- Header stat label swap ("edits & remixes" → "alt versions") is
+  technically outside the Slice 4/5 touch scope, but the alternative
+  (chip says "Version", stat says "edits & remixes") would be visibly
+  inconsistent within the same surface. Swept to preserve truth at the
+  surface level.
+
+**Things to challenge:**
+- Whether "Version" is strong enough as a 1-word chip label, or whether
+  "Alt" or "Alt version" would read clearer despite breaking the
+  Match/Review 1-word grammar.
+- Whether the Layer 3A header label correction should have been a
+  separate commit rather than bundled.
+

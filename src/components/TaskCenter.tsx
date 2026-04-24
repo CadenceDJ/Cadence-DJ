@@ -75,8 +75,16 @@ function hasReviewPath(task: Task): boolean {
   return Boolean(task.reviewTarget && task.reviewTarget.trim());
 }
 
+// Virtualize the done section above this threshold so a long completion history
+// stays bounded in height and review items above it stay visible.
+const DONE_VIRT_THRESHOLD = 20;
+const DONE_ROW_H = 30;
+const DONE_VIEWPORT_H = 240;
+const DONE_OVERSCAN = 6;
+
 export default function Activity({ tasks, reviewCount, runningCount, onNavigate, onMarkCompleted, onDismiss, onClearCompleted }: Props) {
   const [open, setOpen] = useState(false);
+  const [doneScroll, setDoneScroll] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -133,14 +141,37 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
           <div className="ac-header">
             <div className="ac-header-left">
               <span className="ac-title">Activity</span>
-              {(running.length > 0 || review.length > 0 || failed.length > 0) && (
-                <span className="ac-summary">
-                  {[
-                    running.length > 0 && `${running.length} running`,
-                    review.length > 0 && `${review.length} need${review.length === 1 ? "s" : ""} review`,
-                    failed.length > 0 && `${failed.length} failed`,
-                  ].filter(Boolean).join(" · ")}
-                </span>
+              {(running.length > 0 || review.length > 0 || completed.length > 0 || failed.length > 0) && (
+                <div className="ac-stats" role="group" aria-label="Activity summary">
+                  {running.length > 0 && (
+                    <span className="ac-stat ac-stat--running" title="Currently running">
+                      <span className="ac-stat-dot" aria-hidden="true" />
+                      <span className="ac-stat-num">{running.length}</span>
+                      <span className="ac-stat-label">running</span>
+                    </span>
+                  )}
+                  {review.length > 0 && (
+                    <span className="ac-stat ac-stat--review" title="Need your attention">
+                      <span className="ac-stat-dot" aria-hidden="true" />
+                      <span className="ac-stat-num">{review.length}</span>
+                      <span className="ac-stat-label">review</span>
+                    </span>
+                  )}
+                  {completed.length > 0 && (
+                    <span className="ac-stat ac-stat--done" title="Completed">
+                      <span className="ac-stat-dot" aria-hidden="true" />
+                      <span className="ac-stat-num">{completed.length}</span>
+                      <span className="ac-stat-label">done</span>
+                    </span>
+                  )}
+                  {failed.length > 0 && (
+                    <span className="ac-stat ac-stat--failed" title="Failed">
+                      <span className="ac-stat-dot" aria-hidden="true" />
+                      <span className="ac-stat-num">{failed.length}</span>
+                      <span className="ac-stat-label">failed</span>
+                    </span>
+                  )}
+                </div>
               )}
             </div>
             {(completed.length > 0 || cancelled.length > 0) && (
@@ -232,26 +263,55 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
           )}
 
           {/* ── Completed + Cancelled (compressed) ── */}
-          {(completed.length > 0 || cancelled.length > 0) && (
-            <div className="ac-section ac-section-done">
-              {completed.map(t => (
-                <div key={t.id} className="ac-done-row">
-                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#4ade80" strokeWidth="1.4" strokeLinecap="round"><path d="M2 5l2 2 4-4"/></svg>
-                  <span>{TYPE_LABELS[t.type] || t.type}</span>
-                  <span className="ac-done-label">{t.label}</span>
-                  <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
+          {(completed.length > 0 || cancelled.length > 0) && (() => {
+            type DoneEntry = { task: Task; kind: "completed" | "cancelled" };
+            const doneItems: DoneEntry[] = [
+              ...completed.map(t => ({ task: t, kind: "completed" as const })),
+              ...cancelled.map(t => ({ task: t, kind: "cancelled" as const })),
+            ];
+            const virtualized = doneItems.length > DONE_VIRT_THRESHOLD;
+            const renderRow = ({ task: t, kind }: DoneEntry) => kind === "completed" ? (
+              <div key={t.id} className="ac-done-row" style={virtualized ? { height: DONE_ROW_H } : undefined}>
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#4ade80" strokeWidth="1.4" strokeLinecap="round"><path d="M2 5l2 2 4-4"/></svg>
+                <span>{TYPE_LABELS[t.type] || t.type}</span>
+                <span className="ac-done-label">{t.label}</span>
+                <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
+              </div>
+            ) : (
+              <div key={t.id} className="ac-done-row ac-done-row-cancelled" style={virtualized ? { height: DONE_ROW_H } : undefined}>
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg>
+                <span>{TYPE_LABELS[t.type] || t.type}</span>
+                <span className="ac-done-label">{t.detail || "Cancelled"}</span>
+                <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
+              </div>
+            );
+            if (!virtualized) {
+              return (
+                <div className="ac-section ac-section-done">
+                  {doneItems.map(renderRow)}
                 </div>
-              ))}
-              {cancelled.map(t => (
-                <div key={t.id} className="ac-done-row ac-done-row-cancelled">
-                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round"><path d="M2 2l6 6M8 2l-6 6"/></svg>
-                  <span>{TYPE_LABELS[t.type] || t.type}</span>
-                  <span className="ac-done-label">{t.detail || "Cancelled"}</span>
-                  <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>
+              );
+            }
+            const startIdx = Math.max(0, Math.floor(doneScroll / DONE_ROW_H) - DONE_OVERSCAN);
+            const visibleCount = Math.ceil(DONE_VIEWPORT_H / DONE_ROW_H) + DONE_OVERSCAN * 2;
+            const endIdx = Math.min(doneItems.length, startIdx + visibleCount);
+            const offsetY = startIdx * DONE_ROW_H;
+            return (
+              <div className="ac-section ac-section-done ac-section-done--virt">
+                <div
+                  className="ac-done-viewport"
+                  style={{ height: DONE_VIEWPORT_H }}
+                  onScroll={e => setDoneScroll(e.currentTarget.scrollTop)}
+                >
+                  <div style={{ height: doneItems.length * DONE_ROW_H, position: "relative" }}>
+                    <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
+                      {doneItems.slice(startIdx, endIdx).map(renderRow)}
+                    </div>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

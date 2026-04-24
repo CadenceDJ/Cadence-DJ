@@ -468,6 +468,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return score >= 80 ? "#28c840" : score >= 60 ? "#E8A93E" : "#D85C74";
   }, [scanState.status, healthCounts, totalTracks]);
 
+  // Rollup count surfaced on the Health section label when collapsed — preserves
+  // the issue signal without keeping all seven children visible at rest.
+  const healthRollupCount = useMemo(() => {
+    if (scanState.status !== "done") return 0;
+    return (healthCounts.duplicates || 0)
+      + (healthCounts.quality || 0)
+      + (healthCounts.missingTags || 0)
+      + (healthCounts.missingFiles || 0)
+      + (healthCounts.orphans || 0)
+      + (healthCounts.metadata || 0);
+  }, [scanState.status, healthCounts]);
+
   // Badge count — sourced from lightweight backend command
   const rbPlaylistCount = playlistCounts.rekordbox;
   const srPlaylistCount = playlistCounts.serato;
@@ -1202,12 +1214,16 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
         </div>
 
         <div className="sidebar-nav">
-          {/* ═══ Health — always open, not collapsible ═══ */}
+          {/* ═══ Health ═══ */}
           <div className="nav-group">
-            <div className="nav-label">
-              Health
-            </div>
-            <div className="nav-section-body">
+            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Health")}>
+              <span>Health</span>
+              {collapsedSections.has("Health") && healthRollupCount > 0 && (
+                <span className="nav-count nav-count-rollup">{healthRollupCount}</span>
+              )}
+              <span className={`nav-caret${collapsedSections.has("Health") ? " collapsed" : ""}`}>›</span>
+            </button>
+            <div className={`nav-section-body${collapsedSections.has("Health") ? " collapsed" : ""}`}>
               {NAV_HEALTH_TOP.map(it => {
                 const hasScanData = scanState.status !== "idle" || Object.values(healthCounts).some(v => v > 0);
                 const disabled = it.id === "health-overview" && !hasScanData;
@@ -1461,25 +1477,28 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
           {/* ═══ Perform — gig prep, practice, export ═══ */}
           <div className="nav-group">
-            <div className="nav-label">Perform</div>
-            <div className="nav-section-body">
+            <button className="nav-label nav-label-toggle" onClick={() => toggleSection("Perform")}>
+              <span>Perform</span>
+              <span className={`nav-caret${collapsedSections.has("Perform") ? " collapsed" : ""}`}>›</span>
+            </button>
+            <div className={`nav-section-body${collapsedSections.has("Perform") ? " collapsed" : ""}`}>
               <button
                 className={`nav-item${view === "prep-sets" ? " active" : ""}`}
-                onClick={() => setView("prep-sets" as ActiveView)}
+                onClick={() => selectNavItem("prep-sets" as ActiveView, "Perform")}
               >
                 <span className="nav-icon" style={{ color: "var(--accent-orange)" }}>✦</span>
                 Set Builder
               </button>
               <button
                 className={`nav-item${view === "practice" ? " active" : ""}`}
-                onClick={() => setView("practice" as ActiveView)}
+                onClick={() => selectNavItem("practice" as ActiveView, "Perform")}
               >
                 <span className="nav-icon" style={{ color: "#22c55e" }}>⟁</span>
                 Practice
               </button>
               <button
                 className={`nav-item${view === "export" ? " active" : ""}`}
-                onClick={() => setView("export" as ActiveView)}
+                onClick={() => selectNavItem("export" as ActiveView, "Perform")}
               >
                 <span className="nav-icon" style={{ color: "#fb923c" }}>⏏</span>
                 USB Export

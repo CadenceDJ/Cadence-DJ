@@ -152,13 +152,14 @@ function clearDrilldownCache() {
 
 // DupClusterList + VirtualDrillList extracted to ../components/HealthDrillComponents.tsx
 
-function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEnrichTrack, onRefreshCounts }: {
+function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEnrichTrack, onRefreshCounts, totalTracks }: {
   activeView: ActiveView;
   onBack: () => void;
   onNavigate?: (view: ActiveView) => void;
   onEditTrackTags?: (filePaths: string[]) => void;
   onEnrichTrack?: (track: { title: string; artist: string; filePath: string }) => void;
   onRefreshCounts?: () => void;
+  totalTracks: number;
 }) {
   const toast = useToast();
   const activity = useTaskCenterAPI();
@@ -173,9 +174,20 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     activeView === "health-orphans" ? "info" : "title"
   );
   const [sortAsc, setSortAsc] = useState(true);
+  const [userPickedSort, setUserPickedSort] = useState(false);
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [folderFilter, setFolderFilter] = useState<string>("all");
+  const [bitrateTierFilter, setBitrateTierFilter] = useState<number | null>(null);
+  const [qualityThreshold, setQualityThresholdLocal] = useState<number>(() => {
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const v = raw ? JSON.parse(raw).qualityThreshold : undefined;
+      return typeof v === "number" && [128, 192, 256, 320].includes(v) ? v : 320;
+    } catch {
+      return 320;
+    }
+  });
 
   // Batch scan state
   const [scanning, setScanning] = useState(false);
@@ -829,6 +841,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     setFlaggedTracks([]);
     setShowFlagged(false);
     setFolderFilter("all");
+    setBitrateTierFilter(null);
+    setUserPickedSort(false);
     // Use cache if available
     if (drilldownCache[activeView]) {
       setTracks(drilldownCache[activeView]);
@@ -898,6 +912,24 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       .map(([br, count]) => ({ bitrate: Number(br), count }));
   }, [tracks, activeView]);
 
+  // Quality Coach priority ranking — score = bitrate_gap × play-count boost.
+  // Tracks with the widest gap from the threshold, weighted by what the DJ actually plays.
+  const priorityByPath = useMemo(() => {
+    if (activeView !== "health-quality") return null;
+    const scores = new Map<string, number>();
+    tracks.forEach(t => {
+      const br = t.bitrate ?? 0;
+      const gap = Math.max(0, qualityThreshold - br);
+      const pc = t.playCount ?? 0;
+      scores.set(t.filePath, gap * (1 + Math.log2(1 + pc)));
+    });
+    const ranks = new Map<string, number>();
+    [...scores.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([path], i) => ranks.set(path, i + 1));
+    return { scores, ranks };
+  }, [activeView, tracks, qualityThreshold]);
+
   // Source counts
   const sourceCounts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -923,6 +955,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (folderFilter !== "all" && activeView === "health-missing-files") {
       list = list.filter(t => t.filePath.startsWith(folderFilter));
     }
+    // Bitrate tier filter (quality view — click a histogram segment to focus that tier)
+    if (bitrateTierFilter !== null && activeView === "health-quality") {
+      list = list.filter(t => t.bitrate === bitrateTierFilter);
+    }
     // Search
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -930,6 +966,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         t.title.toLowerCase().includes(q) ||
         t.artist.toLowerCase().includes(q) ||
         t.filePath.toLowerCase().includes(q)
+      );
+    }
+    // Quality Coach default: rank by priority score until the user explicitly picks a column.
+    if (activeView === "health-quality" && !userPickedSort && priorityByPath) {
+      const scores = priorityByPath.scores;
+      return [...list].sort((a, b) =>
+        (scores.get(b.filePath) ?? 0) - (scores.get(a.filePath) ?? 0)
       );
     }
     // Schwartzian transform: extract sort key once per track to avoid
@@ -962,7 +1005,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       return lower.map(k => list[k.i]);
     }
     return keyed.map(k => list[k.i]);
-  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter]);
+  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter, bitrateTierFilter, userPickedSort, priorityByPath]);
 
   // Flow Slice 1B — when the visible (filtered) set changes, drop any
   // selected paths that are no longer visible. Prevents hidden-but-selected
@@ -983,9 +1026,28 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   );
 
   const handleSort = (col: typeof sortCol) => {
+    setUserPickedSort(true);
     if (sortCol === col) setSortAsc(p => !p);
     else { setSortCol(col); setSortAsc(true); }
   };
+
+  const handleThresholdChange = useCallback((next: number) => {
+    setQualityThresholdLocal(next);
+    try {
+      const raw = localStorage.getItem("cadence_prefs");
+      const stored = raw ? JSON.parse(raw) : {};
+      stored.qualityThreshold = next;
+      localStorage.setItem("cadence_prefs", JSON.stringify(stored));
+    } catch { /* ignore */ }
+    invoke("set_quality_threshold", { threshold: next }).catch(() => { /* best-effort */ });
+    delete drilldownCache["health-quality"];
+    setLoading(true);
+    setError(null);
+    invoke<HealthTrack[]>("get_low_quality_tracks")
+      .then(r => { drilldownCache["health-quality"] = r; setTracks(r); setLoading(false); })
+      .catch(e => { setError(String(e)); setLoading(false); });
+    onRefreshCounts?.();
+  }, [onRefreshCounts]);
 
   if (!cfg) return null;
 
@@ -1115,9 +1177,36 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {activeView === "health-metadata" && !loading && !error && tracks.length > 0 && (
         <BetaNote>Conflict resolution writes to both rekordbox and Serato databases. Create a backup first.</BetaNote>
       )}
-      {activeView === "health-quality" && !loading && !error && tracks.length > 0 && (
-        <BetaNote>Quality is determined by bitrate. Batch upgrade to higher-quality files coming in a future release.</BetaNote>
-      )}
+      {activeView === "health-quality" && !loading && !error && tracks.length > 0 && (() => {
+        const total = Math.max(totalTracks, tracks.length);
+        const pctHigh = total > 0 ? Math.max(0, Math.min(100, ((total - tracks.length) / total) * 100)) : 0;
+        const pctLabel = pctHigh >= 99.5 ? "99.5" : pctHigh >= 10 ? pctHigh.toFixed(1) : pctHigh.toFixed(1);
+        return (
+          <div className="hp-quality-header">
+            <div className="hp-quality-header-row">
+              <div className="hp-quality-stat">
+                <span className="hp-quality-stat-num">{tracks.length.toLocaleString()}</span>
+                <span className="hp-quality-stat-text">below {qualityThreshold} kbps · {pctLabel}% of your library is high quality</span>
+              </div>
+              <div className="hp-quality-threshold" role="group" aria-label="Quality threshold">
+                <span className="hp-quality-threshold-label">Threshold</span>
+                {[128, 192, 256, 320].map(n => (
+                  <button
+                    key={n}
+                    type="button"
+                    className={`hp-quality-threshold-btn${qualityThreshold === n ? " hp-quality-threshold-btn--active" : ""}`}
+                    onClick={() => { if (n !== qualityThreshold) handleThresholdChange(n); }}
+                    aria-pressed={qualityThreshold === n}
+                  >
+                    {n}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="hp-quality-sub">Ranked by impact — what you play most, at the widest gap from your threshold.</div>
+          </div>
+        );
+      })()}
 
       {/* Hardware DJ disclaimer — Stale/Unplayed tracks only */}
       {activeView === "health-orphans" && !loading && !error && tracks.length > 0 && (
@@ -1296,23 +1385,41 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             </div>
           )}
 
-          {/* Bitrate distribution (quality view only) */}
+          {/* Bitrate distribution (quality view only) — click a tier to focus it */}
           {activeView === "health-quality" && bitrateDistribution && bitrateDistribution.length > 0 && (
             <div className="hp-drill-bitrate-bar">
               {bitrateDistribution.map(({ bitrate, count }) => {
                 const pct = (count / tracks.length) * 100;
                 const cls = bitrate <= 128 ? "critical" : bitrate <= 192 ? "warn" : "mild";
+                const isActive = bitrateTierFilter === bitrate;
+                const isDimmed = bitrateTierFilter !== null && !isActive;
                 return (
-                  <div key={bitrate} className={`hp-drill-bitrate-seg hp-drill-bitrate-seg--${cls}`}
+                  <button
+                    key={bitrate}
+                    type="button"
+                    className={`hp-drill-bitrate-seg hp-drill-bitrate-seg--${cls}${isActive ? " hp-drill-bitrate-seg--active" : ""}${isDimmed ? " hp-drill-bitrate-seg--dim" : ""}`}
                     style={{ flex: pct }}
+                    onClick={() => setBitrateTierFilter(prev => prev === bitrate ? null : bitrate)}
+                    aria-pressed={isActive}
+                    title={`${bitrate} kbps — ${count.toLocaleString()} track${count !== 1 ? "s" : ""}. Click to filter.`}
                   >
                     <span className="hp-drill-bitrate-label">{bitrate}</span>
                     <div className="hp-drill-bitrate-tooltip">
                       {bitrate} kbps — {count.toLocaleString()} track{count !== 1 ? "s" : ""}
                     </div>
-                  </div>
+                  </button>
                 );
               })}
+              {bitrateTierFilter !== null && (
+                <button
+                  type="button"
+                  className="hp-drill-bitrate-clear"
+                  onClick={() => setBitrateTierFilter(null)}
+                  title="Clear bitrate filter"
+                >
+                  Show all
+                </button>
+              )}
             </div>
           )}
 
@@ -1579,6 +1686,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 onClear={() => setSelectedPaths(new Set())}
               />
             )}
+            {activeView === "health-quality" && (
+              <span className="hp-drill-col hp-drill-rank hp-drill-rank--header">#</span>
+            )}
             <span className="hp-drill-col hp-drill-col-title hp-drill-sortable" onClick={() => handleSort("title")}>
               Title {sortCol === "title" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
@@ -1594,7 +1704,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} />
         </div>
       )}
 
@@ -2908,6 +3018,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           onEditTrackTags={onEditTrackTags}
           onEnrichTrack={onEnrichTrack}
           onRefreshCounts={onRefreshCounts}
+          totalTracks={totalTracks}
         />
       </div>
     );

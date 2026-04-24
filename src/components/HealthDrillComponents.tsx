@@ -90,7 +90,7 @@ export function DupClusterList({ clusters, selCluster, selectedClusters, onSelec
 
 // ── VirtualDrillList ─────────────────────────────────────
 
-export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu }: {
+export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -106,6 +106,7 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
   selectedPaths?: Set<string>;
   onToggleSelect?: (filePath: string) => void;
   onRowContextMenu?: (track: HealthTrack, e: React.MouseEvent) => void;
+  priorityRankByPath?: Map<string, number>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -140,6 +141,11 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
               {onToggleSelect && (
                 <span className="hp-drill-col hp-drill-col-check">
                   <input type="checkbox" checked={selectedPaths?.has(t.filePath) ?? false} onChange={() => onToggleSelect(t.filePath)} />
+                </span>
+              )}
+              {activeView === "health-quality" && priorityRankByPath && (
+                <span className="hp-drill-col hp-drill-rank" title="Priority rank — higher means bigger bitrate gap × more plays">
+                  #{priorityRankByPath.get(t.filePath) ?? "—"}
                 </span>
               )}
               <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>

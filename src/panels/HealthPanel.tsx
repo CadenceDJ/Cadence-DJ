@@ -224,6 +224,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [tierFilter, setTierFilter] = useState<EnrichTier | null>(null);
   const [applyingSafe, setApplyingSafe] = useState(false);
   const [applyProgress, setApplyProgress] = useState<{ current: number; total: number } | null>(null);
+  // S-5a 5.3 — truthful cancel state for batch analyze. The task stays "running"
+  // in the Task Center until Rust returns with cancelled:true; this flag only
+  // drives the local Cancel button label ("Cancel" → "Cancelling…").
+  const [isCancellingAnalyze, setIsCancellingAnalyze] = useState(false);
   // Sync Conflicts Slice 1 — filter rows by conflict class (gaps vs mismatches).
   const [conflictClassFilter, setConflictClassFilter] = useState<"gap-only" | "has-mismatches" | null>(null);
   const enrichRef = useRef<BatchEnrichHandle>(null);
@@ -2003,19 +2007,28 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                     const paths = [...selectedPaths];
                     analyzeTaskRef.current = activity.addTask("analyze", `Analyzing ${paths.length} tracks`);
                     setAnalysisProgress({ current: 0, total: paths.length, track: "" });
+                    setIsCancellingAnalyze(false);
                     const unlisten = await listen<{ current: number; total: number; track: string }>("batch-analyze-progress", (e) => {
                       setAnalysisProgress({ current: e.payload.current, total: e.payload.total, track: e.payload.track });
                     });
                     try {
-                      const result = await invoke<{ analyzed: number; bpmFilled: number; keyFilled: number; errors: number; total: number }>(
+                      const result = await invoke<{ analyzed: number; bpmFilled: number; keyFilled: number; errors: number; total: number; cancelled: boolean }>(
                         "batch_analyze_tracks", { filePaths: paths }
                       );
-                      toast.success(
-                        `Analyzed ${result.analyzed} of ${result.total} tracks`,
-                        `BPM: ${result.bpmFilled} · Key: ${result.keyFilled}${result.errors > 0 ? ` · ${result.errors} errors` : ""}`
-                      );
-                      if (analyzeTaskRef.current) activity.markCompleted(analyzeTaskRef.current);
-                      // Refresh drilldown to reflect new tag data
+                      if (result.cancelled) {
+                        toast.info(
+                          "Analysis cancelled",
+                          `Analyzed ${result.analyzed} of ${result.total} tracks — stopped at your request.`
+                        );
+                        if (analyzeTaskRef.current) activity.markCancelled(analyzeTaskRef.current, `Analyzed ${result.analyzed} of ${result.total}`);
+                      } else {
+                        toast.success(
+                          `Analyzed ${result.analyzed} of ${result.total} tracks`,
+                          `BPM: ${result.bpmFilled} · Key: ${result.keyFilled}${result.errors > 0 ? ` · ${result.errors} errors` : ""}`
+                        );
+                        if (analyzeTaskRef.current) activity.markCompleted(analyzeTaskRef.current);
+                      }
+                      // Refresh drilldown to reflect new tag data (partial results included)
                       delete drilldownCache[activeView];
                       setLoading(true);
                       const fresh = await invoke<HealthTrack[]>(cfg.command);
@@ -2024,14 +2037,32 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                     } catch (e) {
                       toast.error("Batch analysis failed", e instanceof Error ? e.message : String(e));
                       if (analyzeTaskRef.current) activity.markFailed(analyzeTaskRef.current, e instanceof Error ? e.message : String(e));
+                    } finally {
+                      unlisten();
+                      setAnalysisProgress(null);
+                      setIsCancellingAnalyze(false);
                     }
-                    unlisten();
-                    setAnalysisProgress(null);
                   }}>
                     {analysisProgress
                       ? `Analyzing ${analysisProgress.current}/${analysisProgress.total}`
                       : `Analyze (${selectedPaths.size})`}
                   </button>
+                  {analysisProgress && (
+                    <button
+                      type="button"
+                      className="hp-drill-btn hp-drill-btn-secondary hp-drill-btn-cancel-analyze"
+                      disabled={isCancellingAnalyze}
+                      onClick={() => {
+                        // Optimistic UI only — task state stays "running" until Rust returns
+                        // with cancelled:true, which flips to markCancelled with honest counts.
+                        setIsCancellingAnalyze(true);
+                        invoke("cancel_batch_analyze").catch(() => { /* best-effort */ });
+                      }}
+                      title="Stop the analysis at the next track"
+                    >
+                      {isCancellingAnalyze ? "Cancelling…" : "Cancel"}
+                    </button>
+                  )}
                 </>
               )}
 

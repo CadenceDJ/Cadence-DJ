@@ -3260,6 +3260,17 @@ fn cancel_operation(cancel: State<'_, EnrichCancelFlag>) {
     cancel.0.store(true, Ordering::Relaxed);
 }
 
+/// Cancel flag for long-running batch audio analysis. Separate from
+/// EnrichCancelFlag so cancelling one operation does not stop the other.
+/// Reset to false at the start of each batch_analyze_tracks call; set to
+/// true by cancel_batch_analyze.
+struct AnalyzeCancelFlag(Arc<AtomicBool>);
+
+#[tauri::command]
+fn cancel_batch_analyze(cancel: State<'_, AnalyzeCancelFlag>) {
+    cancel.0.store(true, Ordering::Relaxed);
+}
+
 /// Shared state for dev-mode auth callback polling.
 /// The dev server stores the deep-link URL here, and the frontend polls for it.
 struct AuthCallbackState(Arc<Mutex<Option<String>>>);
@@ -4036,14 +4047,29 @@ struct AudioFingerprintResult {
 /// in analysis.db keyed by file_path + mtime + size (skip re-fingerprint
 /// for unchanged files).
 #[tauri::command]
-fn batch_analyze_tracks(app: tauri::AppHandle, file_paths: Vec<String>) -> Result<serde_json::Value, String> {
+fn batch_analyze_tracks(
+    app: tauri::AppHandle,
+    file_paths: Vec<String>,
+    cancel: State<'_, AnalyzeCancelFlag>,
+) -> Result<serde_json::Value, String> {
+    // Reset flag at batch start so a lingering cancel from a prior run
+    // cannot poison this one. Matches the EnrichCancelFlag pattern.
+    cancel.0.store(false, Ordering::Relaxed);
     let total = file_paths.len();
     let mut analyzed = 0usize;
     let mut bpm_filled = 0usize;
     let mut key_filled = 0usize;
     let mut errors: Vec<String> = Vec::new();
+    let mut was_cancelled = false;
 
     for (i, fp) in file_paths.iter().enumerate() {
+        // Truthful cancel checkpoint — the current iteration is already
+        // counted as "past work" via the progress emit; future iterations
+        // are skipped.
+        if cancel.0.load(Ordering::Relaxed) {
+            was_cancelled = true;
+            break;
+        }
         // Emit progress
         let _ = app.emit("batch-analyze-progress", serde_json::json!({
             "current": i + 1,
@@ -4098,6 +4124,7 @@ fn batch_analyze_tracks(app: tauri::AppHandle, file_paths: Vec<String>) -> Resul
         "keyFilled": key_filled,
         "errors": errors.len(),
         "total": total,
+        "cancelled": was_cancelled,
     }))
 }
 
@@ -6007,6 +6034,7 @@ pub fn run() {
         .manage(EntitlementState(Mutex::new(VerifiedPlan::default())))
         .manage(AuthCallbackState(Arc::new(Mutex::new(None))))
         .manage(EnrichCancelFlag(Arc::new(AtomicBool::new(false))))
+        .manage(AnalyzeCancelFlag(Arc::new(AtomicBool::new(false))))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
@@ -6014,6 +6042,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             open_url_fallback,
             cancel_operation,
+            cancel_batch_analyze,
             poll_auth_callback,
             close_browser_auth_tab,
             keychain_store,

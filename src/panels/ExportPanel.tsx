@@ -5,11 +5,28 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useToast } from "../components/Toast";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
+import { setHeroActive } from "../lib/heroState";
 import "./ExportPanel.css";
 import BetaNote from "../components/BetaNote";
+
+function formatElapsed(totalSec: number): string {
+  if (totalSec <= 0) return "0s";
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (mins === 0) return `${secs}s`;
+  if (secs === 0) return `${mins}m`;
+  return `${mins}m ${secs}s`;
+}
+
+function driveNameOf(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  const last = trimmed.split("/").pop() || trimmed;
+  return last || trimmed;
+}
 
 interface PlaylistOption {
   id: string;
@@ -27,6 +44,9 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
   const [exporting, setExporting] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0, track: "" });
   const [result, setResult] = useState<{ copied: number; skipped: number; errors: string[]; total_size_mb: number } | null>(null);
+  const [targetPath, setTargetPath] = useState<string | null>(null);
+  const [elapsedStr, setElapsedStr] = useState<string | null>(null);
+  const exportStartedAt = useRef<number | null>(null);
 
   // Listen for progress events
   useEffect(() => {
@@ -35,6 +55,12 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
     });
     return () => { unlisten.then(fn => fn()); };
   }, []);
+
+  // Export Done is a success moment — suppress the global feedback nudge while here.
+  useEffect(() => {
+    setHeroActive("export-done", !!result);
+    return () => setHeroActive("export-done", false);
+  }, [result]);
 
   const togglePlaylist = (id: string) => {
     setSelectedPlaylists(prev => {
@@ -65,7 +91,10 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
 
       setExporting(true);
       setResult(null);
+      setElapsedStr(null);
       setProgress({ current: 0, total: 0, track: "" });
+      setTargetPath(targetPath);
+      exportStartedAt.current = Date.now();
       taskIdRef.current = activity.addTask("export", `Exporting ${selectedPlaylists.size} playlists`);
 
       // Gather all track paths from selected playlists
@@ -95,6 +124,8 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
         }
       );
 
+      const elapsedMs = Date.now() - (exportStartedAt.current ?? Date.now());
+      setElapsedStr(formatElapsed(Math.round(elapsedMs / 1000)));
       setResult(res);
       if (res.errors.length === 0) {
         toast.success(`Exported ${res.copied} tracks (${res.total_size_mb} MB)`, "USB is ready for CDJs");
@@ -110,9 +141,20 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
     setExporting(false);
   };
 
+  const sourceKind = (s: string): "rekordbox" | "serato" | "cadence" =>
+    s === "rekordbox" || s === "rb" ? "rekordbox"
+    : s === "serato" || s === "sr" ? "serato"
+    : "cadence";
+  const sourceLabel = (s: string): string =>
+    s === "rekordbox" || s === "rb" ? "RB"
+    : s === "serato" || s === "sr" ? "SR"
+    : "♫";
+
   return (
     <div className="ep-root">
-      <BetaNote>Creates a rekordbox-compatible USB structure. Your existing USB content is not modified — Cadence only adds to the drive. Always test with your hardware before a live event.</BetaNote>
+      {!result && (
+        <BetaNote>Creates a rekordbox-compatible USB structure. Your existing USB content is not modified — Cadence only adds to the drive. Always test with your hardware before a live event.</BetaNote>
+      )}
       <div className="ep-header">
         <h1 className="ep-title">Export to USB</h1>
         <p className="ep-subtitle">Prepare a USB drive for CDJ playback with rekordbox-compatible folder structure.</p>
@@ -120,23 +162,60 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
 
       {result ? (
         <div className="ep-result">
-          <div className="ep-result-icon">✓</div>
-          <div className="ep-result-title">Export Complete</div>
-          <div className="ep-result-stats">
-            <span>{result.copied} tracks copied</span>
-            <span>{result.total_size_mb} MB</span>
-            {result.skipped > 0 && <span>{result.skipped} skipped (already on USB)</span>}
+          <div className="ep-done-hero">
+            <div className="ep-done-check" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+                <circle cx="14" cy="14" r="13" stroke="rgba(74,222,128,0.35)" strokeWidth="2" fill="rgba(74,222,128,0.08)" />
+                <path d="M8 14.5l4 4 8-9" stroke="rgba(74,222,128,0.95)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </svg>
+            </div>
+            <div className="ep-done-title">Exported to USB</div>
+            <div className="ep-done-meta">
+              {targetPath && <span className="ep-done-drive" title={targetPath}>{driveNameOf(targetPath)}</span>}
+              {targetPath && elapsedStr && <span className="ep-done-meta-dot" aria-hidden="true">·</span>}
+              {elapsedStr && <span className="ep-done-elapsed">Exported in {elapsedStr}</span>}
+            </div>
           </div>
+
+          <div className="ep-done-stats">
+            <div className="ep-done-stat">
+              <span className="ep-done-stat-num">{result.copied.toLocaleString()}</span>
+              <span className="ep-done-stat-label">tracks copied</span>
+            </div>
+            <div className="ep-done-stat">
+              <span className="ep-done-stat-num">{result.total_size_mb.toLocaleString()}</span>
+              <span className="ep-done-stat-label">MB written</span>
+            </div>
+            {result.skipped > 0 && (
+              <div className="ep-done-stat">
+                <span className="ep-done-stat-num">{result.skipped.toLocaleString()}</span>
+                <span className="ep-done-stat-label">skipped (already on USB)</span>
+              </div>
+            )}
+          </div>
+
           {result.errors.length > 0 && (
             <div className="ep-result-errors">
               {result.errors.slice(0, 5).map((e, i) => <div key={i} className="ep-result-error">{e}</div>)}
               {result.errors.length > 5 && <div className="ep-result-error">...and {result.errors.length - 5} more</div>}
             </div>
           )}
-          <div style={{fontSize:13, color:"var(--text-4)", marginTop:12, textAlign:"center"}}>
+
+          <div className="ep-done-footnote">
             Always test exported USBs on your hardware before a live set.
           </div>
-          <button className="ep-btn ep-btn-secondary" onClick={() => setResult(null)}>Export More</button>
+
+          <div className="ep-done-actions">
+            {targetPath && (
+              <button
+                className="ep-btn ep-btn-primary"
+                onClick={() => revealItemInDir(targetPath).catch(() => { /* best-effort */ })}
+              >
+                Reveal in Finder
+              </button>
+            )}
+            <button className="ep-btn ep-btn-secondary" onClick={() => { setResult(null); setElapsedStr(null); setTargetPath(null); }}>Export More</button>
+          </div>
         </div>
       ) : (
         <div className="ep-form">
@@ -152,8 +231,8 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
                 >
                   <span className="ep-playlist-name">{p.name}</span>
                   <span className="ep-playlist-count">{p.trackCount} tracks</span>
-                  <span className={`ep-playlist-source ep-src-${p.source === "rekordbox" || p.source === "rb" ? "rb" : p.source === "serato" || p.source === "sr" ? "sr" : "cd"}`}>
-                    {p.source === "rekordbox" || p.source === "rb" ? "RB" : p.source === "serato" || p.source === "sr" ? "SR" : "♫"}
+                  <span className="chip-source ep-playlist-source" data-source={sourceKind(p.source)}>
+                    {sourceLabel(p.source)}
                   </span>
                 </button>
               ))}
@@ -188,11 +267,16 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
             <>
               <ActivityRunningBanner label="Exporting to USB. You can keep working — this will finish in the background." />
               <div className="ep-progress">
+                {targetPath && (
+                  <div className="ep-progress-drive">
+                    Writing to <span className="ep-progress-drive-name">{driveNameOf(targetPath)}</span>
+                  </div>
+                )}
                 <div className="ep-progress-bar">
                   <div className="ep-progress-fill" style={{ width: `${progress.total > 0 ? (progress.current / progress.total) * 100 : 0}%` }} />
                 </div>
                 <div className="ep-progress-text">
-                  Exporting {progress.current} of {progress.total} · {progress.track}
+                  Exporting {progress.current} of {progress.total}{progress.track ? ` · ${progress.track}` : ""}
                 </div>
               </div>
             </>

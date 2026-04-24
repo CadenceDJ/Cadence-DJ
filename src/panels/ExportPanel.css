@@ -30,14 +30,10 @@
 }
 .ep-playlist-name { font-size: 13px; font-weight: 600; color: var(--text-1); }
 .ep-playlist-count { font-size: 13px; color: var(--text-4); }
+/* Source chip — positions the shared .chip-source primitive inside the card. */
 .ep-playlist-source {
   position: absolute; top: 8px; right: 10px;
-  font-size: 12px; font-weight: 800; padding: 2px 6px; border-radius: 4px;
-  letter-spacing: 0.05em;
 }
-.ep-src-rb { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.1); }
-.ep-src-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
-.ep-src-cd { color: #a78bfa; background: rgba(var(--accent-purple-rgb),0.1); }
 .ep-selection-info { font-size: 12px; font-weight: 600; color: var(--text-2); }
 
 /* Structure */
@@ -73,20 +69,108 @@
 
 /* Progress */
 .ep-progress { display: flex; flex-direction: column; gap: 8px; }
+.ep-progress-drive {
+  font-size: 12px; font-weight: 600;
+  color: var(--text-3);
+  letter-spacing: 0.005em;
+}
+.ep-progress-drive-name {
+  color: var(--text-1); font-weight: 700;
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 12px;
+}
 .ep-progress-bar { height: 6px; border-radius: 3px; background: rgba(255,255,255,0.06); overflow: hidden; }
 .ep-progress-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, #E8A93E, #D85C74); transition: width 0.3s; }
 .ep-progress-text { font-size: 12px; color: var(--text-3); }
 
-/* Result */
+/* ── Done hero — gig-eve success moment ─────────────────── */
 .ep-result {
-  max-width: 400px; text-align: center; padding: 40px 0;
-  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  max-width: 520px;
+  display: flex; flex-direction: column; align-items: center;
+  gap: 20px;
+  padding: 28px 0 12px;
+  margin: 0 auto;
+  text-align: center;
 }
-.ep-result-icon { font-size: 40px; color: #22c55e; }
-.ep-result-title { font-size: 20px; font-weight: 800; color: var(--text-1); }
-.ep-result-stats { display: flex; gap: 16px; font-size: 13px; color: var(--text-3); font-weight: 600; }
-.ep-result-errors { text-align: left; width: 100%; margin-top: 8px; }
+.ep-done-hero {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+}
+.ep-done-check {
+  display: flex; align-items: center; justify-content: center;
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  background: rgba(74,222,128,0.06);
+  border: 1px solid rgba(74,222,128,0.20);
+}
+.ep-done-title {
+  font-size: 22px; font-weight: 800;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+  margin-top: 2px;
+}
+.ep-done-meta {
+  display: inline-flex; align-items: center; gap: 8px;
+  font-size: 13px; font-weight: 500;
+  color: var(--text-3);
+  letter-spacing: 0.005em;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.ep-done-drive {
+  color: var(--text-2);
+  font-weight: 700;
+  font-family: "SF Mono", ui-monospace, monospace;
+  font-size: 13px;
+  max-width: 260px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.ep-done-meta-dot { color: var(--text-4); }
+.ep-done-elapsed {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Done stats row — big numbers, like Sync Done */
+.ep-done-stats {
+  display: flex; gap: 32px;
+  justify-content: center;
+  margin-top: 6px;
+}
+.ep-done-stat {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.ep-done-stat-num {
+  font-size: 28px; font-weight: 800;
+  color: var(--text-1);
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ep-done-stat-label {
+  font-size: 12px; font-weight: 500;
+  color: var(--text-3);
+  letter-spacing: 0.01em;
+}
+
+.ep-result-errors { text-align: left; width: 100%; margin-top: 4px; max-width: 480px; }
 .ep-result-error { font-size: 13px; color: #ef4444; padding: 2px 0; }
+
+.ep-done-footnote {
+  font-size: 12px; color: var(--text-4);
+  line-height: 1.5;
+  margin-top: 4px;
+}
+
+.ep-done-actions {
+  display: flex; gap: 10px; align-items: center;
+  margin-top: 8px;
+}
+.ep-done-actions .ep-btn {
+  align-self: center;
+  padding: 10px 22px;
+  font-size: 13px;
+}
 
 .ep-size-estimate { color: rgba(255,255,255,0.35); }
 
@@ -96,5 +180,20 @@
 [data-theme="light"] .ep-structure-btn { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
 [data-theme="light"] .ep-structure-btn.active { background: rgba(var(--accent-purple-rgb),0.06); border-color: rgba(var(--accent-purple-rgb),0.2); }
 [data-theme="light"] .ep-progress-bar { background: rgba(0,0,0,0.06); }
+[data-theme="light"] .ep-progress-drive { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .ep-progress-drive-name { color: rgba(0,0,20,0.92); }
 [data-theme="light"] .ep-size-estimate { color: rgba(0,0,0,0.35); }
 [data-theme="light"] .ep-summary { background: rgba(0,0,0,0.02); border-color: rgba(0,0,0,0.06); }
+
+[data-theme="light"] .ep-done-check {
+  background: rgba(34,168,85,0.08);
+  border-color: rgba(34,168,85,0.26);
+}
+[data-theme="light"] .ep-done-title { color: rgba(0,0,20,0.92); }
+[data-theme="light"] .ep-done-meta { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .ep-done-drive { color: rgba(0,0,20,0.85); }
+[data-theme="light"] .ep-done-meta-dot { color: rgba(0,0,20,0.35); }
+[data-theme="light"] .ep-done-elapsed { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .ep-done-stat-num { color: rgba(0,0,20,0.92); }
+[data-theme="light"] .ep-done-stat-label { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .ep-done-footnote { color: rgba(0,0,20,0.40); }

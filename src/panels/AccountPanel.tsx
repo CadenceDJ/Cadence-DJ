@@ -7,6 +7,39 @@ import { useEntitlements } from "../auth/useEntitlements.ts";
 import { useToast } from "../components/Toast";
 import "./AccountPanel.css";
 
+const COUNTRIES: ReadonlyArray<{ code: string; label: string }> = [
+  { code: "US", label: "United States" },
+  { code: "GB", label: "United Kingdom" },
+  { code: "CA", label: "Canada" },
+  { code: "AU", label: "Australia" },
+  { code: "DE", label: "Germany" },
+  { code: "FR", label: "France" },
+  { code: "NL", label: "Netherlands" },
+  { code: "ES", label: "Spain" },
+  { code: "IT", label: "Italy" },
+  { code: "BR", label: "Brazil" },
+  { code: "MX", label: "Mexico" },
+  { code: "JP", label: "Japan" },
+  { code: "KR", label: "South Korea" },
+  { code: "IN", label: "India" },
+  { code: "SE", label: "Sweden" },
+  { code: "NO", label: "Norway" },
+  { code: "DK", label: "Denmark" },
+  { code: "BE", label: "Belgium" },
+  { code: "AT", label: "Austria" },
+  { code: "CH", label: "Switzerland" },
+  { code: "IE", label: "Ireland" },
+  { code: "PT", label: "Portugal" },
+  { code: "NZ", label: "New Zealand" },
+  { code: "ZA", label: "South Africa" },
+  { code: "AR", label: "Argentina" },
+  { code: "CO", label: "Colombia" },
+  { code: "CL", label: "Chile" },
+  { code: "PL", label: "Poland" },
+  { code: "SG", label: "Singapore" },
+  { code: "AE", label: "United Arab Emirates" },
+];
+
 // ── Helpers ──────────────────────────────────────────────
 
 async function apiFetch(path: string, opts: RequestInit = {}) {
@@ -397,7 +430,7 @@ export default function AccountPanel() {
                 title={profileEditing ? "Click to change avatar" : undefined}
               >
                 {avatarUploading ? (
-                  <span className="ap-avatar-letter" style={{ fontSize: 10, opacity: 0.5 }}>...</span>
+                  <span className="ap-avatar-letter ap-avatar-letter--pending">...</span>
                 ) : showAvatarUrl ? (
                   <img src={showAvatarUrl} alt="" className="ap-avatar-img" />
                 ) : (
@@ -432,7 +465,7 @@ export default function AccountPanel() {
               <div className="ap-profile-name">{displayName}</div>
               <div className="ap-profile-badges">
                 <span className={`ap-plan-badge ap-plan-${plan}`}>
-                  {(plan === "max" || plan === "friends_family") && <span style={{ marginRight: 2 }}>✦</span>}
+                  {(plan === "max" || plan === "friends_family") && <span className="ap-plan-badge-prefix">✦</span>}
                   {plan === "friends_family" ? "Max" : planLabel(plan)}
                 </span>
                 {betaAccess && <span className="ap-badge-beta">Beta</span>}
@@ -442,7 +475,7 @@ export default function AccountPanel() {
             {!profileEditing ? (
               <button className="ap-link" onClick={() => setProfileEditing(true)}>Edit</button>
             ) : (
-              <div style={{ display: "flex", gap: 8 }}>
+              <div className="ap-inline-actions">
                 <button className="ap-link ap-link--muted" onClick={() => { setProfileEditing(false); fetchProfile(); }}>Cancel</button>
                 <button className="ap-link" disabled={profileSaving} onClick={handleSaveProfile}>
                   {profileSaving ? "Saving..." : "Save"}
@@ -451,8 +484,8 @@ export default function AccountPanel() {
             )}
           </div>
           {profileLoadError && (
-            <div className="ap-card" style={{ textAlign: "center", padding: "24px 16px", opacity: 0.7 }}>
-              <div style={{ marginBottom: 8 }}>Failed to load profile</div>
+            <div className="ap-card ap-card--error-state">
+              <div className="ap-card-error-title">Failed to load profile</div>
               <button className="ap-link" onClick={fetchProfile}>Retry</button>
             </div>
           )}
@@ -526,36 +559,9 @@ export default function AccountPanel() {
                 {profileEditing ? (
                   <select className="ap-input" value={profileCountry} onChange={e => setProfileCountry(e.target.value)}>
                     <option value="">Select country</option>
-                    <option value="US">United States</option>
-                    <option value="GB">United Kingdom</option>
-                    <option value="CA">Canada</option>
-                    <option value="AU">Australia</option>
-                    <option value="DE">Germany</option>
-                    <option value="FR">France</option>
-                    <option value="NL">Netherlands</option>
-                    <option value="ES">Spain</option>
-                    <option value="IT">Italy</option>
-                    <option value="BR">Brazil</option>
-                    <option value="MX">Mexico</option>
-                    <option value="JP">Japan</option>
-                    <option value="KR">South Korea</option>
-                    <option value="IN">India</option>
-                    <option value="SE">Sweden</option>
-                    <option value="NO">Norway</option>
-                    <option value="DK">Denmark</option>
-                    <option value="BE">Belgium</option>
-                    <option value="AT">Austria</option>
-                    <option value="CH">Switzerland</option>
-                    <option value="IE">Ireland</option>
-                    <option value="PT">Portugal</option>
-                    <option value="NZ">New Zealand</option>
-                    <option value="ZA">South Africa</option>
-                    <option value="AR">Argentina</option>
-                    <option value="CO">Colombia</option>
-                    <option value="CL">Chile</option>
-                    <option value="PL">Poland</option>
-                    <option value="SG">Singapore</option>
-                    <option value="AE">United Arab Emirates</option>
+                    {COUNTRIES.map(c => (
+                      <option key={c.code} value={c.code}>{c.label}</option>
+                    ))}
                   </select>
                 ) : (
                   <div className="ap-field-value">{profileCountry || <span className="ap-placeholder">Not set</span>}</div>
@@ -596,7 +602,7 @@ export default function AccountPanel() {
               {pwNew.length > 0 && pwConfirm.length > 0 && pwNew !== pwConfirm && (
                 <div className="ap-field-error">Passwords don't match.</div>
               )}
-              <div style={{ display: "flex", gap: 8 }}>
+              <div className="ap-inline-actions">
                 <button
                   className="ap-btn ap-btn--primary"
                   disabled={pwSaving || !pwNew || !pwConfirm || pwNew !== pwConfirm || (profileHasPassword && !pwCurrent)}
@@ -760,7 +766,7 @@ export default function AccountPanel() {
                     </span>
                   </div>
                   {!sub.isComp && (
-                    <button className="ap-link" style={{ fontSize: 11 }} onClick={async () => {
+                    <button className="ap-btn ap-btn--ghost ap-btn--manage-billing" onClick={async () => {
                       try {
                         const res = await apiFetch("/billing/portal", { method: "POST" });
                         const data = await res.json();
@@ -773,7 +779,7 @@ export default function AccountPanel() {
                         toast.error("Could not open billing portal.");
                       }
                     }}>
-                      Manage billing →
+                      Manage billing
                     </button>
                   )}
                 </>
@@ -860,7 +866,7 @@ export default function AccountPanel() {
                 )}
                 {deviceList.length === 0 && (
                   <div className="ap-detail-row">
-                    <span className="ap-detail-key" style={{ opacity: 0.5 }}>No devices registered</span>
+                    <span className="ap-detail-key ap-detail-key--dim">No devices registered</span>
                   </div>
                 )}
               </div>
@@ -948,7 +954,7 @@ export default function AccountPanel() {
                   autoComplete="off"
                   spellCheck={false}
                 />
-                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                <div className="ap-inline-actions ap-inline-actions--spaced">
                   <button
                     className="ap-btn ap-btn--danger"
                     disabled={deleteLoading || deleteInput.trim().toLowerCase() !== profileEmail.toLowerCase()}

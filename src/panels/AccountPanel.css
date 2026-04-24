@@ -82,6 +82,10 @@
   background: var(--gradient-brand-2);
   color: #fff; font-size: 14px; font-weight: 700;
 }
+.ap-avatar-letter--pending {
+  font-size: 10px;
+  opacity: 0.5;
+}
 .ap-profile-name {
   font-size: 15px; font-weight: 700;
   color: var(--text-1);
@@ -94,8 +98,14 @@
   text-transform: uppercase; letter-spacing: 0.06em;
 }
 .ap-plan-badge {
+  display: inline-flex; align-items: center; gap: 3px;
   font-size: 12px; font-weight: 800; text-transform: uppercase; /* intentional: compact badge */
   letter-spacing: 0.06em; padding: 2px 7px; border-radius: 5px;
+}
+.ap-plan-badge-prefix {
+  font-weight: 800;
+  font-size: inherit;
+  line-height: 1;
 }
 .ap-plan-free { background: var(--bg-glass); color: var(--text-3); border: 1px solid var(--border-glass); }
 .ap-plan-pro { background: rgba(var(--accent-orange-rgb),0.10); color: var(--accent-orange); border: 1px solid rgba(var(--accent-orange-rgb),0.20); }
@@ -134,9 +144,10 @@
 /* ── Detail rows ── */
 .ap-detail-row {
   display: flex; align-items: center; justify-content: space-between;
-  padding: 1px 0;
+  padding: 4px 0;
 }
 .ap-detail-key { font-size: 13px; color: var(--text-3); }
+.ap-detail-key--dim { opacity: 0.5; }
 .ap-detail-val { font-size: 13px; font-weight: 600; color: var(--text-1); }
 
 .ap-status { font-size: 13px; font-weight: 600; }
@@ -180,6 +191,41 @@
   width: 100%; padding: 8px 0; font-weight: 700;
 }
 .ap-btn--upgrade:hover { opacity: 0.9; }
+
+.ap-btn--ghost {
+  background: transparent;
+  border: 1px solid var(--border-glass);
+  color: var(--accent-orange);
+  padding: 6px 14px;
+  font-size: 13px; font-weight: 600;
+}
+.ap-btn--ghost:hover {
+  background: var(--bg-glass);
+  color: var(--accent-pink);
+  border-color: rgba(var(--accent-pink-rgb),0.22);
+}
+.ap-btn--manage-billing {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+/* Inline action row — used for Edit/Save, Password Save/Cancel, Danger confirm/cancel */
+.ap-inline-actions {
+  display: flex; gap: 8px; align-items: center;
+}
+.ap-inline-actions--spaced { margin-top: 8px; }
+
+/* Error state card — profile-load failure fallback */
+.ap-card--error-state {
+  text-align: center;
+  padding: 24px 16px;
+  opacity: 0.7;
+}
+.ap-card-error-title {
+  font-size: 13px;
+  color: var(--text-2);
+  margin-bottom: 8px;
+}
 
 /* ── Toggle rows ── */
 .ap-toggle-row {
@@ -303,9 +349,11 @@
   line-height: 1.5; padding-top: 2px;
 }
 
-/* ── Two-column ── */
+/* ── Two-column ── Stacks to single column below ~520px so Subscription/
+   Devices and Notifications/Referral stay readable at narrow panel widths. */
 .ap-two-col {
-  display: grid; grid-template-columns: 1fr 1fr;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 12px;
 }
 

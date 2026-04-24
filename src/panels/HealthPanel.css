@@ -914,6 +914,32 @@
   color: var(--text-3, rgba(255,255,255,0.55));
   letter-spacing: 0.005em;
 }
+.hp-quality-header-controls {
+  display: inline-flex; align-items: center; gap: 10px;
+  flex-shrink: 0;
+}
+.hp-quality-stat-accent {
+  color: var(--text-1, rgba(255,255,255,0.92));
+  font-weight: 600;
+}
+.hp-quality-handled {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 10px;
+  font-size: 12px; font-weight: 600;
+  color: var(--text-2, rgba(255,255,255,0.72));
+  background: rgba(74,222,128,0.08);
+  border: 1px solid rgba(74,222,128,0.18);
+  border-radius: 999px;
+  letter-spacing: 0.005em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.hp-quality-handled-check {
+  color: rgba(74,222,128,0.85);
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+}
 .hp-quality-threshold {
   display: inline-flex; align-items: center; gap: 6px;
   padding: 4px;
@@ -996,6 +1022,25 @@
 .hp-drill-chip--tag.hp-drill-chip--active:hover {
   background: rgba(var(--accent-purple-rgb),0.18);
   border-color: rgba(var(--accent-purple-rgb),0.35);
+}
+.hp-drill-chip--top5 {
+  background: rgba(var(--accent-pink-rgb, 216,92,116), 0.06);
+  border-color: rgba(var(--accent-pink-rgb, 216,92,116), 0.14);
+  color: var(--text-2, rgba(255,255,255,0.72));
+}
+.hp-drill-chip--top5:hover {
+  background: rgba(var(--accent-pink-rgb, 216,92,116), 0.10);
+  border-color: rgba(var(--accent-pink-rgb, 216,92,116), 0.22);
+  color: var(--text-1, rgba(255,255,255,0.92));
+}
+.hp-drill-chip--top5.hp-drill-chip--active {
+  background: rgba(var(--accent-pink-rgb, 216,92,116), 0.16);
+  border-color: rgba(var(--accent-pink-rgb, 216,92,116), 0.30);
+  color: var(--accent-pink, #D85C74);
+}
+.hp-drill-chip--top5.hp-drill-chip--active:hover {
+  background: rgba(var(--accent-pink-rgb, 216,92,116), 0.22);
+  border-color: rgba(var(--accent-pink-rgb, 216,92,116), 0.42);
 }
 .hp-drill-chip--clear {
   background: none; border-color: transparent;
@@ -2422,6 +2467,28 @@
 }
 [data-theme="light"] .hp-drill-rank { color: rgba(0,0,20,0.30); }
 [data-theme="light"] .hp-drill-row:hover .hp-drill-rank { color: rgba(0,0,20,0.65); }
+[data-theme="light"] .hp-quality-stat-accent { color: rgba(0,0,20,0.88); }
+[data-theme="light"] .hp-quality-handled {
+  color: rgba(0,0,20,0.75);
+  background: rgba(22,163,74,0.10);
+  border-color: rgba(22,163,74,0.22);
+}
+[data-theme="light"] .hp-quality-handled-check { color: rgba(22,163,74,0.95); }
+[data-theme="light"] .hp-drill-chip--top5 {
+  background: rgba(163,61,81,0.06);
+  border-color: rgba(163,61,81,0.16);
+  color: rgba(0,0,20,0.65);
+}
+[data-theme="light"] .hp-drill-chip--top5:hover {
+  background: rgba(163,61,81,0.10);
+  border-color: rgba(163,61,81,0.24);
+  color: rgba(0,0,20,0.88);
+}
+[data-theme="light"] .hp-drill-chip--top5.hp-drill-chip--active {
+  background: rgba(163,61,81,0.14);
+  border-color: rgba(163,61,81,0.32);
+  color: #a33d51;
+}
 
 /* Chips on light */
 [data-theme="light"] .hp-drill-chip {

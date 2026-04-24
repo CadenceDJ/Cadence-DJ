@@ -90,7 +90,7 @@ export function DupClusterList({ clusters, selCluster, selectedClusters, onSelec
 
 // ── VirtualDrillList ─────────────────────────────────────
 
-export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath }: {
+export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -107,6 +107,7 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
   onToggleSelect?: (filePath: string) => void;
   onRowContextMenu?: (track: HealthTrack, e: React.MouseEvent) => void;
   priorityRankByPath?: Map<string, number>;
+  qualityThreshold?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -143,11 +144,20 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                   <input type="checkbox" checked={selectedPaths?.has(t.filePath) ?? false} onChange={() => onToggleSelect(t.filePath)} />
                 </span>
               )}
-              {activeView === "health-quality" && priorityRankByPath && (
-                <span className="hp-drill-col hp-drill-rank" title="Priority rank — higher means bigger bitrate gap × more plays">
-                  #{priorityRankByPath.get(t.filePath) ?? "—"}
-                </span>
-              )}
+              {activeView === "health-quality" && priorityRankByPath && (() => {
+                const rank = priorityRankByPath.get(t.filePath);
+                const pc = t.playCount ?? 0;
+                const br = t.bitrate ?? 0;
+                const gap = qualityThreshold ? Math.max(0, qualityThreshold - br) : 0;
+                const reason = gap > 0
+                  ? `${pc} play${pc === 1 ? "" : "s"} · ${gap} kbps below threshold`
+                  : `${pc} play${pc === 1 ? "" : "s"}`;
+                return (
+                  <span className="hp-drill-col hp-drill-rank" title={reason}>
+                    #{rank ?? "—"}
+                  </span>
+                );
+              })()}
               <span className="hp-drill-col hp-drill-col-title" title={t.filePath}>
                 {t.cleanedTitle ? (
                   <><span className="hp-drill-cleaned-title">{t.cleanedTitle}</span><span className="hp-drill-raw-title">{t.title}</span></>

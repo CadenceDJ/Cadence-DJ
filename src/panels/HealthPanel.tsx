@@ -1398,7 +1398,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               {cachedCounts && cachedCounts.derivatives > 0 && (
                 <span className="hp-mt-stat hp-mt-stat--derivative">
                   <span className="hp-mt-stat-num">{cachedCounts.derivatives}</span>
-                  <span className="hp-mt-stat-label">edits &amp; remixes</span>
+                  <span className="hp-mt-stat-label">alt versions</span>
                 </span>
               )}
             </div>
@@ -1672,7 +1672,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               {([
                 { tier: "match" as const, label: "Match", count: cachedCounts.matches, variant: "match" },
                 { tier: "worth_check" as const, label: "Review", count: cachedCounts.worthCheck, variant: "worth" },
-                { tier: "derivative" as const, label: "Remix", count: cachedCounts.derivatives, variant: "deriv" },
+                { tier: "derivative" as const, label: "Version", count: cachedCounts.derivatives, variant: "deriv" },
               ]).map(c => c.count > 0 && (
                 <button
                   key={c.tier}
@@ -1682,7 +1682,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   title={
                     c.tier === "match" ? "High-confidence matches ready to apply"
                     : c.tier === "worth_check" ? "Possible matches worth a review"
-                    : "Edits and remixes — manual check only"
+                    : "Alternative versions (remix, edit, VIP, etc.) — manual check only"
                   }
                 >
                   {c.label}

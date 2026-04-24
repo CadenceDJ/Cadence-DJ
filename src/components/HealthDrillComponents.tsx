@@ -179,11 +179,11 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                 const tierInfo = enrichmentTiersByPath?.get(t.filePath);
                 const tier = tierInfo?.tier ?? "none";
                 const confPct = tierInfo?.conf != null ? Math.round(tierInfo.conf * 100) : null;
-                const tierLabel = tier === "match" ? "Match" : tier === "worth_check" ? "Review" : tier === "derivative" ? "Remix" : null;
+                const tierLabel = tier === "match" ? "Match" : tier === "worth_check" ? "Review" : tier === "derivative" ? "Version" : null;
                 const headline =
                   tier === "match" ? `${confPct ?? ""}% match — ready to apply`
                   : tier === "worth_check" ? `${confPct ?? ""}% — review before applying`
-                  : tier === "derivative" ? `Derivative match detected — manual check only${confPct != null ? ` (${confPct}%)` : ""}`
+                  : tier === "derivative" ? `Alternative-version match — manual check only${confPct != null ? ` (${confPct}%)` : ""}`
                   : "No match cached — run Find matches";
                 const top = tierInfo?.top ?? [];
                 let tierTitle = headline;

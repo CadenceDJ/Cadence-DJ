@@ -961,6 +961,30 @@
   background: rgba(163,61,81,0.12);
   border-color: rgba(163,61,81,0.32);
 }
+
+/* Apply safe matches — primary action living in the tier chip row (Missing Tags) */
+.hp-drill-apply-safe {
+  appearance: none; border: none;
+  margin-left: auto;
+  padding: 6px 14px;
+  font-family: var(--font);
+  font-size: 12px; font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(74,222,128,0.95), rgba(34,197,94,0.95));
+  border-radius: 999px;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+  font-variant-numeric: tabular-nums;
+}
+.hp-drill-apply-safe:hover { opacity: 0.92; }
+.hp-drill-apply-safe:active { transform: translateY(1px); }
+.hp-drill-apply-safe:disabled {
+  opacity: 0.5; cursor: progress; transform: none;
+}
+[data-theme="light"] .hp-drill-apply-safe {
+  background: linear-gradient(135deg, rgba(34,168,85,0.95), rgba(22,134,58,0.95));
+}
 .hp-mt-cta-zone {
   padding: 10px 20px 12px;
   border-top: 1px solid rgba(255,255,255,0.04);

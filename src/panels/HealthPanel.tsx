@@ -20,6 +20,7 @@ import { VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { setHeroActive } from "../lib/heroState";
+import { applyEnrichmentActivity } from "../lib/enrichment";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -221,6 +222,8 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   interface EnrichTierInfo { tier: EnrichTier; conf: number | null; top: EnrichTopSuggestion[] }
   const [enrichmentTiersByPath, setEnrichmentTiersByPath] = useState<Map<string, EnrichTierInfo> | null>(null);
   const [tierFilter, setTierFilter] = useState<EnrichTier | null>(null);
+  const [applyingSafe, setApplyingSafe] = useState(false);
+  const [applyProgress, setApplyProgress] = useState<{ current: number; total: number } | null>(null);
   const enrichRef = useRef<BatchEnrichHandle>(null);
   const refreshCachedCounts = useCallback(async (pathsOverride?: string[]) => {
     if (!isMissingTags) return;
@@ -259,6 +262,106 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (isMissingTags && tracks.length > 0) refreshCachedCounts();
     else if (!isMissingTags) { setCachedCounts(null); setEnrichmentTiersByPath(null); setTierFilter(null); }
   }, [isMissingTags, tracks, refreshCachedCounts]);
+
+  // F-2 Slice 6 — Apply every safe-match (tier === "match") track in one sweep.
+  // Uses the existing per-track apply path (applyEnrichmentActivity) wrapped
+  // in one umbrella Activity task with progress updates.
+  const handleApplySafeMatches = useCallback(async () => {
+    if (applyingSafe) return;
+    if (!isMissingTags || !enrichmentTiersByPath) return;
+    // Snapshot the safe-match paths at click time so the iteration is stable
+    // even as we remove applied tracks from state.
+    const matchPaths: string[] = [];
+    for (const t of tracks) {
+      if (enrichmentTiersByPath.get(t.filePath)?.tier === "match") {
+        matchPaths.push(t.filePath);
+      }
+    }
+    if (matchPaths.length === 0) return;
+
+    const taskId = activity.addTask("tag-write", `Applying ${matchPaths.length} safe match${matchPaths.length === 1 ? "" : "es"}`);
+    setApplyingSafe(true);
+    setApplyProgress({ current: 0, total: matchPaths.length });
+    let applied = 0;
+    let failed = 0;
+    const appliedPaths: string[] = [];
+
+    try {
+      for (let i = 0; i < matchPaths.length; i++) {
+        const path = matchPaths[i];
+        activity.updateTask(taskId, { progress: Math.round((i / matchPaths.length) * 100), detail: `${i + 1} of ${matchPaths.length}` });
+        setApplyProgress({ current: i + 1, total: matchPaths.length });
+
+        let suggestions: Array<{ field: string; suggested_value: string; confidence: number; is_derivative_match: boolean }> = [];
+        try {
+          const res = await invoke<{ suggestions: Array<{ field: string; suggested_value: string; confidence: number; is_derivative_match: boolean }> }>(
+            "get_enrichment_suggestions", { filePath: path }
+          );
+          suggestions = Array.isArray(res?.suggestions) ? res.suggestions : [];
+        } catch {
+          failed += 1;
+          continue;
+        }
+        // Skip if any derivative flag slipped in (should not happen for match tier, defensive).
+        if (suggestions.some(s => s.is_derivative_match)) { failed += 1; continue; }
+
+        // Build fields record: max-confidence value wins per field.
+        const fields: Record<string, string> = {};
+        const bestConfPerField: Record<string, number> = {};
+        for (const s of suggestions) {
+          const v = (s.suggested_value || "").trim();
+          if (!v) continue;
+          if (!(s.field in bestConfPerField) || s.confidence > bestConfPerField[s.field]) {
+            bestConfPerField[s.field] = s.confidence;
+            fields[s.field] = v;
+          }
+        }
+        if (Object.keys(fields).length === 0) { failed += 1; continue; }
+
+        const { result, error } = await applyEnrichmentActivity(
+          path, fields, "both",
+          { addTask: activity.addTask, markCompleted: activity.markCompleted, markFailed: activity.markFailed },
+          `Applying safe match — ${path.split("/").pop() || path}`
+        );
+        const sideError = typeof result?.rekordbox === "string" || typeof result?.serato === "string";
+        if (error || !result?.file || sideError) {
+          failed += 1;
+        } else {
+          applied += 1;
+          appliedPaths.push(path);
+        }
+      }
+
+      // Update UI state in one pass after the loop
+      if (appliedPaths.length > 0) {
+        const appliedSet = new Set(appliedPaths);
+        setTracks(prev => prev.filter(t => !appliedSet.has(t.filePath)));
+        setSelectedPaths(prev => { const next = new Set(prev); for (const p of appliedPaths) next.delete(p); return next; });
+        for (const p of appliedPaths) {
+          invoke("clear_health_track_by_path", { filePath: p }).catch(() => { /* best-effort */ });
+        }
+        if (drilldownCache[activeView]) delete drilldownCache[activeView];
+        onRefreshCounts?.();
+      }
+
+      if (failed === 0) {
+        activity.updateTask(taskId, { progress: 100, detail: `${applied} applied` });
+        activity.markCompleted(taskId);
+        toast.success(`Applied ${applied} safe match${applied === 1 ? "" : "es"}`, "File tags + rekordbox + Serato updated.");
+      } else {
+        activity.updateTask(taskId, { detail: `${applied} applied, ${failed} need review` });
+        activity.markNeedsReview(taskId, `Review ${failed} failure${failed === 1 ? "" : "s"}`, "health-missing-tags", failed);
+        toast.info(`Applied ${applied}, ${failed} failed`, "Failures stay in the list for manual review.");
+      }
+    } catch (e) {
+      activity.markFailed(taskId, e instanceof Error ? e.message : String(e));
+      toast.error("Apply safe matches failed", e instanceof Error ? e.message : String(e));
+    } finally {
+      setApplyingSafe(false);
+      setApplyProgress(null);
+    }
+  }, [applyingSafe, isMissingTags, enrichmentTiersByPath, tracks, activity, activeView, toast, onRefreshCounts]);
+
   const hasMultiSelect = ["health-missing-tags", "health-quality", "health-orphans", "health-missing-files", "health-metadata"].includes(activeView);
   const toggleSelectPath = useCallback((fp: string) => {
     setSelectedPaths(prev => {
@@ -1591,6 +1694,24 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   Clear
                 </button>
               )}
+              {cachedCounts.matches > 0 && (() => {
+                // Count of match-tier tracks currently in the drill (not filtered-out by other chips)
+                const matchCountVisible = tracks.filter(t => enrichmentTiersByPath?.get(t.filePath)?.tier === "match").length;
+                if (matchCountVisible === 0) return null;
+                return (
+                  <button
+                    type="button"
+                    className="hp-drill-apply-safe"
+                    onClick={handleApplySafeMatches}
+                    disabled={applyingSafe}
+                    title="Apply every high-confidence match in one pass"
+                  >
+                    {applyingSafe
+                      ? (applyProgress ? `Applying ${applyProgress.current}/${applyProgress.total}…` : "Applying…")
+                      : `Apply ${matchCountVisible} safe match${matchCountVisible === 1 ? "" : "es"}`}
+                  </button>
+                );
+              })()}
             </div>
           )}
 

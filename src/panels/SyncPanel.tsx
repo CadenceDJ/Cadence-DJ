@@ -6,6 +6,7 @@ import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
 import UpgradeGate from "../components/UpgradeGate";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
+import { setHeroActive } from "../lib/heroState";
 import "./SyncPanel.css";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -101,6 +102,12 @@ export default function SyncPanel() {
 
   const unlistenRef = useRef<(() => void) | null>(null);
   const syncStartedAt = useRef<number | null>(null);
+
+  // Hero state — Sync Done page is a success moment; suppress global nudges while here.
+  useEffect(() => {
+    setHeroActive("sync-done", stage === "done");
+    return () => setHeroActive("sync-done", false);
+  }, [stage]);
   useEffect(() => {
     return () => { unlistenRef.current?.(); };
   }, []);

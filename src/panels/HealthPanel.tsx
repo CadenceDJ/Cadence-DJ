@@ -19,6 +19,7 @@ import type { PendingBatchAction, BatchCompleteInfo, AudioProbe, ReplaceCandidat
 import { VirtualDrillList } from "../components/HealthDrillComponents";
 import type { HealthTrack } from "../components/HealthDrillComponents";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
+import { setHeroActive } from "../lib/heroState";
 
 /** Convert hex color like "#E8A93E" to "232,169,62" for rgba() usage */
 const hexToRgb = (hex: string) => {
@@ -717,6 +718,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   interface WalkthroughState { entries: WalkthroughEntry[]; index: number; results: WalkthroughResult[] }
   const [walkthrough, setWalkthrough] = useState<WalkthroughState | null>(null);
   const [walkthroughStarting, setWalkthroughStarting] = useState(false);
+  // Walkthrough finale is a success moment — suppress the feedback nudge.
+  useEffect(() => {
+    const finaleActive = !!walkthrough && walkthrough.index >= walkthrough.entries.length;
+    setHeroActive("walkthrough-finale", finaleActive);
+    return () => setHeroActive("walkthrough-finale", false);
+  }, [walkthrough]);
 
   const handleReplaceTrack = useCallback(async (track: HealthTrack) => {
     try {
@@ -2112,6 +2119,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
   // ── Duplicates review state ───────────────────────────────
   const [dupPhase, setDupPhase]               = useState<DupPhase>("idle");
+  useEffect(() => {
+    setHeroActive("duplicates-done", dupPhase === "done");
+    return () => setHeroActive("duplicates-done", false);
+  }, [dupPhase]);
   const [dupClusters, setDupClusters]         = useState<DuplicateCluster[]>([]);
   const [dupTotalScanned, setDupTotalScanned] = useState(0);
   const [selCluster, setSelCluster]           = useState(0);

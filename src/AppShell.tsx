@@ -36,6 +36,7 @@ import type { Playlist, PlaylistTree } from "./types/playlist";
 import type { RawLibraryTrack, PlaylistResultRaw, PlaylistDTO } from "./App";
 import { useOffline } from "./lib/offlineDetect";
 import { trackEvent } from "./lib/analytics";
+import { useHeroActive, setHeroActive } from "./lib/heroState";
 
 /* ── Prefs helper — single read-parse-update-write for localStorage ── */
 function updatePrefs(updater: (prefs: Record<string, unknown>) => void) {
@@ -189,6 +190,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // Health → Library round-trip: remember which Health view to return to
   const [healthReturnView, setHealthReturnView] = useState<ActiveView | null>(null);
   const isOffline = useOffline();
+  const panelHeroActive = useHeroActive();
   // Clear feedback pre-fill when navigating away
   useEffect(() => { if (view !== "feedback") setFeedbackInitCat(undefined); }, [view]);
   // Clear health return view when user manually navigates away from library/stores
@@ -454,19 +456,31 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     "health-metadata": scanDone && healthCounts.metadata > 0 ? String(healthCounts.metadata) : "",
   };
 
-  // Health score + sidebar dot color (matches topbar ring color logic)
-  const healthDotColor = useMemo(() => {
-    if (scanState.status !== "done") return "#4ade80"; // default green before scan
+  // Health score (numeric, 0–100) — authoritative for tray/sidebar/hero-state.
+  const healthScore = useMemo(() => {
+    if (scanState.status !== "done") return 0;
     const catKeys = HEALTH_TRAY_ITEMS.map(i => i.key);
     const effectiveTotal = totalTracks > 0 ? totalTracks : Math.max(...catKeys.map(k => healthCounts[k] ?? 0), 1);
     const totalIssues = catKeys.reduce((s, k) => s + (healthCounts[k] ?? 0), 0);
     const catWeight = 100 / catKeys.length;
-    const score = totalIssues === 0 ? 100 : Math.round(catKeys.reduce((s, k) => {
+    return totalIssues === 0 ? 100 : Math.round(catKeys.reduce((s, k) => {
       const ratio = Math.min((healthCounts[k] ?? 0) / effectiveTotal, 1);
       return s + catWeight * (1 - ratio);
     }, 0));
-    return score >= 80 ? "#28c840" : score >= 60 ? "#E8A93E" : "#D85C74";
   }, [scanState.status, healthCounts, totalTracks]);
+
+  // Sidebar dot / tray ring color derives from the score.
+  const healthDotColor = useMemo(() => {
+    if (scanState.status !== "done") return "#4ade80";
+    return healthScore >= 80 ? "#28c840" : healthScore >= 60 ? "#E8A93E" : "#D85C74";
+  }, [scanState.status, healthScore]);
+
+  // Health Overview "Looking Good" is a hero surface — suppress the feedback nudge while here.
+  useEffect(() => {
+    const active = view === "health-overview" && scanState.status === "done" && healthScore >= 80;
+    setHeroActive("overview-looking-good", active);
+    return () => setHeroActive("overview-looking-good", false);
+  }, [view, scanState.status, healthScore]);
 
   // Rollup count surfaced on the Health section label when collapsed — preserves
   // the issue signal without keeping all seven children visible at rest.
@@ -1857,7 +1871,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
         {/* ── Single info bar — shows ONE of: update, what's new, or feedback nudge (priority order) ── */}
         <UpdateBanner />
-        {!whatsNew && view !== "feedback" && !localStorage.getItem("cadence_fb_nudge_dismissed") && (
+        {!whatsNew && view !== "feedback" && !panelHeroActive && !localStorage.getItem("cadence_fb_nudge_dismissed") && (
           <div className="fb-nudge">
             <span className="fb-nudge-text">
               <strong>Beta feedback?</strong> Share bugs, ideas, or suggestions.

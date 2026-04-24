@@ -4639,6 +4639,13 @@ fn get_cached_enrichment_counts(file_paths: Vec<String>) -> core::enrichment::Ca
     core::enrichment::bucket_cached_counts(&file_paths)
 }
 
+/// F-2 Slice 4 — per-track enrichment tier. Mirrors the aggregate
+/// classifier so aggregates and per-row chips agree.
+#[tauri::command]
+fn get_cached_enrichment_tiers(file_paths: Vec<String>) -> Vec<core::enrichment::TrackTier> {
+    core::enrichment::load_cached_tiers(&file_paths)
+}
+
 #[tauri::command]
 fn get_enrichment_history(file_path: String) -> Result<Vec<core::enrichment::AppliedEnrichment>, String> {
     Ok(core::enrichment::load_audit_trail(&file_path))
@@ -6061,6 +6068,7 @@ pub fn run() {
             lookup_acoustid,
             get_enrichment_suggestions,
             get_cached_enrichment_counts,
+            get_cached_enrichment_tiers,
             get_enrichment_history,
             revert_enrichment,
             apply_enrichment,

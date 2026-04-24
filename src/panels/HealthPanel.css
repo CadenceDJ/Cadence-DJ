@@ -819,6 +819,148 @@
   line-height: 1.6;
 }
 .hp-mt-sep { color: var(--text-5, rgba(255,255,255,0.15)); }
+
+/* F-2 Slice 4 — "Why it matters" band, restructured as a calm card instead
+   of a run-on dot-separated string. */
+.hp-mt-why-card {
+  margin: 6px 20px 12px;
+  padding: 12px 14px;
+  background: rgba(var(--accent-purple-rgb, 102,86,178), 0.05);
+  border: 1px solid rgba(var(--accent-purple-rgb, 102,86,178), 0.14);
+  border-radius: 8px;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.hp-mt-why-row {
+  display: flex; align-items: flex-start; gap: 10px;
+  font-size: 12px; line-height: 1.5;
+  color: var(--text-3);
+  letter-spacing: 0.005em;
+}
+.hp-mt-why-icon {
+  color: rgba(var(--accent-purple-rgb, 102,86,178), 0.85);
+  font-size: 13px;
+  line-height: 1.45;
+  flex-shrink: 0;
+  width: 14px;
+}
+.hp-mt-why-text strong {
+  color: var(--text-2);
+  font-weight: 700;
+}
+
+[data-theme="light"] .hp-mt-why-card {
+  background: rgba(102,86,178,0.06);
+  border-color: rgba(102,86,178,0.18);
+}
+[data-theme="light"] .hp-mt-why-row { color: rgba(0,0,20,0.55); }
+[data-theme="light"] .hp-mt-why-icon { color: rgba(102,86,178,0.85); }
+[data-theme="light"] .hp-mt-why-text strong { color: rgba(0,0,20,0.80); }
+
+/* Per-row enrichment tier chip (Missing Tags) — small colored indicator
+   that mirrors the header's match/review/derivative buckets. */
+.hp-drill-tier {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  font-size: 11px; font-weight: 700;
+  letter-spacing: 0.02em;
+  margin-right: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.hp-drill-tier-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  display: inline-block;
+}
+.hp-drill-tier--match {
+  color: #4ade80;
+  background: rgba(74,222,128,0.10);
+  border: 1px solid rgba(74,222,128,0.22);
+}
+.hp-drill-tier--match .hp-drill-tier-dot { background: #4ade80; }
+.hp-drill-tier--worth_check {
+  color: var(--accent-orange);
+  background: rgba(var(--accent-orange-rgb),0.10);
+  border: 1px solid rgba(var(--accent-orange-rgb),0.22);
+}
+.hp-drill-tier--worth_check .hp-drill-tier-dot { background: var(--accent-orange); }
+.hp-drill-tier--derivative {
+  color: var(--accent-pink, #D85C74);
+  background: rgba(var(--accent-pink-rgb, 216,92,116), 0.10);
+  border: 1px solid rgba(var(--accent-pink-rgb, 216,92,116), 0.22);
+}
+.hp-drill-tier--derivative .hp-drill-tier-dot { background: var(--accent-pink, #D85C74); }
+
+[data-theme="light"] .hp-drill-tier--match {
+  color: #1b7c3a;
+  background: rgba(34,134,58,0.08);
+  border-color: rgba(34,134,58,0.24);
+}
+[data-theme="light"] .hp-drill-tier--match .hp-drill-tier-dot { background: #1b7c3a; }
+[data-theme="light"] .hp-drill-tier--worth_check {
+  color: #a06418;
+  background: rgba(var(--accent-orange-rgb),0.08);
+  border-color: rgba(var(--accent-orange-rgb),0.24);
+}
+[data-theme="light"] .hp-drill-tier--worth_check .hp-drill-tier-dot { background: #a06418; }
+[data-theme="light"] .hp-drill-tier--derivative {
+  color: #a33d51;
+  background: rgba(163,61,81,0.08);
+  border-color: rgba(163,61,81,0.24);
+}
+[data-theme="light"] .hp-drill-tier--derivative .hp-drill-tier-dot { background: #a33d51; }
+
+/* Tier filter chips in the filter bar */
+.hp-drill-chip--tier {
+  padding: 4px 10px 4px 9px;
+  font-size: 12px;
+}
+.hp-drill-chip--tier-match {
+  background: rgba(74,222,128,0.06);
+  border-color: rgba(74,222,128,0.18);
+  color: var(--text-2, rgba(255,255,255,0.72));
+}
+.hp-drill-chip--tier-match.hp-drill-chip--active {
+  background: rgba(74,222,128,0.14);
+  color: #4ade80;
+  border-color: rgba(74,222,128,0.34);
+}
+.hp-drill-chip--tier-worth {
+  background: rgba(var(--accent-orange-rgb),0.06);
+  border-color: rgba(var(--accent-orange-rgb),0.18);
+  color: var(--text-2, rgba(255,255,255,0.72));
+}
+.hp-drill-chip--tier-worth.hp-drill-chip--active {
+  background: rgba(var(--accent-orange-rgb),0.14);
+  color: var(--accent-orange);
+  border-color: rgba(var(--accent-orange-rgb),0.34);
+}
+.hp-drill-chip--tier-deriv {
+  background: rgba(var(--accent-pink-rgb, 216,92,116),0.06);
+  border-color: rgba(var(--accent-pink-rgb, 216,92,116),0.18);
+  color: var(--text-2, rgba(255,255,255,0.72));
+}
+.hp-drill-chip--tier-deriv.hp-drill-chip--active {
+  background: rgba(var(--accent-pink-rgb, 216,92,116),0.14);
+  color: var(--accent-pink, #D85C74);
+  border-color: rgba(var(--accent-pink-rgb, 216,92,116),0.34);
+}
+
+[data-theme="light"] .hp-drill-chip--tier-match.hp-drill-chip--active {
+  color: #1b7c3a;
+  background: rgba(34,134,58,0.12);
+  border-color: rgba(34,134,58,0.32);
+}
+[data-theme="light"] .hp-drill-chip--tier-worth.hp-drill-chip--active {
+  color: #a06418;
+  background: rgba(var(--accent-orange-rgb),0.14);
+  border-color: rgba(var(--accent-orange-rgb),0.36);
+}
+[data-theme="light"] .hp-drill-chip--tier-deriv.hp-drill-chip--active {
+  color: #a33d51;
+  background: rgba(163,61,81,0.12);
+  border-color: rgba(163,61,81,0.32);
+}
 .hp-mt-cta-zone {
   padding: 10px 20px 12px;
   border-top: 1px solid rgba(255,255,255,0.04);

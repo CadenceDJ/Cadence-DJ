@@ -214,26 +214,43 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   // F-2 Layer 3A — cached enrichment counts for the Complete-your-metadata header.
   // null = not yet fetched; populated shape (even all-zero) = honest cold/warm cache state.
   const [cachedCounts, setCachedCounts] = useState<{ matches: number; worthCheck: number; derivatives: number } | null>(null);
+  // F-2 Slice 4 — per-track tier so the drilldown can render a confidence chip per row.
+  type EnrichTier = "match" | "worth_check" | "derivative" | "none";
+  const [enrichmentTiersByPath, setEnrichmentTiersByPath] = useState<Map<string, { tier: EnrichTier; conf: number | null }> | null>(null);
+  const [tierFilter, setTierFilter] = useState<EnrichTier | null>(null);
   const enrichRef = useRef<BatchEnrichHandle>(null);
   const refreshCachedCounts = useCallback(async (pathsOverride?: string[]) => {
     if (!isMissingTags) return;
     const paths = pathsOverride ?? tracks.map(t => t.filePath);
     if (paths.length === 0) {
       setCachedCounts({ matches: 0, worthCheck: 0, derivatives: 0 });
+      setEnrichmentTiersByPath(new Map());
       return;
     }
     try {
-      const result = await invoke<{ matches: number; worth_check: number; derivatives: number }>(
-        "get_cached_enrichment_counts", { filePaths: paths },
-      );
-      setCachedCounts({ matches: result.matches, worthCheck: result.worth_check, derivatives: result.derivatives });
+      const [counts, tiers] = await Promise.all([
+        invoke<{ matches: number; worth_check: number; derivatives: number }>(
+          "get_cached_enrichment_counts", { filePaths: paths },
+        ),
+        invoke<Array<{ file_path: string; tier: string; best_confidence: number | null }>>(
+          "get_cached_enrichment_tiers", { filePaths: paths },
+        ),
+      ]);
+      setCachedCounts({ matches: counts.matches, worthCheck: counts.worth_check, derivatives: counts.derivatives });
+      const m = new Map<string, { tier: EnrichTier; conf: number | null }>();
+      for (const t of tiers) {
+        const tier = (t.tier === "match" || t.tier === "worth_check" || t.tier === "derivative") ? t.tier : "none";
+        m.set(t.file_path, { tier: tier as EnrichTier, conf: t.best_confidence ?? null });
+      }
+      setEnrichmentTiersByPath(m);
     } catch {
       setCachedCounts({ matches: 0, worthCheck: 0, derivatives: 0 });
+      setEnrichmentTiersByPath(new Map());
     }
   }, [isMissingTags, tracks]);
   useEffect(() => {
     if (isMissingTags && tracks.length > 0) refreshCachedCounts();
-    else if (!isMissingTags) setCachedCounts(null);
+    else if (!isMissingTags) { setCachedCounts(null); setEnrichmentTiersByPath(null); setTierFilter(null); }
   }, [isMissingTags, tracks, refreshCachedCounts]);
   const hasMultiSelect = ["health-missing-tags", "health-quality", "health-orphans", "health-missing-files", "health-metadata"].includes(activeView);
   const toggleSelectPath = useCallback((fp: string) => {
@@ -918,6 +935,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     setBitrateTierFilter(null);
     setUserPickedSort(false);
     setTop5Only(false);
+    setTierFilter(null);
     sessionStartCount.current = 0;
     sessionStartCaptured.current = false;
     // Use cache if available
@@ -1113,6 +1131,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (top5Only && activeView === "health-quality" && priorityByPath) {
       list = list.filter(t => (priorityByPath.ranks.get(t.filePath) ?? 9999) <= 5);
     }
+    // Enrichment tier filter (Missing Tags — narrow to one confidence bucket)
+    if (tierFilter && activeView === "health-missing-tags" && enrichmentTiersByPath) {
+      list = list.filter(t => (enrichmentTiersByPath.get(t.filePath)?.tier ?? "none") === tierFilter);
+    }
     // Search
     if (search.trim()) {
       const q = search.toLowerCase();
@@ -1159,7 +1181,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       return lower.map(k => list[k.i]);
     }
     return keyed.map(k => list[k.i]);
-  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter, bitrateTierFilter, userPickedSort, priorityByPath, top5Only]);
+  }, [tracks, search, sortCol, sortAsc, activeView, sourceFilter, tagFilters, folderFilter, bitrateTierFilter, userPickedSort, priorityByPath, top5Only, tierFilter, enrichmentTiersByPath]);
 
   // Flow Slice 1B — when the visible (filtered) set changes, drop any
   // selected paths that are no longer visible. Prevents hidden-but-selected
@@ -1271,17 +1293,25 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               )}
             </div>
             {(fieldCounts["bpm"] !== undefined || fieldCounts["key"] !== undefined || fieldCounts["genre"] !== undefined) && (
-              <div className="hp-mt-why">
-                {[
-                  fieldCounts["bpm"] !== undefined ? "Missing BPM — can't sync-lock or tempo-match" : null,
-                  fieldCounts["key"] !== undefined ? "Missing Key — Camelot wheel and harmonic mixing won't work" : null,
-                  fieldCounts["genre"] !== undefined ? "Missing Genre — smart playlists won't sort correctly" : null,
-                ].filter(Boolean).map((msg, i) => (
-                  <span key={i}>
-                    {i > 0 && <span className="hp-mt-sep"> · </span>}
-                    {msg}
-                  </span>
-                ))}
+              <div className="hp-mt-why-card" role="note" aria-label="Why missing metadata matters">
+                {fieldCounts["bpm"] !== undefined && (
+                  <div className="hp-mt-why-row">
+                    <span className="hp-mt-why-icon" aria-hidden="true">◷</span>
+                    <span className="hp-mt-why-text"><strong>Missing BPM</strong> — sync-lock and tempo-matching won't work.</span>
+                  </div>
+                )}
+                {fieldCounts["key"] !== undefined && (
+                  <div className="hp-mt-why-row">
+                    <span className="hp-mt-why-icon" aria-hidden="true">◎</span>
+                    <span className="hp-mt-why-text"><strong>Missing Key</strong> — Camelot wheel and harmonic mixing stop working.</span>
+                  </div>
+                )}
+                {fieldCounts["genre"] !== undefined && (
+                  <div className="hp-mt-why-row">
+                    <span className="hp-mt-why-icon" aria-hidden="true">◈</span>
+                    <span className="hp-mt-why-text"><strong>Missing Genre</strong> — smart playlists won't sort correctly.</span>
+                  </div>
+                )}
               </div>
             )}
             <div className="hp-mt-cta-zone">
@@ -1523,6 +1553,37 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   </span>
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Confidence tier filter chips (Missing Tags — narrow to one bucket) */}
+          {activeView === "health-missing-tags" && cachedCounts && (cachedCounts.matches + cachedCounts.worthCheck + cachedCounts.derivatives) > 0 && (
+            <div className="hp-drill-chip-group hp-drill-chip-group--tiers">
+              {([
+                { tier: "match" as const, label: "Match", count: cachedCounts.matches, variant: "match" },
+                { tier: "worth_check" as const, label: "Review", count: cachedCounts.worthCheck, variant: "worth" },
+                { tier: "derivative" as const, label: "Remix", count: cachedCounts.derivatives, variant: "deriv" },
+              ]).map(c => c.count > 0 && (
+                <button
+                  key={c.tier}
+                  className={`hp-drill-chip hp-drill-chip--tier hp-drill-chip--tier-${c.variant}${tierFilter === c.tier ? " hp-drill-chip--active" : ""}`}
+                  onClick={() => setTierFilter(prev => prev === c.tier ? null : c.tier)}
+                  aria-pressed={tierFilter === c.tier}
+                  title={
+                    c.tier === "match" ? "High-confidence matches ready to apply"
+                    : c.tier === "worth_check" ? "Possible matches worth a review"
+                    : "Edits and remixes — manual check only"
+                  }
+                >
+                  {c.label}
+                  <span className="hp-drill-chip-count">{c.count}</span>
+                </button>
+              ))}
+              {tierFilter !== null && (
+                <button className="hp-drill-chip hp-drill-chip--clear" onClick={() => setTierFilter(null)}>
+                  Clear
+                </button>
+              )}
             </div>
           )}
 
@@ -1891,7 +1952,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
               Source {sortCol === "source" ? (sortAsc ? "\u25B4" : "\u25BE") : ""}
             </span>
           </div>
-          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} qualityThreshold={qualityThreshold} />
+          <VirtualDrillList filtered={filtered} activeView={activeView} sourceLabel={sourceLabel} onRemoveTrack={canRemove ? handleRemoveTrack : undefined} onEnrichTrack={canEnrich ? handleEnrichTrack : undefined} onRelocateTrack={canRemove ? handleRelocateTrack : undefined} onReplaceTrack={activeView === "health-quality" ? handleReplaceTrack : undefined} onFlagTrack={hasFlaggedToggle ? handleFlagTrack : undefined} onScanForFile={activeView === "health-missing-files" ? handleScanForFile : undefined} flaggedPaths={flaggedPaths} syncDetails={activeView === "health-metadata" ? syncDetails : undefined} onResolveConflict={activeView === "health-metadata" ? handleResolveConflict : undefined} selectedPaths={hasMultiSelect ? selectedPaths : undefined} onToggleSelect={hasMultiSelect ? toggleSelectPath : undefined} onRowContextMenu={handleDrillContextMenu} priorityRankByPath={priorityByPath?.ranks} qualityThreshold={qualityThreshold} enrichmentTiersByPath={activeView === "health-missing-tags" ? enrichmentTiersByPath ?? undefined : undefined} />
         </div>
       )}
 

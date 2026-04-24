@@ -576,21 +576,34 @@ pub struct CachedEnrichmentCounts {
 /// (in any order), produce the three counts. Empty slots — tracks with no
 /// cached suggestions — contribute nothing, which is the honest cold
 /// count for a track the cache has never seen.
+/// Single-source classifier for cached enrichment suggestions.
+/// Returned tier strings: "match" (≥80% confident, no derivative),
+/// "worth_check" (<80% confident, no derivative), "derivative" (any
+/// derivative match — wins over confidence), "none" (no cached
+/// suggestions for this track yet).
+pub fn classify_tier(suggestions: &[EnrichmentSuggestion]) -> (&'static str, Option<f64>) {
+    if suggestions.is_empty() {
+        return ("none", None);
+    }
+    let max_conf = suggestions.iter().map(|s| s.confidence).fold(0.0_f64, f64::max);
+    if suggestions.iter().any(|s| s.is_derivative_match) {
+        return ("derivative", Some(max_conf));
+    }
+    if max_conf >= 0.80 {
+        ("match", Some(max_conf))
+    } else {
+        ("worth_check", Some(max_conf))
+    }
+}
+
 pub fn bucket_counts_from_suggestions(per_track: &[Vec<EnrichmentSuggestion>]) -> CachedEnrichmentCounts {
     let mut counts = CachedEnrichmentCounts::default();
     for suggestions in per_track {
-        if suggestions.is_empty() {
-            continue;
-        }
-        if suggestions.iter().any(|s| s.is_derivative_match) {
-            counts.derivatives += 1;
-            continue;
-        }
-        let max_conf = suggestions.iter().map(|s| s.confidence).fold(0.0_f64, f64::max);
-        if max_conf >= 0.80 {
-            counts.matches += 1;
-        } else {
-            counts.worth_check += 1;
+        match classify_tier(suggestions).0 {
+            "match" => counts.matches += 1,
+            "worth_check" => counts.worth_check += 1,
+            "derivative" => counts.derivatives += 1,
+            _ => {}
         }
     }
     counts
@@ -604,6 +617,32 @@ pub fn bucket_cached_counts(file_paths: &[String]) -> CachedEnrichmentCounts {
         .map(|p| load_suggestions(p))
         .collect();
     bucket_counts_from_suggestions(&per_track)
+}
+
+/// Per-track enrichment tier — used by the Missing Tags drilldown to
+/// render confidence indicators row-by-row. Mirrors the same classifier
+/// as `bucket_counts_from_suggestions` so aggregates and per-row chips
+/// agree.
+#[derive(serde::Serialize, Debug)]
+pub struct TrackTier {
+    pub file_path: String,
+    pub tier: String,
+    pub best_confidence: Option<f64>,
+}
+
+pub fn load_cached_tiers(file_paths: &[String]) -> Vec<TrackTier> {
+    file_paths
+        .iter()
+        .map(|p| {
+            let suggestions = load_suggestions(p);
+            let (tier, conf) = classify_tier(&suggestions);
+            TrackTier {
+                file_path: p.clone(),
+                tier: tier.to_string(),
+                best_confidence: conf,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -727,5 +766,48 @@ mod tests {
         ]];
         let counts = bucket_counts_from_suggestions(&per_track);
         assert_eq!(counts, CachedEnrichmentCounts { matches: 1, worth_check: 0, derivatives: 0 });
+    }
+
+    #[test]
+    fn classify_tier_matches_bucket_semantics() {
+        // Per-row classifier and aggregate bucketer must agree — otherwise
+        // the "14 likely safe" header and the green Match chips on rows
+        // will diverge.
+        let per_track = vec![
+            vec![make_suggestion(0.95, false)],                              // match
+            vec![make_suggestion(0.80, false)],                              // match
+            vec![make_suggestion(0.79, false)],                              // worth_check
+            vec![make_suggestion(0.30, false)],                              // worth_check
+            vec![make_suggestion(0.95, true)],                               // derivative
+            vec![make_suggestion(0.40, true)],                               // derivative
+            vec![make_suggestion(0.90, false), make_suggestion(0.20, true)], // derivative
+            vec![],                                                          // none
+        ];
+
+        let agg = bucket_counts_from_suggestions(&per_track);
+
+        let mut match_count = 0u32;
+        let mut worth_count = 0u32;
+        let mut deriv_count = 0u32;
+        for s in &per_track {
+            match classify_tier(s).0 {
+                "match" => match_count += 1,
+                "worth_check" => worth_count += 1,
+                "derivative" => deriv_count += 1,
+                _ => {}
+            }
+        }
+
+        assert_eq!(match_count, agg.matches);
+        assert_eq!(worth_count, agg.worth_check);
+        assert_eq!(deriv_count, agg.derivatives);
+    }
+
+    #[test]
+    fn classify_tier_reports_best_confidence() {
+        assert_eq!(classify_tier(&[]).1, None);
+        assert_eq!(classify_tier(&[make_suggestion(0.72, false)]).0, "worth_check");
+        assert!(classify_tier(&[make_suggestion(0.72, false)]).1.unwrap() - 0.72 < 0.001);
+        assert_eq!(classify_tier(&[make_suggestion(0.91, true)]).0, "derivative");
     }
 }

@@ -90,7 +90,7 @@ export function DupClusterList({ clusters, selCluster, selectedClusters, onSelec
 
 // ── VirtualDrillList ─────────────────────────────────────
 
-export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold }: {
+export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTrack, onEnrichTrack, onRelocateTrack, onReplaceTrack, onFlagTrack, onScanForFile, flaggedPaths, syncDetails, onResolveConflict, selectedPaths, onToggleSelect, onRowContextMenu, priorityRankByPath, qualityThreshold, enrichmentTiersByPath }: {
   filtered: HealthTrack[];
   activeView: string;
   sourceLabel: (s: string) => string;
@@ -108,6 +108,7 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
   onRowContextMenu?: (track: HealthTrack, e: React.MouseEvent) => void;
   priorityRankByPath?: Map<string, number>;
   qualityThreshold?: number;
+  enrichmentTiersByPath?: Map<string, { tier: "match" | "worth_check" | "derivative" | "none"; conf: number | null }>;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -170,13 +171,30 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                   t.bitrate && t.bitrate <= 192 ? "hp-drill-badge-warn" : "hp-drill-badge-mild"
                 }`}>{t.bitrate ? `${t.bitrate} kbps` : "\u2014"}</span>
               )}
-              {activeView === "health-missing-tags" && (
-                <span className="hp-drill-col hp-drill-col-info">
-                  {t.missingFields.map(f => (
-                    <span key={f} className={`hp-drill-pill hp-pill-${f.toLowerCase().replace(/\s+/g, "-")}`}>{f}</span>
-                  ))}
-                </span>
-              )}
+              {activeView === "health-missing-tags" && (() => {
+                const tierInfo = enrichmentTiersByPath?.get(t.filePath);
+                const tier = tierInfo?.tier ?? "none";
+                const confPct = tierInfo?.conf != null ? Math.round(tierInfo.conf * 100) : null;
+                const tierLabel = tier === "match" ? "Match" : tier === "worth_check" ? "Review" : tier === "derivative" ? "Remix" : null;
+                const tierTitle =
+                  tier === "match" ? `${confPct ?? ""}% match — ready to apply`
+                  : tier === "worth_check" ? `${confPct ?? ""}% — review before applying`
+                  : tier === "derivative" ? `Derivative match detected — manual check only${confPct != null ? ` (${confPct}%)` : ""}`
+                  : "No match cached — run Find matches";
+                return (
+                  <span className="hp-drill-col hp-drill-col-info">
+                    {tierLabel && (
+                      <span className={`hp-drill-tier hp-drill-tier--${tier}`} title={tierTitle}>
+                        <span className="hp-drill-tier-dot" aria-hidden="true" />
+                        {tierLabel}
+                      </span>
+                    )}
+                    {t.missingFields.map(f => (
+                      <span key={f} className={`hp-drill-pill hp-pill-${f.toLowerCase().replace(/\s+/g, "-")}`}>{f}</span>
+                    ))}
+                  </span>
+                );
+              })()}
               {activeView === "health-metadata" && (() => {
                 const detail = syncDetails?.get(t.filePath.replace(/\\/g, "/").toLowerCase());
                 if (detail) {

@@ -7,6 +7,7 @@ import { UserPreferences } from "../Onboarding";
 import type { RawLibraryTrack } from "../App";
 import { camelotColor, toCamelot, toMusical, isKeyCompatible, getCompatibleKeys } from "../camelot";
 import { normalizePath } from "../lib/normalizePath";
+import { libraryRowKey } from "../lib/libraryRowKey";
 import { useToast } from "../components/Toast";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import AudioPreviewManager from "../lib/AudioPreviewManager";
@@ -2621,7 +2622,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               const isSelected = selectedIdxs.has(i) || selectedIdx === i;
               const isFocused = selectedIdx === i;
               return (
-                <div key={t.seed ?? i}
+                <div key={libraryRowKey(t)}
                   className={`lp-row ${isSelected ? "lp-row-selected" : ""} ${isFocused ? "lp-row-focused" : ""} ${deck?.track?.file_path && deck.track.file_path === t.file_path ? "lp-row-deck" : ""} ${deck?.track?.key && t.key && isKeyCompatible(deck.track.key, t.key) && deck.track.file_path !== t.file_path ? "lp-row-harmonic" : ""}`}
                   style={{ height: rowH, display: "grid", gridTemplateColumns: gridTemplate }}
                   onClick={(e) => {

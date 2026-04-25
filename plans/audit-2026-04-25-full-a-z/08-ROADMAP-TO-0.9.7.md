@@ -1,0 +1,43 @@
+# Roadmap To 0.9.7
+
+## Blockers
+
+1. Retest A1 wrong-account `cadence://` mismatch in notarized binary.
+2. Retest 4.2 email/Apple/Google auth in notarized binary.
+3. Fix or prove Library Sync end-to-end. Current evidence: `src/panels/SyncPanel.tsx:161` sends `file_paths: []`, preview rows use index keys, and the audit has no successful runtime sync proof.
+4. Fix or rewrite Organize Files enough to be source-safe. Current evidence: `src/panels/OrganizePanel.tsx:471`, `src/panels/OrganizePanel.tsx:484-489`, and `src/panels/OrganizePanel.tsx:543-577` show source-blind pagination, single-cache both-library orchestration, and `track_id`-only conflict resolution.
+
+## Should-Fix Before 0.9.7
+
+1. Run a focused UX pass on beta-critical surfaces so the app no longer feels like a polished web dashboard: shell, first launch, Library, Sync, Organize, Health, Backups, Account.
+2. Remove stale "cloud backup" copy from onboarding.
+3. Remove or qualify "Cloud backups" in account deletion scope.
+4. Align public/beta website backup copy with local-first + iCloud mirror canon.
+5. Handle manual backup `count === 0` without marking success.
+6. Strengthen local backup delete confirmation.
+7. Add beta diagnostics export or local runtime error capture.
+8. Add dev-only seeded/mock QA launch path for browser validation.
+9. Gate dev analytics/version calls to reduce false console noise.
+
+## Validation Commands To Re-run
+
+- `git status --short`
+- `npx tsc --noEmit`
+- `npm test -- --run`
+- `npm run build`
+- `cargo check --lib`
+- `cargo test --lib`
+- `npm audit --audit-level=moderate`
+- Targeted runtime: notarized auth, real 19k+ library launch, Library selection, Library Sync RB/SR/bidirectional, Organize RB-only/Serato-only/both, Backups, Health.
+
+## Do Not Start Yet
+
+- Version bump.
+- Changelog.
+- Tagging.
+- Push.
+- Release packaging beyond a validation-only notarized RC build.
+
+## Patched During 0.9.7 Fix Pass
+
+- Duplicate React row keys observed in the real Tauri runtime: patched by replacing visible-index/seed-only row keys with source-qualified normalized path keys plus stable load-seed collision suffix; verified with `npx tsc --noEmit`, `npm test -- --run`, and targeted grep.

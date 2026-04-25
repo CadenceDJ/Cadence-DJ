@@ -36,18 +36,6 @@ function playAllowSound(): Promise<void> {
   });
 }
 
-/* Floating bars-logo tiles for background depth */
-const BG_LOGOS = Array.from({ length: 16 }, (_, i) => ({
-  id: i,
-  x:    (i * 13 + 5)  % 100,
-  y:    (i * 19 + 8)  % 100,
-  size: 60 + (i % 4) * 40,
-  dur:  18 + (i % 6) * 6,
-  delay: -(i * 3.1),
-  rot:  (i * 22) % 360,
-  layer: i % 3,
-}));
-
 export default function PermissionsGate({ onAllow, onSkip }: Props) {
   const [busy,    setBusy]    = useState(false);
 
@@ -64,35 +52,11 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
 
   return (
     <div className="pgate">
-      {/* Animated background orbs */}
+      {/* Ambient background orbs */}
       <div className="pgate-bg" aria-hidden>
         <div className="pgate-orb a" />
         <div className="pgate-orb b" />
-
-        {/* Floating bars tiles */}
-        <div className="pgate-logo-bg" aria-hidden>
-          {BG_LOGOS.map(l => (
-            <div
-              key={l.id}
-              className={`pgate-logo-tile pgate-tile-l${l.layer}`}
-              style={{
-                left: `${l.x}%`, top: `${l.y}%`,
-                width: `${l.size}px`, height: `${l.size}px`,
-                animationDuration: `${l.dur}s`,
-                animationDelay: `${l.delay}s`,
-                "--tile-rot": `${l.rot}deg`,
-              } as React.CSSProperties}
-            >
-              {/* Mini bars logo tile */}
-              <svg viewBox="0 0 72 72" fill="none">
-                <rect x="9" y="16.7" width="10.5" height="38.5" rx="5.2" fill="#E8A93E"/>
-                <rect x="23.6" y="24.9" width="10.5" height="22.2" rx="5.2" fill="#D85C74"/>
-                <rect x="38.2" y="10.5" width="10.5" height="50.9" rx="5.2" fill="#C47AAC"/>
-                <rect x="52.9" y="20.1" width="10.5" height="31.8" rx="5.2" fill="#6656B2"/>
-              </svg>
-            </div>
-          ))}
-        </div>
+        <div className="pgate-orb c" />
       </div>
 
       <div className="pgate-card">

@@ -12,56 +12,71 @@
 .pgate-bg {
   position: absolute; inset: 0; pointer-events: none; overflow: hidden;
 }
-.pgate-orb { display: none; }
 
-@keyframes orbDriftA {
-  0%   { transform: translate(0, 0)    scale(1.0); opacity: 0.8; }
-  50%  { transform: translate(6%, 4%)  scale(1.15); opacity: 1.0; }
-  100% { transform: translate(3%, 8%)  scale(0.92); opacity: 0.7; }
-}
-@keyframes orbDriftB {
-  0%   { transform: translate(0, 0)     scale(1.0); opacity: 0.8; }
-  50%  { transform: translate(-5%, -3%) scale(1.12); opacity: 1.0; }
-  100% { transform: translate(-8%, 4%)  scale(0.90); opacity: 0.6; }
-}
-
-/* ── Floating logo tile collage ── */
-.pgate-logo-bg {
-  position: absolute; inset: 0; overflow: hidden;
-}
-.pgate-logo-tile {
+/* ── Ambient orbs — soft tinted color haze behind the card ── */
+.pgate-orb {
   position: absolute;
-  transform-origin: center center;
-  animation: tileFloat linear infinite both;
+  border-radius: 50%;
   pointer-events: none;
   will-change: transform, opacity;
+  filter: blur(120px);
+  -webkit-filter: blur(120px);
 }
-.pgate-logo-tile svg { width: 100%; height: 100%; display: block; }
-.pgate-tile-l0 { opacity: 0.07; filter: blur(1.5px); animation-name: tileFloatFar; }
-.pgate-tile-l1 { opacity: 0.13; filter: blur(0.5px); animation-name: tileFloatMid; }
-.pgate-tile-l2 { opacity: 0.20; filter: blur(0px);   animation-name: tileFloatNear; }
+.pgate-orb.a {
+  width: 640px; height: 640px;
+  top: -18%; left: -12%;
+  background: radial-gradient(circle at 35% 35%,
+    rgba(var(--accent-orange-rgb), 0.42) 0%,
+    rgba(var(--accent-orange-rgb), 0.18) 35%,
+    transparent 72%);
+  animation: orbDriftA 28s ease-in-out infinite alternate;
+}
+.pgate-orb.b {
+  width: 580px; height: 580px;
+  bottom: -16%; right: -10%;
+  background: radial-gradient(circle at 60% 65%,
+    rgba(var(--accent-purple-rgb), 0.40) 0%,
+    rgba(var(--accent-cyan-rgb), 0.16) 50%,
+    transparent 75%);
+  animation: orbDriftB 32s ease-in-out infinite alternate;
+}
+.pgate-orb.c {
+  width: 380px; height: 380px;
+  top: 28%; right: 24%;
+  background: radial-gradient(circle,
+    rgba(var(--accent-pink-rgb), 0.22) 0%,
+    transparent 70%);
+  filter: blur(140px);
+  -webkit-filter: blur(140px);
+  opacity: 0.7;
+  animation: orbDriftA 36s ease-in-out infinite alternate-reverse;
+}
 
-@keyframes tileFloatFar {
-  0%   { transform: rotate(var(--tile-rot)) translate(0px, 0px)   scale(1.00); }
-  25%  { transform: rotate(calc(var(--tile-rot) + 3deg))  translate(6px,  -10px) scale(1.01); }
-  50%  { transform: rotate(calc(var(--tile-rot) + 5deg))  translate(0px,  -18px) scale(0.99); }
-  75%  { transform: rotate(calc(var(--tile-rot) + 2deg))  translate(-6px, -8px)  scale(1.01); }
-  100% { transform: rotate(var(--tile-rot)) translate(0px, 0px)   scale(1.00); }
+@keyframes orbDriftA {
+  0%   { transform: translate(0, 0) scale(1);    opacity: 0.85; }
+  100% { transform: translate(4%, 3%) scale(1.08); opacity: 1; }
 }
-@keyframes tileFloatMid {
-  0%   { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.13; }
-  20%  { transform: rotate(calc(var(--tile-rot) - 5deg)) translate(14px, -14px) scale(1.04); opacity: 0.16; }
-  50%  { transform: rotate(calc(var(--tile-rot) + 8deg)) translate(0px,  -26px) scale(0.97); opacity: 0.10; }
-  80%  { transform: rotate(calc(var(--tile-rot) - 3deg)) translate(-10px,-12px) scale(1.03); opacity: 0.15; }
-  100% { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.13; }
+@keyframes orbDriftB {
+  0%   { transform: translate(0, 0) scale(1);     opacity: 0.85; }
+  100% { transform: translate(-3%, -2%) scale(1.06); opacity: 1; }
 }
-@keyframes tileFloatNear {
-  0%   { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.20; }
-  15%  { transform: rotate(calc(var(--tile-rot) + 9deg))  translate(16px, -18px) scale(1.06); opacity: 0.26; }
-  40%  { transform: rotate(calc(var(--tile-rot) - 6deg))  translate(8px,  -32px) scale(0.95); opacity: 0.16; }
-  65%  { transform: rotate(calc(var(--tile-rot) + 12deg)) translate(-14px,-20px) scale(1.05); opacity: 0.24; }
-  85%  { transform: rotate(calc(var(--tile-rot) - 4deg))  translate(-6px, -8px)  scale(0.98); opacity: 0.18; }
-  100% { transform: rotate(var(--tile-rot)) translate(0px, 0px)    scale(1.00); opacity: 0.20; }
+
+[data-theme="light"] .pgate-orb.a {
+  background: radial-gradient(circle at 35% 35%,
+    rgba(var(--accent-orange-rgb), 0.28) 0%,
+    rgba(var(--accent-orange-rgb), 0.10) 35%,
+    transparent 72%);
+}
+[data-theme="light"] .pgate-orb.b {
+  background: radial-gradient(circle at 60% 65%,
+    rgba(var(--accent-purple-rgb), 0.20) 0%,
+    rgba(var(--accent-cyan-rgb), 0.09) 50%,
+    transparent 75%);
+}
+[data-theme="light"] .pgate-orb.c {
+  background: radial-gradient(circle,
+    rgba(var(--accent-pink-rgb), 0.14) 0%,
+    transparent 70%);
 }
 
 /* ── Card ── */
@@ -258,7 +273,6 @@
 /* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
   .pgate-orb { animation: none !important; }
-  .pgate-logo-tile { animation: none !important; }
   .pgate-card { animation: none; }
   .pgate-card-exit { animation: none; }
   .pgate-exiting { animation: none; }

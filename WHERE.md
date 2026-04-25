@@ -1,5 +1,7 @@
 # Where things live
 
+> **NOT EXECUTION TRUTH** (banner-stamped 2026-04-25). The "Live canon" list below is stale — it cites `plans/current-plan.md` (archived) and treats `PICKUP.md` as canonical. For current execution decisions, read `plans/CADENCE-CURRENT-EXECUTION.md` and `plans/README.md`.
+
 **Desktop app (this repo):** ~/Projects/cadence/dj
 
 **Website:** ~/Projects/Old Versions/Cadence/website

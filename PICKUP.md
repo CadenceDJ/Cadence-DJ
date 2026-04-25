@@ -1,5 +1,7 @@
 # Cadence — Session Pickup
 
+> **NOT EXECUTION TRUTH** (banner-stamped 2026-04-25). For current execution decisions, read `plans/CADENCE-CURRENT-EXECUTION.md` and `plans/README.md`. This file is preserved as a session-resume hint only.
+
 **Resume keyword:** `cadence-c5-c3c14-cluster-0425`
 **Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `d18df73`.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`. Do NOT use this PICKUP.md as the sole source of truth — canon files lead.

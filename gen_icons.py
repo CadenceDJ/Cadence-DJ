@@ -3,7 +3,7 @@
 from PIL import Image, ImageDraw
 import os, math
 
-ICON_DIR = "/Users/nadim/Projects/Cadence_v0.5.2/src-tauri/icons"
+ICON_DIR = "/Users/nadim/Projects/cadence/dj/src-tauri/icons"
 ICONSET  = os.path.join(ICON_DIR, "cadence.iconset")
 
 def make_icon(size):

@@ -352,24 +352,69 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   // waits for the persisted-analysis check rather than racing it.
   const [analysisLoaded, setAnalysisLoaded] = useState(false);
   // Refresh health counts from persisted analysis (no full re-scan)
-  const refreshHealthCounts = useCallback(() => {
-    invoke<{ counts: HealthCounts; scanDate: string; trackCount: number; libFilter: string } | null>("get_last_analysis")
-      .then(result => {
-        if (result && result.counts) {
-          setHealthCounts(result.counts);
-          if (scanState.status !== "running") {
-            setScanState({ status: "done", progress: 100, phase: "Complete" });
-          }
-          if (import.meta.env.DEV) {
-            const total = Object.values(result.counts).reduce((a: number, b: number) => a + b, 0);
-            console.warn(`[health] cold-launch: loaded ${total} issues from ${result.trackCount} tracks (scanned ${result.scanDate})`);
-          }
-        } else if (import.meta.env.DEV) {
-          console.warn("[health] cold-launch: no persisted analysis found");
+  const refreshHealthCounts = useCallback(async () => {
+    // Trust Risk #14 fix — sidebar counts are derived from a snapshot
+    // (analysis_meta.counts_json) that does NOT update when individual
+    // tracks are fixed. After every fix, the snapshot stays stale and
+    // the sidebar visibly drifts from the drilldown's live count.
+    //
+    // Live-reconcile the four lite categories on each refresh from
+    // their existing per-view IPC (which walks the live health_tracks
+    // table, post-deletion). Keep the snapshot value for `duplicates`
+    // (re-derivation requires running detect_duplicates — heavy),
+    // `metadata` (lives in metadata_issues_json blob, not health_tracks),
+    // and `unknownArtists` (incremented from OrganizePanel).
+    //
+    // Defensive: if any of the four live invokes fails, fall back to
+    // that category's snapshot value rather than tearing the displayed
+    // counts.
+    try {
+      const result = await invoke<{ counts: HealthCounts; scanDate: string; trackCount: number; libFilter: string } | null>(
+        "get_last_analysis"
+      );
+      if (result && result.counts) {
+        // Live counts from the four lite categories. Each invoke runs in
+        // parallel; settled (not all) so a single failure doesn't tear
+        // the rest. The Rust filters are sub-100ms on typical libraries.
+        const [qualityRes, missingTagsRes, missingFilesRes, orphansRes] = await Promise.allSettled([
+          invoke<unknown[]>("get_low_quality_tracks"),
+          invoke<unknown[]>("get_missing_tags_tracks"),
+          invoke<unknown[]>("get_missing_files_tracks"),
+          invoke<unknown[]>("get_stale_tracks"),
+        ]);
+        const liveOrSnapshot = (
+          res: PromiseSettledResult<unknown[]>,
+          fallback: number,
+        ): number => res.status === "fulfilled" ? res.value.length : fallback;
+        const reconciled: HealthCounts = {
+          ...result.counts,
+          quality: liveOrSnapshot(qualityRes, result.counts.quality),
+          missingTags: liveOrSnapshot(missingTagsRes, result.counts.missingTags),
+          missingFiles: liveOrSnapshot(missingFilesRes, result.counts.missingFiles),
+          orphans: liveOrSnapshot(orphansRes, result.counts.orphans),
+        };
+        setHealthCounts(reconciled);
+        if (scanState.status !== "running") {
+          setScanState({ status: "done", progress: 100, phase: "Complete" });
         }
-        setAnalysisLoaded(true);
-      })
-      .catch(() => { setAnalysisLoaded(true); }); // best-effort; still flip so launch-scan can decide
+        if (import.meta.env.DEV) {
+          const total = Object.values(reconciled).reduce((a: number, b: number) => a + b, 0);
+          const drifts: string[] = [];
+          if (reconciled.quality !== result.counts.quality) drifts.push(`quality ${result.counts.quality}→${reconciled.quality}`);
+          if (reconciled.missingTags !== result.counts.missingTags) drifts.push(`missingTags ${result.counts.missingTags}→${reconciled.missingTags}`);
+          if (reconciled.missingFiles !== result.counts.missingFiles) drifts.push(`missingFiles ${result.counts.missingFiles}→${reconciled.missingFiles}`);
+          if (reconciled.orphans !== result.counts.orphans) drifts.push(`orphans ${result.counts.orphans}→${reconciled.orphans}`);
+          const driftLog = drifts.length > 0 ? ` · live-reconciled: ${drifts.join(", ")}` : "";
+          console.warn(`[health] cold-launch: loaded ${total} issues from ${result.trackCount} tracks (scanned ${result.scanDate})${driftLog}`);
+        }
+      } else if (import.meta.env.DEV) {
+        console.warn("[health] cold-launch: no persisted analysis found");
+      }
+    } catch {
+      // best-effort; still flip the launch-scan gate
+    } finally {
+      setAnalysisLoaded(true);
+    }
   }, [scanState.status]);
 
   // Load persisted analysis summary from disk on mount

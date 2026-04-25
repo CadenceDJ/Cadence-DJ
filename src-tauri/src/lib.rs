@@ -3648,62 +3648,6 @@ fn delete_backup(path: String, entitlements: State<'_, EntitlementState>) -> Res
 }
 
 #[tauri::command]
-async fn prepare_cloud_backup(backup_path: String, entitlements: State<'_, EntitlementState>) -> Result<serde_json::Value, String> {
-    require_plan(&entitlements, "pro")?;
-    tokio::task::spawn_blocking(move || {
-        core::backup_commands::prepare_cloud_backup_inner(backup_path)
-    }).await.map_err(|e| format!("Task failed: {e}"))?
-}
-
-/// Upload a file to a presigned URL (runs async, no UI freeze).
-#[tauri::command]
-async fn upload_file_to_url(file_path: String, upload_url: String, entitlements: State<'_, EntitlementState>) -> Result<(), String> {
-    require_plan(&entitlements, "pro")?;
-    let parsed_url = url::Url::parse(&upload_url)
-        .map_err(|e| format!("Invalid upload URL: {e}"))?;
-    if parsed_url.scheme() != "https" { return Err("Upload URL must use HTTPS".into()); }
-    if !parsed_url.username().is_empty() || parsed_url.password().is_some() {
-        return Err("Upload URL must not contain credentials".into());
-    }
-    let url_host = parsed_url.host_str().ok_or("Upload URL is missing a hostname")?;
-    let allowed_hosts: &[&str] = &["cadencedj.com", "vercel-storage.com", "r2.cloudflarestorage.com"];
-    let host_allowed = allowed_hosts.iter().any(|allowed| {
-        if url_host == *allowed { return true; }
-        let host_labels: Vec<&str> = url_host.rsplitn(allowed.matches('.').count() + 2, '.').collect();
-        let allowed_labels: Vec<&str> = allowed.rsplitn(allowed.matches('.').count() + 2, '.').collect();
-        host_labels.len() > allowed_labels.len()
-            && host_labels.iter().zip(allowed_labels.iter()).all(|(h, a)| h == a)
-    });
-    if !host_allowed { return Err(format!("Upload URL host '{}' is not in the allowed list", url_host)); }
-    let meta = tokio::fs::metadata(&file_path).await.map_err(|e| format!("Stat file: {e}"))?;
-    const MAX_UPLOAD_BYTES: u64 = 500 * 1024 * 1024;
-    if meta.len() > MAX_UPLOAD_BYTES {
-        return Err(format!("File too large for upload ({:.0} MB, max 500 MB)", meta.len() as f64 / 1_048_576.0));
-    }
-    let data = tokio::fs::read(&file_path).await.map_err(|e| format!("Read file: {e}"))?;
-    let file_len = data.len();
-    let url_base = upload_url.split('?').next().unwrap_or(&upload_url);
-    eprintln!("[cloud-upload] file={file_path} size={file_len} url_base={url_base}");
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(120)) // cloud uploads can be large
-        .build().map_err(|e| format!("HTTP client error: {e}"))?;
-    let res = client.put(&upload_url).header("Content-Type", "application/zip").body(data).send().await
-        .map_err(|e| format!("Upload failed: {e}"))?;
-    if !res.status().is_success() {
-        let status = res.status();
-        let body = res.text().await.unwrap_or_default();
-        return Err(format!("Upload rejected ({}): {}", status, body));
-    }
-    eprintln!("[cloud-upload] SUCCESS");
-    Ok(())
-}
-
-#[tauri::command]
-fn delete_temp_file(path: String) -> Result<(), String> {
-    core::backup_commands::delete_temp_file_inner(&path)
-}
-
-#[tauri::command]
 fn restore_rekordbox_backup(backup_dir: String, entitlements: State<'_, EntitlementState>) -> Result<serde_json::Value, String> {
     require_plan(&entitlements, "pro")?;
     core::backup_commands::restore_rekordbox_backup_inner(&backup_dir)
@@ -6249,9 +6193,6 @@ pub fn run() {
             create_manual_backup,
             get_backup_log,
             delete_backup,
-            prepare_cloud_backup,
-            upload_file_to_url,
-            delete_temp_file,
             get_device_fingerprint,
             get_device_name,
             set_entitlement_token,

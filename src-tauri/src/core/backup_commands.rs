@@ -1,6 +1,6 @@
 //! Backup management commands — extracted from lib.rs for decomposition.
 //!
-//! Contains backup listing, inspection, deletion, restore logic, and cloud prep.
+//! Contains backup listing, inspection, deletion, and restore logic.
 //! Tauri command registration and entitlement checks remain in lib.rs.
 
 use super::config::{rb_dir, serato_dir};
@@ -130,21 +130,6 @@ pub fn delete_backup_inner(path: &str) -> Result<(), String> {
     }
 }
 
-// ── Delete temp file ────────────────────────────────────────────
-
-pub fn delete_temp_file_inner(path: &str) -> Result<(), String> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let expected_prefix = format!("{}/Music/Cadence/.cloud-tmp", home);
-    let p = std::path::Path::new(path);
-    let canonical = p.canonicalize().map_err(|e| format!("Cannot resolve: {e}"))?;
-    let canonical_prefix = std::path::Path::new(&expected_prefix)
-        .canonicalize().map_err(|e| format!("Cannot resolve cloud-tmp directory: {e}"))?;
-    if !canonical.starts_with(&canonical_prefix) {
-        return Err("Cannot delete files outside cloud-tmp directory".into());
-    }
-    std::fs::remove_file(p).map_err(|e| format!("Delete temp: {e}"))
-}
-
 // ── Restore Serato ──────────────────────────────────────────────
 
 pub fn restore_serato_backup_inner(backup_dir: &str) -> Result<serde_json::Value, String> {
@@ -223,57 +208,4 @@ pub fn restore_rekordbox_backup_inner(backup_dir: &str) -> Result<serde_json::Va
 
     crate::clear_rb_cache();
     Ok(serde_json::json!({ "restored": restored, "errors": errors }))
-}
-
-// ── Cloud Backup Prep ───────────────────────────────────────────
-
-pub fn prepare_cloud_backup_inner(backup_path: String) -> Result<serde_json::Value, String> {
-    let src = std::path::Path::new(&backup_path);
-    if !src.exists() { return Err("Backup not found".into()); }
-    let home = std::env::var("HOME").unwrap_or_default();
-    let expected_prefix = format!("{}/Music/Cadence/Backups", home);
-    let canonical = src.canonicalize().map_err(|e| format!("Cannot resolve: {e}"))?;
-    if let Ok(prefix) = std::path::Path::new(&expected_prefix).canonicalize() {
-        if !canonical.starts_with(&prefix) {
-            return Err("Path outside Backups directory".into());
-        }
-    }
-
-    let tmp_dir = format!("{}/Music/Cadence/.cloud-tmp", home);
-    let _ = std::fs::create_dir_all(&tmp_dir);
-    let zip_name = format!("cloud-{}.zip", chrono::Local::now().format("%Y%m%d-%H%M%S"));
-    let zip_path = format!("{}/{}", tmp_dir, zip_name);
-
-    let file = std::fs::File::create(&zip_path).map_err(|e| format!("Create zip: {e}"))?;
-    let mut writer = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Stored);
-
-    if src.is_dir() {
-        for entry in walkdir::WalkDir::new(src).max_depth(10).follow_links(false).into_iter().flatten() {
-            let path = entry.path();
-            let rel = path.strip_prefix(src).unwrap_or(path);
-            let rel_str = rel.to_string_lossy().to_string();
-            if rel_str.is_empty() || path.is_symlink() { continue; }
-            if path.is_dir() {
-                writer.add_directory(&rel_str, options).map_err(|e| format!("Zip dir: {e}"))?;
-            } else {
-                writer.start_file(&rel_str, options).map_err(|e| format!("Zip start: {e}"))?;
-                let data = std::fs::read(path).map_err(|e| format!("Read: {e}"))?;
-                use std::io::Write;
-                writer.write_all(&data).map_err(|e| format!("Zip write: {e}"))?;
-            }
-        }
-    } else {
-        let fname = src.file_name().unwrap_or_default().to_string_lossy().to_string();
-        writer.start_file(&fname, options).map_err(|e| format!("Zip start: {e}"))?;
-        let data = std::fs::read(src).map_err(|e| format!("Read: {e}"))?;
-        use std::io::Write;
-        writer.write_all(&data).map_err(|e| format!("Zip write: {e}"))?;
-    }
-
-    writer.finish().map_err(|e| format!("Zip finish: {e}"))?;
-    let size = std::fs::metadata(&zip_path).map(|m| m.len()).unwrap_or(0);
-
-    Ok(serde_json::json!({ "zipPath": zip_path, "sizeBytes": size }))
 }

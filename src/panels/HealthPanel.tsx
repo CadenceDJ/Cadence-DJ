@@ -913,20 +913,38 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     if (!replaceCandidate) return;
     const { oldPath, newPath, trackTitle, current, candidate } = replaceCandidate;
     setReplaceApplying(true);
+    // C-1: Quality Coach Replace is a destructive corrective action (Rust
+    // trashes original + updates RB/SR refs); user must see it in Activity.
+    // R-1 split-aware: this handler lifts intact into a future QualityCoach
+    // module; the addTask wrap is part of its contract and moves with it.
+    const taskId = activity.addTask("replace", "Replace low-quality track");
+    activity.updateTask(taskId, { detail: "Checking replacement and updating library references…" });
     try {
       const result = await invoke<{ oldTrashed: boolean; rbUpdated: number; srUpdated: number; errors: string[] }>(
         "replace_audio_file", { oldPath, newPath }
       );
-      if (result.errors.length > 0) {
+      const errCount = result.errors.length;
+      let toastDetail = result.oldTrashed ? "Original moved to Trash" : "Library references updated";
+      if (current && candidate) {
+        const before = current.isLossless ? "Lossless" : `${current.bitrateKbps} kbps`;
+        const after = candidate.isLossless ? "Lossless" : `${candidate.bitrateKbps} kbps`;
+        toastDetail = `${before} → ${after}`;
+      }
+      if (errCount > 0) {
+        activity.updateTask(taskId, {
+          detail: `Replacement finished with ${errCount} warning${errCount === 1 ? "" : "s"}. Review before moving on.`,
+        });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${errCount} replace warning${errCount === 1 ? "" : "s"}`,
+          "health-quality",
+          errCount,
+        );
         toast.info("Replaced with warnings", result.errors[0]);
       } else {
-        let detail = result.oldTrashed ? "Original moved to Trash" : "Library references updated";
-        if (current && candidate) {
-          const before = current.isLossless ? "Lossless" : `${current.bitrateKbps} kbps`;
-          const after = candidate.isLossless ? "Lossless" : `${candidate.bitrateKbps} kbps`;
-          detail = `${before} → ${after}`;
-        }
-        toast.success(trackTitle ? `Replaced ${trackTitle}` : "Track replaced", detail);
+        activity.updateTask(taskId, { detail: "Replacement complete. Library references updated." });
+        activity.markCompleted(taskId);
+        toast.success(trackTitle ? `Replaced ${trackTitle}` : "Track replaced", toastDetail);
       }
       setTracks(prev => prev.filter(t => t.filePath !== oldPath));
       invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
@@ -951,12 +969,14 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         };
       });
     } catch (e) {
-      toast.error("Replace failed", e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
+      toast.error("Replace failed", msg);
     } finally {
       setReplaceApplying(false);
       setReplaceCandidate(null);
     }
-  }, [replaceCandidate, activeView, toast, onRefreshCounts]);
+  }, [replaceCandidate, activeView, toast, onRefreshCounts, activity]);
 
   // Walkthrough handlers are declared after priorityByPath (below) to avoid TDZ.
 

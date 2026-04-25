@@ -25,7 +25,7 @@
 
 | # | Patch | File:line | Source |
 |---|-------|-----------|--------|
-| C-1 | Quality Coach Replace `addTask` wrap | `HealthPanel.tsx:912` | A2.3 |
+| ~~C-1~~ | ~~Quality Coach Replace `addTask` wrap~~ | ~~`HealthPanel.tsx:912`~~ | **PATCHED 2026-04-25 — `confirmReplaceTrack` Activity-routed via new `"replace"` TaskType; success → `markCompleted`, warnings → `markNeedsReview` with `"health-quality"` reviewTarget, failure → `markFailed`; DJ-clear copy ("Replace low-quality track" / "Checking replacement…" / "Replacement complete…" / "Replacement finished with N warning(s). Review before moving on."). tsc + vitest 164/164.** |
 | C-3 | Duplicates Remove `addTask` + snapshot wrap (frontend orchestration; Rust commands already snapshot per A2.1) | `HealthPanel.tsx:1050-1074` | A2.3 + A2.1 reframing |
 | C-4 | Missing Files scan `addTask` | `HealthPanel.tsx:1758` | A2.3 |
 | C-5 | Backups Cleanup `addTask` + per-item failure surfacing | `BackupsPanel.tsx:492-505` | A2.3 |

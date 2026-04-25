@@ -222,7 +222,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
   // Plan badge for features
   const PlanBadge = ({ tier }: { tier: "pro" | "max" }) => (
     <span style={{
-      fontSize: 9, fontWeight: 800, textTransform: "uppercase" as const,
+      fontSize: 11, fontWeight: 800, textTransform: "uppercase" as const,
       letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6,
       background: tier === "max"
         ? "linear-gradient(135deg, rgba(102,86,178,0.2), rgba(216,92,116,0.2))"
@@ -237,7 +237,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
   // Recommended badge
   const RecBadge = () => (
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-      <div style={{ fontSize: 9, fontWeight: 700, color: "var(--accent-orange)", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 6, padding: "2px 10px", letterSpacing: 0.5 }}>Recommended</div>
+      <div style={{ fontSize: 11, fontWeight: 700, color: "var(--accent-orange)", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 6, padding: "2px 10px", letterSpacing: 0.5 }}>Recommended</div>
       <div style={{ width: 0, height: 0, borderLeft: "4px solid transparent", borderRight: "4px solid transparent", borderTop: "4px solid rgba(232,169,62,0.35)" }} />
     </div>
   );
@@ -423,7 +423,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4, pointerEvents: "none" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span style={{ fontSize: 16, fontWeight: 600 }}>{s.name}</span>
-                      {s.pro && <span style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase" as const, letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6, background: "linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2))", color: "var(--accent-orange)", border: "1px solid rgba(232,169,62,0.3)" }}>Pro</span>}
+                      {s.pro && <span style={{ fontSize: 11, fontWeight: 800, textTransform: "uppercase" as const, letterSpacing: "0.08em", padding: "2px 7px", borderRadius: 6, background: "linear-gradient(135deg, rgba(232,169,62,0.2), rgba(216,92,116,0.2))", color: "var(--accent-orange)", border: "1px solid rgba(232,169,62,0.3)" }}>Pro</span>}
                       {s.found && !s.pro && <span style={{ fontSize: 11, color: c.muted, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Auto-detected</span>}
                       {!s.found && <span style={{ fontSize: 11, color: c.faint, border: `1px solid ${c.faint}`, borderRadius: 4, padding: "2px 7px" }}>Not found</span>}
                       {importSource === s.id && !off && <span style={{ fontSize: 11, color: "var(--accent-orange)", background: "rgba(232,169,62,0.12)", border: "1px solid rgba(232,169,62,0.25)", borderRadius: 4, padding: "2px 7px", fontWeight: 700 }}>✓ Selected</span>}
@@ -569,11 +569,11 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 5 }}>
                       <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.2 }}>{f.label}</span>
                       {f.minPlan && !soon && <PlanBadge tier={f.minPlan} />}
-                      {soon && <span style={{ fontSize: 9, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 6, background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)", color: c.muted, border: `1px dashed ${c.faint}` }}>Coming Soon</span>}
+                      {soon && <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 6, background: isDark ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.04)", color: c.muted, border: `1px dashed ${c.faint}` }}>Coming Soon</span>}
                     </div>
                     <div style={{ fontSize: 12, color: c.muted, lineHeight: 1.4 }}>{f.sub}</div>
                     {on && !disabled && !soon && <div style={{ position: "absolute", top: 10, right: 10, width: 22, height: 22, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#fff", fontWeight: 800, background: f.color, boxShadow: `0 0 8px ${f.color}50` }}>✓</div>}
-                    {locked && !soon && <div style={{ position: "absolute", top: 10, right: 10, fontSize: 9, color: c.muted, fontWeight: 600 }}>Upgrade</div>}
+                    {locked && !soon && <div style={{ position: "absolute", top: 10, right: 10, fontSize: 11, color: c.muted, fontWeight: 600 }}>Upgrade</div>}
                   </div>
                 );
               })}

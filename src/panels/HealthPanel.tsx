@@ -92,7 +92,7 @@ function ScanRing({ progress }: { progress: number }) {
         {pct}%
       </text>
       <text x="65" y="82" textAnchor="middle" dominantBaseline="central" fill="rgba(255,255,255,0.35)"
-        style={{ fontSize: 10, fontWeight: 600, fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)", letterSpacing: "0.06em", textTransform: "uppercase" as const }}>
+        style={{ fontSize: 12, fontWeight: 600, fontFamily: "var(--font, 'Plus Jakarta Sans', sans-serif)", letterSpacing: "0.06em", textTransform: "uppercase" as const }}>
         complete
       </text>
     </svg>
@@ -125,7 +125,7 @@ function ScoreRing({ score = 0 }: { score?: number }) {
           <span style={{ fontSize, fontWeight: 800, letterSpacing: "-0.03em" }}>{score}</span>
           <span style={{ fontSize: fontSize * 0.4, fontWeight: 700, verticalAlign: "super", marginLeft: 1 }}>%</span>
         </div>
-        <span style={{ fontSize: 9, fontWeight: 600, color: "rgba(255,255,255,0.25)", textTransform: "uppercase", letterSpacing: "0.1em", marginTop: 4 }}>Score</span>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "rgba(255,255,255,0.25)", textTransform: "uppercase", letterSpacing: "0.1em", marginTop: 4 }}>Score</span>
       </div>
     </div>
   );

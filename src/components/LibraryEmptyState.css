@@ -1,0 +1,126 @@
+/* LibraryEmptyState — Library Slice 2 premium-pass shape. Mirrors the
+   icon+title+desc rhythm used by Backups (.bp-empty), Insights
+   (.ip-empty), and Health drilldowns (.hp-drill-empty-*) so the empty
+   moment reads consistent across panels. */
+
+.lp-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 72px 24px 80px;
+  gap: 12px;
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+}
+
+.lp-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.45);
+  margin-bottom: 4px;
+}
+
+.lp-empty-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  letter-spacing: -0.005em;
+  line-height: 1.3;
+}
+
+.lp-empty-desc {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  max-width: 380px;
+}
+.lp-empty-desc strong {
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  font-weight: 700;
+}
+
+.lp-empty-retry-btn {
+  appearance: none;
+  margin-top: 6px;
+  padding: 7px 18px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+}
+.lp-empty-retry-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.20);
+}
+.lp-empty-retry-btn:active {
+  transform: translateY(1px);
+}
+
+/* Per-variant icon hue — subtle so the surface stays calm. */
+.lp-empty--empty-playlist .lp-empty-icon {
+  color: rgba(74, 158, 255, 0.65);
+  background: rgba(74, 158, 255, 0.06);
+  border-color: rgba(74, 158, 255, 0.14);
+}
+.lp-empty--no-search-match .lp-empty-icon {
+  color: rgba(196, 122, 172, 0.70);
+  background: rgba(196, 122, 172, 0.06);
+  border-color: rgba(196, 122, 172, 0.14);
+}
+.lp-empty--failed-load .lp-empty-icon {
+  color: rgba(216, 92, 116, 0.85);
+  background: rgba(216, 92, 116, 0.06);
+  border-color: rgba(216, 92, 116, 0.18);
+}
+.lp-empty--no-tracks .lp-empty-icon {
+  color: rgba(232, 169, 62, 0.70);
+  background: rgba(232, 169, 62, 0.06);
+  border-color: rgba(232, 169, 62, 0.14);
+}
+
+/* ── Light theme parity ──────────────────────────────────── */
+[data-theme="light"] .lp-empty {
+  color: rgba(0, 0, 20, 0.50);
+}
+[data-theme="light"] .lp-empty-icon {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 20, 0.45);
+}
+[data-theme="light"] .lp-empty-title { color: rgba(0, 0, 20, 0.92); }
+[data-theme="light"] .lp-empty-desc { color: rgba(0, 0, 20, 0.55); }
+[data-theme="light"] .lp-empty-desc strong { color: rgba(0, 0, 20, 0.92); }
+[data-theme="light"] .lp-empty-retry-btn {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.10);
+  color: rgba(0, 0, 20, 0.85);
+}
+[data-theme="light"] .lp-empty-retry-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+  border-color: rgba(0, 0, 0, 0.14);
+}
+[data-theme="light"] .lp-empty--empty-playlist .lp-empty-icon {
+  color: rgba(40, 100, 180, 0.85);
+}
+[data-theme="light"] .lp-empty--no-search-match .lp-empty-icon {
+  color: rgba(160, 90, 140, 0.85);
+}
+[data-theme="light"] .lp-empty--failed-load .lp-empty-icon {
+  color: rgba(180, 60, 90, 0.92);
+}
+[data-theme="light"] .lp-empty--no-tracks .lp-empty-icon {
+  color: rgba(180, 130, 40, 0.85);
+}

@@ -17,6 +17,7 @@ import type { WaveformData, CuePoint } from "../components/WaveformRenderer";
 import "../components/WaveformRenderer.css";
 import "./LibraryPanel.css";
 import LibraryBulkActionBar from "../components/LibraryBulkActionBar";
+import LibraryEmptyState from "../components/LibraryEmptyState";
 import type { ColumnDef } from "./LibraryColumns";
 // Column definitions, ColumnPicker, SortArrow, BatchEditModal also available
 // from ./LibraryColumns.tsx for external consumers.
@@ -2575,14 +2576,16 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         <div className="lp-empty-state">Loading playlist…</div>
       )}
       {!membershipLoading && activeView === "library-playlist" && membershipPaths && membershipPaths.size === 0 && (
-        <div className="lp-empty-state">Drag tracks here or right-click tracks to add them to this playlist.</div>
+        <LibraryEmptyState variant="empty-playlist" />
       )}
-      {libLoaded && filtered.length === 0 && activeView !== "library-playlist" && (
-        <div className="lp-empty-state">
-          {search ? "No tracks match your search." : libLoadError ? (
-            <>Failed to load library. <button className="lp-empty-retry" onClick={loadLibrary}>Retry</button></>
-          ) : "No tracks loaded. Check your library path in Settings."}
-        </div>
+      {libLoaded && filtered.length === 0 && activeView !== "library-playlist" && search && (
+        <LibraryEmptyState variant="no-search-match" searchTerm={search} />
+      )}
+      {libLoaded && filtered.length === 0 && activeView !== "library-playlist" && !search && libLoadError && (
+        <LibraryEmptyState variant="failed-load" onRetry={loadLibrary} />
+      )}
+      {libLoaded && filtered.length === 0 && activeView !== "library-playlist" && !search && !libLoadError && (
+        <LibraryEmptyState variant="no-tracks" />
       )}
       <div className="lp-list" ref={listRef} onScroll={handleScroll}>
         <div style={{ height: totalHeight, position: "relative" }}>

@@ -16,6 +16,7 @@
     "checkpoint:watch": "bash scripts/checkpoint-watch.sh",
     "test": "vitest run",
     "test:watch": "vitest",
+    "runtime:audit": "node scripts/runtime-audit/run.mjs",
     "audit": "npm audit --audit-level=moderate && cd src-tauri && cargo audit",
     "audit:npm": "npm audit --audit-level=moderate",
     "audit:cargo": "cd src-tauri && cargo audit"

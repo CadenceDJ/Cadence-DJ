@@ -8,6 +8,12 @@ import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import { setHeroActive } from "../lib/heroState";
 import { camelotColor } from "../camelot";
+import {
+  syncExecutionFilePaths,
+  syncPlaylistDiffsForDirection,
+  syncPlaylistPreviewKey,
+  syncTrackPreviewKey,
+} from "../lib/syncPreviewIdentity";
 import "./SyncPanel.css";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -143,6 +149,7 @@ export default function SyncPanel() {
 
   async function handleSync() {
     if (!preview) return;
+    const executionFilePaths = syncExecutionFilePaths(preview, direction);
     syncStartedAt.current = Date.now();
     setElapsedStr(null);
     setStage("syncing"); setProgress(0); setPhase("");
@@ -158,7 +165,7 @@ export default function SyncPanel() {
 
     try {
       const data = await invoke<SyncResult>("cross_library_sync_execute", {
-        request: { direction, sync_playlists: syncPlaylists, file_paths: [] },
+        request: { direction, sync_playlists: syncPlaylists, file_paths: executionFilePaths },
       });
       unlisten();
       unlistenRef.current = null;
@@ -173,6 +180,10 @@ export default function SyncPanel() {
       if (syncTaskRef.current) {
         const backupCount = (data.rb_backup_path ? 1 : 0) + (data.sr_backup_path ? 1 : 0);
         const totalAdded = data.added_to_rekordbox + data.added_to_serato;
+        const changes: string[] = [];
+        if (totalAdded > 0) changes.push(`${totalAdded} track${totalAdded === 1 ? "" : "s"}`);
+        if (data.playlists_synced > 0) changes.push(`${data.playlists_synced} playlist${data.playlists_synced === 1 ? "" : "s"}`);
+        const changeSummary = changes.length > 0 ? `Synced ${changes.join(" · ")}` : "No library changes applied";
         const errorCount = data.errors.length;
         const snapshotTail = backupCount > 0
           ? ` · ${backupCount} safety snapshot${backupCount === 1 ? "" : "s"} saved`
@@ -180,7 +191,7 @@ export default function SyncPanel() {
         if (errorCount > 0) {
           // Partial success: the Done state shows the errors honestly; Activity must
           // match that truth rather than report green "completed".
-          const detail = `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"} · ${errorCount} error${errorCount === 1 ? "" : "s"}${snapshotTail}`;
+          const detail = `${changeSummary} · ${errorCount} error${errorCount === 1 ? "" : "s"}${snapshotTail}`;
           activity.updateTask(syncTaskRef.current, { detail });
           activity.markNeedsReview(
             syncTaskRef.current,
@@ -189,7 +200,7 @@ export default function SyncPanel() {
             errorCount,
           );
         } else {
-          const detail = `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"}${snapshotTail}`;
+          const detail = `${changeSummary}${snapshotTail}`;
           activity.updateTask(syncTaskRef.current, { detail });
           activity.markCompleted(syncTaskRef.current);
           // S-5b — clean-success writeback for the LibraryCoherenceChip.
@@ -217,16 +228,30 @@ export default function SyncPanel() {
   const toRbCount = preview?.to_add_to_rekordbox.filter(t => t.file_exists).length ?? 0;
   const toSrCount = preview?.to_add_to_serato.filter(t => t.file_exists).length ?? 0;
   const plCount = preview?.playlist_diffs.length ?? 0;
+  const directionTrackPaths = useMemo(
+    () => preview ? syncExecutionFilePaths(preview, direction) : [],
+    [preview, direction],
+  );
+  const directionTrackCount = directionTrackPaths.length;
+  const directionPlaylistDiffs = useMemo(
+    () => preview ? syncPlaylistDiffsForDirection(preview, direction) : [],
+    [preview, direction],
+  );
+  const directionPlaylistCount = directionPlaylistDiffs.length;
   const noFileCount = useMemo(() => {
     if (!preview) return 0;
     return preview.to_add_to_rekordbox.filter(t => !t.file_exists).length +
            preview.to_add_to_serato.filter(t => !t.file_exists).length;
   }, [preview]);
 
-  const canSync = (direction === "bidirectional" && (toRbCount > 0 || toSrCount > 0)) ||
-                  (direction === "serato_to_rb" && toRbCount > 0) ||
-                  (direction === "rb_to_serato" && toSrCount > 0) ||
-                  (syncPlaylists && plCount > 0);
+  const canSync = directionTrackCount > 0 || (syncPlaylists && directionPlaylistCount > 0);
+  const syncCtaLabel = !canSync
+    ? "Libraries are already in sync"
+    : directionTrackCount > 0 && syncPlaylists && directionPlaylistCount > 0
+      ? `Sync ${directionTrackCount} Track${directionTrackCount === 1 ? "" : "s"} + ${directionPlaylistCount} Playlist${directionPlaylistCount === 1 ? "" : "s"}`
+      : directionTrackCount > 0
+        ? `Sync ${directionTrackCount} Track${directionTrackCount === 1 ? "" : "s"}`
+        : `Sync ${directionPlaylistCount} Playlist${directionPlaylistCount === 1 ? "" : "s"}`;
 
   // ── Track list for current tab ──────────────────────────────────────────
 
@@ -386,8 +411,8 @@ export default function SyncPanel() {
                     {tab === "to_rb" ? "No Serato-only tracks found" : "No rekordbox-only tracks found"}
                   </div>
                 )}
-                {visibleTracks.map((t, i) => (
-                  <div key={i} className="sync-row">
+                {visibleTracks.map((t) => (
+                  <div key={syncTrackPreviewKey(t, tab === "to_rb" ? "rekordbox" : "serato")} className="sync-row">
                     <div className="sync-td" style={{flex:2}}>
                       <div className="sync-track-name">{t.title || t.file_path.split("/").pop()}</div>
                       <div className="sync-track-sub">{t.artist}</div>
@@ -426,8 +451,8 @@ export default function SyncPanel() {
               </div>
               <div className="sync-tbody">
                 {plCount === 0 && <div className="sync-empty">All playlists are in sync</div>}
-                {preview.playlist_diffs.map((d, i) => (
-                  <div key={i} className="sync-row">
+                {preview.playlist_diffs.map((d) => (
+                  <div key={syncPlaylistPreviewKey(d)} className="sync-row">
                     <div className="sync-td" style={{flex:2}}>
                       <div className="sync-track-name">{d.source_name}</div>
                     </div>
@@ -456,19 +481,19 @@ export default function SyncPanel() {
           {/* Trust summary + CTA */}
           {canSync && (
             <div className="sync-trust-summary">
-              {toRbCount > 0 && (
+              {direction !== "rb_to_serato" && toRbCount > 0 && (
                 <div className="sync-trust-line">
                   <CheckIcon /><span>{toRbCount} track{toRbCount !== 1 ? "s" : ""} will be added to rekordbox — existing tracks are not modified</span>
                 </div>
               )}
-              {toSrCount > 0 && (
+              {direction !== "serato_to_rb" && toSrCount > 0 && (
                 <div className="sync-trust-line">
                   <CheckIcon /><span>{toSrCount} track{toSrCount !== 1 ? "s" : ""} will be added to Serato — existing tracks are not modified</span>
                 </div>
               )}
-              {plCount > 0 && syncPlaylists && (
+              {directionPlaylistCount > 0 && syncPlaylists && (
                 <div className="sync-trust-line">
-                  <CheckIcon /><span>{plCount} playlist{plCount !== 1 ? "s" : ""} will be created or updated</span>
+                  <CheckIcon /><span>{directionPlaylistCount} playlist{directionPlaylistCount !== 1 ? "s" : ""} will be created or updated</span>
                 </div>
               )}
               <div className="sync-trust-line">
@@ -486,9 +511,7 @@ export default function SyncPanel() {
                 onClick={() => setConfirmingSync(true)}
                 disabled={!canSync}
               >
-                {canSync
-                  ? `Sync ${direction === "bidirectional" ? (toRbCount + toSrCount) : direction === "serato_to_rb" ? toRbCount : toSrCount} Tracks`
-                  : "Libraries are already in sync"}
+                {syncCtaLabel}
               </button>
             </UpgradeGate>
           </div>
@@ -512,11 +535,25 @@ export default function SyncPanel() {
       {/* ── DONE ── */}
       {stage === "done" && result && (
         <div className="sync-center-state">
-          <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}}>
-            <circle cx="26" cy="26" r="22" stroke="var(--green)" strokeWidth="2"/>
-            <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          <div className="sync-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Your libraries are in sync</div>
+          {result.errors.length > 0 ? (
+            <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}}>
+              <path d="M26 7 L47 43 L5 43 Z" stroke="var(--amber)" strokeWidth="2" fill="none" strokeLinejoin="round"/>
+              <path d="M26 19 L26 31 M26 37 L26 37.4" stroke="var(--amber)" strokeWidth="3" strokeLinecap="round"/>
+            </svg>
+          ) : (
+            <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}}>
+              <circle cx="26" cy="26" r="22" stroke="var(--green)" strokeWidth="2"/>
+              <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+            </svg>
+          )}
+          <div className="sync-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>
+            {result.errors.length > 0 ? "Sync needs review" : "Your libraries are in sync"}
+          </div>
+          {result.errors.length > 0 && (
+            <div className="sync-state-sub" style={{maxWidth:460, textAlign:"center", marginBottom:8}}>
+              Some changes may have completed. Review the errors below before syncing again.
+            </div>
+          )}
           {elapsedStr && (
             <div className="sync-done-elapsed">Synced in {elapsedStr}</div>
           )}
@@ -613,9 +650,9 @@ export default function SyncPanel() {
                     <span className="hp-modal-num">{toSrCount}</span> track{toSrCount !== 1 ? "s" : ""} will be added to Serato
                   </div>
                 )}
-                {syncPlaylists && plCount > 0 && (
+                {syncPlaylists && directionPlaylistCount > 0 && (
                   <div className="hp-modal-line">
-                    <span className="hp-modal-num">{plCount}</span> playlist{plCount !== 1 ? "s" : ""} will be created or updated
+                    <span className="hp-modal-num">{directionPlaylistCount}</span> playlist{directionPlaylistCount !== 1 ? "s" : ""} will be created or updated
                   </div>
                 )}
               </div>

@@ -4,7 +4,7 @@
 
 1. Retest A1 wrong-account `cadence://` mismatch in notarized binary.
 2. Retest 4.2 email/Apple/Google auth in notarized binary.
-3. Fix or prove Library Sync end-to-end. Current evidence: `src/panels/SyncPanel.tsx:161` sends `file_paths: []`, preview rows use index keys, and the audit has no successful runtime sync proof.
+3. Runtime-validate Library Sync on non-destructive fixture/RC data. Source-level trust gaps are patched; remaining proof must cover RB → Serato writes, Serato → RB writes, bidirectional behavior, playlist sync on/off, partial failure, and done-state/Activity truth without touching a live DJ library.
 4. Fix or rewrite Organize Files enough to be source-safe. Current evidence: `src/panels/OrganizePanel.tsx:471`, `src/panels/OrganizePanel.tsx:484-489`, and `src/panels/OrganizePanel.tsx:543-577` show source-blind pagination, single-cache both-library orchestration, and `track_id`-only conflict resolution.
 
 ## Should-Fix Before 0.9.7
@@ -41,3 +41,4 @@
 ## Patched During 0.9.7 Fix Pass
 
 - Duplicate React row keys observed in the real Tauri runtime: patched by replacing visible-index/seed-only row keys with source-qualified normalized path keys plus stable load-seed collision suffix; verified with `npx tsc --noEmit`, `npm test -- --run`, and targeted grep.
+- Library Sync source-level trust gaps: patched by replacing preview index keys with stable source/path keys, sending explicit direction-scoped track paths instead of an implicit empty track filter, making direction-scoped counts/copy consistent, and showing a needs-review Done state on partial errors; verified with `npx tsc --noEmit`, `npm test -- --run`, and targeted grep.

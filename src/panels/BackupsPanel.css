@@ -377,7 +377,7 @@
   background: var(--bg-glass-hover);
   border-color: var(--border-glass);
 }
-[data-theme="light"] .bp-btn--reveal { color: rgba(0,0,20,0.30); }
+[data-theme="light"] .bp-btn--reveal { color: rgba(0,0,20,0.55); }
 [data-theme="light"] .bp-btn--reveal:hover {
   color: rgba(0,0,20,0.60);
   background: rgba(0,0,0,0.04);

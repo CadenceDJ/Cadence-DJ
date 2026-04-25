@@ -406,16 +406,6 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
           </div>
         </div>
 
-        {/* Known Issues (Beta) */}
-        <div className="sp-section">
-          <h3 className="sp-section-title">Known Issues (Beta)</h3>
-          <div className="sp-known-issues">
-            <ul className="sp-issues-list">
-              <li>Light theme may have minor visual inconsistencies on some panels</li>
-            </ul>
-          </div>
-        </div>
-
         {/* Legal */}
         <div className="sp-section">
           <h3 className="sp-section-title">Legal</h3>

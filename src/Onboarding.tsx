@@ -137,8 +137,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
   const c = {
     bg: isDark ? "#0a0a0f" : "#e2e6f2",
     text: isDark ? "#fff" : "#1a1a1e",
-    sub: isDark ? "rgba(255,255,255,0.5)" : "rgba(30,30,30,0.6)",
-    muted: isDark ? "rgba(255,255,255,0.3)" : "rgba(30,30,30,0.45)",
+    sub: isDark ? "rgba(255,255,255,0.5)" : "rgba(30,30,30,0.75)",
+    muted: isDark ? "rgba(255,255,255,0.3)" : "rgba(30,30,30,0.65)",
     faint: isDark ? "rgba(255,255,255,0.15)" : "rgba(30,30,30,0.2)",
     glassBg: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.04)",
     glassBorder: isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.10)",

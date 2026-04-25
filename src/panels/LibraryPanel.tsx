@@ -2678,46 +2678,57 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         </div>
       </div>
 
-      {/* ══ STATUS BAR (unified) ══ */}
+      {/* ══ STATUS BAR — canon (left) vs view (right) hierarchy (Slice 3) ══ */}
       <div className="lp-statusbar">
-        <span className={activeLibrary === "all" ? "lp-statusbar-all" : activeLibrary === "rekordbox" ? "lp-statusbar-rb" : "lp-statusbar-sr"}>
-          {activeLibrary === "all" ? "All Libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}
-        </span>
-        <div className="lp-statusbar-divider"/>
-        {activeView === "library-playlist" && playlistName ? (
-          <>
-            <span className="lp-statusbar-playlist">▶ {playlistName}</span>
-            <div className="lp-statusbar-divider"/>
-            <span>{filtered.length.toLocaleString()} tracks</span>
-          </>
-        ) : (
-          <span>
-            {search
-              ? `${filtered.length.toLocaleString()} / ${(totalLibraryTracks || libraryTracks.length).toLocaleString()} tracks`
-              : `${(totalLibraryTracks || filtered.length).toLocaleString()} tracks`
-            }
+        <div className="lp-statusbar-left">
+          <span className={activeLibrary === "all" ? "lp-statusbar-all" : activeLibrary === "rekordbox" ? "lp-statusbar-rb" : "lp-statusbar-sr"}>
+            {activeLibrary === "all" ? "All Libraries" : activeLibrary === "rekordbox" ? "rekordbox" : "Serato"}
           </span>
-        )}
-        {playlistCount > 0 && (
-          <>
-            <div className="lp-statusbar-divider"/>
-            <span>{playlistCount} playlists</span>
-          </>
-        )}
-        {selectedIdxs.size > 0 && (
-          <>
-            <div className="lp-statusbar-divider"/>
-            <span className="lp-statusbar-sel">{selectedIdxs.size} selected</span>
-          </>
-        )}
-        <div className="lp-statusbar-spacer"/>
-        <span className="lp-statusbar-cols">{activeCols.length - 2} columns</span>
-        <div className="lp-statusbar-divider"/>
-        <span>{sortKeys.map(k => `${k.col} ${k.dir === "asc" ? "↑" : "↓"}`).join(" · ")}</span>
-        {deck && <><div className="lp-statusbar-divider"/><span className="lp-statusbar-deck">⏏ Deck loaded</span></>}
-        {search && <><div className="lp-statusbar-divider"/><span>"{search}"</span></>}
-        <div className="lp-statusbar-divider"/>
-        <span>Cadence v{__APP_VERSION__}</span>
+          <div className="lp-statusbar-divider"/>
+          {activeView === "library-playlist" && playlistName ? (
+            <>
+              <span className="lp-statusbar-playlist">▶ {playlistName}</span>
+              <span className="lp-statusbar-dot" aria-hidden="true">·</span>
+              <span>{filtered.length.toLocaleString()} tracks</span>
+            </>
+          ) : (
+            <span>
+              {search
+                ? `${filtered.length.toLocaleString()} / ${(totalLibraryTracks || libraryTracks.length).toLocaleString()} tracks`
+                : `${(totalLibraryTracks || filtered.length).toLocaleString()} tracks`
+              }
+            </span>
+          )}
+          {playlistCount > 0 && (
+            <>
+              <span className="lp-statusbar-dot" aria-hidden="true">·</span>
+              <span>{playlistCount} playlists</span>
+            </>
+          )}
+          {selectedIdxs.size > 0 && (
+            <>
+              <div className="lp-statusbar-divider"/>
+              <span className="lp-statusbar-sel">{selectedIdxs.size} selected</span>
+            </>
+          )}
+        </div>
+        <div className="lp-statusbar-right">
+          <span>{sortKeys.map(k => `${k.col} ${k.dir === "asc" ? "↑" : "↓"}`).join(" · ")}</span>
+          <span className="lp-statusbar-dot" aria-hidden="true">·</span>
+          <span className="lp-statusbar-cols">{activeCols.length - 2} columns</span>
+          {deck && (
+            <>
+              <div className="lp-statusbar-divider"/>
+              <span className="lp-statusbar-deck">⏏ Deck loaded</span>
+            </>
+          )}
+          {search && (
+            <>
+              <div className="lp-statusbar-divider"/>
+              <span className="lp-statusbar-search">“{search}”</span>
+            </>
+          )}
+        </div>
       </div>
 
       {/* ══ COLUMN PICKER (right-click overlay) ══ */}

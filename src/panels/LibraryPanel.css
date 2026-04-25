@@ -784,26 +784,50 @@
   outline-offset: -2px;
 }
 
-/* ── Status bar ────────────────────────────────────────── */
+/* ── Status bar — canon (left) vs view (right) hierarchy (Slice 3) ── */
 .lp-statusbar {
-  display: flex; align-items: center; gap: 8px;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px;
   padding: 0 16px; height: 26px; flex-shrink: 0;
   font-size: 13px; color: var(--text-muted);
   border-top: 1px solid var(--border);
   background: var(--bg-surface);
   backdrop-filter: blur(var(--blur));
 }
+.lp-statusbar-left,
+.lp-statusbar-right {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-width: 0;
+}
+/* Right group reads as ambient view-state, lower visual weight than canon. */
+.lp-statusbar-right {
+  color: var(--text-3, rgba(255,255,255,0.55));
+}
 .lp-statusbar-divider {
   width: 1px; height: 12px; background: var(--border-glass);
+}
+/* Subtle dot separator for items inside the same group — quieter than a vertical rule. */
+.lp-statusbar-dot {
+  color: rgba(255,255,255,0.20);
+  font-weight: 600;
+  user-select: none;
 }
 .lp-statusbar-all { color: rgba(74,222,128,0.75); }
 .lp-statusbar-rb { color: rgba(var(--accent-orange-rgb),0.75); }
 .lp-statusbar-sr { color: rgba(0,212,255,0.75); }
+/* Legacy spacer — kept as a compatibility shim; the new layout uses
+   space-between on the parent and no longer mounts this element. */
 .lp-statusbar-spacer { flex: 1; }
 .lp-statusbar-cols { color: rgba(255,255,255,0.4); }
 .lp-statusbar-deck { color: var(--accent-cyan); }
 .lp-statusbar-playlist { color: var(--accent-pink, #D85C74); font-weight: 500; }
 .lp-statusbar-sel { color: var(--accent-orange, #E8A93E); font-weight: 500; }
+/* Active-search echo — quoted glyph already supplied in JSX; styling
+   keeps it dim so it reads as ambient, not a primary status item. */
+.lp-statusbar-search {
+  color: var(--text-3, rgba(255,255,255,0.55));
+  font-style: italic;
+}
 .lp-statusbar-action {
   padding: 1px 8px; border-radius: 4px; border: none; cursor: pointer;
   font-size: 12px; font-weight: 600; font-family: inherit;
@@ -1377,6 +1401,9 @@
   background: rgba(245,245,250,0.8);
 }
 [data-theme="light"] .lp-statusbar-divider { background: rgba(0,0,0,0.08); }
+[data-theme="light"] .lp-statusbar-right { color: rgba(0,0,20,0.50); }
+[data-theme="light"] .lp-statusbar-dot { color: rgba(0,0,20,0.20); }
+[data-theme="light"] .lp-statusbar-search { color: rgba(0,0,20,0.50); }
 [data-theme="light"] .lp-statusbar-action {
   background: rgba(0,0,0,0.06); color: rgba(0,0,20,0.6);
 }

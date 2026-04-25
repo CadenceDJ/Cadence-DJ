@@ -26,7 +26,8 @@ export type TaskType =
   | "consolidate"      // file consolidation / organize
   | "sync"             // cross-library sync operation
   | "export"           // USB export
-  | "backup";          // backup creation
+  | "backup"           // backup creation
+  | "replace";         // Quality Coach: trash original audio + update RB/SR refs to higher-quality file
 export type TaskStatus = "queued" | "running" | "needs_review" | "completed" | "failed" | "cancelled";
 
 export interface Task {

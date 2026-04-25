@@ -58,6 +58,19 @@ Phase 1A/1B audited 8 of these flows. **6 flows surfaced new RED FLAGS not cover
 - **Patch:** ensure Rust side takes a `backup_cadence_snapshot` before `remove_rekordbox_track_refs` AND `remove_serato_track_refs`. Wrap calls so SR-fail-after-RB-success rolls back RB or routes to honest split-state recovery.
 - **Possible bounded rewrite:** unify `remove_*_track_refs` into a single Rust `remove_track_refs(target: "rekordbox"|"serato"|"both")` with internal atomic semantics — same pattern as `cross_library_sync_execute`'s single-row "both" target.
 
+### F-RF-5b — Duplicates Remove: playlist references DELETED, not substituted (NEW 2026-04-25 · C-14)
+- **File:** `src-tauri/src/lib.rs:4811` (rekordbox bare DELETE) + `lib.rs:3760-3870` (Serato database V2 + crate file rewrites with no substitute step)
+- **Issue:** When a duplicate is removed, the `djmdSongPlaylist` row pointing to that track is DELETEd outright. Cluster model knows the kept track (`HealthPanel.tsx:2797 changeKeep`) but the IPC signature `remove_*_track_refs(paths)` accepts no `substitute_with_path` to migrate playlist entries. Result: DJ's setlist loses entries silently when duplicates are cleaned. Hot cues / loops / waveforms are per-track and stay with the kept track; only the playlist-membership pointer needs migration.
+- **Severity:** **0.9.7 last-beta blocker.** DJ-trust violation in the highest-priority Cadence surface (rekordbox/Serato library integrity). Beta users WILL hit this.
+- **Patch path (C-14):**
+  - Rust: extend `remove_rekordbox_track_refs_inner(paths, substitute_with_path: Option<String>)` and Serato counterpart. When `substitute_with_path` is `Some(kept)`:
+    - For rekordbox: instead of `DELETE FROM djmdSongPlaylist WHERE ContentID IN (...removed...)`, use `UPDATE djmdSongPlaylist SET ContentID = (kept's ID) WHERE ContentID = (removed's ID) AND NOT EXISTS (SELECT 1 FROM djmdSongPlaylist WHERE PlaylistID = djmdSongPlaylist.PlaylistID AND ContentID = (kept's ID))` — mirrors `lib.rs:5978-5987` `INSERT NOT EXISTS` pattern. Then DELETE the residual rows where the kept track is already in that playlist.
+    - For Serato: per-crate rewrite — replace removed-path with kept-path in crate's track list, dedup if kept already present.
+  - Frontend: `executeRemove` / `applyDupActions` / `applyBucket` pass cluster's kept-path when removing duplicates from a cluster (NOT when removing a stand-alone track).
+  - Helper test: pin substitute logic — kept-already-in-playlist case (no double-insert), kept-not-in-playlist case (substitute), removed-not-in-playlist case (no-op).
+- **Estimated scope:** ~4-6 hours. Bounded.
+- **Sequencing:** schedule BEFORE or alongside C-3 (Duplicates Remove addTask + snapshot wrap). C-3-first means rewiring the frontend wrap when C-14 lands.
+
 ### F-RF-6 — Missing Files scan: no addTask, no Activity terminal
 - **File:** `src/panels/HealthPanel.tsx:1075-1190` (scan path)
 - **Issue:** `scan_missing_files_advanced` invoked at line 1135 with no `addTask`. Long-running scan with no Activity row.

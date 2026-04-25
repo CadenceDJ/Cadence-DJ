@@ -11,6 +11,11 @@ Top-ranked risks by severity × likelihood × surface, evidence-grounded. Cross-
 - **Evidence:** `src/panels/HealthPanel.tsx:1050-1074` — sequential `remove_rekordbox_track_refs` + `remove_serato_track_refs` invokes with no `addTask`, no snapshot, no atomicity guard.
 - **Class:** **0.9.7 blocker** (patch addTask + snapshot wrap) AND **1.0 bounded rewrite** (unify into atomic Rust call).
 
+### T1-1b · Duplicates Remove: playlist references DELETED, not substituted (NEW 2026-04-25 · C-14)
+- **Severity:** Critical — DJ-trust violation. A curated playlist (set list, harmonic-mix sequence, energy arc) loses its entry when its reference track is removed as a duplicate, even though the kept duplicate is still in the library and the cluster model already knows the kept track. The DJ gets back a corrupted setlist with silent gaps.
+- **Evidence:** `src-tauri/src/lib.rs:4811` — bare `DELETE FROM djmdSongPlaylist WHERE ContentID IN (...)` with no substitute step. `remove_rekordbox_track_refs_inner(paths: Vec<String>)` (lib.rs:4741) and `remove_serato_track_refs_inner` (lib.rs:3760) accept no `substitute_with_path` parameter. Cluster model HAS the kept-path: `HealthPanel.tsx:2797` `changeKeep` callback. The data flow exists; the IPC signature is the gap. Substitution PATTERN already in repo: `lib.rs:5978-5987` shows `INSERT INTO djmdSongPlaylist ... WHERE NOT EXISTS` from `cross_library_sync_execute` — directly applicable.
+- **Class:** **0.9.7 blocker (C-14)**. Bounded ~4-6 hours: Rust IPC signature extension (`substitute_with_path: Option<String>`) + UPDATE-with-NOT-EXISTS-guard substitute logic in both `remove_*_track_refs_inner` + frontend wire-through in `executeRemove` / `applyDupActions` / `applyBucket` + helper-test pinning the no-double-insert invariant. Schedule BEFORE or alongside C-3 to avoid wrapper-rewire.
+
 ### T1-2 · Quality Coach Replace: no Activity, backup-abort unverified (F-RF-1..2)
 - **Severity:** Critical. Destructive file replacement; user sees zero Activity row. Snapshot path unverified.
 - **Evidence:** `HealthPanel.tsx:914-963::confirmReplaceTrack` invokes `replace_audio_file` at line 925 without `addTask`. Rust contract unverified.

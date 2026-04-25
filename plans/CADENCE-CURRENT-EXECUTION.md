@@ -37,6 +37,7 @@
 | C-11 | Onboarding inline-style colors → tokens | `Onboarding.tsx:1009, 1011` | 03-HARDCODED-DEBT |
 | C-12 | Organize "Both" partial cancel — short-circuit before SR | `OrganizePanel.tsx:330-372` | 04-TRUST-FLOW-MAP F-RF-12 |
 | C-13 | Cloud canon resolution per Phase B decision | `cloudBackup.ts` + `core/backup.rs` | R-4 |
+| **C-14** | **Duplicate playlist-reference preservation** — substitute kept-track ContentID in `djmdSongPlaylist` (and Serato crate equivalents) before DELETE on duplicate cleanup; mirror `INSERT NOT EXISTS` pattern from `cross_library_sync_execute` at `lib.rs:5978-5987` to avoid double-insert when kept track already in playlist. Rust IPC signature change: `remove_*_track_refs(paths, substitute_with_path: Option<String>, ...)`. | `lib.rs:4741-4830` + `lib.rs:3760-3870` + `HealthPanel.tsx::executeRemove`/`applyDupActions`/`applyBucket` | **NEW 2026-04-25** — DJ-trust gap: `lib.rs:4811` bare-DELETEs `djmdSongPlaylist` rows with no substitute. Cluster model already has `changeKeep` (`HealthPanel.tsx:2797`) so kept-path is available; IPC signature is the gap. Schedule BEFORE or alongside C-3 to avoid wrapper-rewire. ~4-6 hours. |
 
 REFUTED (no patch needed): `replace_audio_file` backup-abort verification — Rust contract honored at `health_commands.rs:415-418`.
 
@@ -94,13 +95,21 @@ R-1 HealthPanel split · R-2 LibraryPanel split · R-3 lib.rs decomposition · R
 
 ## Next active step
 
-**Phase C-10 LANDED 2026-04-25** in working tree (uncommitted). `BatchEnrichUI.tsx:231-235` and `:266-280` now use error-aware terminal mapping: `errorCount > 0 && matchCount === 0 → markFailed`; `matchCount > 0 with optional errorCount surfacing → markNeedsReview`; clean → `markCompleted`. tsc silent · vitest 164/164. Awaiting user commit authorization.
+**Phase C status (HEAD `532a2e4`):** C-10 (`7877ec7`) and C-9 (`532a2e4`) committed. 11 Phase C blockers remain (C-1, C-3, C-4, C-5, C-6, C-7, C-8, C-11, C-12, C-13, **C-14**).
 
-After C-10 commit:
+**Recommended Phase C order (smallest-first within trust-class; HealthPanel cluster as one discipline-pass):**
+1. C-11 Onboarding inline-style colors → tokens (~15 min; first-impression surface; no monolith risk)
+2. C-12 Organize "Both" partial-cancel short-circuit (~30 min)
+3. **C-14 Duplicate playlist-reference preservation** (~4-6 h; Rust IPC signature change + frontend wiring; PRECEDES C-3)
+4. HealthPanel cluster discipline-pass: C-1 → C-4 → C-3 → C-6 → C-7 → C-8 (each ~30-60 min; all addTask wraps; annotate split-aware for R-1 lift)
+5. C-5 BackupsPanel addTask + per-item failure surfacing (~45 min)
+6. Phase B decision freeze unlocks C-13
+
+After Phase C burndown:
 - A2.5 source-chip primitive verification (~0.25 day)
 - A2.6 premium-bar design review + background-orb (~1.5 days)
-- Then Phase B decision freeze
-- Then remaining Phase C patches in order C-1, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-11, C-12, C-13
+- A2.7-A2.12 remaining audit passes
+- Phase D structural rewrites (R-1..R-10)
 
 ## Where Phase B decisions land
 

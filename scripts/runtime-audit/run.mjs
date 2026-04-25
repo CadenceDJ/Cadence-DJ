@@ -19,26 +19,6 @@
 // Safety: this script never touches a real DJ library. Vite dev has no
 // Tauri runtime, so Rust IPC is physically unreachable; the shim's
 // invoke handler returns only synthesized fixture data.
-//
-// KNOWN GAP — Tauri v2 event/listen protocol (TODO):
-//   The current mock-tauri.js shim covers ~30 IPC commands but does not
-//   fully implement the Tauri v2 `plugin:event|listen` /
-//   `transformCallback` / `unregisterListener` contract. AppShell's
-//   ErrorBoundary surfaces uncaught client-side errors from the listen
-//   teardown chain, which prevents the AppShell from finishing its
-//   first render in this harness. Result today:
-//     01-onboarding.png — captures the Onboarding flow correctly.
-//     02-library.png    — captures whatever the app reaches (often
-//                         the ErrorBoundary "Something went wrong"
-//                         screen rather than the live library).
-//     03..06            — never captured because nav-items aren't
-//                         in the DOM when ErrorBoundary takes over.
-//   Closing the gap requires implementing the Tauri v2 event surface
-//   in mock-tauri.js (subscription map keyed by transformCallback id,
-//   matching unlisten invoke handler, etc.) — that work is sized for
-//   a follow-up `chore(qa)` PR, not for this harness commit. See
-//   plans/audit-2026-04-25-claude-full-review/07-CODEX-STYLE-RUNTIME-TESTING-PROTOCOL.md
-//   "Extension points" for the protocol-level discussion.
 
 import { chromium } from "playwright";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";

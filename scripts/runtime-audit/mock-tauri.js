@@ -108,8 +108,11 @@
     get_top_tracks: () => allTracks.slice(0, 10),
     show_window_gentle: () => null,
 
-    // AppShell glue
-    list_playlists: () => ({ tree: [], cadence: [], smart: [] }),
+    // AppShell glue — list_playlists returns the PlaylistTree
+    // ({ rekordbox: PlaylistNode[], serato: PlaylistNode[] }) per
+    // src/types/playlist.ts; consumers read .rekordbox.length /
+    // .serato.length, so missing keys crash the sidebar render.
+    list_playlists: () => ({ rekordbox: [], serato: [] }),
     set_active_library_filter: () => null,
     start_window_drag: () => null,
     toggle_maximize: () => null,
@@ -205,9 +208,25 @@
     check_sqlcipher_status: () => ({ available: true, error: null }),
     poll_auth_callback: () => null, // null is OK — auth poll just keeps polling
 
-    // Tauri v2 plugin event-listen surface (`plugin:event|listen`) is
-    // routed through invoke; return a no-op subscription id.
-    "plugin:event|listen": () => 0,
+    // Tauri v2 event-plugin surface. The SDK's listen() flow is:
+    //   1. handlerId = transformCallback(handler)  // registers in callbacks Map
+    //   2. invoke("plugin:event|listen", { event, target, handler: handlerId })
+    //   3. (later) await unlisten()  → _unlisten(event, eventId) →
+    //      window.__TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(event, eventId)
+    //      then invoke("plugin:event|unlisten", { event, eventId })
+    // Returning args.handler as the eventId keeps the eventId stable
+    // through to the unlisten path, mirroring the contract in
+    // node_modules/@tauri-apps/api/mocks.js.
+    "plugin:event|listen": (args = {}) =>
+      typeof args.handler === "number" ? args.handler : 0,
+    "plugin:event|unlisten": (args = {}) => {
+      if (typeof args.eventId === "number") {
+        try { window.__TAURI_INTERNALS__.unregisterCallback?.(args.eventId); } catch {}
+      }
+      return null;
+    },
+    "plugin:event|emit": () => null,
+    "plugin:event|emit_to": () => null,
   };
 
   // Fall-through stub: warn but never throw, return null so any panel
@@ -227,9 +246,57 @@
     return null;
   };
 
-  // Tauri v2 surface: invoke + event.listen/emit + minimal globals so the
-  // app's @tauri-apps/api imports do not throw on initial bind.
-  const api = {
+  // ── Tauri v2 callback registry ──────────────────────────────────
+  // Mirrors node_modules/@tauri-apps/api/mocks.js. The SDK registers a
+  // handler via transformCallback(), then later tears it down via
+  // __TAURI_EVENT_PLUGIN_INTERNALS__.unregisterListener(event, id) +
+  // invoke("plugin:event|unlisten", { event, eventId }). Keeping the
+  // surface complete is the only way AppShell's listen useEffects can
+  // mount and unmount cleanly inside this harness.
+  const callbacks = new Map();
+  let nextCallbackId = 1;
+
+  function registerCallback(handler) {
+    const id = nextCallbackId++;
+    callbacks.set(id, (data) => {
+      try { return handler && handler(data); } catch (e) {
+        // eslint-disable-next-line no-console
+        console.error("[mock-tauri] callback threw", id, e);
+      }
+    });
+    return id;
+  }
+  function unregisterCallback(id) {
+    callbacks.delete(id);
+  }
+  function runCallback(id, data) {
+    const cb = callbacks.get(id);
+    if (cb) cb(data);
+  }
+
+  window.__TAURI_INTERNALS__ = {
+    invoke: handler,
+    transformCallback: registerCallback,
+    unregisterCallback,
+    runCallback,
+    callbacks,
+    metadata: {
+      currentWindow: { label: "main" },
+      currentWebview: { windowLabel: "main", label: "main" },
+      plugins: [],
+    },
+  };
+
+  // The event plugin keeps its own internals object — the SDK's
+  // _unlisten() reads .unregisterListener directly off this global,
+  // so the mere presence of the function is what unblocks teardown.
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener: (_event, id) => unregisterCallback(id),
+  };
+
+  // Legacy `window.__TAURI__` shape kept for any code that still reads
+  // it directly (the modern SDK uses __TAURI_INTERNALS__ via imports).
+  window.__TAURI__ = {
     invoke: handler,
     event: {
       listen: () => Promise.resolve(() => {}),
@@ -241,12 +308,5 @@
     window: {
       getCurrent: () => ({ label: "main", listen: () => Promise.resolve(() => {}) }),
     },
-  };
-
-  window.__TAURI__ = api;
-  window.__TAURI_INTERNALS__ = {
-    invoke: handler,
-    transformCallback: () => 0,
-    metadata: { plugins: [] },
   };
 })();

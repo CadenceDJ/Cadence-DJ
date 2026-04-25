@@ -54,8 +54,9 @@ function formatElapsed(ms: number): string {
   return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
 }
 
-const ROW_HEIGHT = 52; // px per row
-const OVERSCAN = 10;   // extra rows above/below viewport
+const NORMAL_ROW_HEIGHT = 56;   // px per standard row
+const CONFLICT_ROW_HEIGHT = 118; // conflicts need room for trust-critical controls
+const OVERSCAN = 10;            // extra rows above/below viewport
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -116,6 +117,23 @@ const WarnIcon     = () => <svg width="11" height="11" viewBox="0 0 11 11" fill=
 const CheckCircle  = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green)" strokeWidth="1.1"/><path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 const ConflictIcon = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.3" stroke="var(--red,#f44)" strokeWidth="1.1"/><path d="M5.5 3 L5.5 6 M5.5 7.5 L5.5 8" stroke="var(--red,#f44)" strokeWidth="1.3" strokeLinecap="round"/></svg>;
 
+function organizeRowHeight(row: MoveItem): number {
+  return row.has_conflict ? CONFLICT_ROW_HEIGHT : NORMAL_ROW_HEIGHT;
+}
+
+function sourceDisplayName(source: string): string {
+  return source === "serato" ? "Serato" : "rekordbox";
+}
+
+function SourceChip({ source }: { source: string }) {
+  const normalized = source === "serato" ? "serato" : "rekordbox";
+  return (
+    <span className={`org-source-chip org-source-chip--${normalized}`}>
+      {sourceDisplayName(source)}
+    </span>
+  );
+}
+
 // ── Virtualized table ─────────────────────────────────────────────────────
 
 function VirtualTable({
@@ -172,10 +190,36 @@ function VirtualTable({
     }
   }, [onLoadMore, loadingMore]);
 
-  const totalHeight = rows.length * ROW_HEIGHT;
-  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  const endIdx = Math.min(rows.length, Math.ceil((scrollTop + containerHeight) / ROW_HEIGHT) + OVERSCAN);
-  const visibleRows = rows.slice(startIdx, endIdx);
+  const { rowOffsets, rowHeights, totalHeight } = useMemo(() => {
+    let nextTop = 0;
+    const offsets: number[] = [];
+    const heights = rows.map(row => {
+      offsets.push(nextTop);
+      const height = organizeRowHeight(row);
+      nextTop += height;
+      return height;
+    });
+    return { rowOffsets: offsets, rowHeights: heights, totalHeight: nextTop };
+  }, [rows]);
+
+  const visibleRange = useMemo(() => {
+    const viewportTop = Math.max(0, scrollTop);
+    const viewportBottom = viewportTop + containerHeight;
+    let first = 0;
+    while (first < rows.length && rowOffsets[first] + rowHeights[first] < viewportTop) {
+      first += 1;
+    }
+    let last = first;
+    while (last < rows.length && rowOffsets[last] < viewportBottom) {
+      last += 1;
+    }
+    return {
+      startIdx: Math.max(0, first - OVERSCAN),
+      endIdx: Math.min(rows.length, last + OVERSCAN),
+    };
+  }, [containerHeight, rowHeights, rowOffsets, rows.length, scrollTop]);
+
+  const visibleRows = rows.slice(visibleRange.startIdx, visibleRange.endIdx);
 
   return (
     <div className="org-table">
@@ -198,7 +242,7 @@ function VirtualTable({
           </button>
         </div>
         <div className="org-th" style={{flex:2}}>Track</div>
-        <div className="org-th" style={{flex:1}}>From</div>
+        <div className="org-th" style={{flex:1}}>Library / From</div>
         <div className="org-th" style={{width:20}}/>
         <div className="org-th" style={{flex:2}}>New Location</div>
       </div>
@@ -206,15 +250,15 @@ function VirtualTable({
         {rows.length === 0 && <div className="org-empty-filter">No tracks match this filter.</div>}
         {rows.length > 0 && (
           <div style={{ height: totalHeight, position: "relative" }}>
-            <div style={{ position: "absolute", top: startIdx * ROW_HEIGHT, left: 0, right: 0 }}>
-              {visibleRows.map(m => {
+              {visibleRows.map((m, i) => {
+                const absoluteIndex = visibleRange.startIdx + i;
                 const rowId = organizeRowId(m);
                 const isSelected = selectedIds.has(rowId);
                 return (
                 <div
                   key={rowId}
                   className={`org-row ${m.flagged_no_artist ? "org-row-warn" : ""} ${m.has_conflict ? "org-row-conflict" : ""} ${isSelected ? "org-row-selected" : ""}`}
-                  style={{ height: ROW_HEIGHT }}
+                  style={{ height: rowHeights[absoluteIndex], top: rowOffsets[absoluteIndex] }}
                   onClick={(e) => {
                     onRowClick(rowId, { shift: e.shiftKey, meta: e.metaKey, ctrl: e.ctrlKey });
                   }}
@@ -245,7 +289,10 @@ function VirtualTable({
                       : <div className="org-track-sub">{m.artist}</div>}
                   </div>
                   <div className="org-td" style={{flex:1}}>
-                    <span className="org-loc-badge">{m.current_location}</span>
+                    <div className="org-source-stack">
+                      <SourceChip source={m.source} />
+                      <span className="org-loc-badge">{m.current_location}</span>
+                    </div>
                   </div>
                   <div className="org-td org-td-arrow" style={{width:20}}>
                     <ArrowIcon />
@@ -285,7 +332,6 @@ function VirtualTable({
                 </div>
                 );
               })}
-            </div>
           </div>
         )}
       </div>
@@ -309,6 +355,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const [isCancellingOrganize, setIsCancellingOrganize] = useState(false);
   const [source,      setSource]      = useState<LibrarySource>("rekordbox");
   const sourceLabel = source === "both" ? "both libraries" : source === "rekordbox" ? "rekordbox" : "Serato";
+  const sourceDatabaseLabel = source === "both" ? "rekordbox and Serato databases" : `${sourceLabel} database`;
+  const sourceScanLabel = source === "both" ? "rekordbox + Serato" : `${sourceLabel} Library`;
+  const sourceProcessLabel = source === "both" ? "rekordbox and Serato libraries" : `${sourceLabel} library`;
   const DEFAULT_DEST = "~/Music/Cadence/Organized Collection";
   const [destination, setDestination] = useState<string>(DEFAULT_DEST);
   const isCustomDest = destination !== DEFAULT_DEST;
@@ -752,7 +801,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               </div>
               <div className="org-source-card-info">
                 <div className="org-source-card-name">Both</div>
-                <div className="org-source-card-desc">Organize all libraries</div>
+                <div className="org-source-card-desc">Source-labeled rekordbox + Serato</div>
               </div>
               <div className="org-source-card-check">
                 {source === "both" && <CheckCircle />}
@@ -762,8 +811,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
           <div className="org-checks">
             <div className="org-check"><CheckCircle /><span>Files moved, not copied — originals are removed</span></div>
-            <div className="org-check"><CheckCircle /><span>Library database updated — no re-linking in {sourceLabel}</span></div>
+            <div className="org-check"><CheckCircle /><span>{sourceDatabaseLabel} updated — no re-linking needed</span></div>
             <div className="org-check"><CheckCircle /><span>Preview every move before anything happens</span></div>
+            {source === "both" && (
+              <div className="org-check"><CheckCircle /><span>Preview rows show whether each move belongs to rekordbox or Serato</span></div>
+            )}
             <div className="org-check"><WarnIcon /><span style={{color:"var(--amber)"}}>Missing artist → "Unknown Artist" folder, flagged in Health</span></div>
           </div>
 
@@ -809,7 +861,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           </div>
 
           <button className="org-primary-btn" onClick={handleScan}>
-            Scan {sourceLabel} Library
+            Scan {sourceScanLabel}
           </button>
         </div>
       )}
@@ -818,7 +870,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {stage === "loading" && (
         <div className="org-center-state">
           <div className="org-spinner" />
-          <div className="org-state-label">Scanning your {sourceLabel} library…</div>
+          <div className="org-state-label">Scanning your {sourceProcessLabel}…</div>
         </div>
       )}
 
@@ -935,9 +987,16 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             </div>
             <div className="org-trust-line">
               <CheckCircle /><span>
-                Your {sourceLabel} database will be updated — no re-linking needed
+                Your {sourceDatabaseLabel} will be updated — no re-linking needed
               </span>
             </div>
+            {source === "both" && (
+              <div className="org-trust-line">
+                <CheckCircle /><span>
+                  Each row keeps its rekordbox or Serato source identity through preview and apply
+                </span>
+              </div>
+            )}
             <div className="org-trust-line">
               <CheckCircle /><span>
                 A full backup is created before any files move
@@ -976,11 +1035,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         <div className="org-center-state">
           <div className="org-progress-wrap">
             <ActivityRunningBanner />
-            <div className="org-state-label" style={{marginBottom:16}}>Organizing your {sourceLabel} library…</div>
+            <div className="org-state-label" style={{marginBottom:16}}>Organizing your {sourceProcessLabel}…</div>
             <div className="org-progress-track">
               <div className="org-progress-fill" style={{transform:`scaleX(${progress / 100})`}}/>
             </div>
-            <div className="org-state-sub">{phase || `Moving files and updating ${sourceLabel} database`}</div>
+            <div className="org-state-sub">{phase || `Moving files and updating ${sourceDatabaseLabel}`}</div>
             <div className="org-cancel-row">
               <button
                 type="button"
@@ -1008,35 +1067,57 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         const homeDir = homeDirFromAbsolute(result.backup_path);
         const destAbs = expandHome(destination, homeDir);
         const elapsedLabel = formatElapsed(elapsedMs);
+        const errorCount = result.errors.length;
+        const hasErrors = errorCount > 0;
         const heroTitle = wasCancelled
           ? `Stopped — moved ${result.moved.toLocaleString()} of ${summary?.total.toLocaleString() ?? result.moved.toLocaleString()}`
-          : "Your library is organized";
+          : hasErrors
+            ? `Organized with ${errorCount.toLocaleString()} issue${errorCount === 1 ? "" : "s"}`
+            : "Your library is organized";
         const heroSub = wasCancelled
           ? `${elapsedLabel} before cancel · library state stays coherent`
-          : `Organized in ${elapsedLabel}`;
-        const errorCount = result.errors.length;
+          : hasErrors
+            ? `${result.moved.toLocaleString()} files moved · review issues before trusting this library`
+            : `Organized in ${elapsedLabel}`;
         const visibleErrors = showAllErrors ? result.errors : result.errors.slice(0, 4);
+        const heroTone = wasCancelled || hasErrors ? "var(--amber)" : "var(--green)";
+        const movedTone = wasCancelled || hasErrors ? "var(--amber)" : "var(--green)";
 
         return (
           <div className="org-center-state">
             <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}} aria-hidden="true">
-              <circle cx="26" cy="26" r="22" stroke={wasCancelled ? "var(--amber)" : "var(--green)"} strokeWidth="2"/>
+              <circle cx="26" cy="26" r="22" stroke={heroTone} strokeWidth="2"/>
               {wasCancelled
                 ? <path d="M19 19 L33 33 M33 19 L19 33" stroke="var(--amber)" strokeWidth="2.5" strokeLinecap="round"/>
-                : <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+                : hasErrors
+                  ? <path d="M26 15 L26 29 M26 36 L26 36.5" stroke="var(--amber)" strokeWidth="3" strokeLinecap="round"/>
+                  : <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
               }
             </svg>
             <div className="org-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>{heroTitle}</div>
             <div className="org-done-elapsed">{heroSub}</div>
             <div className="org-done-stats">
-              <div className="org-done-stat"><span style={{color: wasCancelled ? "var(--amber)" : "var(--green)"}}>{result.moved.toLocaleString()}</span><span>files moved</span></div>
+              <div className="org-done-stat"><span style={{color: movedTone}}>{result.moved.toLocaleString()}</span><span>files moved</span></div>
               {result.skipped > 0 && <div className="org-done-stat"><span style={{color:"var(--text-3)"}}>{result.skipped}</span><span>skipped</span></div>}
-              <div className="org-done-stat">
-                <span style={{color: source === "rekordbox" ? "var(--accent)" : "var(--green)"}}>
-                  {source === "rekordbox" ? result.rekordbox_updated : result.serato_updated}
-                </span>
-                <span>{source === "rekordbox" ? "RB" : "SR"} tracks updated</span>
-              </div>
+              {source === "both" ? (
+                <>
+                  <div className="org-done-stat">
+                    <span style={{color: "var(--accent)"}}>{result.rekordbox_updated}</span>
+                    <span>RB tracks updated</span>
+                  </div>
+                  <div className="org-done-stat">
+                    <span style={{color: "var(--green)"}}>{result.serato_updated}</span>
+                    <span>SR tracks updated</span>
+                  </div>
+                </>
+              ) : (
+                <div className="org-done-stat">
+                  <span style={{color: source === "rekordbox" ? "var(--accent)" : "var(--green)"}}>
+                    {source === "rekordbox" ? result.rekordbox_updated : result.serato_updated}
+                  </span>
+                  <span>{source === "rekordbox" ? "RB" : "SR"} tracks updated</span>
+                </div>
+              )}
               {result.flagged_no_artist > 0 && <div className="org-done-stat"><span style={{color:"var(--amber)"}}>{result.flagged_no_artist}</span><span>flagged in Health</span></div>}
             </div>
 
@@ -1098,7 +1179,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             )}
 
             <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>
-              Verify your library in rekordbox or Serato. Use Cmd+Shift+H to run a health check.
+              {hasErrors
+                ? "Review these issues before opening rekordbox or Serato. Use Cmd+Shift+H to run a health check after fixing them."
+                : "Verify your library in rekordbox or Serato. Use Cmd+Shift+H to run a health check."}
             </div>
             <button className="org-primary-btn" style={{marginTop:12}}
               onClick={() => { setStage("pick"); setSummary(null); setRows([]); setSelectedIds(new Set()); setSelectionAnchor(null); setResult(null); setResolutions({}); setApplyAll(null); setShowAllErrors(false); }}>
@@ -1127,7 +1210,8 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
                 </div>
               )}
               <div className="org-confirm-hint">
-                A full backup is created before any files move. Your {sourceLabel} database will be updated automatically.
+                A full backup is created before any files move. Your {sourceDatabaseLabel} will be updated automatically.
+                {source === "both" ? " rekordbox runs first, then Serato; row source identity is preserved." : ""}
               </div>
             </div>
             <div className="org-confirm-footer">

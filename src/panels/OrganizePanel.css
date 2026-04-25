@@ -323,14 +323,21 @@
   flex: 1; overflow-y: auto; min-height: 0;
 }
 .org-row {
+  position: absolute; left: 0; right: 0;
   display: flex; align-items: center; padding: 8px 14px;
   border-bottom: 1px solid var(--border);
   transition: background 0.1s;
   cursor: pointer;
+  box-sizing: border-box;
 }
 .org-row:hover { background: var(--glass-bg); }
 .org-row-warn { background: rgba(var(--accent-orange-rgb),0.03); }
 .org-row-conflict { background: rgba(239,68,68,0.03); }
+.org-row-conflict {
+  align-items: flex-start;
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
 /* Slice 2 — selected row treatment. Subtle accent-pink wash so it
    reads visibly selected without competing with the conflict-row red. */
 .org-row-selected {
@@ -379,7 +386,21 @@
   outline: 2px solid rgba(var(--accent-pink-rgb, 216, 92, 116), 0.5);
   outline-offset: 2px;
 }
-.org-td { font-size: 13px; color: var(--text-2); overflow: hidden; }
+.org-td {
+  font-size: 13px; color: var(--text-2); overflow: hidden;
+  min-width: 0;
+}
+.org-row-conflict .org-td {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.org-row-conflict .org-td-check,
+.org-row-conflict .org-td-arrow {
+  align-self: flex-start;
+  padding-top: 24px;
+}
 .org-td-arrow { color: var(--text-4); display: flex; align-items: center; justify-content: center; }
 .org-track-name {
   font-weight: 600; color: var(--text-1); font-size: 13px;
@@ -399,6 +420,41 @@
   background: var(--bg-glass);
   border: 1px solid var(--border-glass);
   color: var(--text-3);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.org-source-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+}
+.org-source-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,0.10);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.org-source-chip--rekordbox {
+  color: var(--accent-orange);
+  background: rgba(var(--accent-orange-rgb),0.10);
+  border-color: rgba(var(--accent-orange-rgb),0.24);
+}
+.org-source-chip--serato {
+  color: #58c7ff;
+  background: rgba(88,199,255,0.10);
+  border-color: rgba(88,199,255,0.24);
 }
 .org-dest-folder { color: var(--accent-pink); font-weight: 600; font-size: 12px; }
 .org-dest-file { color: var(--text-3); font-size: 12px; }
@@ -462,22 +518,34 @@
 
 /* Conflict resolution */
 .org-conflict-resolve {
-  display: flex; flex-direction: column; gap: 4px;
+  display: flex; flex-direction: column; gap: 7px;
+  min-width: 0;
+  width: 100%;
+}
+.org-conflict-dest {
+  min-width: 0;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .org-conflict-badge {
   display: flex; align-items: center; gap: 4px;
   font-size: 12px; color: var(--accent-red); font-weight: 600;
+  line-height: 1.2;
 }
 .org-conflict-btns {
-  display: flex; gap: 4px;
+  display: flex; gap: 6px;
+  flex-wrap: wrap;
 }
 .org-conflict-btn {
-  padding: 3px 10px; border-radius: 4px;
+  padding: 5px 10px; border-radius: 5px;
   border: 1px solid var(--border-glass);
   background: transparent;
-  color: var(--text-3); font-size: 13px; font-weight: 600;
+  color: var(--text-3); font-size: 12px; font-weight: 700;
   font-family: var(--font); cursor: pointer;
   transition: all 0.15s;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 .org-conflict-btn:hover {
   background: var(--bg-glass-hover);
@@ -612,6 +680,15 @@
 [data-theme="light"] .org-loc-badge {
   background: rgba(0,0,0,0.03);
   border-color: rgba(0,0,0,0.06);
+}
+[data-theme="light"] .org-source-chip--rekordbox {
+  background: rgba(var(--accent-orange-rgb),0.08);
+  border-color: rgba(var(--accent-orange-rgb),0.20);
+}
+[data-theme="light"] .org-source-chip--serato {
+  color: #0877a9;
+  background: rgba(8,119,169,0.08);
+  border-color: rgba(8,119,169,0.20);
 }
 [data-theme="light"] .org-idle-desc code {
   background: rgba(0,0,0,0.04);

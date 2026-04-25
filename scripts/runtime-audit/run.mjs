@@ -93,52 +93,13 @@ async function main() {
   // (audit predicted they'd be too subtle on bright displays).
   await runOnboardingPass(browser, { name: "01-onboarding-dark", colorScheme: "dark" });
 
-  // ── Pass 2: Main shell (seeded prefs, app lands in library) ────
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    await ctx.addInitScript({ content: SHIM });
+  // ── Pass 2: Main shell (dark theme — seeded prefs, app lands in library) ──
+  await runMainShellPass(browser, { suffix: "dark", colorScheme: "dark" });
 
-    const page = await makePage(ctx, "02-library");
-    await page.goto(BASE, { waitUntil: "networkidle" });
-
-    // Splash always renders. With cadence_onboarded seeded by the shim,
-    // dismissing splash routes directly to AppShell (skips Onboarding).
-    await dismissSplash(page, "02-library");
-
-    // Wait until the shell's sidebar has rendered at least one nav-item
-    // button — signals that the screen-transition crossfade has settled
-    // and the AppShell is live.
-    try {
-      await page.waitForSelector("button.nav-item", { timeout: 10_000, state: "attached" });
-    } catch (e) {
-      recordLog("02-library", "warning", `nav-item never appeared: ${String(e)}`);
-    }
-    // Small additional settle so post-mount effects don't redraw
-    // mid-screenshot.
-    await page.waitForTimeout(700);
-
-    await captureAt(page, "02-library", "Library (default landing view)", async () => {
-      // already at library after load
-    });
-
-    await captureAt(page, "03-health", "Library Health overview", async () => {
-      await clickNavByDataId(page, "nav-library-health");
-    });
-
-    await captureAt(page, "04-sync", "Library Sync", async () => {
-      await clickNavByText(page, "Library Sync");
-    });
-
-    await captureAt(page, "05-organize", "Organize Files (Both-mode default)", async () => {
-      await clickNavByDataId(page, "nav-organize");
-    });
-
-    await captureAt(page, "06-backups", "Backups", async () => {
-      await clickNavByText(page, "Backups");
-    });
-
-    await ctx.close();
-  }
+  // ── Pass 3: Main shell (light theme — same surfaces under prefers-color-scheme: light) ──
+  // Theme defaults to "auto" in prefs (no theme key seeded), so colorScheme
+  // alone drives the resolved data-theme attribute via matchMedia.
+  await runMainShellPass(browser, { suffix: "light", colorScheme: "light" });
 
   await browser.close();
 
@@ -205,6 +166,52 @@ async function runOnboardingPass(browser, { name, colorScheme }) {
   // Second capture: Onboarding welcome / first step.
   await page.waitForTimeout(900);
   await captureAt(page, `${name}-welcome`, "Onboarding — Welcome (first step)", async () => {});
+
+  await ctx.close();
+}
+
+// Drives a main-shell capture pass under a given prefers-color-scheme.
+// `suffix` becomes the screenshot tail (e.g. "dark" → "02-library-dark.png",
+// "light" → "02-library-light.png"). The shim seeds `cadence_onboarded` so
+// the app skips Onboarding and lands directly in AppShell. The app's theme
+// pref defaults to "auto", which resolves via matchMedia(prefers-color-scheme)
+// — so `colorScheme` alone determines the rendered theme.
+async function runMainShellPass(browser, { suffix, colorScheme }) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    colorScheme,
+  });
+  await ctx.addInitScript({ content: SHIM });
+
+  const page = await makePage(ctx, `02-library-${suffix}`);
+  await page.goto(BASE, { waitUntil: "networkidle" });
+
+  await dismissSplash(page, `02-library-${suffix}`);
+
+  try {
+    await page.waitForSelector("button.nav-item", { timeout: 10_000, state: "attached" });
+  } catch (e) {
+    recordLog(`02-library-${suffix}`, "warning", `nav-item never appeared: ${String(e)}`);
+  }
+  await page.waitForTimeout(700);
+
+  await captureAt(page, `02-library-${suffix}`, `Library (default landing view, ${suffix} theme)`, async () => {});
+
+  await captureAt(page, `03-health-${suffix}`, `Library Health overview (${suffix} theme)`, async () => {
+    await clickNavByDataId(page, "nav-library-health");
+  });
+
+  await captureAt(page, `04-sync-${suffix}`, `Library Sync (${suffix} theme)`, async () => {
+    await clickNavByText(page, "Library Sync");
+  });
+
+  await captureAt(page, `05-organize-${suffix}`, `Organize Files Both-mode default (${suffix} theme)`, async () => {
+    await clickNavByDataId(page, "nav-organize");
+  });
+
+  await captureAt(page, `06-backups-${suffix}`, `Backups (${suffix} theme)`, async () => {
+    await clickNavByText(page, "Backups");
+  });
 
   await ctx.close();
 }

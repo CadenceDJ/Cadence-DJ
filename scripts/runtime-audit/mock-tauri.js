@@ -40,9 +40,15 @@
   if (!FORCE_ONBOARDING) {
     try {
       if (!localStorage.getItem("cadence_prefs")) {
+        // Seed theme: "auto" so App.tsx's strict `prefs.theme === "auto"`
+        // check resolves via matchMedia(prefers-color-scheme), which honors
+        // Playwright's per-context colorScheme. Without this, prefs.theme is
+        // undefined and the auto-resolve branch is skipped, leaving
+        // data-theme unset and both light and dark passes rendering the
+        // default-dark CSS.
         localStorage.setItem(
           "cadence_prefs",
-          JSON.stringify({ density: "default", displaySize: "default", keyFormat: "camelot" })
+          JSON.stringify({ theme: "auto", density: "default", displaySize: "default", keyFormat: "camelot" })
         );
       }
       localStorage.setItem("cadence_onboarded", "1");

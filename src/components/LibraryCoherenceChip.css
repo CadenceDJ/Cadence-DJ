@@ -1,0 +1,86 @@
+/* LibraryCoherenceChip — S-5b ambient sync-coherence signal.
+   Sits inline near the Task Center button. Three urgency states drive
+   the color: never (text-3 dim), neutral (text-2), stale (amber). */
+
+.lcc-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.04);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+.lcc-chip:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+}
+.lcc-chip:focus-visible {
+  outline: 2px solid rgba(var(--accent-pink-rgb, 216, 92, 116), 0.5);
+  outline-offset: 2px;
+}
+
+.lcc-chip--never {
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  border-color: rgba(255, 255, 255, 0.06);
+}
+.lcc-chip--neutral {
+  /* uses base color */
+}
+.lcc-chip--stale {
+  color: var(--accent-orange, #E8A93E);
+  background: rgba(var(--accent-orange-rgb, 232, 169, 62), 0.08);
+  border-color: rgba(var(--accent-orange-rgb, 232, 169, 62), 0.22);
+}
+.lcc-chip--stale:hover {
+  background: rgba(var(--accent-orange-rgb, 232, 169, 62), 0.14);
+  border-color: rgba(var(--accent-orange-rgb, 232, 169, 62), 0.34);
+  color: var(--accent-orange, #E8A93E);
+}
+
+.lcc-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+.lcc-label {
+  line-height: 1;
+}
+
+/* ── Light theme parity ──────────────────────────────────── */
+[data-theme="light"] .lcc-chip {
+  background: rgba(0, 0, 0, 0.03);
+  color: rgba(0, 0, 20, 0.65);
+}
+[data-theme="light"] .lcc-chip:hover {
+  background: rgba(0, 0, 0, 0.07);
+  border-color: rgba(0, 0, 0, 0.10);
+  color: rgba(0, 0, 20, 0.92);
+}
+[data-theme="light"] .lcc-chip--never {
+  color: rgba(0, 0, 20, 0.45);
+  border-color: rgba(0, 0, 0, 0.04);
+}
+[data-theme="light"] .lcc-chip--stale {
+  color: #b8821e;
+  background: rgba(184, 130, 30, 0.06);
+  border-color: rgba(184, 130, 30, 0.20);
+}
+[data-theme="light"] .lcc-chip--stale:hover {
+  background: rgba(184, 130, 30, 0.10);
+  border-color: rgba(184, 130, 30, 0.32);
+  color: #b8821e;
+}

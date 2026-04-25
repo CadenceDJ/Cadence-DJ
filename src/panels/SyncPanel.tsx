@@ -192,6 +192,15 @@ export default function SyncPanel() {
           const detail = `Synced ${totalAdded} track${totalAdded === 1 ? "" : "s"}${snapshotTail}`;
           activity.updateTask(syncTaskRef.current, { detail });
           activity.markCompleted(syncTaskRef.current);
+          // S-5b — clean-success writeback for the LibraryCoherenceChip.
+          // Fires only on the zero-error branch so the ambient chip
+          // never reflects a sync that left issues behind. Custom event
+          // notifies the same-window chip immediately; the storage event
+          // handles cross-window updates for free.
+          try {
+            window.localStorage.setItem("cadence_last_clean_sync_at", String(Date.now()));
+            window.dispatchEvent(new CustomEvent("cadence:sync-clean"));
+          } catch { /* ignore */ }
         }
       }
     } catch (e: unknown) {

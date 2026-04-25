@@ -24,6 +24,7 @@ import PracticePanel from "./panels/PracticePanel";
 import ExportPanel from "./panels/ExportPanel";
 import AccountPanel from "./panels/AccountPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
+import LibraryCoherenceChip from "./components/LibraryCoherenceChip";
 import { useToast, NotificationBell } from "./components/Toast";
 import Activity from "./components/TaskCenter";
 import { useTaskCenter, type TaskType } from "./lib/useTaskCenter";
@@ -1827,6 +1828,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             )}
           </div>
 
+          {/* S-5b — ambient sync-coherence signal. Sits adjacent to the
+              Task Center so the user always sees, at a glance, when
+              their libraries were last cleanly synced. Click → Sync. */}
+          <LibraryCoherenceChip onClick={() => setView("sync" as ActiveView)} />
           <Activity
             tasks={taskCenter.tasks}
             badgeCount={taskCenter.badgeCount}

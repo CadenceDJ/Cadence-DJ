@@ -15,13 +15,27 @@
 // /Users/dj/... strings that the mocked invoke handler never touches.
 
 (() => {
-  // Seed a "user already onboarded" localStorage so the app skips the
-  // first-run flow and lands in the main shell. The driver flips
-  // `window.__CADENCE_FORCE_ONBOARDING = true` (via an earlier init
-  // script) when capturing the onboarding surface, in which case we
-  // skip the seed and let the app render its first-run flow.
-  const FORCE_ONBOARDING =
-    typeof window !== "undefined" && window.__CADENCE_FORCE_ONBOARDING === true;
+  // Onboarding-vs-shell routing for the harness:
+  //
+  //   App.tsx:169 reads `cadence_force_onboarding` from localStorage to
+  //   override its DEV-mode "skip onboarding" shortcut:
+  //     const devSkip = DEV && !localStorage.getItem("cadence_force_onboarding");
+  //     const alreadyOnboarded = _hasBooted || !!localStorage.getItem("cadence_onboarded") || devSkip;
+  //
+  //   So the harness's onboarding pass MUST set
+  //   `cadence_force_onboarding = "1"` to flip devSkip off, AND must NOT
+  //   set `cadence_onboarded`. The shell pass does the inverse: leaves
+  //   `cadence_force_onboarding` unset and seeds `cadence_onboarded` so
+  //   the app routes straight to AppShell after splash.
+  //
+  //   The driver decides which pass we're in by setting the
+  //   `cadence_force_onboarding` localStorage key BEFORE this shim runs
+  //   (via an earlier addInitScript). The shim reads the same key the
+  //   app reads — single source of truth, no window-flag drift.
+  const FORCE_ONBOARDING = (() => {
+    try { return localStorage.getItem("cadence_force_onboarding") === "1"; }
+    catch { return false; }
+  })();
 
   if (!FORCE_ONBOARDING) {
     try {
@@ -31,10 +45,6 @@
           JSON.stringify({ density: "default", displaySize: "default", keyFormat: "camelot" })
         );
       }
-      // Marks the user as past first-run so App.tsx routes to AppShell
-      // (line 170: `_hasBooted || !!localStorage.getItem("cadence_onboarded") || devSkip`).
-      // Splash itself still renders on every launch — the driver clicks
-      // through `.splash-enter` to dismiss it before each shell capture.
       localStorage.setItem("cadence_onboarded", "1");
       localStorage.setItem("cadence_cmdk_hint_shown", "1");
     } catch { /* localStorage may be unavailable in some contexts */ }

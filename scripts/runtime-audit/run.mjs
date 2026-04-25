@@ -8,7 +8,10 @@
 //   2. terminal B — `npm run runtime:audit`    (this script)
 //
 // Output:
-//   /tmp/cadence-claude-audit/01-onboarding.png
+//   /tmp/cadence-claude-audit/01-onboarding-permissions.png        (light)
+//   /tmp/cadence-claude-audit/01-onboarding-welcome.png            (light)
+//   /tmp/cadence-claude-audit/01-onboarding-dark-permissions.png   (dark)
+//   /tmp/cadence-claude-audit/01-onboarding-dark-welcome.png       (dark)
 //   /tmp/cadence-claude-audit/02-library.png
 //   /tmp/cadence-claude-audit/03-health.png
 //   /tmp/cadence-claude-audit/04-sync.png
@@ -75,35 +78,20 @@ async function main() {
 
   const browser = await chromium.launch();
 
-  // ── Pass 1: Onboarding (cleared localStorage, FORCE flag) ──────
-  // Uses a separate browser context so its localStorage state is fully
+  // ── Pass 1: Onboarding (light theme) ──────────────────────────
+  // Two captures from the same context: PermissionsGate first, then
+  // the welcome step after the user clicks "Skip for Now". Skip is the
+  // safest non-mutating bypass — it only sets React state
+  // (permState = "skipped") and never invokes the real file-permission
+  // IPC. Uses a separate browser context so localStorage is fully
   // isolated from the shell pass.
-  {
-    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
-    // Preface init: clear localStorage and signal the shim to skip its
-    // onboarded-state seed. Runs BEFORE the shim because addInitScript
-    // executes in registration order in each new document.
-    await ctx.addInitScript({
-      content: `
-        try { localStorage.clear(); } catch {}
-        window.__CADENCE_FORCE_ONBOARDING = true;
-      `,
-    });
-    await ctx.addInitScript({ content: SHIM });
+  await runOnboardingPass(browser, { name: "01-onboarding", colorScheme: undefined });
 
-    const page = await makePage(ctx, "01-onboarding");
-    await page.goto(BASE, { waitUntil: "networkidle" });
-    // Splash always renders — click "Let's Go" once it readies, then the
-    // app transitions to Onboarding (cadence_onboarded was never set in
-    // this context).
-    await dismissSplash(page, "01-onboarding");
-    await captureAt(page, "01-onboarding", "Onboarding (first-run flow)", async () => {
-      // Wait for an Onboarding-specific surface to render before snapshot.
-      // Onboarding's first visible step is the welcome/identity screen.
-      await page.waitForTimeout(900);
-    });
-    await ctx.close();
-  }
+  // ── Pass 1c: Onboarding (dark theme) ──────────────────────────
+  // Single capture of the welcome step under prefers-color-scheme: dark
+  // so the audit has runtime evidence of the dark-mode background orbs
+  // (audit predicted they'd be too subtle on bright displays).
+  await runOnboardingPass(browser, { name: "01-onboarding-dark", colorScheme: "dark" });
 
   // ── Pass 2: Main shell (seeded prefs, app lands in library) ────
   {
@@ -169,6 +157,58 @@ async function main() {
 // regardless of visibility — closer to how a real user-driven harness
 // would expand-then-click, but without the brittleness of finding the
 // exact section toggle button.
+// Drives the onboarding capture passes. Each pass:
+//   1. Creates an isolated browser context (clean localStorage).
+//   2. Injects the FORCE flag preface + the IPC shim.
+//   3. Navigates to the dev server, dismisses splash, captures
+//      PermissionsGate.
+//   4. Clicks "Skip for Now" (safe non-mutating bypass), captures
+//      the first Onboarding step (Welcome).
+//
+// `name` becomes the screenshot prefix; pass `name: "01-onboarding"` for
+// light theme (produces `01-onboarding-permissions.png` and
+// `01-onboarding-welcome.png`) or `name: "01-onboarding-dark"` for dark.
+// `colorScheme` is forwarded to Playwright's newContext to set
+// prefers-color-scheme on the page.
+async function runOnboardingPass(browser, { name, colorScheme }) {
+  const ctx = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    ...(colorScheme ? { colorScheme } : {}),
+  });
+  await ctx.addInitScript({
+    content: `
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+        localStorage.setItem("cadence_force_onboarding", "1");
+      } catch {}
+    `,
+  });
+  await ctx.addInitScript({ content: SHIM });
+
+  const page = await makePage(ctx, name);
+  await page.goto(BASE, { waitUntil: "networkidle" });
+  await dismissSplash(page, name);
+
+  // First capture: PermissionsGate.
+  await page.waitForTimeout(700);
+  await captureAt(page, `${name}-permissions`, "Onboarding — Permissions gate", async () => {});
+
+  // Click "Skip for Now" — safe non-mutating bypass (handlePermSkip only
+  // sets React state; never invokes the real Tauri permission IPC).
+  try {
+    await page.getByRole("button", { name: /skip for now/i }).click({ timeout: 4_000 });
+  } catch (e) {
+    recordLog(name, "warning", `skip-for-now click missed: ${String(e)}`);
+  }
+
+  // Second capture: Onboarding welcome / first step.
+  await page.waitForTimeout(900);
+  await captureAt(page, `${name}-welcome`, "Onboarding — Welcome (first step)", async () => {});
+
+  await ctx.close();
+}
+
 // Splash gates every launch (`_hasBooted = false` initially). The user
 // dismisses it with the "Let's Go" button (`.splash-enter`) which only
 // appears after MIN_SPLASH_MS + preload-done. Wait for the button, click

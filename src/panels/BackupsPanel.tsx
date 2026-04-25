@@ -16,6 +16,11 @@ import {
 import { getAccessToken } from "../auth/authClient";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import BackupsCleanupModal from "../components/BackupsCleanupModal";
+import BackupsTimeline from "../components/BackupsTimeline";
+import {
+  formatBytes as formatSize,
+  formatBackupDate as formatDate,
+} from "../lib/backupsCleanup";
 import "./BackupsPanel.css";
 import BetaNote from "../components/BetaNote";
 
@@ -52,24 +57,9 @@ const CloudIcon = () => (
   </svg>
 );
 
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
-function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleDateString("en-US", {
-      month: "short", day: "numeric", year: "numeric",
-      hour: "numeric", minute: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
+// formatSize / formatDate are imported from src/lib/backupsCleanup as aliases
+// of formatBytes / formatBackupDate so call sites stay verbatim. relativeTime
+// stays panel-local; it composes the shared formatter for the >7d fallback.
 
 function relativeTime(iso: string): string {
   try {
@@ -592,6 +582,11 @@ export default function BackupsPanel() {
       {/* ── LOCAL TAB ── */}
       {tab === "local" && (
         <>
+          {/* Visual timeline — chronicle of every local backup over time */}
+          {!loading && backups.length >= 3 && (
+            <BackupsTimeline backups={backups} cardIdPrefix="bp-card-" />
+          )}
+
           {/* Storage summary */}
           {!loading && backups.length > 0 && (
             <div className="bp-storage">
@@ -646,7 +641,7 @@ export default function BackupsPanel() {
                   <h3 className="bp-section-title">Library Backups</h3>
                   <div className="bp-list">
                     {dbBackups.map(entry => (
-                      <div key={entry.id} className="bp-row">
+                      <div key={entry.id} id={`bp-card-${entry.id}`} className="bp-row">
                         <div className="bp-row-icon" style={{ color: KIND_COLORS[entry.kind] }}>
                           <KindIcon kind={entry.kind} />
                         </div>

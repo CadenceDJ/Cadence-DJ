@@ -1,0 +1,172 @@
+/* BackupsTimeline — F-7 Slice 3 horizontal chronicle. Decoupled CSS so
+   the surface can move without touching BackupsPanel structural rules. */
+
+.bt-root {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 18px 8px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  margin: 6px 0 12px;
+}
+
+.bt-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bt-title {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+}
+.bt-range {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.005em;
+}
+
+/* ── Track ────────────────────────────────────────────── */
+.bt-track {
+  position: relative;
+  width: 100%;
+  margin-top: 2px;
+}
+.bt-axis {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4px;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.08),
+    rgba(255, 255, 255, 0.16) 50%,
+    rgba(255, 255, 255, 0.08)
+  );
+}
+
+/* ── Marker dots ──────────────────────────────────────── */
+.bt-marker {
+  appearance: none;
+  border: none;
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.4);
+  z-index: 1;
+}
+.bt-marker:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(var(--accent-pink-rgb, 216, 92, 116), 0.5);
+}
+.bt-marker--rekordbox {
+  background: linear-gradient(135deg, #F0B856, #D88E2E);
+  box-shadow: 0 0 0 2px rgba(232, 169, 62, 0.18);
+}
+.bt-marker--serato {
+  background: linear-gradient(135deg, #38DBFF, #00B4DA);
+  box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.18);
+}
+.bt-marker--snapshot {
+  background: linear-gradient(135deg, #D693C2, #B26FA0);
+  box-shadow: 0 0 0 2px rgba(196, 122, 172, 0.18);
+}
+.bt-marker:hover,
+.bt-marker--hover {
+  transform: scale(1.35);
+  filter: brightness(1.15);
+  z-index: 3;
+}
+
+/* ── Tooltip ──────────────────────────────────────────── */
+.bt-tooltip {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(10, 10, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.40);
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 600;
+  z-index: 4;
+}
+.bt-tooltip-kind {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.bt-tooltip-kind--rekordbox { color: #F0B856; }
+.bt-tooltip-kind--serato    { color: #38DBFF; }
+.bt-tooltip-kind--snapshot  { color: #D693C2; }
+.bt-tooltip-date {
+  color: rgba(255, 255, 255, 0.92);
+  font-variant-numeric: tabular-nums;
+}
+.bt-tooltip-size {
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Axis date labels under the track ─────────────────── */
+.bt-axis-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-4, rgba(255, 255, 255, 0.40));
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+
+/* ── Card-focused ring (target of click-to-focus) ────── */
+.bp-card-focused {
+  box-shadow: 0 0 0 2px rgba(var(--accent-pink-rgb, 216, 92, 116), 0.55) !important;
+  transition: box-shadow 0.4s ease;
+}
+
+/* ── Light theme parity ──────────────────────────────── */
+[data-theme="light"] .bt-root {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+[data-theme="light"] .bt-title { color: rgba(0, 0, 20, 0.72); }
+[data-theme="light"] .bt-range { color: rgba(0, 0, 20, 0.50); }
+[data-theme="light"] .bt-axis {
+  background: linear-gradient(
+    90deg,
+    rgba(0, 0, 0, 0.08),
+    rgba(0, 0, 0, 0.16) 50%,
+    rgba(0, 0, 0, 0.08)
+  );
+}
+[data-theme="light"] .bt-tooltip {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(0, 0, 0, 0.10);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+}
+[data-theme="light"] .bt-tooltip-date { color: rgba(0, 0, 20, 0.92); }
+[data-theme="light"] .bt-tooltip-size { color: rgba(0, 0, 20, 0.55); }
+[data-theme="light"] .bt-axis-labels { color: rgba(0, 0, 20, 0.40); }

@@ -720,7 +720,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       {/* Header */}
       <div className="org-header">
         <div>
-          <div className="org-title"><span style={{ marginRight: 8 }}>⇄</span>File Relocator</div>
+          <div className="org-title"><span style={{ marginRight: 8 }}>⇄</span>File Consolidator</div>
           <div className="org-subtitle">Consolidate scattered tracks into one clean library folder</div>
         </div>
         {(stage === "ready" || stage === "conflicts") && (

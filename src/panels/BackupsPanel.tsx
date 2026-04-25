@@ -491,17 +491,56 @@ export default function BackupsPanel() {
 
   const handleCleanup = async () => {
     setCleaning(true);
+    const total = cleanupTargets.length;
+    const taskId = activity.addTask("backup", `Cleaning up ${total} old backup${total !== 1 ? "s" : ""}`);
     let deleted = 0;
-    for (const entry of cleanupTargets) {
-      try {
-        await invoke("delete_backup", { path: entry.path });
-        deleted++;
-      } catch { /* skip failed */ }
+    let failed = 0;
+    let freedBytes = 0;
+    const errors: string[] = [];
+    try {
+      for (let i = 0; i < cleanupTargets.length; i++) {
+        const entry = cleanupTargets[i];
+        try {
+          await invoke("delete_backup", { path: entry.path });
+          deleted++;
+          freedBytes += entry.size_bytes;
+        } catch (e) {
+          failed++;
+          const msg = e instanceof Error ? e.message : String(e);
+          errors.push(`${entry.kind} ${relativeTime(entry.date)}: ${msg}`);
+        }
+        activity.updateTask(taskId, {
+          progress: Math.round(((i + 1) / total) * 100),
+          detail: `${deleted} removed${failed > 0 ? ` · ${failed} failed` : ""}`,
+        });
+      }
+      if (failed === 0) {
+        activity.markCompleted(taskId);
+        toast.success(
+          `Cleaned up ${deleted} old backup${deleted !== 1 ? "s" : ""}`,
+          `Freed ${formatSize(freedBytes)} of local storage`,
+        );
+      } else if (deleted > 0) {
+        activity.markNeedsReview(
+          taskId,
+          `Review ${failed} cleanup error${failed !== 1 ? "s" : ""}`,
+          "backups",
+          failed,
+        );
+        toast.error(
+          `Cleanup finished with ${failed} error${failed !== 1 ? "s" : ""}`,
+          `${deleted} removed · freed ${formatSize(freedBytes)}; ${failed} could not be deleted`,
+        );
+      } else {
+        const failMsg = errors.join("; ") || "No backups could be deleted";
+        activity.markFailed(taskId, failMsg);
+        toast.error("Cleanup failed", failMsg);
+      }
+    } finally {
+      setCleanupModalOpen(false);
+      setCleaning(false);
+      loadBackups();
     }
-    setCleanupModalOpen(false);
-    setCleaning(false);
-    toast.success(`Cleaned up ${deleted} old backup${deleted !== 1 ? "s" : ""}`, `Freed ${formatSize(cleanupBytes)} of local storage`);
-    loadBackups();
   };
 
   return (

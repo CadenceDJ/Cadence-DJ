@@ -1,19 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { invoke } from "@tauri-apps/api/core";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useToast } from "../components/Toast";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
-import {
-  getCloudQuota,
-  listCloudBackups,
-  deleteCloudBackup,
-  getDownloadUrl,
-  uploadLocalBackup,
-  type CloudQuota,
-  type CloudBackup,
-} from "../lib/cloudBackup";
-import { getAccessToken } from "../auth/authClient";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import BackupsCleanupModal from "../components/BackupsCleanupModal";
 import BackupsTimeline from "../components/BackupsTimeline";
@@ -24,8 +14,6 @@ import {
 import "./BackupsPanel.css";
 import BetaNote from "../components/BetaNote";
 
-const AUTO_CLOUD_KEY = "cadence-auto-cloud-backup";
-
 interface BackupEntry {
   id: string;
   path: string;
@@ -35,8 +23,6 @@ interface BackupEntry {
   size_bytes: number;
   detail: string | null;
 }
-
-type Tab = "local" | "cloud";
 
 const KIND_COLORS: Record<string, string> = {
   serato: "#00d4ff",
@@ -49,13 +35,6 @@ function KindIcon({ kind }: { kind: string }) {
   if (kind === "serato") return <SeratoLogo size={22} />;
   return <span className="bp-snapshot-icon">◇</span>;
 }
-
-const CloudIcon = () => (
-  <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
-    <path d="M3.5 10.5C2.12 10.5 1 9.38 1 8C1 6.78 1.88 5.78 3.04 5.56C3.28 3.54 5 2 7.08 2C8.8 2 10.28 3.12 10.84 4.68C12.08 4.92 13 6.02 13 7.33C13 8.86 11.76 10.1 10.23 10.1" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
-    <path d="M5 8.5L7 6.5L9 8.5M7 6.5V12" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
-  </svg>
-);
 
 // formatSize / formatDate are imported from src/lib/backupsCleanup as aliases
 // of formatBytes / formatBackupDate so call sites stay verbatim. relativeTime
@@ -79,188 +58,11 @@ function relativeTime(iso: string): string {
   }
 }
 
-// ── Cloud Backup Section ──────────────────────────────────────────
-
-function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boolean; onToggleAutoCloud: (on: boolean) => void }) {
-  const toast = useToast();
-  const [quota, setQuota] = useState<CloudQuota | null>(null);
-  const [cloudBackups, setCloudBackups] = useState<CloudBackup[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [downloading, setDownloading] = useState<string | null>(null);
-  const [isSignedIn, setIsSignedIn] = useState(false);
-
-  const loadCloud = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const token = await getAccessToken();
-      if (!token) {
-        setIsSignedIn(false);
-        setLoading(false);
-        return;
-      }
-      setIsSignedIn(true);
-      const [q, list] = await Promise.all([getCloudQuota(), listCloudBackups()]);
-      setQuota(q);
-      setCloudBackups(list);
-    } catch (e) {
-      setError(String(e instanceof Error ? e.message : e));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { loadCloud(); }, [loadCloud]);
-
-  const handleDelete = async (id: string) => {
-    try {
-      await deleteCloudBackup(id);
-      setCloudBackups(prev => prev.filter(b => b.id !== id));
-      setConfirmDelete(null);
-      toast.success("Cloud backup deleted", "Storage quota has been updated");
-      loadCloud(); // refresh quota
-    } catch (e) {
-      toast.error("Failed to delete cloud backup", String(e));
-    }
-  };
-
-  const handleDownload = async (backup: CloudBackup) => {
-    setDownloading(backup.id);
-    try {
-      const url = await getDownloadUrl(backup.id);
-      window.open(url, "_blank");
-      toast.success("Cloud backup download started", "Check your browser for the downloaded file.");
-    } catch (e) {
-      toast.error("Download failed", String(e));
-    } finally {
-      setDownloading(null);
-    }
-  };
-
-  if (loading) {
-    return <div className="bp-loading">Loading cloud backups...</div>;
-  }
-
-  if (!isSignedIn) {
-    return (
-      <div className="bp-empty">
-        <div className="bp-empty-icon"><CloudIcon /></div>
-        <div className="bp-empty-title">Sign in required</div>
-        <div className="bp-empty-desc">
-          Sign in to your Cadence account to access cloud backups.
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="bp-empty">
-        <div className="bp-empty-icon" style={{ color: "rgba(232,169,62,0.5)" }}>⚠</div>
-        <div className="bp-empty-title">{error.includes("Plan") ? "Upgrade Required" : "Cloud Backup Unavailable"}</div>
-        <div className="bp-empty-desc">
-          {error.includes("Plan")
-            ? "Cloud backup is available on Max and Friends & Family plans."
-            : error}
-        </div>
-      </div>
-    );
-  }
-
-  const quotaPct = quota ? Math.min((quota.usedBytes / quota.maxBytes) * 100, 100) : 0;
-
-  return (
-    <>
-      {/* Cloud quota */}
-      {quota && (
-        <div className="bp-storage bp-storage--cloud">
-          <div className="bp-storage-info">
-            <div className="bp-storage-label">
-              <CloudIcon /> {formatSize(quota.usedBytes)} of {formatSize(quota.maxBytes)} used
-            </div>
-            <div className="bp-storage-bar">
-              <div className="bp-storage-fill bp-storage-fill--cloud" style={{ transform: `scaleX(${quotaPct / 100})` }} />
-            </div>
-            <div className="bp-storage-bottom">
-              <div className="bp-storage-meta">
-                {quota.backupCount} of {quota.maxBackups} backup slots used
-              </div>
-              <button
-                className={`bp-toggle${autoCloud ? " bp-toggle--on" : ""}`}
-                onClick={() => onToggleAutoCloud(!autoCloud)}
-                role="switch"
-                aria-checked={autoCloud}
-              >
-                <span className="bp-toggle-knob" />
-                <span className="bp-toggle-text">Auto-sync</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Cloud backups list */}
-      {cloudBackups.length === 0 ? (
-        <div className="bp-empty">
-          <div className="bp-empty-icon"><CloudIcon /></div>
-          <div className="bp-empty-title">No cloud backups yet</div>
-          <div className="bp-empty-desc">
-            Upload a local backup using the <CloudIcon /> button on the Local tab, or enable Auto-sync above.
-          </div>
-        </div>
-      ) : (
-        <div className="bp-section">
-          <h3 className="bp-section-title">Cloud Backups</h3>
-          <div className="bp-list">
-            {cloudBackups.map(backup => {
-              const kind = backup.sources[0] || "backup";
-              const kindColor = KIND_COLORS[kind] || "#6656B2";
-              return (
-                <div key={backup.id} className="bp-row">
-                  <div className="bp-row-icon" style={{ color: kindColor }}>
-                    {kind === "rekordbox" ? <RekordboxLogo size={22} /> :
-                     kind === "serato" ? <SeratoLogo size={22} /> :
-                     <CloudIcon />}
-                  </div>
-                  <div className="bp-row-info">
-                    <div className="bp-row-label">
-                      {backup.sources.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(", ")} Backup
-                    </div>
-                    <div className="bp-row-meta">
-                      {relativeTime(backup.createdAt)} · {formatSize(backup.sizeBytes)} · <span className="bp-cloud-badge">Cloud</span>
-                    </div>
-                  </div>
-                  <div className="bp-row-actions">
-                    {confirmDelete === backup.id ? (
-                      <>
-                        <button className="bp-btn bp-btn--danger" onClick={() => handleDelete(backup.id)}>Confirm</button>
-                        <button className="bp-btn" onClick={() => setConfirmDelete(null)}>Cancel</button>
-                      </>
-                    ) : (
-                      <>
-                        <button
-                          className="bp-btn bp-btn--cloud-dl"
-                          disabled={downloading === backup.id}
-                          onClick={() => handleDownload(backup)}
-                        >
-                          {downloading === backup.id ? "…" : "Download"}
-                        </button>
-                        <button className="bp-btn bp-btn--delete" onClick={() => setConfirmDelete(backup.id)}>
-                          Delete
-                        </button>
-                      </>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </>
-  );
+function backupCompletionDetail(count: number, icloudPaths: string[]): string {
+  const backupLabel = `${count} local library backup${count === 1 ? "" : "s"} saved`;
+  return icloudPaths.length > 0
+    ? `${backupLabel} · Mirrored to iCloud Drive`
+    : backupLabel;
 }
 
 // ── Main Panel ──────────────────────────────────────────────────
@@ -268,8 +70,6 @@ function CloudBackupSection({ autoCloud, onToggleAutoCloud }: { autoCloud: boole
 export default function BackupsPanel() {
   const toast = useToast();
   const activity = useTaskCenterAPI();
-  const backupTaskRef = useRef<string | null>(null);
-  const [tab, setTab] = useState<Tab>("local");
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [creatingBackup, setCreatingBackup] = useState(false);
@@ -277,12 +77,6 @@ export default function BackupsPanel() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
   const [logContent, setLogContent] = useState<{ id: string; text: string } | null>(null);
-  const [uploading, setUploading] = useState<string | null>(null);
-  const [uploadStage, setUploadStage] = useState("");
-  const [uploadPct, setUploadPct] = useState(0);
-  const uploadCancelledRef = useRef(false);
-  const [autoCloud, setAutoCloud] = useState(() => localStorage.getItem(AUTO_CLOUD_KEY) === "true");
-  const autoUploadedRef = useRef<Set<string>>(new Set());
 
   const loadBackups = useCallback(async () => {
     setLoading(true);
@@ -297,32 +91,6 @@ export default function BackupsPanel() {
   }, [toast]);
 
   useEffect(() => { loadBackups(); }, [loadBackups]);
-
-  // Auto-upload newest library backup to cloud when enabled
-  useEffect(() => {
-    if (!autoCloud || uploading || backups.length === 0) return;
-    const dbBackups = backups.filter(b => b.kind !== "snapshot");
-    if (dbBackups.length === 0) return;
-    // Pick the most recent library backup
-    const newest = dbBackups.reduce((a, b) =>
-      new Date(b.date).getTime() > new Date(a.date).getTime() ? b : a
-    );
-    // Skip if already auto-uploaded this session
-    if (autoUploadedRef.current.has(newest.id)) return;
-    autoUploadedRef.current.add(newest.id);
-    // Check if signed in before attempting
-    getAccessToken().then(token => {
-      if (token) handleUploadToCloud(newest);
-    }).catch(e => {
-      if (import.meta.env.DEV) console.error("[backups] auto-upload token fetch failed:", e);
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoCloud, backups, uploading]);
-
-  const toggleAutoCloud = (on: boolean) => {
-    setAutoCloud(on);
-    localStorage.setItem(AUTO_CLOUD_KEY, on ? "true" : "false");
-  };
 
   const handleRestore = async (entry: BackupEntry) => {
     setRestoring(entry.id);
@@ -392,71 +160,6 @@ export default function BackupsPanel() {
       }
     } catch (e) {
       toast.error(`Failed to read log: ${e}`);
-    }
-  };
-
-  const cancelUpload = () => {
-    uploadCancelledRef.current = true;
-    setUploading(null);
-    setUploadStage("");
-    setUploadPct(0);
-    toast.error("Upload cancelled", "Cloud backup was not saved");
-  };
-
-  const handleUploadToCloud = async (entry: BackupEntry) => {
-    setUploading(entry.id);
-    uploadCancelledRef.current = false;
-    backupTaskRef.current = activity.addTask("backup", `Uploading ${entry.kind} backup to cloud`);
-    setUploadStage("Preparing backup…");
-    setUploadPct(5);
-    // Let React render the banner before starting heavy work
-    await new Promise(r => setTimeout(r, 50));
-    try {
-      // Step 1: Zip the local backup (5% → 30%)
-      setUploadStage("Zipping backup…");
-      setUploadPct(10);
-      const zipResult = await invoke<{ zipPath: string; sizeBytes: number }>(
-        "prepare_cloud_backup",
-        { backupPath: entry.path }
-      );
-
-      if (uploadCancelledRef.current) return;
-
-      // Step 2: Request presigned URL (30%)
-      setUploadStage("Requesting upload URL…");
-      setUploadPct(30);
-
-      // Step 3: Upload to cloud (30% → 90%)
-      await uploadLocalBackup(
-        zipResult.zipPath,
-        zipResult.sizeBytes,
-        [entry.kind],
-        (stage) => {
-          setUploadStage(stage);
-          if (stage.includes("Uploading")) setUploadPct(40);
-          else if (stage.includes("Confirming")) setUploadPct(90);
-        },
-        entry.date
-      );
-
-      if (uploadCancelledRef.current) return;
-      setUploadPct(100);
-      setUploadStage("Done!");
-      toast.success("Backup uploaded to cloud", `${entry.kind} backup synced successfully`);
-      if (backupTaskRef.current) activity.markCompleted(backupTaskRef.current);
-      setTab("cloud");
-    } catch (e) {
-      if (!uploadCancelledRef.current) {
-        const msg = e instanceof Error ? e.message : String(e);
-        toast.error("Cloud upload failed", `${msg} — tap the upload button to retry.`);
-        if (backupTaskRef.current) activity.markFailed(backupTaskRef.current, msg);
-      } else {
-        if (backupTaskRef.current) activity.markFailed(backupTaskRef.current, "Cancelled by user");
-      }
-    } finally {
-      setUploading(null);
-      setUploadStage("");
-      setUploadPct(0);
     }
   };
 
@@ -545,19 +248,15 @@ export default function BackupsPanel() {
 
   return (
     <div className="bp-root">
-      <BetaNote>Backups are created automatically before changes. You can also create one anytime.</BetaNote>
+      <BetaNote>Backups are saved locally and mirrored to iCloud Drive when available. Cadence also creates them automatically before changes.</BetaNote>
       <div className="bp-header">
         <div>
           <h2 className="bp-title">Backups</h2>
           <p className="bp-subtitle">
-            {tab === "local"
-              ? <>
-                  {backups.length > 0
-                    ? <>{backups.length} backup{backups.length !== 1 ? "s" : ""} stored. Last: <strong style={{color:"var(--text-2)"}}>{relativeTime(backups[0]?.date)}</strong></>
-                    : "No backups yet. Create one before making library changes."
-                  }
-                </>
-              : "Sync your backups to the cloud for safekeeping."}
+            {backups.length > 0
+              ? <>{backups.length} local backup{backups.length !== 1 ? "s" : ""} stored. Last: <strong style={{color:"var(--text-2)"}}>{relativeTime(backups[0]?.date)}</strong>. Mirrored to iCloud Drive when available.</>
+              : "No backups yet. Cadence saves local backups before library changes and mirrors them to iCloud Drive when available."
+            }
           </p>
         </div>
         <button className="bp-btn bp-btn--create" disabled={creatingBackup} onClick={async () => {
@@ -567,12 +266,11 @@ export default function BackupsPanel() {
             activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
             const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
             const { count, icloud_paths, icloud_warning } = result;
-            toast.success(`Backup created`, `${count} library backup${count !== 1 ? "s" : ""} saved`);
-            let detail = `${count} library backup${count === 1 ? "" : "s"} saved`;
-            if (icloud_paths.length > 0) detail += ` · iCloud Drive/Cadence/Backups`;
+            const detail = backupCompletionDetail(count, icloud_paths);
+            toast.success("Backup created", detail);
             activity.updateTask(taskId, { detail });
             activity.markCompleted(taskId);
-            if (icloud_warning) toast.info("iCloud backup unavailable", icloud_warning);
+            if (icloud_warning) toast.info("iCloud Drive unavailable", icloud_warning);
             loadBackups();
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
@@ -587,83 +285,51 @@ export default function BackupsPanel() {
         {(creatingBackup || !!restoring) && (
           <ActivityRunningBanner label="Backup operation in progress. You can keep working — this will finish on its own." />
         )}
-        <div className="bp-tabs">
-          <button className={`bp-tab${tab === "local" ? " bp-tab--active" : ""}`} onClick={() => setTab("local")}>
-            Local
-          </button>
-          <button className={`bp-tab${tab === "cloud" ? " bp-tab--active" : ""}`} onClick={() => setTab("cloud")}>
-            <CloudIcon /> Cloud
-          </button>
-        </div>
       </div>
 
-      {/* Upload progress banner */}
-      {uploading && (
-        <div className="bp-upload-banner">
-          <div className="bp-upload-progress-row">
-            <span className="bp-upload-stage">{uploadStage}</span>
-            <span className="bp-upload-pct">{uploadPct}%</span>
-            <button className="bp-btn bp-btn--cancel" onClick={cancelUpload}>Cancel</button>
-          </div>
-          <div className="bp-upload-bar">
-            <div className="bp-upload-bar-fill" style={{ transform: `scaleX(${(uploadPct ?? 0) / 100})` }} />
-          </div>
-        </div>
+      {/* Visual timeline — chronicle of every local backup over time */}
+      {!loading && backups.length >= 3 && (
+        <BackupsTimeline backups={backups} cardIdPrefix="bp-card-" />
       )}
 
-      {/* ── CLOUD TAB ── */}
-      {tab === "cloud" && (
-        <div className="bp-scroll">
-          <CloudBackupSection autoCloud={autoCloud} onToggleAutoCloud={toggleAutoCloud} />
-        </div>
-      )}
-
-      {/* ── LOCAL TAB ── */}
-      {tab === "local" && (
-        <>
-          {/* Visual timeline — chronicle of every local backup over time */}
-          {!loading && backups.length >= 3 && (
-            <BackupsTimeline backups={backups} cardIdPrefix="bp-card-" />
-          )}
-
-          {/* Storage summary */}
-          {!loading && backups.length > 0 && (
-            <div className="bp-storage">
-              <div className="bp-storage-info">
-                <div className="bp-storage-label">{formatSize(totalBytes)} used</div>
-                <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ transform: `scaleX(${storagePct / 100})` }} /></div>
-                <div className="bp-storage-meta">
-                  {cleanupTargets.length > 0
-                    ? `${cleanupTargets.length} old backup${cleanupTargets.length !== 1 ? "s" : ""} can be removed (${formatSize(cleanupBytes)})`
-                    : `Keeping ${KEEP_PER_KIND} most recent per library`}
-                </div>
-              </div>
-              {cleanupTargets.length > 0 && (
-                <button
-                  className="bp-btn bp-btn--cleanup"
-                  onClick={() => setCleanupModalOpen(true)}
-                  disabled={cleaning}
-                >
-                  Clean Up
-                </button>
-              )}
+      {/* Storage summary */}
+      {!loading && backups.length > 0 && (
+        <div className="bp-storage">
+          <div className="bp-storage-info">
+            <div className="bp-storage-label">{formatSize(totalBytes)} used</div>
+            <div className="bp-storage-bar"><div className="bp-storage-fill" style={{ transform: `scaleX(${storagePct / 100})` }} /></div>
+            <div className="bp-storage-meta">
+              {cleanupTargets.length > 0
+                ? `${cleanupTargets.length} old backup${cleanupTargets.length !== 1 ? "s" : ""} can be removed (${formatSize(cleanupBytes)})`
+                : `Keeping ${KEEP_PER_KIND} most recent per library`}
             </div>
+          </div>
+          {cleanupTargets.length > 0 && (
+            <button
+              className="bp-btn bp-btn--cleanup"
+              onClick={() => setCleanupModalOpen(true)}
+              disabled={cleaning}
+            >
+              Clean Up
+            </button>
           )}
+        </div>
+      )}
 
-          <div className="bp-scroll">
-            {loading && (
-              <div className="bp-loading">Loading backups...</div>
-            )}
+      <div className="bp-scroll">
+        {loading && (
+          <div className="bp-loading">Loading backups...</div>
+        )}
 
-            {!loading && backups.length === 0 && (
-              <div className="bp-empty">
-                <div className="bp-empty-icon">◈</div>
-                <div className="bp-empty-title">No backups yet</div>
-                <div className="bp-empty-desc">
-                  Backups are created automatically when you clean up duplicates, remove tracks, or consolidate files.
-                </div>
-              </div>
-            )}
+        {!loading && backups.length === 0 && (
+          <div className="bp-empty">
+            <div className="bp-empty-icon">◈</div>
+            <div className="bp-empty-title">No backups yet</div>
+            <div className="bp-empty-desc">
+              Backups are saved locally and mirrored to iCloud Drive when available. Cadence also creates them automatically when you clean up duplicates, remove tracks, or consolidate files.
+            </div>
+          </div>
+        )}
 
             {!loading && dbBackups.length > 0 && (() => {
               // Latest per kind — max date wins (defensive; does not assume sort order)
@@ -701,14 +367,6 @@ export default function BackupsPanel() {
                             </>
                           ) : (
                             <>
-                              <button
-                                className="bp-btn bp-btn--cloud-up"
-                                disabled={!!uploading}
-                                onClick={() => handleUploadToCloud(entry)}
-                                title="Upload to cloud"
-                              >
-                                {uploading === entry.id ? "…" : <CloudIcon />}
-                              </button>
                               {confirmRestore === entry.id ? (
                                 <>
                                   <span
@@ -725,12 +383,11 @@ export default function BackupsPanel() {
                                       activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
                                       const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
                                       const { count, icloud_paths, icloud_warning } = result;
-                                      toast.success("Safety backup created", "Your current library is now backed up.");
-                                      let detail = `${count} library backup${count === 1 ? "" : "s"} saved`;
-                                      if (icloud_paths.length > 0) detail += ` · iCloud Drive/Cadence/Backups`;
+                                      const detail = backupCompletionDetail(count, icloud_paths);
+                                      toast.success("Safety backup created", detail);
                                       activity.updateTask(taskId, { detail });
                                       activity.markCompleted(taskId);
-                                      if (icloud_warning) toast.info("iCloud backup unavailable", icloud_warning);
+                                      if (icloud_warning) toast.info("iCloud Drive unavailable", icloud_warning);
                                       loadBackups();
                                     } catch (e) {
                                       const msg = e instanceof Error ? e.message : String(e);
@@ -815,9 +472,7 @@ export default function BackupsPanel() {
                 </div>
               </div>
             )}
-          </div>
-        </>
-      )}
+      </div>
 
       <BackupsCleanupModal
         open={cleanupModalOpen}

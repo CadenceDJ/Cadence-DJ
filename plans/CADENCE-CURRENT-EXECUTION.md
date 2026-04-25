@@ -36,7 +36,7 @@
 | ~~C-10~~ | ~~BatchEnrichUI matchCount-only guard fix~~ | ~~`BatchEnrichUI.tsx:231-234, 265-268`~~ | **PATCHED 2026-04-25 — uncommitted; tsc + vitest 164/164 green; awaiting user commit auth** |
 | ~~C-11~~ | ~~Onboarding inline-style colors → tokens~~ | ~~`Onboarding.tsx:1009, 1011`~~ | **PATCHED 2026-04-25 — `var(--text-3)` token consumption replaces dark/light RGBA literals; tsc + vitest 164/164. Adjacent `<p>` color hardcode at line 1007 noted as separate scope.** |
 | ~~C-12~~ | ~~Organize "Both" partial cancel — short-circuit before SR~~ | ~~`OrganizePanel.tsx:555-580`~~ | **PATCHED 2026-04-25 — `if (rbData.cancelled)` short-circuit synthesizes zero `OrgResult` with `cancelled:true`; SR phase no longer runs after RB-phase cancel; downstream merge + `markCancelled` mapping unchanged. tsc + vitest 164/164.** |
-| C-13 | Cloud canon resolution per Phase B decision | `cloudBackup.ts` + `core/backup.rs` | R-4 |
+| ~~C-13~~ | ~~Cloud canon resolution per Phase B decision~~ | ~~`BackupsPanel.tsx` + native iCloud mirror path~~ | **PATCHED 2026-04-25 — Option A approved for 0.9.7. Desktop Backups are now local-first with automatic best-effort iCloud Drive mirroring when available; the misleading cadencedj.com/R2 generic Cloud tab, cloud upload button, Auto-sync localStorage path, cloud upload/download/list UI, and `cloudBackup.ts` desktop imports were removed from `BackupsPanel.tsx`. Native backup semantics remain unchanged: local backup failure is fatal; iCloud mirror failure is non-fatal and surfaced as "iCloud Drive unavailable." Website/R2 backend code remains untouched and dormant for desktop 0.9.7.** |
 | ~~C-14~~ | ~~Duplicate playlist-reference preservation~~ | ~~`lib.rs:4741-4830` + `lib.rs:3760-3870`~~ | **MERGED INTO C-3+C-14 CLUSTER 2026-04-25** — see C-3 row above. Bundled because both touch the same Rust IPC pair (`remove_rekordbox_track_refs`, `remove_serato_track_refs`); landing them together avoids signature-change churn. AWAITING APPROVAL before implementation. |
 
 REFUTED (no patch needed): `replace_audio_file` backup-abort verification — Rust contract honored at `health_commands.rs:415-418`.
@@ -46,7 +46,7 @@ REFUTED (no patch needed): `replace_audio_file` backup-abort verification — Ru
 - **A1:** wrong-account mismatch intercept on real `cadence://` deep-link
 - **4.2:** 3-method auth retest (email / Apple / Google) with screenshots
 - **Escape valves:** (a) cut signed beta build today; (b) Tauri integration-test harness for deep-link receipt (S-8 8.7)
-- **Phase B decision required**
+- **C-13 cloud canon resolved for 0.9.7:** local-first backups with automatic iCloud Drive mirror when available; no Cadence-hosted/R2 desktop backup surface.
 
 ## Confirmed 1.0 rewrite watchlist (10 items)
 
@@ -88,7 +88,7 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 - **Activity 7-question contract** binding for all long-running commands (see `07-PREMIUM-STANDARDS-ADDENDUM.md`).
 - **Visual fidelity** is part of release argument, not polish. Background-orb retina behavior gets explicit 0.9.7 / 1.0 / defer classification in A2.6.
 - **No deletes / no archive moves without manifest** (see `plans/context-diet-2026-04-25/ARCHIVE-DELETE-PLAN.md`).
-- **Phase B decision freeze** required before Phase C ships: cloud canon, light-theme, A1 escape valve.
+- **Phase B decision freeze:** cloud canon resolved for 0.9.7; light-theme and A1 escape-valve decisions still need explicit release classification.
 - **Push: never without user confirmation.**
 - **Git identity for Cadence:** `hello@cadencedj.com`.
 
@@ -103,15 +103,7 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-**Phase C status (HEAD `532a2e4`):** C-10 (`7877ec7`) and C-9 (`532a2e4`) committed. 11 Phase C blockers remain (C-1, C-3, C-4, C-5, C-6, C-7, C-8, C-11, C-12, C-13, **C-14**).
-
-**Recommended Phase C order (smallest-first within trust-class; HealthPanel cluster as one discipline-pass):**
-1. C-11 Onboarding inline-style colors → tokens (~15 min; first-impression surface; no monolith risk)
-2. C-12 Organize "Both" partial-cancel short-circuit (~30 min)
-3. **C-14 Duplicate playlist-reference preservation** (~4-6 h; Rust IPC signature change + frontend wiring; PRECEDES C-3)
-4. HealthPanel cluster discipline-pass: C-1 → C-4 → C-3 → C-6 → C-7 → C-8 (each ~30-60 min; all addTask wraps; annotate split-aware for R-1 lift)
-5. C-5 BackupsPanel addTask + per-item failure surfacing (~45 min)
-6. Phase B decision freeze unlocks C-13
+**Phase C status:** C-1, C-3/C-14, C-4, C-5, C-6, C-7, C-8, C-9, C-10, C-11, C-12, and C-13 are patched/refuted/verified. The remaining pre-release work is not another Phase C patch; it is full A-Z release-candidate validation before any release mechanics.
 
 After Phase C burndown:
 - A2.5 source-chip primitive verification (~0.25 day)

@@ -4,9 +4,13 @@
 - The latest local repo state is the source of truth
 - Do not follow stale tmux/orchestrator/multi-agent direction
 - Canonical planning lives in `plans/` — not in `.claude-agents/`
-- Active execution plan: `plans/current-plan.md`
+- **Read first (compact, <250 lines):** `plans/CADENCE-CURRENT-EXECUTION.md`
+- Primary canon: `plans/CADENCE-MASTER-STATUS.md` (with 2026-04-25 supersession note for numerics)
+- Current audit workspace: `plans/audit-2026-04-25-pre-release/` (00–07 + `evidence/A2-0..A2-4`)
 - Product vision: `plans/product-north-star.md`
 - Operating discipline: `plans/CADENCE-OPERATING-STANDARD.md`
+- **Do NOT use as execution truth:** `PICKUP.md`, `.context/TRUTH.md`, `.context/ISSUES.md`, `.context/DECISIONS.md`, `.context/VERIFY.md`, `~/.claude/projects/.../memory/session-*.md`. See `plans/context-diet-2026-04-25/LOW-TRUST-FILE-MAP.md`.
+- **Archived 2026-04-25 (superseded):** `plans/archive/superseded-2026-04-25/current-plan.md` and `SPRINT-BACKLOG.md`. Do not resurrect.
 - Session memory files in `~/.claude/` are reference only, not active direction
 
 ## Working Style

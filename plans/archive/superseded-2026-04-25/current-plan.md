@@ -1,5 +1,10 @@
 # Cadence — Current Plan
 
+> **STALE / LOW-TRUST as of 2026-04-25** — do not use as execution truth. The "two beta blockers" framing below was the 2026-04-21 understanding; it has been superseded by `plans/CADENCE-MASTER-STATUS.md` (sprint board) and Phase A2.0–A2.3 audit evidence (7 newly-surfaced 0.9.7 blockers + 10 confirmed rewrite candidates for 1.0).
+>
+> **Authoritative for execution:** `plans/CADENCE-MASTER-STATUS.md` + `plans/audit-2026-04-25-pre-release/` + repo HEAD.
+> **Hygiene record:** `plans/guidance-hygiene-2026-04-25/SOURCE-OF-TRUTH-MATRIX.md`.
+
 ## What this project is
 
 Cadence is the premium DJ library operating system — a Tauri 2 desktop app

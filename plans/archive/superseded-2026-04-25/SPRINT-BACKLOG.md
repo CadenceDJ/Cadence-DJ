@@ -1,5 +1,10 @@
 # Cadence — Sprint Backlog (Beta → GA)
 
+> **STALE / LOW-TRUST as of 2026-04-25** — do not use as execution truth. The 2026-04-21 audit baseline is preserved in `plans/audit-2026-04-21-beta-readiness/` (still authoritative for that snapshot). The P0/P1/P2 sprint plan below has been superseded by the live sprint board in `plans/CADENCE-MASTER-STATUS.md` and the new 0.9.7 blocker list in `plans/audit-2026-04-25-pre-release/01-RISK-REGISTER.md` + `04-TRUST-FLOW-MAP.md`.
+>
+> **Authoritative for execution:** `plans/CADENCE-MASTER-STATUS.md` + `plans/audit-2026-04-25-pre-release/` + repo HEAD.
+> **Hygiene record:** `plans/guidance-hygiene-2026-04-25/SOURCE-OF-TRUTH-MATRIX.md`.
+
 > Single canonical source derived from the 2026-04-21 beta-readiness audit (9 files, 34 runtime screenshots, 6 subagent reports).
 > Every item is code-proven or runtime-proven. No inference, no wishful thinking.
 > This file supersedes the flat "what's next" narrative in `current-plan.md` for beta execution.

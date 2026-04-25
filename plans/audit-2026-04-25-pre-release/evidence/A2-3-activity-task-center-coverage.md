@@ -17,7 +17,7 @@ The FAILs are not edge cases. They include the Duplicates scan, the Missing File
 
 | # | Workflow | Handler file:line | Severity |
 |---|----------|-------------------|----------|
-| F-1 | **Duplicate scan (`detect_duplicates`)** | `HealthPanel.tsx:2755` (auto-triggered on nav to health-duplicates) | T1 — long-running scan with no user feedback |
+| ~~F-1~~ | ~~**Duplicate scan (`detect_duplicates`)**~~ | ~~`HealthPanel.tsx:2755` (auto-triggered on nav to health-duplicates)~~ | **CORRECTION 2026-04-25 — REFUTED. Already Activity-routed at HEAD: `addTask("dup-scan", ...)` at `HealthPanel.tsx:2772`; terminal mapping at `:2797-2803`; auto-trigger useEffect at `:2810-2814` calls the wrapped `startDupScan`. The original `:2755` citation was a misread of the Serato-restore `markFailed` handler.** |
 | F-2 | **Missing Files scan (`batch_scan_missing_files`)** | `HealthPanel.tsx:1758` | T1 — same |
 | F-3 | **Missing Files relocate (`batch_relocate_tracks`)** | `HealthPanel.tsx:576` (called within preview chain) | T1 — destructive batch with no Activity row |
 | F-4 | **Missing Files trash refs (`remove_*_track_refs`, `trash_audio_files`)** | `HealthPanel.tsx:2927/2939/2951` | T1 — destructive, batch, no Activity |
@@ -57,7 +57,7 @@ All PASS workflows correctly:
 | F-RF-6 (Missing Files scan no addTask) | **CONFIRMED** F-2 | Patch path: wrap line 1758 |
 | F-RF-7..8 (Backups Cleanup) | **CONFIRMED** F-6 | Patch path: wrap line 492 loop |
 | F-RF-12 (Organize "Both" partial cancel) | NOT in this pass | A2.3 looked at coverage, not flow correctness; F-RF-12 still stands |
-| **NEW:** Duplicate scan no addTask | **DISCOVERED** F-1 | NOT in prior audit; auto-triggered on nav |
+| ~~**NEW:** Duplicate scan no addTask~~ | **REFUTED 2026-04-25** F-1 | Re-verification at HEAD shows `addTask` already in place at `HealthPanel.tsx:2772`; original A2-3 line citation was a misread |
 | **NEW:** Missing Files relocate no addTask | **DISCOVERED** F-3 | NOT in prior audit |
 | **NEW:** Missing Files trash refs no addTask | **DISCOVERED** F-4 | NOT in prior audit |
 | **NEW:** Library Batch Edit unknown | **UNCERTAIN** F-7 | Code not located; Phase A2.4 to find/verify |
@@ -72,7 +72,7 @@ Recommended C-phase discipline: each addTask wrap is added with the explicit int
 
 | Workflow | Patch effort |
 |----------|--------------|
-| Duplicate scan (F-1) | 30 min — wrap startDupScan with addTask |
+| ~~Duplicate scan (F-1)~~ | **0 min — already wrapped at `HealthPanel.tsx:2772` (REFUTED 2026-04-25)** |
 | Missing Files scan (F-2) | 30 min — same pattern |
 | Missing Files relocate (F-3) | 45 min — needs aggregation across batch |
 | Missing Files trash refs (F-4) | 1 hour — single Activity row across remove + trash IPC pair |

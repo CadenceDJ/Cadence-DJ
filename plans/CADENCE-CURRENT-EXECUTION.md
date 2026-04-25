@@ -29,7 +29,7 @@
 | C-3 | Duplicates Remove `addTask` + snapshot wrap (frontend orchestration; Rust commands already snapshot per A2.1) | `HealthPanel.tsx:1050-1074` | A2.3 + A2.1 reframing |
 | C-4 | Missing Files scan `addTask` | `HealthPanel.tsx:1758` | A2.3 |
 | C-5 | Backups Cleanup `addTask` + per-item failure surfacing | `BackupsPanel.tsx:492-505` | A2.3 |
-| C-6 | Duplicate scan auto-trigger `addTask` | `HealthPanel.tsx:2755` | A2.3 NEW |
+| ~~C-6~~ | ~~Duplicate scan auto-trigger `addTask`~~ | ~~`HealthPanel.tsx:2755`~~ | **VERIFIED-NO-FIX-NEEDED 2026-04-25 — already Activity-routed at HEAD: `addTask("dup-scan", "Scanning for duplicates")` at `HealthPanel.tsx:2772`; full terminal mapping at `:2797-2803` (markNeedsReview if clusters > 0, markCompleted if 0, markFailed in catch); auto-trigger useEffect at `:2810-2814` calls `startDupScan` (Activity-routed); all 4 manual button sites (`:3295, 3439, 3610, 3633`) call `onClick={startDupScan}`. A2-3 cited `:2755` was a misread — that line is inside the Serato-restore `markFailed` handler, unrelated to dup-scan.** |
 | C-7 | Missing Files relocate `addTask` | `HealthPanel.tsx:576` | A2.3 NEW |
 | C-8 | Missing Files trash refs `addTask` | `HealthPanel.tsx:2927/2939/2951` | A2.3 NEW |
 | ~~C-9~~ | ~~LibraryPanel V-1 — `batch_analyze_tracks` errCount-aware terminal mapping~~ | ~~`LibraryPanel.tsx:2042`~~ | **PATCHED 2026-04-25 — three-branch error-aware mapping (markFailed all-fail; markNeedsReview partial; markCompleted clean) with `"library-all"` reviewTarget; tsc + vitest 164/164 green** |

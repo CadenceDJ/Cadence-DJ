@@ -585,23 +585,10 @@
 .lp-star-on { color: var(--accent-orange); }
 .lp-star-off { color: var(--border-glass); }
 
-/* Source badges */
-.lp-source-badge {
-  display: inline-block; padding: 1px 6px; border-radius: 999px;
-  font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
-}
-.lp-source-rb {
-  background: rgba(var(--accent-orange-rgb),0.12); color: rgba(var(--accent-orange-rgb),0.8);
-  border: 1px solid rgba(var(--accent-orange-rgb),0.15);
-}
-.lp-source-sr {
-  background: rgba(0,212,255,0.10); color: rgba(0,212,255,0.8);
-  border: 1px solid rgba(0,212,255,0.15);
-}
-.lp-source-both {
-  background: rgba(74,222,128,0.10); color: rgba(74,222,128,0.8);
-  border: 1px solid rgba(74,222,128,0.15);
-}
+/* Source badges — migrated to foundation `.chip-source` primitive (S-6.11).
+   Old .lp-source-badge / .lp-source-rb / .lp-source-sr / .lp-source-both
+   classes removed; both call sites in LibraryPanel.tsx now consume the
+   shared primitive at src/foundation.css. */
 
 /* Quality / format badges */
 .badge {

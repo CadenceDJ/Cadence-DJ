@@ -194,6 +194,13 @@ function formatTime(secs: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+// S-6.11 — map LibraryPanel's "rb" / "sr" / "rb+sr" source values to the
+// canonical `chip-source` data-source set ("rekordbox" / "serato" / "both")
+// so all in-app source markers share one foundation primitive.
+function sourceChipKind(s: "rb" | "sr" | "rb+sr"): "rekordbox" | "serato" | "both" {
+  return s === "rb+sr" ? "both" : s === "rb" ? "rekordbox" : "serato";
+}
+
 function pathBasename(fp: string): string {
   const parts = fp.split(/[/\\]/);
   return (parts[parts.length - 1] || fp).replace(/\.[^.]+$/, "");
@@ -412,7 +419,7 @@ function renderCell(colId: string, t: Track): React.ReactNode {
     // "rating" handled inline at render site (needs click handler)
     case "dateAdded":  return <span className="lp-meta">{t.dateAdded ?? ""}</span>;
     case "source":     return t.source
-      ? <span className={`lp-source-badge ${t.source === "rb+sr" ? "lp-source-both" : `lp-source-${t.source}`}`}>
+      ? <span className="chip-source" data-source={sourceChipKind(t.source)}>
           {t.source === "rb" ? "RB" : t.source === "sr" ? "SR" : "RB+SR"}
         </span>
       : null;
@@ -2766,8 +2773,8 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           {/* Source badge */}
           {!isMulti && (hasRb || hasSr) && (
             <div className="lp-ctx-source-row">
-              {hasRb && <span className="lp-drill-source lp-drill-source-rb" style={{fontSize: 9, marginRight: 4}}>RB</span>}
-              {hasSr && <span className="lp-drill-source lp-drill-source-sr" style={{fontSize: 9}}>SR</span>}
+              {hasRb && <span className="chip-source" data-source="rekordbox" style={{marginRight: 4}}>RB</span>}
+              {hasSr && <span className="chip-source" data-source="serato">SR</span>}
             </div>
           )}
           <div className="lp-ctx-divider"/>

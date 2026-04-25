@@ -17,6 +17,12 @@ import {
   type ClickModifiers,
   type HeaderCheckboxState,
 } from "../lib/organizeSelection";
+import {
+  buildConflictResolutionMapForSource,
+  conflictResolutionForRow,
+  organizeRowId,
+  type OrganizeRowId,
+} from "../lib/organizeIdentity";
 
 // ── Slice 1 helpers — elapsed-time formatting + home-dir expansion. ──
 // home-dir derivation mirrors the pattern used in HealthPanel:760-762.
@@ -125,11 +131,11 @@ function VirtualTable({
 }: {
   rows: MoveItem[];
   resolutions: Record<string, ConflictResolution>;
-  setResolution: (id: number, r: ConflictResolution) => void;
+  setResolution: (row: MoveItem, r: ConflictResolution) => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
-  selectedIds: ReadonlySet<number>;
-  onRowClick: (trackId: number, modifiers: ClickModifiers) => void;
+  selectedIds: ReadonlySet<OrganizeRowId>;
+  onRowClick: (rowId: OrganizeRowId, modifiers: ClickModifiers) => void;
   headerState: HeaderCheckboxState;
   onHeaderClick: () => void;
 }) {
@@ -202,14 +208,15 @@ function VirtualTable({
           <div style={{ height: totalHeight, position: "relative" }}>
             <div style={{ position: "absolute", top: startIdx * ROW_HEIGHT, left: 0, right: 0 }}>
               {visibleRows.map(m => {
-                const isSelected = selectedIds.has(m.track_id);
+                const rowId = organizeRowId(m);
+                const isSelected = selectedIds.has(rowId);
                 return (
                 <div
-                  key={m.track_id}
+                  key={rowId}
                   className={`org-row ${m.flagged_no_artist ? "org-row-warn" : ""} ${m.has_conflict ? "org-row-conflict" : ""} ${isSelected ? "org-row-selected" : ""}`}
                   style={{ height: ROW_HEIGHT }}
                   onClick={(e) => {
-                    onRowClick(m.track_id, { shift: e.shiftKey, meta: e.metaKey, ctrl: e.ctrlKey });
+                    onRowClick(rowId, { shift: e.shiftKey, meta: e.metaKey, ctrl: e.ctrlKey });
                   }}
                   aria-selected={isSelected}
                 >
@@ -222,7 +229,7 @@ function VirtualTable({
                         // forward as cmd-click so it composes with shift-extension
                         // without disturbing the existing range anchor.
                         e.stopPropagation();
-                        onRowClick(m.track_id, { shift: e.shiftKey, meta: true, ctrl: false });
+                        onRowClick(rowId, { shift: e.shiftKey, meta: true, ctrl: false });
                       }}
                       aria-label={isSelected ? `Deselect row` : `Select row`}
                       aria-checked={isSelected}
@@ -255,12 +262,12 @@ function VirtualTable({
                           {(["rename","overwrite","skip"] as ConflictResolution[]).map(r => (
                             <button
                               key={r}
-                              className={`org-conflict-btn ${resolutions[String(m.track_id)] === r ? "active" : ""}`}
+                              className={`org-conflict-btn ${conflictResolutionForRow(resolutions, m) === r ? "active" : ""}`}
                               onClick={(e) => {
                                 // Per-row resolution buttons are a focused control —
                                 // they must not also toggle row selection.
                                 e.stopPropagation();
-                                setResolution(m.track_id, r);
+                                setResolution(m, r);
                               }}
                             >
                               {r === "rename" ? "Rename" : r === "overwrite" ? "Overwrite" : "Skip"}
@@ -332,8 +339,8 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // ordering, cmd-click toggle, plain click single-select, anchor
   // tracks the last range origin. Both reset on stage reset and on
   // filter narrowing (via the prune-to-visible effect below). ──
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
-  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<OrganizeRowId>>(() => new Set());
+  const [selectionAnchor, setSelectionAnchor] = useState<OrganizeRowId | null>(null);
 
   // Unlisten ref for progress events — cleaned on unmount
   const unlistenRef = useRef<(() => void) | null>(null);
@@ -343,8 +350,8 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   // ── Helpers ──────────────────────────────────────────────────────────────
 
-  function setResolution(trackId: number, res: ConflictResolution) {
-    setResolutions(prev => ({ ...prev, [String(trackId)]: res }));
+  function setResolution(row: MoveItem, res: ConflictResolution) {
+    setResolutions(prev => ({ ...prev, [organizeRowId(row)]: res }));
   }
 
   function applyToAll(res: ConflictResolution) {
@@ -353,7 +360,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
     // the hidden Desktop / Other conflicts the user can't see.
     const next: Record<string, ConflictResolution> = {};
     filteredRows.filter(m => m.has_conflict).forEach(m => {
-      next[String(m.track_id)] = res;
+      next[organizeRowId(m)] = res;
     });
     setResolutions(prev => ({ ...prev, ...next }));
     setApplyAll(res);
@@ -363,11 +370,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // that actually have a conflict AND are currently visible. Non-conflict
   // rows in the selection are silently no-ops (selecting them carries no
   // penalty; bulk-apply just doesn't act on them).
-  function applyToSelected(res: ConflictResolution, applicableIds: number[]) {
+  function applyToSelected(res: ConflictResolution, applicableIds: OrganizeRowId[]) {
     if (applicableIds.length === 0) return;
     setResolutions(prev => {
       const next = { ...prev };
-      for (const id of applicableIds) next[String(id)] = res;
+      for (const id of applicableIds) next[id] = res;
       return next;
     });
   }
@@ -390,11 +397,11 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   }), [rows, filter]);
 
   // ── Slice 2 selection helpers ───────────────────────────────────────
-  const handleRowClick = useCallback((trackId: number, modifiers: ClickModifiers) => {
+  const handleRowClick = useCallback((rowId: OrganizeRowId, modifiers: ClickModifiers) => {
     setSelectedIds(prevSelected => {
-      const visibleOrderedIds = filteredRows.map(r => r.track_id);
+      const visibleOrderedIds = filteredRows.map(r => organizeRowId(r));
       const result = selectionAfterRowClick(
-        trackId, visibleOrderedIds, prevSelected, selectionAnchor, modifiers,
+        rowId, visibleOrderedIds, prevSelected, selectionAnchor, modifiers,
       );
       setSelectionAnchor(result.anchor);
       return result.selected;
@@ -402,7 +409,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   }, [filteredRows, selectionAnchor]);
 
   const handleHeaderCheckboxClick = useCallback(() => {
-    const visibleIds = filteredRows.map(r => r.track_id);
+    const visibleIds = filteredRows.map(r => organizeRowId(r));
     if (visibleIds.length === 0) return;
     setSelectedIds(prev => {
       const allSelected = visibleIds.every(id => prev.has(id));
@@ -421,7 +428,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // any selected ids that are no longer visible. Same Object.is-stable
   // return contract as src/lib/selection.ts so this effect does not loop.
   useEffect(() => {
-    const visibleIds = filteredRows.map(r => r.track_id);
+    const visibleIds = filteredRows.map(r => organizeRowId(r));
     setSelectedIds(prev => pruneSelectionToVisibleIds(prev, visibleIds));
   }, [filteredRows]);
 
@@ -440,7 +447,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         if (tag === "INPUT" || tag === "TEXTAREA" || t.isContentEditable) return;
       }
       e.preventDefault();
-      const visibleIds = filteredRows.map(r => r.track_id);
+      const visibleIds = filteredRows.map(r => organizeRowId(r));
       setSelectedIds(new Set(visibleIds));
     };
     document.addEventListener("keydown", handler);
@@ -448,18 +455,21 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   }, [stage, filteredRows]);
 
   const applicableConflictIds = useMemo(
-    () => getApplicableConflictIds(selectedIds, filteredRows),
+    () => getApplicableConflictIds(
+      selectedIds,
+      filteredRows.map(row => ({ id: organizeRowId(row), has_conflict: row.has_conflict })),
+    ),
     [selectedIds, filteredRows],
   );
 
   const headerState = useMemo<HeaderCheckboxState>(() => {
     const visibleSelected = filteredRows.reduce(
-      (n, r) => (selectedIds.has(r.track_id) ? n + 1 : n), 0,
+      (n, r) => (selectedIds.has(organizeRowId(r)) ? n + 1 : n), 0,
     );
     return headerCheckboxState(visibleSelected, filteredRows.length);
   }, [filteredRows, selectedIds]);
   const unresolvedCount = useMemo(
-    () => conflictMoves.filter(m => !resolutions[String(m.track_id)]).length,
+    () => conflictMoves.filter(m => !conflictResolutionForRow(resolutions, m)).length,
     [conflictMoves, resolutions]
   );
   const allConflictsResolved = (summary?.conflict_count ?? 0) === 0 || unresolvedCount === 0;
@@ -468,8 +478,18 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
     if (loadingMore) return;
     setLoadingMore(true);
     try {
-      const page = await invoke<PreviewPage>("consolidation_preview_page", { offset: rows.length, limit: PAGE_SIZE });
-      setRows(prev => [...prev, ...page.rows]);
+      if (source === "both") {
+        const rbLoaded = rows.filter(r => r.source === "rekordbox").length;
+        const srLoaded = rows.filter(r => r.source === "serato").length;
+        const [rbPage, srPage] = await Promise.all([
+          invoke<PreviewPage>("consolidation_preview_page", { source: "rekordbox", offset: rbLoaded, limit: PAGE_SIZE }),
+          invoke<PreviewPage>("consolidation_preview_page", { source: "serato", offset: srLoaded, limit: PAGE_SIZE }),
+        ]);
+        setRows(prev => [...prev, ...rbPage.rows, ...srPage.rows]);
+      } else {
+        const page = await invoke<PreviewPage>("consolidation_preview_page", { source, offset: rows.length, limit: PAGE_SIZE });
+        setRows(prev => [...prev, ...page.rows]);
+      }
     } catch { /* ignore */ }
     setLoadingMore(false);
   }
@@ -484,9 +504,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       if (source === "both") {
         // Sequence: rekordbox then serato, merge summaries
         const rbData = await invoke<PreviewSummary>("consolidation_preview", { source: "rekordbox", destination: destParam, structure: structParam });
-        const rbPage = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+        const rbPage = await invoke<PreviewPage>("consolidation_preview_page", { source: "rekordbox", offset: 0, limit: PAGE_SIZE });
         const srData = await invoke<PreviewSummary>("consolidation_preview", { source: "serato", destination: destParam, structure: structParam });
-        const srPage = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+        const srPage = await invoke<PreviewPage>("consolidation_preview_page", { source: "serato", offset: 0, limit: PAGE_SIZE });
         // Merge: combine counts, concat rows
         const merged: PreviewSummary = {
           total: rbData.total + srData.total,
@@ -508,7 +528,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         setRows([]);
         setResolutions({});
         setApplyAll(null);
-        const page = await invoke<PreviewPage>("consolidation_preview_page", { offset: 0, limit: PAGE_SIZE });
+        const page = await invoke<PreviewPage>("consolidation_preview_page", { source, offset: 0, limit: PAGE_SIZE });
         setRows(page.rows);
         setStage("ready");
       }
@@ -539,21 +559,16 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
     });
     unlistenRef.current = unlisten;
 
-    // Build conflict_resolutions: use per-track or fallback to "rename"
-    const conflictMap: Record<string, string> = {};
-    conflictMoves.forEach(m => {
-      conflictMap[String(m.track_id)] = resolutions[String(m.track_id)] ?? "rename";
-    });
-
     const destParam = isCustomDest ? destination : undefined;
     const structParam = structure !== "artist" ? structure : undefined;
     try {
       if (source === "both") {
         // Sequence: rekordbox first, then serato.
-        // Must re-scan before each execute because the backend cache holds one source at a time.
+        // Re-scan before each execute so preview freshness is explicit.
         await invoke("consolidation_preview", { source: "rekordbox", destination: destParam, structure: structParam });
+        const rbConflictMap = buildConflictResolutionMapForSource(rows, resolutions, "rekordbox");
         const rbData = await invoke<OrgResult>("consolidation_execute", {
-          request: { source: "rekordbox", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
+          request: { source: "rekordbox", conflict_resolutions: rbConflictMap, destination: destParam, structure: structParam },
         });
         // C-12: short-circuit. If the RB phase returned cancelled, do NOT
         // start the SR phase. Cancel must remain truthful — running SR after
@@ -573,8 +588,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           };
         } else {
           await invoke("consolidation_preview", { source: "serato", destination: destParam, structure: structParam });
+          const srConflictMap = buildConflictResolutionMapForSource(rows, resolutions, "serato");
           srData = await invoke<OrgResult>("consolidation_execute", {
-            request: { source: "serato", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
+            request: { source: "serato", conflict_resolutions: srConflictMap, destination: destParam, structure: structParam },
           });
         }
         // Merge results — cancelled on either side propagates to the merge.
@@ -611,6 +627,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         }
         if (merged.flagged_no_artist > 0) onUnknownArtistsFlagged(merged.flagged_no_artist);
       } else {
+        const conflictMap = buildConflictResolutionMapForSource(rows, resolutions, source);
         const data = await invoke<OrgResult>("consolidation_execute", {
           request: { source, conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
         });

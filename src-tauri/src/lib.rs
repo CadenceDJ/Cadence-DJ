@@ -5359,7 +5359,8 @@ use core::consolidation_commands::{
     ConsolidationExecuteRequest,
 };
 
-static CONSOLIDATION_CACHE: std::sync::Mutex<Option<ConsolidationPreview>> = std::sync::Mutex::new(None);
+static CONSOLIDATION_CACHE: std::sync::LazyLock<Mutex<HashMap<String, ConsolidationPreview>>> =
+    std::sync::LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// Sanitize a string for use in file/folder names
 // sanitize_filename and location_label have been extracted to core::utils module.
@@ -5386,14 +5387,15 @@ async fn consolidation_preview(source: String, destination: Option<String>, stru
     };
 
     let mut cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    *cache = Some(preview);
+    cache.insert(summary.source.clone(), preview);
     Ok(summary)
 }
 
 #[tauri::command]
-fn consolidation_preview_page(offset: usize, limit: usize) -> Result<ConsolidationPreviewPage, String> {
+fn consolidation_preview_page(source: String, offset: usize, limit: usize) -> Result<ConsolidationPreviewPage, String> {
     let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-    let preview = cache.as_ref().ok_or("No preview cached — run consolidation_preview first")?;
+    let preview = cache.get(&source)
+        .ok_or_else(|| format!("No {} preview cached — run consolidation_preview first", source))?;
     Ok(core::consolidation_commands::consolidation_preview_page_inner(preview, offset, limit))
 }
 
@@ -5405,7 +5407,9 @@ async fn consolidation_execute(app: tauri::AppHandle, request: ConsolidationExec
     // 1. Get the cached preview
     let preview = {
         let cache = CONSOLIDATION_CACHE.lock().unwrap_or_else(|e| e.into_inner());
-        cache.clone().ok_or("No preview cached — run consolidation_preview first")?
+        cache.get(&request.source)
+            .cloned()
+            .ok_or_else(|| format!("No {} preview cached — run consolidation_preview first", request.source))?
     };
 
     if preview.cached_at.elapsed() > std::time::Duration::from_secs(600) {

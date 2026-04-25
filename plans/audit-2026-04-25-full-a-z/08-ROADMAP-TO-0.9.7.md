@@ -5,7 +5,7 @@
 1. Retest A1 wrong-account `cadence://` mismatch in notarized binary.
 2. Retest 4.2 email/Apple/Google auth in notarized binary.
 3. Runtime-validate Library Sync on non-destructive fixture/RC data. Source-level trust gaps are patched; remaining proof must cover RB → Serato writes, Serato → RB writes, bidirectional behavior, playlist sync on/off, partial failure, and done-state/Activity truth without touching a live DJ library.
-4. Fix or rewrite Organize Files enough to be source-safe. Current evidence: `src/panels/OrganizePanel.tsx:471`, `src/panels/OrganizePanel.tsx:484-489`, and `src/panels/OrganizePanel.tsx:543-577` show source-blind pagination, single-cache both-library orchestration, and `track_id`-only conflict resolution.
+4. Runtime-validate Organize Files on non-destructive fixture/RC data. Source-level trust gaps are patched; remaining proof must cover rekordbox-only, Serato-only, Both mode, source-specific pagination, conflict resolution, cancellation, partial failure, and done-state/Activity truth without touching a live DJ library.
 
 ## Should-Fix Before 0.9.7
 
@@ -42,3 +42,4 @@
 
 - Duplicate React row keys observed in the real Tauri runtime: patched by replacing visible-index/seed-only row keys with source-qualified normalized path keys plus stable load-seed collision suffix; verified with `npx tsc --noEmit`, `npm test -- --run`, and targeted grep.
 - Library Sync source-level trust gaps: patched by replacing preview index keys with stable source/path keys, sending explicit direction-scoped track paths instead of an implicit empty track filter, making direction-scoped counts/copy consistent, and showing a needs-review Done state on partial errors; verified with `npx tsc --noEmit`, `npm test -- --run`, and targeted grep.
+- Organize Files source-level trust gaps: patched by preserving per-source backend preview caches, requiring source-scoped pagination, using source-qualified row identity for React keys/selection/conflict resolutions, and sending source-specific conflict maps during apply; verified with `npx tsc --noEmit`, `npm test -- --run`, `cargo check --lib`, `cargo test --lib`, and targeted grep.

@@ -121,11 +121,11 @@ describe("pruneSelectionToVisibleIds", () => {
 
 describe("getApplicableConflictIds", () => {
   const rows = [
-    { track_id: 1, has_conflict: true  },
-    { track_id: 2, has_conflict: false },
-    { track_id: 3, has_conflict: true  },
-    { track_id: 4, has_conflict: true  },
-    { track_id: 5, has_conflict: false },
+    { id: 1, has_conflict: true  },
+    { id: 2, has_conflict: false },
+    { id: 3, has_conflict: true  },
+    { id: 4, has_conflict: true  },
+    { id: 5, has_conflict: false },
   ];
 
   it("returns conflict ids that are also in selection, in visible row order", () => {
@@ -145,6 +145,15 @@ describe("getApplicableConflictIds", () => {
   it("ignores selected ids not present in the visible row set", () => {
     const out = getApplicableConflictIds(new Set([1, 999]), rows);
     expect(out).toEqual([1]);
+  });
+
+  it("supports source-qualified string ids for Both-library rows", () => {
+    const bothRows = [
+      { id: "rekordbox:1", has_conflict: true },
+      { id: "serato:1", has_conflict: true },
+    ];
+    const out = getApplicableConflictIds(new Set(["rekordbox:1"]), bothRows);
+    expect(out).toEqual(["rekordbox:1"]);
   });
 });
 

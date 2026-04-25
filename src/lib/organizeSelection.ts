@@ -3,7 +3,8 @@
  *
  * Pure functions backing the preview-table selection model. Mirrors the
  * shape of src/lib/selection.ts (which is string-keyed for paths) but is
- * number-keyed because OrganizePanel rows carry an integer `track_id`.
+ * keyed by row identity because OrganizePanel must distinguish equal
+ * numeric `track_id` values from different library sources in Both mode.
  *
  * The same load-bearing invariant applies: pruneSelectionToVisibleIds
  * returns the ORIGINAL Set reference when nothing was pruned, so React
@@ -16,9 +17,11 @@ export interface ClickModifiers {
   ctrl: boolean;  // Control key (used for cross-platform multi-toggle)
 }
 
-export interface SelectionUpdate {
-  selected: Set<number>;
-  anchor: number;
+export type OrganizeSelectionId = string | number;
+
+export interface SelectionUpdate<T extends OrganizeSelectionId = number> {
+  selected: Set<T>;
+  anchor: T;
 }
 
 /**
@@ -41,13 +44,13 @@ export interface SelectionUpdate {
  * appear in `visibleOrderedIds`. Hidden rows can never enter the set
  * via this helper.
  */
-export function selectionAfterRowClick(
-  clickedId: number,
-  visibleOrderedIds: readonly number[],
-  prevSelected: ReadonlySet<number>,
-  prevAnchor: number | null,
+export function selectionAfterRowClick<T extends OrganizeSelectionId>(
+  clickedId: T,
+  visibleOrderedIds: readonly T[],
+  prevSelected: ReadonlySet<T>,
+  prevAnchor: T | null,
   modifiers: ClickModifiers,
-): SelectionUpdate {
+): SelectionUpdate<T> {
   const visibleSet = new Set(visibleOrderedIds);
   // If the click is on a row that's not even in the visible set,
   // collapse to single-select on the clicked id (defensive — should not
@@ -64,7 +67,7 @@ export function selectionAfterRowClick(
     const clickIdx = visibleOrderedIds.indexOf(clickedId);
     const lo = Math.min(anchorIdx, clickIdx);
     const hi = Math.max(anchorIdx, clickIdx);
-    const next = new Set<number>();
+    const next = new Set<T>();
     for (let i = lo; i <= hi; i += 1) next.add(visibleOrderedIds[i]!);
     // Anchor stays at prevAnchor — extend-from-original-anchor convention.
     return { selected: next, anchor: prevAnchor };
@@ -87,24 +90,24 @@ export function selectionAfterRowClick(
  * for React effects that call `setSelected(prev => prune(...))` and rely
  * on Object.is equality to avoid re-firing every render.
  */
-export function pruneSelectionToVisibleIds(
-  selected: ReadonlySet<number>,
-  visibleIds: readonly number[],
-): Set<number> {
-  if (selected.size === 0) return selected as Set<number>;
+export function pruneSelectionToVisibleIds<T extends OrganizeSelectionId>(
+  selected: ReadonlySet<T>,
+  visibleIds: readonly T[],
+): Set<T> {
+  if (selected.size === 0) return selected as Set<T>;
   const visible = new Set(visibleIds);
   let prunedAny = false;
   for (const id of selected) {
     if (!visible.has(id)) { prunedAny = true; break; }
   }
-  if (!prunedAny) return selected as Set<number>;
-  const next = new Set<number>();
+  if (!prunedAny) return selected as Set<T>;
+  const next = new Set<T>();
   for (const id of selected) if (visible.has(id)) next.add(id);
   return next;
 }
 
-interface ConflictRowLike {
-  track_id: number;
+interface ConflictRowLike<T extends OrganizeSelectionId = OrganizeSelectionId> {
+  id: T;
   has_conflict: boolean;
 }
 
@@ -118,13 +121,13 @@ interface ConflictRowLike {
  * them carries no penalty and no surprise behavior; bulk-apply just
  * doesn't act on them.
  */
-export function getApplicableConflictIds(
-  selected: ReadonlySet<number>,
-  visibleRows: ReadonlyArray<ConflictRowLike>,
-): number[] {
-  const out: number[] = [];
+export function getApplicableConflictIds<T extends OrganizeSelectionId>(
+  selected: ReadonlySet<T>,
+  visibleRows: ReadonlyArray<ConflictRowLike<T>>,
+): T[] {
+  const out: T[] = [];
   for (const row of visibleRows) {
-    if (row.has_conflict && selected.has(row.track_id)) out.push(row.track_id);
+    if (row.has_conflict && selected.has(row.id)) out.push(row.id);
   }
   return out;
 }

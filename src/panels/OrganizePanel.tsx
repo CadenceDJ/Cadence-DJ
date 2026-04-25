@@ -555,10 +555,28 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
         const rbData = await invoke<OrgResult>("consolidation_execute", {
           request: { source: "rekordbox", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
         });
-        await invoke("consolidation_preview", { source: "serato", destination: destParam, structure: structParam });
-        const srData = await invoke<OrgResult>("consolidation_execute", {
-          request: { source: "serato", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
-        });
+        // C-12: short-circuit. If the RB phase returned cancelled, do NOT
+        // start the SR phase. Cancel must remain truthful — running SR after
+        // a user-confirmed cancel would mutate Serato state the user
+        // believes they stopped. Synthesize a zero SR result so the
+        // downstream merge + markCancelled mapping stays correct.
+        let srData: OrgResult;
+        if (rbData.cancelled) {
+          srData = {
+            moved: 0,
+            skipped: 0,
+            errors: [],
+            flagged_no_artist: 0,
+            rekordbox_updated: 0,
+            serato_updated: 0,
+            cancelled: true,
+          };
+        } else {
+          await invoke("consolidation_preview", { source: "serato", destination: destParam, structure: structParam });
+          srData = await invoke<OrgResult>("consolidation_execute", {
+            request: { source: "serato", conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
+          });
+        }
         // Merge results — cancelled on either side propagates to the merge.
         const merged: OrgResult = {
           moved: rbData.moved + srData.moved,

@@ -18,7 +18,7 @@ The FAILs are not edge cases. They include the Duplicates scan, the Missing File
 | # | Workflow | Handler file:line | Severity |
 |---|----------|-------------------|----------|
 | ~~F-1~~ | ~~**Duplicate scan (`detect_duplicates`)**~~ | ~~`HealthPanel.tsx:2755` (auto-triggered on nav to health-duplicates)~~ | **CORRECTION 2026-04-25 — REFUTED. Already Activity-routed at HEAD: `addTask("dup-scan", ...)` at `HealthPanel.tsx:2772`; terminal mapping at `:2797-2803`; auto-trigger useEffect at `:2810-2814` calls the wrapped `startDupScan`. The original `:2755` citation was a misread of the Serato-restore `markFailed` handler.** |
-| F-2 | **Missing Files scan (`batch_scan_missing_files`)** | `HealthPanel.tsx:1758` | T1 — same |
+| ~~F-2~~ | ~~**Missing Files scan (`batch_scan_missing_files`)**~~ | ~~`HealthPanel.tsx:1758`~~ | **CORRECTION 2026-04-25 — REFUTED. Already Activity-routed at HEAD: `addTask("missing-scan", ...)` at `HealthPanel.tsx:1772`; full terminal mapping at `:1786, :1789`. The `:1758` citation was the visual section-header `<div>` line, not the IPC invoke (which is at `:1778`).** |
 | F-3 | **Missing Files relocate (`batch_relocate_tracks`)** | `HealthPanel.tsx:576` (called within preview chain) | T1 — destructive batch with no Activity row |
 | F-4 | **Missing Files trash refs (`remove_*_track_refs`, `trash_audio_files`)** | `HealthPanel.tsx:2927/2939/2951` | T1 — destructive, batch, no Activity |
 | F-5 | **Quality Coach Replace (`replace_audio_file`)** | `HealthPanel.tsx:912` | T1 — destructive file overwrite (Rust DOES backup per A2-1; FRONTEND lies about visibility) |

@@ -62,6 +62,11 @@ Rules:
 - Do NOT default to grep/edit/build when a skill or MCP would give better results
 - Re-evaluate every task — do not carry assumptions from previous tasks
 
+### Planning commands
+
+- `/plan` and `/ultraplan` are valid planning commands in this workflow when available. Use `/ultraplan` for complex architecture / release-boundary decisions (Rust + IPC + frontend clusters, structural rewrites, multi-surface refactors); use `/plan` for bounded single-file or single-concern fixes.
+- If a session cannot access one of them, verify tool availability from the actual environment (`find ~/.claude/skills ~/.claude/plugins ~/.claude/commands` etc.), report the limitation with evidence, and continue with the closest equivalent high-effort planning mode (`superpowers:writing-plans` skill + `Plan` software-architect subagent + parallel `Explore` subagents). Do NOT claim a tool is permanently unavailable without filesystem evidence.
+
 ## Human Testing Reduction
 - Minimize dependence on the user for repetitive testing
 - Use dev-only automation (e.g., VITE_DEV_TOUR=1) for visual inspection

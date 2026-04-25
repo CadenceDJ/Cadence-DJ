@@ -25,6 +25,7 @@ import ExportPanel from "./panels/ExportPanel";
 import AccountPanel from "./panels/AccountPanel";
 import ErrorBoundary from "./components/ErrorBoundary";
 import LibraryCoherenceChip from "./components/LibraryCoherenceChip";
+import { reconcileHealthCounts } from "./lib/healthCountsReconcile";
 import { useToast, NotificationBell } from "./components/Toast";
 import Activity from "./components/TaskCenter";
 import { useTaskCenter, type TaskType } from "./lib/useTaskCenter";
@@ -382,17 +383,14 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           invoke<unknown[]>("get_missing_files_tracks"),
           invoke<unknown[]>("get_stale_tracks"),
         ]);
-        const liveOrSnapshot = (
-          res: PromiseSettledResult<unknown[]>,
-          fallback: number,
-        ): number => res.status === "fulfilled" ? res.value.length : fallback;
-        const reconciled: HealthCounts = {
-          ...result.counts,
-          quality: liveOrSnapshot(qualityRes, result.counts.quality),
-          missingTags: liveOrSnapshot(missingTagsRes, result.counts.missingTags),
-          missingFiles: liveOrSnapshot(missingFilesRes, result.counts.missingFiles),
-          orphans: liveOrSnapshot(orphansRes, result.counts.orphans),
-        };
+        // Composition + per-category fallback live in src/lib/
+        // healthCountsReconcile.ts (pinned by tests/healthCountsReconcile.test.ts).
+        const reconciled = reconcileHealthCounts(result.counts, {
+          quality: qualityRes,
+          missingTags: missingTagsRes,
+          missingFiles: missingFilesRes,
+          orphans: orphansRes,
+        });
         setHealthCounts(reconciled);
         if (scanState.status !== "running") {
           setScanState({ status: "done", progress: 100, phase: "Complete" });

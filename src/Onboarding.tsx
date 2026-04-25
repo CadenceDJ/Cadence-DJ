@@ -1006,9 +1006,9 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
         {step === TOTAL_STEPS - 1 && (
           <p style={{ fontSize: 11, color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", textAlign: "center", marginTop: 8, lineHeight: 1.5 }}>
             By continuing, you agree to our{" "}
-            <a href="https://cadencedj.com/terms" target="_blank" rel="noopener noreferrer" style={{ color: isDark ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)", textDecoration: "underline" }}>Terms</a>
+            <a href="https://cadencedj.com/terms" target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-3)", textDecoration: "underline" }}>Terms</a>
             {" "}and{" "}
-            <a href="https://cadencedj.com/privacy" target="_blank" rel="noopener noreferrer" style={{ color: isDark ? "rgba(255,255,255,0.45)" : "rgba(0,0,0,0.45)", textDecoration: "underline" }}>Privacy Policy</a>.
+            <a href="https://cadencedj.com/privacy" target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-3)", textDecoration: "underline" }}>Privacy Policy</a>.
           </p>
         )}
       </div>

@@ -430,7 +430,7 @@
 
 /* ── Done state ────────────────────────────────────────── */
 .org-done-stats {
-  display: flex; gap: 24px; margin-top: 8px;
+  display: flex; gap: 24px; margin-top: 12px;
 }
 .org-done-stat {
   display: flex; flex-direction: column; align-items: center; gap: 2px;
@@ -438,6 +438,27 @@
 }
 .org-done-stat span:first-child {
   font-size: 22px; font-weight: 800;
+}
+/* Slice 1 — elapsed-time line that sits under the hero title. */
+.org-done-elapsed {
+  font-size: 13px; font-weight: 600;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+  letter-spacing: 0.005em;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 6px;
+}
+/* Slice 1 — Reveal in Finder + View Backup action row. */
+.org-done-reveals {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.org-reveal-link {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  padding: 6px 12px;
 }
 .org-errors-list {
   margin-top: 16px; max-width: 400px;
@@ -447,6 +468,27 @@
   display: flex; align-items: center; gap: 6px;
   font-size: 12px; color: var(--accent-orange);
   overflow: hidden; text-overflow: ellipsis;
+}
+/* Slice 1 — errors-expander toggle. Subtle ghost button below the
+   visible error rows; only mounts when error count exceeds 4. */
+.org-errors-expander {
+  appearance: none;
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 4px 0;
+  background: transparent;
+  border: none;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.org-errors-expander:hover {
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
 }
 
 /* ══════════════════════════════════════════════════════════
@@ -598,6 +640,11 @@
 .org-confirm-footer {
   display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;
 }
+
+/* Slice 1 — light-theme parity for new Done-state surfaces. */
+[data-theme="light"] .org-done-elapsed { color: rgba(0, 0, 20, 0.70); }
+[data-theme="light"] .org-errors-expander { color: rgba(0, 0, 20, 0.55); }
+[data-theme="light"] .org-errors-expander:hover { color: rgba(0, 0, 20, 0.92); }
 
 /* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {

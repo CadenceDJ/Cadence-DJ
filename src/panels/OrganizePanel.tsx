@@ -1,12 +1,44 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
+import { useToast } from "../components/Toast";
 import "./OrganizePanel.css";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import UpgradeGate from "../components/UpgradeGate";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
+
+// ── Slice 1 helpers — elapsed-time formatting + home-dir expansion. ──
+// home-dir derivation mirrors the pattern used in HealthPanel:760-762.
+
+function homeDirFromAbsolute(abs?: string | null): string | null {
+  if (!abs) return null;
+  const parts = abs.split("/");
+  if (parts.length >= 3 && parts[1] === "Users") return `/${parts[1]}/${parts[2]}`;
+  return null;
+}
+
+function expandHome(path: string, home: string | null): string | null {
+  if (!path) return null;
+  if (path === "~" && home) return home;
+  if (path.startsWith("~/") && home) return `${home}/${path.slice(2)}`;
+  if (path.startsWith("/")) return path;
+  return null;
+}
+
+function formatElapsed(ms: number): string {
+  if (!Number.isFinite(ms) || ms < 0) return "0s";
+  const totalSec = Math.round(ms / 1000);
+  if (totalSec < 60) return `${totalSec}s`;
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  if (min < 60) return sec > 0 ? `${min}m ${sec}s` : `${min}m`;
+  const hr = Math.floor(min / 60);
+  const remMin = min % 60;
+  return remMin > 0 ? `${hr}h ${remMin}m` : `${hr}h`;
+}
 
 const ROW_HEIGHT = 52; // px per row
 const OVERSCAN = 10;   // extra rows above/below viewport
@@ -183,7 +215,12 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
 
 export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   const activity = useTaskCenterAPI();
+  const toast = useToast();
   const orgTaskRef = useRef<string | null>(null);
+  // Slice 1 — elapsed-time tracking from "moving" → "done".
+  const movingStartedAtRef = useRef<number | null>(null);
+  const [elapsedMs, setElapsedMs] = useState<number>(0);
+  const [showAllErrors, setShowAllErrors] = useState(false);
   const [stage,       setStage]       = useState<Stage>("pick");
   // S-5a 5.3 Slice 2 — local-only label for the Cancel button. The Task
   // Center stays "running" until Rust returns with cancelled:true.
@@ -307,6 +344,9 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
 
   async function handleOrganize() {
     if (!summary) return;
+    movingStartedAtRef.current = Date.now();
+    setElapsedMs(0);
+    setShowAllErrors(false);
     setStage("moving"); setProgress(0); setPhase(""); setIsCancellingOrganize(false);
     orgTaskRef.current = activity.addTask("consolidate", `Organizing ${summary.total} tracks`);
 
@@ -350,6 +390,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           cancelled: !!(rbData.cancelled || srData.cancelled),
         };
         unlisten(); unlistenRef.current = null;
+        setElapsedMs(movingStartedAtRef.current ? Date.now() - movingStartedAtRef.current : 0);
         setProgress(100); setResult(merged); setStage("done");
         if (orgTaskRef.current) {
           const errorCount = merged.errors.length;
@@ -375,6 +416,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           request: { source, conflict_resolutions: conflictMap, destination: destParam, structure: structParam },
         });
         unlisten(); unlistenRef.current = null;
+        setElapsedMs(movingStartedAtRef.current ? Date.now() - movingStartedAtRef.current : 0);
         setProgress(100); setResult(data); setStage("done");
         if (orgTaskRef.current) {
           const errorCount = data.errors.length;
@@ -701,40 +743,110 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       )}
 
       {/* ── DONE ── */}
-      {stage === "done" && result && (
-        <div className="org-center-state">
-          <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}}>
-            <circle cx="26" cy="26" r="22" stroke="var(--green)" strokeWidth="2"/>
-            <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
-          </svg>
-          <div className="org-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>Your library is organized</div>
-          <div className="org-done-stats">
-            <div className="org-done-stat"><span style={{color:"var(--green)"}}>{result.moved.toLocaleString()}</span><span>files moved</span></div>
-            {result.skipped > 0 && <div className="org-done-stat"><span style={{color:"var(--text-3)"}}>{result.skipped}</span><span>skipped</span></div>}
-            <div className="org-done-stat">
-              <span style={{color: source === "rekordbox" ? "var(--accent)" : "var(--green)"}}>
-                {source === "rekordbox" ? result.rekordbox_updated : result.serato_updated}
-              </span>
-              <span>{source === "rekordbox" ? "RB" : "SR"} tracks updated</span>
+      {stage === "done" && result && (() => {
+        const wasCancelled = !!result.cancelled;
+        const homeDir = homeDirFromAbsolute(result.backup_path);
+        const destAbs = expandHome(destination, homeDir);
+        const elapsedLabel = formatElapsed(elapsedMs);
+        const heroTitle = wasCancelled
+          ? `Stopped — moved ${result.moved.toLocaleString()} of ${summary?.total.toLocaleString() ?? result.moved.toLocaleString()}`
+          : "Your library is organized";
+        const heroSub = wasCancelled
+          ? `${elapsedLabel} before cancel · library state stays coherent`
+          : `Organized in ${elapsedLabel}`;
+        const errorCount = result.errors.length;
+        const visibleErrors = showAllErrors ? result.errors : result.errors.slice(0, 4);
+
+        return (
+          <div className="org-center-state">
+            <svg width="52" height="52" viewBox="0 0 52 52" fill="none" style={{marginBottom:16}} aria-hidden="true">
+              <circle cx="26" cy="26" r="22" stroke={wasCancelled ? "var(--amber)" : "var(--green)"} strokeWidth="2"/>
+              {wasCancelled
+                ? <path d="M19 19 L33 33 M33 19 L19 33" stroke="var(--amber)" strokeWidth="2.5" strokeLinecap="round"/>
+                : <path d="M16 26 L22 32 L36 19" stroke="var(--green)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+              }
+            </svg>
+            <div className="org-state-label" style={{fontSize:18, fontWeight:700, marginBottom:4}}>{heroTitle}</div>
+            <div className="org-done-elapsed">{heroSub}</div>
+            <div className="org-done-stats">
+              <div className="org-done-stat"><span style={{color: wasCancelled ? "var(--amber)" : "var(--green)"}}>{result.moved.toLocaleString()}</span><span>files moved</span></div>
+              {result.skipped > 0 && <div className="org-done-stat"><span style={{color:"var(--text-3)"}}>{result.skipped}</span><span>skipped</span></div>}
+              <div className="org-done-stat">
+                <span style={{color: source === "rekordbox" ? "var(--accent)" : "var(--green)"}}>
+                  {source === "rekordbox" ? result.rekordbox_updated : result.serato_updated}
+                </span>
+                <span>{source === "rekordbox" ? "RB" : "SR"} tracks updated</span>
+              </div>
+              {result.flagged_no_artist > 0 && <div className="org-done-stat"><span style={{color:"var(--amber)"}}>{result.flagged_no_artist}</span><span>flagged in Health</span></div>}
             </div>
-            {result.flagged_no_artist > 0 && <div className="org-done-stat"><span style={{color:"var(--amber)"}}>{result.flagged_no_artist}</span><span>flagged in Health</span></div>}
-          </div>
-          {result.errors.length > 0 && (
-            <div className="org-errors-list">
-              {result.errors.slice(0,4).map((e,i) => (
-                <div key={i} className="org-error-item"><WarnIcon /> {e.path||e.source}: {e.error}</div>
-              ))}
+
+            {/* Reveal-in-Finder action row — destination is where the moved files live;
+                backup is the safety net. Each renders only when its path is recoverable. */}
+            <div className="org-done-reveals">
+              {destAbs && (
+                <button
+                  className="org-ghost-btn org-reveal-link"
+                  onClick={() => {
+                    revealItemInDir(destAbs).catch(e => {
+                      toast.error("Couldn't reveal destination", e instanceof Error ? e.message : String(e));
+                    });
+                  }}
+                  title={destAbs}
+                >
+                  Reveal in Finder
+                </button>
+              )}
+              {result.backup_path && result.backup_path.length > 0 && (
+                <button
+                  className="org-ghost-btn org-reveal-link"
+                  onClick={() => {
+                    revealItemInDir(result.backup_path!).catch(e => {
+                      toast.error("Couldn't open backup folder", e instanceof Error ? e.message : String(e));
+                    });
+                  }}
+                  title={result.backup_path}
+                >
+                  View Backup
+                </button>
+              )}
             </div>
-          )}
-          <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>
-            Verify your library in rekordbox or Serato. Use Cmd+Shift+H to run a health check.
+
+            {errorCount > 0 && (
+              <div className="org-errors-list">
+                {visibleErrors.map((e,i) => (
+                  <div key={i} className="org-error-item"><WarnIcon /> {e.path||e.source}: {e.error}</div>
+                ))}
+                {errorCount > 4 && !showAllErrors && (
+                  <button
+                    type="button"
+                    className="org-errors-expander"
+                    onClick={() => setShowAllErrors(true)}
+                  >
+                    Show all {errorCount} errors
+                  </button>
+                )}
+                {errorCount > 4 && showAllErrors && (
+                  <button
+                    type="button"
+                    className="org-errors-expander"
+                    onClick={() => setShowAllErrors(false)}
+                  >
+                    Show fewer
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div style={{fontSize:13, color:"var(--text-4)", marginTop:16, textAlign:"center"}}>
+              Verify your library in rekordbox or Serato. Use Cmd+Shift+H to run a health check.
+            </div>
+            <button className="org-primary-btn" style={{marginTop:12}}
+              onClick={() => { setStage("pick"); setSummary(null); setRows([]); setResult(null); setResolutions({}); setApplyAll(null); setShowAllErrors(false); }}>
+              Done
+            </button>
           </div>
-          <button className="org-primary-btn" style={{marginTop:12}}
-            onClick={() => { setStage("pick"); setSummary(null); setRows([]); setResult(null); setResolutions({}); setApplyAll(null); }}>
-            Done
-          </button>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Organize confirmation modal */}
       {showOrgConfirm && summary && (

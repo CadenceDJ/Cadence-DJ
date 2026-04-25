@@ -14,6 +14,124 @@
 .ep-section { display: flex; flex-direction: column; gap: 10px; }
 .ep-section-title { font-size: 13px; font-weight: 700; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.08em; }
 
+/* Slice 2 — Destination section. Sits at the top of the form so the
+   user reviews the drive before clicking Export. The accent-cyan tint
+   on the left rule matches the Done state's drive accent. */
+.ep-dest-section {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(0, 212, 255, 0.04);
+  border: 1px solid rgba(0, 212, 255, 0.14);
+  border-left: 3px solid rgba(0, 212, 255, 0.55);
+}
+.ep-dest-row {
+  display: flex; align-items: center; gap: 12px;
+  flex-wrap: wrap;
+}
+.ep-dest-row--empty { gap: 14px; }
+.ep-dest-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 212, 255, 0.10);
+  border: 1px solid rgba(0, 212, 255, 0.28);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  font-variant-numeric: tabular-nums;
+}
+.ep-dest-actions {
+  display: inline-flex; align-items: center; gap: 6px;
+  margin-left: auto;
+}
+.ep-dest-mini {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.ep-dest-mini:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+}
+.ep-dest-mini:disabled { opacity: 0.5; cursor: not-allowed; }
+.ep-dest-hint {
+  font-size: 12px;
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  font-weight: 500;
+  flex: 1;
+  letter-spacing: 0.005em;
+}
+
+/* Slice 2 — Pre-flight trust band. Mounts above the Export button when
+   destination + playlists are both ready. Mirrors the Organize trust
+   summary's visual rhythm so the safe-action surface family reads
+   consistent across panels. */
+.ep-trust-band {
+  display: flex; flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+.ep-trust-line {
+  display: flex; align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+  line-height: 1.5;
+  letter-spacing: 0.005em;
+}
+.ep-trust-line strong {
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ep-trust-line--check {
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  font-size: 12px;
+}
+.ep-trust-line--preview {
+  flex-wrap: wrap;
+}
+.ep-trust-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.ep-trust-icon--info { color: rgba(0, 212, 255, 0.85); }
+.ep-trust-icon--ok   { color: rgba(74, 222, 128, 0.85); }
+.ep-trust-preview {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.30);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
 /* Playlist grid */
 .ep-playlist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
 .ep-playlist-card {
@@ -197,3 +315,40 @@
 [data-theme="light"] .ep-done-stat-num { color: rgba(0,0,20,0.92); }
 [data-theme="light"] .ep-done-stat-label { color: rgba(0,0,20,0.55); }
 [data-theme="light"] .ep-done-footnote { color: rgba(0,0,20,0.40); }
+
+/* Slice 2 — light-theme parity for Destination + Trust Band. */
+[data-theme="light"] .ep-dest-section {
+  background: rgba(0, 130, 160, 0.04);
+  border-color: rgba(0, 130, 160, 0.14);
+  border-left-color: rgba(0, 130, 160, 0.55);
+}
+[data-theme="light"] .ep-dest-pill {
+  background: rgba(0, 130, 160, 0.08);
+  border-color: rgba(0, 130, 160, 0.28);
+  color: rgba(0, 0, 20, 0.92);
+}
+[data-theme="light"] .ep-dest-mini {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.10);
+  color: rgba(0, 0, 20, 0.65);
+}
+[data-theme="light"] .ep-dest-mini:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.07);
+  border-color: rgba(0, 0, 0, 0.16);
+  color: rgba(0, 0, 20, 0.92);
+}
+[data-theme="light"] .ep-dest-hint { color: rgba(0, 0, 20, 0.55); }
+[data-theme="light"] .ep-trust-band {
+  background: rgba(0, 0, 0, 0.02);
+  border-color: rgba(0, 0, 0, 0.06);
+}
+[data-theme="light"] .ep-trust-line { color: rgba(0, 0, 20, 0.72); }
+[data-theme="light"] .ep-trust-line strong { color: rgba(0, 0, 20, 0.92); }
+[data-theme="light"] .ep-trust-line--check { color: rgba(0, 0, 20, 0.50); }
+[data-theme="light"] .ep-trust-icon--info { color: rgba(0, 130, 160, 0.85); }
+[data-theme="light"] .ep-trust-icon--ok { color: rgba(34, 168, 85, 0.85); }
+[data-theme="light"] .ep-trust-preview {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 20, 0.92);
+}

@@ -28,6 +28,37 @@ function driveNameOf(path: string): string {
   return last || trimmed;
 }
 
+// Slice 2 — destination validation. Lifted from the inline check inside
+// handleExport so the new top-of-form Destination chooser and the
+// keyboard-only fallback path use the same rules.
+function validateUSBDestination(path: string): { ok: true; path: string } | { ok: false; reason: string } {
+  if (!path) return { ok: false, reason: "Select a folder on an external USB drive" };
+  if (path === "/" || path === "/Users" || path.startsWith("/System")) {
+    return { ok: false, reason: "Select an external USB drive, not a system folder" };
+  }
+  return { ok: true, path };
+}
+
+// Slice 2 — folder-structure path preview. Returns a representative
+// destination subpath the user will see for the chosen mode. Uses real
+// selected-track values when available so the preview reads like the
+// actual export, not placeholder copy.
+function structurePathPreview(
+  drive: string,
+  structure: "artist" | "genre" | "flat",
+  sample?: { artist?: string; genre?: string; title?: string },
+): string {
+  const safeDrive = drive ? driveNameOf(drive) : "USB";
+  const artist = sample?.artist?.trim() || "Artist Name";
+  const genre = sample?.genre?.trim() || "Genre";
+  const title = sample?.title?.trim() || "Track Title";
+  switch (structure) {
+    case "artist": return `${safeDrive}/${artist}/${title}.mp3`;
+    case "genre":  return `${safeDrive}/${genre}/${title}.mp3`;
+    case "flat":   return `${safeDrive}/${title}.mp3`;
+  }
+}
+
 interface PlaylistOption {
   id: string;
   name: string;
@@ -74,26 +105,49 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
     .filter(p => selectedPlaylists.has(p.id))
     .reduce((sum, p) => sum + p.trackCount, 0);
 
+  // Slice 2 — pick the destination as a separate user step so the
+  // user reviews the drive before clicking Export. handleExport falls
+  // back to picking inline if the drive isn't already set, so a
+  // keyboard-only flow still works.
+  const handleChooseDestination = async () => {
+    try {
+      const picked = await invoke<string | null>("pick_directory");
+      if (!picked) return;
+      const v = validateUSBDestination(picked);
+      if (!v.ok) {
+        toast.error("Invalid destination", v.reason);
+        return;
+      }
+      setTargetPath(v.path);
+    } catch (e) {
+      toast.error("Couldn't pick destination", e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const handleExport = async () => {
     if (exporting) return;
     if (selectedPlaylists.size === 0) { toast.error("Select at least one playlist"); return; }
 
     try {
-      const targetPath = await invoke<string | null>("pick_directory");
-      if (!targetPath) return;
-
-      // Validate target is an external/mounted volume (not root filesystem)
-      const isRoot = targetPath === "/" || targetPath === "/Users" || targetPath.startsWith("/System");
-      if (isRoot) {
-        toast.error("Invalid destination", "Select an external USB drive, not a system folder");
-        return;
+      // Use the pre-picked destination when available; fall back to
+      // inline pick for keyboard-only callers who skipped the section.
+      let dest = targetPath;
+      if (!dest) {
+        const picked = await invoke<string | null>("pick_directory");
+        if (!picked) return;
+        const v = validateUSBDestination(picked);
+        if (!v.ok) {
+          toast.error("Invalid destination", v.reason);
+          return;
+        }
+        dest = v.path;
+        setTargetPath(dest);
       }
 
       setExporting(true);
       setResult(null);
       setElapsedStr(null);
       setProgress({ current: 0, total: 0, track: "" });
-      setTargetPath(targetPath);
       exportStartedAt.current = Date.now();
       taskIdRef.current = activity.addTask("export", `Exporting ${selectedPlaylists.size} playlists`);
 
@@ -116,7 +170,7 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
       const res = await invoke<{ copied: number; skipped: number; errors: string[]; total_size_mb: number }>(
         "export_to_usb", {
           request: {
-            target_path: targetPath,
+            target_path: dest,
             tracks: uniquePaths,
             structure,
             playlist_name: playlistName,
@@ -214,11 +268,71 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
                 Reveal in Finder
               </button>
             )}
-            <button className="ep-btn ep-btn-secondary" onClick={() => { setResult(null); setElapsedStr(null); setTargetPath(null); }}>Export More</button>
+            <button
+              className="ep-btn ep-btn-secondary"
+              onClick={() => {
+                // Slice 2 — preserve targetPath across "Export More" so the
+                // user can ship back-to-back sets to the same drive without
+                // re-picking. Reset only what's set-specific.
+                setResult(null);
+                setElapsedStr(null);
+                setSelectedPlaylists(new Set());
+              }}
+            >
+              Export More
+            </button>
           </div>
         </div>
       ) : (
         <div className="ep-form">
+          {/* Slice 2 — Destination section, top of form. Picking the
+              drive is a deliberate user step so they can review what
+              they're committing to before clicking Export. */}
+          <div className="ep-section ep-dest-section">
+            <div className="ep-section-title">Destination</div>
+            {targetPath ? (
+              <div className="ep-dest-row">
+                <span className="ep-dest-pill" title={targetPath}>
+                  <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                    <rect x="1" y="2" width="10" height="8" rx="1.5" stroke="currentColor" strokeWidth="1.2" fill="none"/>
+                    <circle cx="9" cy="6" r="0.8" fill="currentColor"/>
+                  </svg>
+                  {driveNameOf(targetPath)}
+                </span>
+                <div className="ep-dest-actions">
+                  <button
+                    type="button"
+                    className="ep-dest-mini"
+                    onClick={handleChooseDestination}
+                    disabled={exporting}
+                  >
+                    Change…
+                  </button>
+                  <button
+                    type="button"
+                    className="ep-dest-mini"
+                    onClick={() => revealItemInDir(targetPath).catch(() => { /* best-effort */ })}
+                    disabled={exporting}
+                  >
+                    Reveal in Finder
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="ep-dest-row ep-dest-row--empty">
+                <button
+                  type="button"
+                  className="ep-btn ep-btn-secondary"
+                  onClick={handleChooseDestination}
+                  disabled={exporting}
+                >
+                  Choose USB Drive…
+                </button>
+                <span className="ep-dest-hint">External drive recommended — Cadence adds to it without erasing existing content.</span>
+              </div>
+            )}
+          </div>
+
           {/* Playlist selection */}
           <div className="ep-section">
             <div className="ep-section-title">Select Playlists</div>
@@ -262,7 +376,46 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
             </div>
           </div>
 
-          {/* Export button */}
+          {/* Slice 2 — Pre-flight trust band. Mounts when both
+              destination and playlists are set; stays absent otherwise so
+              the form doesn't show a confidence signal that hasn't been
+              earned yet. */}
+          {targetPath && selectedPlaylists.size > 0 && !exporting && (() => {
+            const sizeStr = totalTracks < 125
+              ? `${Math.round(totalTracks * 8)} MB`
+              : `${(totalTracks * 8 / 1024).toFixed(1)} GB`;
+            const playlistCount = selectedPlaylists.size;
+            const previewPath = structurePathPreview(targetPath, structure);
+            return (
+              <div className="ep-trust-band" role="status" aria-label="Pre-export checklist">
+                <div className="ep-trust-line">
+                  <span className="ep-trust-icon ep-trust-icon--info" aria-hidden="true">▣</span>
+                  <span>Writing to <strong>{driveNameOf(targetPath)}</strong></span>
+                </div>
+                <div className="ep-trust-line">
+                  <span className="ep-trust-icon ep-trust-icon--info" aria-hidden="true">♫</span>
+                  <span>
+                    <strong>{totalTracks.toLocaleString()}</strong> track{totalTracks === 1 ? "" : "s"} across <strong>{playlistCount}</strong> playlist{playlistCount === 1 ? "" : "s"} · ~<strong>{sizeStr}</strong>
+                  </span>
+                </div>
+                <div className="ep-trust-line ep-trust-line--preview">
+                  <span className="ep-trust-icon ep-trust-icon--info" aria-hidden="true">◉</span>
+                  <span>Folder structure preview:</span>
+                  <code className="ep-trust-preview">{previewPath}</code>
+                </div>
+                <div className="ep-trust-line ep-trust-line--check">
+                  <span className="ep-trust-icon ep-trust-icon--ok" aria-hidden="true">✓</span>
+                  <span>Adds to your USB — does not erase existing content</span>
+                </div>
+                <div className="ep-trust-line ep-trust-line--check">
+                  <span className="ep-trust-icon ep-trust-icon--ok" aria-hidden="true">✓</span>
+                  <span>Test on your hardware before live use</span>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Export button — copy is specific to readiness state */}
           {exporting ? (
             <>
               <ActivityRunningBanner label="Exporting to USB. You can keep working — this will finish in the background." />
@@ -280,11 +433,25 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
                 </div>
               </div>
             </>
-          ) : (
-            <button className="ep-btn ep-btn-primary" onClick={handleExport} disabled={selectedPlaylists.size === 0}>
-              Export to USB
-            </button>
-          )}
+          ) : (() => {
+            const noPlaylists = selectedPlaylists.size === 0;
+            const noDest = !targetPath;
+            const disabled = noPlaylists || noDest;
+            const label = noDest
+              ? "Choose a USB drive first"
+              : noPlaylists
+                ? "Select at least one playlist"
+                : `Export ${totalTracks.toLocaleString()} track${totalTracks === 1 ? "" : "s"} to ${driveNameOf(targetPath!)}`;
+            return (
+              <button
+                className="ep-btn ep-btn-primary"
+                onClick={handleExport}
+                disabled={disabled}
+              >
+                {label}
+              </button>
+            );
+          })()}
         </div>
       )}
     </div>

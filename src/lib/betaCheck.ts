@@ -21,6 +21,10 @@ const CURRENT_VERSION = __APP_VERSION__;
  * the user must update, null if they're fine.
  */
 export async function checkBetaGate(): Promise<BetaGateInfo | null> {
+  // Skip the gate in dev / runtime-audit — a dev build is by
+  // definition the latest local code, not a stale beta. Production
+  // behavior unchanged.
+  if (import.meta.env.DEV) return null;
   try {
     const res = await fetch(`${API_BASE}/version.json`, {
       cache: "no-cache",

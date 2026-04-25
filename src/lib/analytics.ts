@@ -16,6 +16,10 @@ export function trackEvent(event: string, properties?: Record<string, string | n
 }
 
 async function _send(payload: EventPayload) {
+  // Skip the network round-trip in dev / runtime-audit so the
+  // observations capture isn't polluted by CORS / 410 noise from
+  // production endpoints. Production behavior unchanged.
+  if (import.meta.env.DEV) return;
   const token = await getAccessToken().catch(() => null); // best-effort — analytics work without auth
   await fetch(`${API_BASE}/analytics/event`, {
     method: "POST",

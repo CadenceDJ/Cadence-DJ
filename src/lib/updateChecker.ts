@@ -16,6 +16,10 @@ const CURRENT_VERSION = __APP_VERSION__;
 
 /** Check for a newer version. Returns UpdateInfo if available, null otherwise. */
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
+  // Don't poll the production version endpoint in dev / runtime-audit;
+  // there's no meaningful "newer version" to surface against a Vite
+  // dev build. Production behavior unchanged.
+  if (import.meta.env.DEV) return null;
   try {
     const res = await fetch(`${API_BASE}/version.json`, {
       cache: "no-cache",

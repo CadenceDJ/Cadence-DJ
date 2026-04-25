@@ -1870,17 +1870,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 const matchCountVisible = tracks.filter(t => enrichmentTiersByPath?.get(t.filePath)?.tier === "match").length;
                 if (matchCountVisible === 0) return null;
                 return (
-                  <button
-                    type="button"
-                    className="hp-drill-apply-safe"
-                    onClick={handleApplySafeMatches}
-                    disabled={applyingSafe}
-                    title="Apply every high-confidence match in one pass"
-                  >
-                    {applyingSafe
-                      ? (applyProgress ? `Applying ${applyProgress.current}/${applyProgress.total}…` : "Applying…")
-                      : `Apply ${matchCountVisible} safe match${matchCountVisible === 1 ? "" : "es"}`}
-                  </button>
+                  <UpgradeGate feature="automatedMetadataLookup" plan="pro" mode="inline">
+                    <button
+                      type="button"
+                      className="hp-drill-apply-safe"
+                      onClick={handleApplySafeMatches}
+                      disabled={applyingSafe}
+                      title="Apply every high-confidence match in one pass"
+                    >
+                      {applyingSafe
+                        ? (applyProgress ? `Applying ${applyProgress.current}/${applyProgress.total}…` : "Applying…")
+                        : `Apply ${matchCountVisible} safe match${matchCountVisible === 1 ? "" : "es"}`}
+                    </button>
+                  </UpgradeGate>
                 );
               })()}
             </div>

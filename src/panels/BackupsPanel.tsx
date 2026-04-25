@@ -15,6 +15,7 @@ import {
 } from "../lib/cloudBackup";
 import { getAccessToken } from "../auth/authClient";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
+import BackupsCleanupModal from "../components/BackupsCleanupModal";
 import "./BackupsPanel.css";
 import BetaNote from "../components/BetaNote";
 
@@ -496,7 +497,7 @@ export default function BackupsPanel() {
   const cleanupBytes = cleanupTargets.reduce((sum, b) => sum + b.size_bytes, 0);
 
   const [cleaning, setCleaning] = useState(false);
-  const [confirmCleanup, setConfirmCleanup] = useState(false);
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
 
   const handleCleanup = async () => {
     setCleaning(true);
@@ -507,7 +508,7 @@ export default function BackupsPanel() {
         deleted++;
       } catch { /* skip failed */ }
     }
-    setConfirmCleanup(false);
+    setCleanupModalOpen(false);
     setCleaning(false);
     toast.success(`Cleaned up ${deleted} old backup${deleted !== 1 ? "s" : ""}`, `Freed ${formatSize(cleanupBytes)} of local storage`);
     loadBackups();
@@ -604,18 +605,13 @@ export default function BackupsPanel() {
                 </div>
               </div>
               {cleanupTargets.length > 0 && (
-                confirmCleanup ? (
-                  <div style={{ display: "flex", gap: 6 }}>
-                    <button className="bp-btn bp-btn--danger" disabled={cleaning} onClick={handleCleanup}>
-                      {cleaning ? "Cleaning..." : `Remove ${cleanupTargets.length} backup${cleanupTargets.length !== 1 ? "s" : ""}`}
-                    </button>
-                    <button className="bp-btn" onClick={() => setConfirmCleanup(false)}>Cancel</button>
-                  </div>
-                ) : (
-                  <button className="bp-btn bp-btn--cleanup" onClick={() => setConfirmCleanup(true)}>
-                    Clean Up
-                  </button>
-                )
+                <button
+                  className="bp-btn bp-btn--cleanup"
+                  onClick={() => setCleanupModalOpen(true)}
+                  disabled={cleaning}
+                >
+                  Clean Up
+                </button>
               )}
             </div>
           )}
@@ -788,6 +784,15 @@ export default function BackupsPanel() {
           </div>
         </>
       )}
+
+      <BackupsCleanupModal
+        open={cleanupModalOpen}
+        targets={cleanupTargets}
+        keepPerKind={KEEP_PER_KIND}
+        busy={cleaning}
+        onCancel={() => { if (!cleaning) setCleanupModalOpen(false); }}
+        onConfirm={handleCleanup}
+      />
     </div>
   );
 }

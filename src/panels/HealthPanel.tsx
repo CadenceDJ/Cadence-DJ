@@ -4,7 +4,8 @@ import "./HealthPanel.css";
 import { useRef, useEffect, useState, useCallback, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DuplicateCluster, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord } from "../lib/duplicates";
+import type { DuplicateCluster, DuplicateResult, ApplyResult, BucketItem, LastApplyRecord, RemovalToggles, ClusterDecision } from "../lib/duplicates";
+import { buildDupCleanupSubstitutes } from "../lib/duplicates";
 import TurntableVinyl from "../components/TurntableVinyl";
 import UpgradeGate from "../components/UpgradeGate";
 import { useToast } from "../components/Toast";
@@ -37,16 +38,7 @@ const hexToRgb = (hex: string) => {
   return `${r},${g},${b}`;
 };
 
-/* ── Per-cluster action decisions ──────────────────────────── */
-interface RemovalToggles {
-  removeFromRb: boolean;
-  removeFromSr: boolean;
-  moveToTrash:  boolean;
-}
-interface ClusterDecision {
-  keepIdx:  number;
-  removals: Record<number, RemovalToggles>;
-}
+/* ── Per-cluster action decisions: types live in lib/duplicates ── */
 type DupPhase = "idle" | "scanning" | "review" | "applying" | "done";
 type AutoCleanMode = "conservative" | "balanced" | "aggressive";
 
@@ -1061,11 +1053,13 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     }
     const path = track.filePath;
     try {
+      // Single-track remove has no "kept" concept — pass substitutes: undefined
+      // so the Rust IPC preserves its bare-DELETE behavior (C-3 contract).
       if (target === "rekordbox" || target === "both") {
-        await invoke("remove_rekordbox_track_refs", { paths: [path] });
+        await invoke("remove_rekordbox_track_refs", { paths: [path], substitutes: undefined });
       }
       if (target === "serato" || target === "both") {
-        await invoke("remove_serato_track_refs", { paths: [path] });
+        await invoke("remove_serato_track_refs", { paths: [path], substitutes: undefined });
       }
       setTracks(prev => prev.filter(t => t.filePath !== path));
       // Clear from durable analysis cache
@@ -2924,6 +2918,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const uniqueRb = [...new Set(rbPaths)];
     const uniqueTrash = [...new Set(trashPaths)];
 
+    // C-14 preservation: build { removed_path → kept_path } so playlist refs
+    // are migrated to the kept duplicate instead of being silently dropped.
+    // Scoped to bucket's cluster IDs so unrelated decisions don't leak in.
+    const bucketScope = new Set(bucket.map(item => item.clusterId));
+    const substitutes = buildDupCleanupSubstitutes(dupClusters, dupActions, bucketScope);
+
     // Register with Activity so the app stays usable and progress is visible.
     cleanTaskRef.current = activity.addTask(
       "dup-clean",
@@ -2944,7 +2944,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 10, detail: `Removing ${uniqueSr.length} from Serato` });
         try {
           const sr = await invoke<{ serato_backup_dir: string | null; cadence_snapshot: string | null; serato_db_removed: number; errors: string[] }>(
-            "remove_serato_track_refs", { paths: uniqueSr });
+            "remove_serato_track_refs", { paths: uniqueSr, substitutes });
           res.seratoRemoved = sr.serato_db_removed;
           srBackupDir = sr.serato_backup_dir ?? null;
           if (!cadenceSnap) cadenceSnap = sr.cadence_snapshot ?? null;
@@ -2956,7 +2956,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         if (cleanTaskId) activity.updateTask(cleanTaskId, { progress: 40, detail: `Removing ${uniqueRb.length} from rekordbox` });
         try {
           const rb = await invoke<{ rekordbox_backup_dir: string | null; cadence_snapshot: string | null; rekordbox_removed: number; errors: string[] }>(
-            "remove_rekordbox_track_refs", { paths: uniqueRb });
+            "remove_rekordbox_track_refs", { paths: uniqueRb, substitutes });
           res.rekordboxRemoved = rb.rekordbox_removed;
           rbBackupDir = rb.rekordbox_backup_dir ?? null;
           if (!cadenceSnap) cadenceSnap = rb.cadence_snapshot ?? null;
@@ -3040,6 +3040,11 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     const uniqueRb = [...new Set(rbPaths)];
     const uniqueTrash = [...new Set(trashPaths)];
 
+    // C-14 preservation: build { removed_path → kept_path } scoped to the
+    // same clusters whose paths are in this IPC call.
+    const scopeIds = new Set(scopedEntries.map(([cid]) => cid));
+    const substitutes = buildDupCleanupSubstitutes(dupClusters, actions, scopeIds);
+
     // Register with Activity so the app stays usable and progress is visible.
     const groupCount = scopedEntries.length;
     cleanTaskRef.current = activity.addTask(
@@ -3064,7 +3069,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           const sr = await invoke<{
             serato_backup_dir: string | null; cadence_snapshot: string | null;
             serato_db_removed: number; errors: string[];
-          }>("remove_serato_track_refs", { paths: uniqueSr });
+          }>("remove_serato_track_refs", { paths: uniqueSr, substitutes });
           res.seratoRemoved = sr.serato_db_removed;
           srBackupDir2 = sr.serato_backup_dir ?? null;
           if (!cadenceSnap2) cadenceSnap2 = sr.cadence_snapshot ?? null;
@@ -3079,7 +3084,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           const rb = await invoke<{
             rekordbox_backup_dir: string | null; cadence_snapshot: string | null;
             rekordbox_removed: number; errors: string[];
-          }>("remove_rekordbox_track_refs", { paths: uniqueRb });
+          }>("remove_rekordbox_track_refs", { paths: uniqueRb, substitutes });
           res.rekordboxRemoved = rb.rekordbox_removed;
           rbBackupDir2 = rb.rekordbox_backup_dir ?? null;
           if (!cadenceSnap2) cadenceSnap2 = rb.cadence_snapshot ?? null;

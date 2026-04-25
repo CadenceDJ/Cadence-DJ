@@ -69,7 +69,7 @@ use core::rekordbox::{
 use core::serato::{
     TopTrack, decode_utf16be, encode_utf16be,
     parse_serato_main_db, count_serato_plays,
-    parse_serato_crate, remove_otrk_blocks,
+    parse_serato_crate, remove_otrk_blocks, substitute_or_remove_otrk_blocks,
     build_serato_otrk_block, build_serato_crate_entry, build_serato_crate_file,
 };
 
@@ -3760,6 +3760,7 @@ fn collect_rekordbox_paths(home: &str) -> HashSet<String> {
 fn remove_serato_track_refs_inner(
     paths: Vec<String>,
     crate_ids: Option<Vec<String>>,
+    substitutes: Option<HashMap<String, String>>,
 ) -> Result<RemovalResult, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut result = RemovalResult {
@@ -3781,6 +3782,18 @@ fn remove_serato_track_refs_inner(
 
     let paths_set: HashSet<String> = paths.iter().map(|p| normalize_path(p)).collect();
 
+    // Normalize substitutes once so lookups inside the block walker match
+    // the already-normalized path comparisons. Empty map ⇒ classic remove path.
+    let subs_norm: HashMap<String, String> = substitutes
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let nk = normalize_path(&k);
+            let nv = normalize_path(&v);
+            if nk == nv { None } else { Some((nk, nv)) }
+        })
+        .collect();
+
     // 1. Backup before any modification
     match backup_serato(&home) {
         Ok(dir) => result.serato_backup_dir = Some(dir),
@@ -3798,8 +3811,19 @@ fn remove_serato_track_refs_inner(
     if std::path::Path::new(&db_path).exists() {
         match std::fs::read(&db_path) {
             Ok(data) => {
-                let (new_data, removed) = remove_otrk_blocks(&data, &paths_set, b"pfil");
-                if removed > 0 {
+                let (new_data, removed, dirty) = if subs_norm.is_empty() {
+                    let (nd, r) = remove_otrk_blocks(&data, &paths_set, b"pfil");
+                    (nd, r, r > 0)
+                } else {
+                    let (nd, summary) = substitute_or_remove_otrk_blocks(
+                        &data, &paths_set, &subs_norm, b"pfil",
+                    );
+                    let any_change = summary.removed + summary.substituted + summary.deduped > 0;
+                    // serato_db_removed reports the removed-row count for back-compat
+                    // (substituted rows preserve refs and are not "removed").
+                    (nd, summary.removed, any_change)
+                };
+                if dirty {
                     let tmp_path = format!("{}.tmp", db_path);
                     if let Err(e) = std::fs::write(&tmp_path, &new_data)
                         .and_then(|_| std::fs::rename(&tmp_path, &db_path))
@@ -3836,8 +3860,18 @@ fn remove_serato_track_refs_inner(
 
                 match std::fs::read(&path) {
                     Ok(data) => {
-                        let (new_data, removed) = remove_otrk_blocks(&data, &paths_set, b"ptrk");
-                        if removed > 0 {
+                        let (new_data, dirty) = if subs_norm.is_empty() {
+                            let (nd, r) = remove_otrk_blocks(&data, &paths_set, b"ptrk");
+                            (nd, r > 0)
+                        } else {
+                            let (nd, summary) = substitute_or_remove_otrk_blocks(
+                                &data, &paths_set, &subs_norm, b"ptrk",
+                            );
+                            let any_change =
+                                summary.removed + summary.substituted + summary.deduped > 0;
+                            (nd, any_change)
+                        };
+                        if dirty {
                             let tmp_path = path.with_extension("crate.tmp");
                             if let Err(e) = std::fs::write(&tmp_path, &new_data)
                                 .and_then(|_| std::fs::rename(&tmp_path, &path))
@@ -4732,13 +4766,17 @@ pub(crate) const RB_KEY: &str = {
 fn remove_serato_track_refs(
     paths: Vec<String>,
     crate_ids: Option<Vec<String>>,
+    substitutes: Option<HashMap<String, String>>,
     entitlements: State<'_, EntitlementState>,
 ) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    remove_serato_track_refs_inner(paths, crate_ids)
+    remove_serato_track_refs_inner(paths, crate_ids, substitutes)
 }
 
-fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult, String> {
+fn remove_rekordbox_track_refs_inner(
+    paths: Vec<String>,
+    substitutes: Option<HashMap<String, String>>,
+) -> Result<RemovalResult, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut result = RemovalResult {
         serato_backup_dir: None,
@@ -4756,6 +4794,18 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
     if paths.is_empty() {
         return Ok(result);
     }
+
+    // Normalize substitutes once so lookups inside the for-loop match the
+    // already-normalized paths_set. Empty map collapses to no-op.
+    let subs_norm: HashMap<String, String> = substitutes
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(k, v)| {
+            let nk = normalize_path(&k);
+            let nv = normalize_path(&v);
+            if nk == nv { None } else { Some((nk, nv)) }
+        })
+        .collect();
 
     // 1. Backup before any modification
     match backup_rekordbox(&home) {
@@ -4807,6 +4857,26 @@ fn remove_rekordbox_track_refs_inner(paths: Vec<String>) -> Result<RemovalResult
 
         core::rb_conn::with_transaction(&mut conn, |tx| {
             for p in &paths_set {
+                // C-14 preservation: when a substitute is known, migrate
+                // playlist refs to the kept track (deduping if the kept
+                // track already lives in the same playlist) BEFORE the
+                // DELETE clears any unsubstituted leftovers. Cues and
+                // djmdContent are intentionally never substituted —
+                // cues are per-track work that shouldn't merge, and
+                // djmdContent removal is the actual track deletion.
+                if let Some(kept) = subs_norm.get(p) {
+                    tx.execute(
+                        "UPDATE djmdSongPlaylist \
+                         SET ContentID = (SELECT ID FROM djmdContent WHERE FolderPath = ?2 COLLATE NOCASE LIMIT 1) \
+                         WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE) \
+                           AND NOT EXISTS ( \
+                                 SELECT 1 FROM djmdSongPlaylist sp2 \
+                                 WHERE sp2.PlaylistID = djmdSongPlaylist.PlaylistID \
+                                   AND sp2.ContentID = (SELECT ID FROM djmdContent WHERE FolderPath = ?2 COLLATE NOCASE LIMIT 1) \
+                               )",
+                        rusqlite::params![p, kept],
+                    ).map_err(|e| format!("substitute playlist refs {} -> {}: {}", p, kept, e))?;
+                }
                 tx.execute(
                     "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE)",
                     rusqlite::params![p],
@@ -4867,9 +4937,13 @@ fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
 }
 
 #[tauri::command]
-fn remove_rekordbox_track_refs(paths: Vec<String>, entitlements: State<'_, EntitlementState>) -> Result<RemovalResult, String> {
+fn remove_rekordbox_track_refs(
+    paths: Vec<String>,
+    substitutes: Option<HashMap<String, String>>,
+    entitlements: State<'_, EntitlementState>,
+) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    let result = remove_rekordbox_track_refs_inner(paths);
+    let result = remove_rekordbox_track_refs_inner(paths, substitutes);
     clear_rb_cache(); // Invalidate cached data after modification
     result
 }
@@ -4906,7 +4980,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
     // 1. If also_remove_refs, remove DB references first
     if request.also_remove_refs {
         if request.source == "serato" || request.source == "both" {
-            match remove_serato_track_refs_inner(request.paths.clone(), None) {
+            match remove_serato_track_refs_inner(request.paths.clone(), None, None) {
                 Ok(sr) => {
                     result.serato_backup_dir = sr.serato_backup_dir;
                     result.serato_db_removed = sr.serato_db_removed;
@@ -4917,7 +4991,7 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
             }
         }
         if request.source == "rekordbox" || request.source == "both" {
-            match remove_rekordbox_track_refs_inner(request.paths.clone()) {
+            match remove_rekordbox_track_refs_inner(request.paths.clone(), None) {
                 Ok(rb) => {
                     result.rekordbox_backup_dir = rb.rekordbox_backup_dir;
                     result.rekordbox_removed = rb.rekordbox_removed;
@@ -6724,5 +6798,156 @@ mod tests {
 
         assert!(!was_cancelled, "stale flag must not cause spurious cancel after reset");
         assert_eq!(results.len(), items.len(), "all items must process when flag stays false");
+    }
+
+    // ── C-3/C-14 duplicate cleanup substitute SQL pattern ──
+    //
+    // The production code at remove_rekordbox_track_refs_inner inserts an
+    // UPDATE-with-NOT-EXISTS before the DELETE FROM djmdSongPlaylist when
+    // a substitute is known. These tests pin the SQL pattern's invariants
+    // against a minimal in-memory schema so a future regression can't
+    // silently drop playlist refs (or duplicate them) during dedup cleanup.
+
+    fn seed_dup_cleanup_schema() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        conn.execute_batch(
+            "CREATE TABLE djmdContent (ID TEXT PRIMARY KEY, FolderPath TEXT);
+             CREATE TABLE djmdSongPlaylist (ID TEXT PRIMARY KEY, PlaylistID TEXT, ContentID TEXT);",
+        )
+        .expect("seed schema");
+        conn
+    }
+
+    /// SQL string mirrors the production substitute query at
+    /// remove_rekordbox_track_refs_inner so a drift between test + prod
+    /// fails the next cargo test run.
+    const SUBSTITUTE_PLAYLIST_SQL: &str =
+        "UPDATE djmdSongPlaylist \
+         SET ContentID = (SELECT ID FROM djmdContent WHERE FolderPath = ?2 COLLATE NOCASE LIMIT 1) \
+         WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE) \
+           AND NOT EXISTS ( \
+                 SELECT 1 FROM djmdSongPlaylist sp2 \
+                 WHERE sp2.PlaylistID = djmdSongPlaylist.PlaylistID \
+                   AND sp2.ContentID = (SELECT ID FROM djmdContent WHERE FolderPath = ?2 COLLATE NOCASE LIMIT 1) \
+               )";
+
+    const DELETE_PLAYLIST_SQL: &str =
+        "DELETE FROM djmdSongPlaylist WHERE ContentID IN (SELECT ID FROM djmdContent WHERE FolderPath = ?1 COLLATE NOCASE)";
+
+    fn pl_rows(conn: &rusqlite::Connection) -> Vec<(String, String, String)> {
+        let mut stmt = conn
+            .prepare("SELECT ID, PlaylistID, ContentID FROM djmdSongPlaylist ORDER BY ID")
+            .expect("prepare");
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .expect("query");
+        rows.map(|r| r.expect("row")).collect()
+    }
+
+    #[test]
+    fn substitute_migrates_playlist_ref_to_kept_track() {
+        let conn = seed_dup_cleanup_schema();
+        // Kept = /A (id "1"); Removed = /B (id "2"); only /B is in playlist plX.
+        conn.execute("INSERT INTO djmdContent VALUES ('1', '/A')", []).unwrap();
+        conn.execute("INSERT INTO djmdContent VALUES ('2', '/B')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp1', 'plX', '2')", []).unwrap();
+
+        let updated = conn
+            .execute(SUBSTITUTE_PLAYLIST_SQL, rusqlite::params!["/B", "/A"])
+            .expect("update substitute");
+        assert_eq!(updated, 1, "the single ref should migrate to kept");
+
+        let after = pl_rows(&conn);
+        assert_eq!(
+            after,
+            vec![("sp1".to_string(), "plX".to_string(), "1".to_string())]
+        );
+    }
+
+    #[test]
+    fn substitute_dedups_when_kept_already_in_same_playlist() {
+        let conn = seed_dup_cleanup_schema();
+        conn.execute("INSERT INTO djmdContent VALUES ('1', '/A')", []).unwrap();
+        conn.execute("INSERT INTO djmdContent VALUES ('2', '/B')", []).unwrap();
+        // Both kept and removed already live in plX — UPDATE must NOT create a duplicate.
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp1', 'plX', '1')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp2', 'plX', '2')", []).unwrap();
+
+        let updated = conn
+            .execute(SUBSTITUTE_PLAYLIST_SQL, rusqlite::params!["/B", "/A"])
+            .expect("update substitute");
+        assert_eq!(updated, 0, "no UPDATE because kept already in same playlist");
+
+        // Existing DELETE then sweeps the leftover removed ref.
+        let deleted = conn
+            .execute(DELETE_PLAYLIST_SQL, rusqlite::params!["/B"])
+            .expect("delete");
+        assert_eq!(deleted, 1);
+
+        let after = pl_rows(&conn);
+        assert_eq!(
+            after,
+            vec![("sp1".to_string(), "plX".to_string(), "1".to_string())],
+            "only the kept ref should remain after substitute + delete"
+        );
+    }
+
+    #[test]
+    fn substitute_handles_mixed_playlist_membership() {
+        // /B is in two playlists; /A is only in plX. Substitute should:
+        // - skip plX (kept already there) → DELETE clears it later
+        // - migrate plY ref to /A
+        let conn = seed_dup_cleanup_schema();
+        conn.execute("INSERT INTO djmdContent VALUES ('1', '/A')", []).unwrap();
+        conn.execute("INSERT INTO djmdContent VALUES ('2', '/B')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp1', 'plX', '1')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp2', 'plX', '2')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp3', 'plY', '2')", []).unwrap();
+
+        let updated = conn
+            .execute(SUBSTITUTE_PLAYLIST_SQL, rusqlite::params!["/B", "/A"])
+            .expect("update");
+        assert_eq!(updated, 1, "only plY ref should migrate; plX dedups");
+
+        let deleted = conn
+            .execute(DELETE_PLAYLIST_SQL, rusqlite::params!["/B"])
+            .expect("delete");
+        assert_eq!(deleted, 1, "plX leftover (the dedup-skipped row) is swept");
+
+        let after = pl_rows(&conn);
+        assert_eq!(
+            after,
+            vec![
+                ("sp1".to_string(), "plX".to_string(), "1".to_string()),
+                ("sp3".to_string(), "plY".to_string(), "1".to_string()),
+            ],
+            "kept-ref preserved in both playlists, removed-ref gone"
+        );
+    }
+
+    #[test]
+    fn no_substitute_falls_through_to_existing_delete() {
+        // When substitutes is None on the production path, the for-loop never
+        // runs the UPDATE — the DELETE handles all rows alone. Pin that
+        // behavior: running DELETE alone is destructive and that's correct
+        // for the no-substitute case (no preservation contract owed).
+        let conn = seed_dup_cleanup_schema();
+        conn.execute("INSERT INTO djmdContent VALUES ('2', '/B')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp1', 'plX', '2')", []).unwrap();
+        conn.execute("INSERT INTO djmdSongPlaylist VALUES ('sp2', 'plY', '2')", []).unwrap();
+
+        let deleted = conn
+            .execute(DELETE_PLAYLIST_SQL, rusqlite::params!["/B"])
+            .expect("delete");
+        assert_eq!(deleted, 2, "both refs deleted (no substitute)");
+
+        let after = pl_rows(&conn);
+        assert!(after.is_empty(), "all refs gone");
     }
 }

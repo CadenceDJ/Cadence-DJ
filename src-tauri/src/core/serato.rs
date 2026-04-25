@@ -377,6 +377,160 @@ pub fn remove_otrk_blocks(
     (result, removed)
 }
 
+/// Tally of changes applied by `substitute_or_remove_otrk_blocks`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct OtrkSubstituteResult {
+    /// Blocks dropped because their path was in `paths_to_remove` and had no substitute.
+    pub removed: usize,
+    /// Blocks rewritten to point at a kept track via the substitutes map.
+    pub substituted: usize,
+    /// Substitute candidates dropped because the kept path was already present in this file.
+    pub deduped: usize,
+}
+
+/// Substitute-aware variant of `remove_otrk_blocks` for C-14 playlist preservation.
+///
+/// For each otrk block whose path normalizes into the substitutes map, the
+/// path tag (`pfil` or `ptrk`) is rewritten to point at the kept track so
+/// crate placement survives duplicate cleanup. If the kept path already
+/// appears in the same file (either as its own original block or as an
+/// earlier substituted block), the candidate is dropped (dedup).
+///
+/// Blocks whose path is in `paths_to_remove` and NOT in `substitutes` fall
+/// through to the existing remove-block behavior. Blocks unrelated to either
+/// set are emitted unchanged.
+pub fn substitute_or_remove_otrk_blocks(
+    data: &[u8],
+    paths_to_remove: &HashSet<String>,
+    substitutes: &HashMap<String, String>,
+    path_tag: &[u8],
+) -> (Vec<u8>, OtrkSubstituteResult) {
+    let mut result = Vec::with_capacity(data.len());
+    let mut summary = OtrkSubstituteResult::default();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    let mut first_otrk = None;
+    {
+        let mut scan = 0;
+        while scan + 8 <= data.len() {
+            if &data[scan..scan + 4] == b"otrk" {
+                first_otrk = Some(scan);
+                break;
+            }
+            scan += 1;
+        }
+    }
+    let mut i = if let Some(start) = first_otrk {
+        result.extend_from_slice(&data[..start]);
+        start
+    } else {
+        return (data.to_vec(), summary);
+    };
+
+    let max_iter = data.len() + 1;
+    let mut iter_count = 0usize;
+    while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter {
+            break;
+        }
+        if &data[i..i + 4] != b"otrk" {
+            result.push(data[i]);
+            i += 1;
+            continue;
+        }
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 {
+            result.extend_from_slice(&data[i..i + 8]);
+            i += 8;
+            continue;
+        }
+        let end = (i + 8 + block_len).min(data.len());
+        let block_data = &data[i..end];
+
+        let mut file_path = String::new();
+        let mut path_tag_offset: Option<(usize, usize)> = None;
+        let mut j = 8;
+        while j + 8 <= block_data.len() {
+            let tag = &block_data[j..j + 4];
+            let tlen = u32::from_be_bytes(
+                block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
+            ) as usize;
+            if tlen == 0 {
+                j += 8;
+                continue;
+            }
+            let val_end = (j + 8 + tlen).min(block_data.len());
+            if tag == path_tag {
+                let val = &block_data[(j + 8)..val_end];
+                let mut fp = decode_utf16be(val);
+                if !fp.starts_with('/') {
+                    fp.insert(0, '/');
+                }
+                file_path = fp;
+                path_tag_offset = Some((j, tlen));
+                break;
+            }
+            j += 8 + tlen;
+        }
+
+        let normalized = normalize_path(&file_path);
+
+        if let Some(kept) = substitutes.get(&normalized) {
+            if seen.contains(kept) {
+                summary.deduped += 1;
+                i = end;
+                continue;
+            }
+            if let Some((tag_off, old_tlen)) = path_tag_offset {
+                let kept_strip = kept.strip_prefix('/').unwrap_or(kept);
+                let new_val = encode_utf16be(kept_strip);
+                let new_tlen = new_val.len();
+
+                let payload_pre = &block_data[8..tag_off];
+                let payload_post_start = tag_off + 8 + old_tlen;
+                let payload_post: &[u8] = if payload_post_start <= block_data.len() {
+                    &block_data[payload_post_start..]
+                } else {
+                    &[]
+                };
+                let new_payload_len = payload_pre.len() + 8 + new_tlen + payload_post.len();
+
+                result.extend_from_slice(b"otrk");
+                result.extend_from_slice(&(new_payload_len as u32).to_be_bytes());
+                result.extend_from_slice(payload_pre);
+                result.extend_from_slice(path_tag);
+                result.extend_from_slice(&(new_tlen as u32).to_be_bytes());
+                result.extend_from_slice(&new_val);
+                result.extend_from_slice(payload_post);
+
+                seen.insert(kept.clone());
+                summary.substituted += 1;
+            } else {
+                // Path tag missing — defensive fallback. Treat per removal set.
+                if paths_to_remove.contains(&normalized) {
+                    summary.removed += 1;
+                } else {
+                    result.extend_from_slice(block_data);
+                }
+            }
+        } else if paths_to_remove.contains(&normalized) {
+            summary.removed += 1;
+        } else {
+            result.extend_from_slice(block_data);
+            if !file_path.is_empty() {
+                seen.insert(normalized);
+            }
+        }
+        i = end;
+    }
+    if i < data.len() {
+        result.extend_from_slice(&data[i..]);
+    }
+    (result, summary)
+}
+
 // ── Block building ──────────────────────────────────────────────
 
 /// Build a Serato otrk block for database V2 with track metadata.
@@ -475,4 +629,145 @@ pub fn build_serato_crate_file(track_paths: &[String]) -> Vec<u8> {
     }
 
     file
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Walk a (header-less) sequence of otrk blocks and return decoded path-tag values.
+    /// Helper so the substitute tests can assert structural correctness end-to-end.
+    fn extract_paths_from_otrk_stream(data: &[u8], path_tag: &[u8]) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut i = 0usize;
+        while i + 8 <= data.len() {
+            if &data[i..i + 4] != b"otrk" {
+                i += 1;
+                continue;
+            }
+            let block_len =
+                u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+            let end = (i + 8 + block_len).min(data.len());
+            let block_data = &data[i..end];
+            let mut j = 8;
+            while j + 8 <= block_data.len() {
+                let tag = &block_data[j..j + 4];
+                let tlen = u32::from_be_bytes(
+                    block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
+                ) as usize;
+                if tlen == 0 {
+                    j += 8;
+                    continue;
+                }
+                let val_end = (j + 8 + tlen).min(block_data.len());
+                if tag == path_tag {
+                    let val = &block_data[(j + 8)..val_end];
+                    let mut fp = decode_utf16be(val);
+                    if !fp.starts_with('/') {
+                        fp.insert(0, '/');
+                    }
+                    out.push(fp);
+                    break;
+                }
+                j += 8 + tlen;
+            }
+            i = end;
+        }
+        out
+    }
+
+    fn build_test_crate(paths: &[&str]) -> Vec<u8> {
+        let mut data = Vec::new();
+        for p in paths {
+            data.extend_from_slice(&build_serato_crate_entry(p));
+        }
+        data
+    }
+
+    #[test]
+    fn substitute_rewrites_path_tag_to_kept_track() {
+        let data = build_test_crate(&["/a.mp3", "/b.mp3"]);
+        let paths_to_remove: HashSet<String> = HashSet::new();
+        let mut substitutes: HashMap<String, String> = HashMap::new();
+        substitutes.insert("/a.mp3".to_string(), "/c.mp3".to_string());
+
+        let (out, summary) =
+            substitute_or_remove_otrk_blocks(&data, &paths_to_remove, &substitutes, b"ptrk");
+
+        assert_eq!(summary.substituted, 1);
+        assert_eq!(summary.removed, 0);
+        assert_eq!(summary.deduped, 0);
+        let paths = extract_paths_from_otrk_stream(&out, b"ptrk");
+        assert_eq!(paths, vec!["/c.mp3".to_string(), "/b.mp3".to_string()]);
+    }
+
+    #[test]
+    fn substitute_dedups_when_kept_already_present_earlier() {
+        // Crate already contains C; a substitute A→C should NOT add a second
+        // C entry — drop the candidate.
+        let data = build_test_crate(&["/c.mp3", "/a.mp3", "/b.mp3"]);
+        let paths_to_remove: HashSet<String> = HashSet::new();
+        let mut substitutes: HashMap<String, String> = HashMap::new();
+        substitutes.insert("/a.mp3".to_string(), "/c.mp3".to_string());
+
+        let (out, summary) =
+            substitute_or_remove_otrk_blocks(&data, &paths_to_remove, &substitutes, b"ptrk");
+
+        assert_eq!(summary.substituted, 0);
+        assert_eq!(summary.deduped, 1);
+        let paths = extract_paths_from_otrk_stream(&out, b"ptrk");
+        assert_eq!(paths, vec!["/c.mp3".to_string(), "/b.mp3".to_string()]);
+    }
+
+    #[test]
+    fn unsubstituted_paths_in_removal_set_are_dropped() {
+        let data = build_test_crate(&["/a.mp3", "/b.mp3"]);
+        let mut paths_to_remove: HashSet<String> = HashSet::new();
+        paths_to_remove.insert("/a.mp3".to_string());
+        let substitutes: HashMap<String, String> = HashMap::new();
+
+        let (out, summary) =
+            substitute_or_remove_otrk_blocks(&data, &paths_to_remove, &substitutes, b"ptrk");
+
+        assert_eq!(summary.removed, 1);
+        assert_eq!(summary.substituted, 0);
+        assert_eq!(summary.deduped, 0);
+        let paths = extract_paths_from_otrk_stream(&out, b"ptrk");
+        assert_eq!(paths, vec!["/b.mp3".to_string()]);
+    }
+
+    #[test]
+    fn substitute_preserves_round_trip_decode() {
+        // Round-trip: decode the rewritten block's path tag and confirm
+        // it normalizes back to the kept path. Catches encoding-format drift.
+        // (Inputs pre-normalized — matches production caller contract.)
+        let data = build_test_crate(&["/music/track name.mp3"]);
+        let mut substitutes: HashMap<String, String> = HashMap::new();
+        substitutes.insert(
+            "/music/track name.mp3".to_string(),
+            "/music/other track.mp3".to_string(),
+        );
+
+        let (out, summary) =
+            substitute_or_remove_otrk_blocks(&data, &HashSet::new(), &substitutes, b"ptrk");
+
+        assert_eq!(summary.substituted, 1);
+        let paths = extract_paths_from_otrk_stream(&out, b"ptrk");
+        assert_eq!(paths, vec!["/music/other track.mp3".to_string()]);
+    }
+
+    #[test]
+    fn empty_inputs_return_data_unchanged() {
+        let data = build_test_crate(&["/a.mp3"]);
+        let (out, summary) = substitute_or_remove_otrk_blocks(
+            &data,
+            &HashSet::new(),
+            &HashMap::new(),
+            b"ptrk",
+        );
+        assert_eq!(summary.removed, 0);
+        assert_eq!(summary.substituted, 0);
+        assert_eq!(summary.deduped, 0);
+        assert_eq!(out, data);
+    }
 }

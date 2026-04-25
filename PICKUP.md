@@ -1,78 +1,62 @@
 # Cadence — Session Pickup
 
+**Resume keyword:** `cadence-c5-c3c14-cluster-0425`
+**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `d18df73`.
+**Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`. Do NOT use this PICKUP.md as the sole source of truth — canon files lead.
+
 ## Current State
 
-A2 (iCloud backup mirror) and S-5a (cancel primitive + Activity summary header) are
-code-complete, runtime-verified, uncommitted. A2 was confirmed end-to-end: backup files
-exist at `~/Music/Cadence/Backups/rekordbox-*` and mirrored to
-`~/Library/Mobile Documents/com~apple~CloudDocs/Cadence/Backups/`. S-5a enrichment UI
-was verified at runtime: BatchEnrichUI renders idle/enriching/reviewing phases correctly;
-Cancel button is present and clickable during the `enriching` phase; clicking it returns
-the component to idle. Activity "Cancelled — N of M processed" label was not visually
-confirmed in the panel scroll (but is present in code and covered by Rust unit tests).
-4.1 auth link remains uncommitted from prior session. Nothing was committed this session.
+Five commits closed 0.9.7 Phase C engineering: C-5 Backups Cleanup re-routed through Activity with truthful per-item failure surfacing and accurate freed-bytes reporting; the C-3 + C-14 Duplicate Cleanup Preservation cluster shipped end-to-end (frontend `buildDupCleanupSubstitutes` helper with 10 unit tests, Rust IPC signature extension on both `remove_rekordbox_track_refs` and `remove_serato_track_refs`, UPDATE-with-NOT-EXISTS substitute for `djmdSongPlaylist` inside the existing `with_transaction`, new `substitute_or_remove_otrk_blocks` for Serato per-crate replace-and-dedup, 4 in-memory-SQLite tests + 5 Serato substitute tests). Tooling-protocol drift was caught and corrected (added `/plan` and `/ultraplan` availability protocol to `CADENCE-OPERATING-STANDARD.md`). Phase C is now empty: 6 patched · 4 refuted · 11 of 12 0.9.7 blockers closed; only **C-13 Cloud canon resolution** remains, blocked on a product decision.
 
 ## Repo
 
-- Branch: `main` · HEAD `072908c` · all A2 + S-5a + 4.1 changes uncommitted
-- Uncommitted: backup.rs + lib.rs (Rust) + 8 TS/TSX files + PICKUP.md + SPRINT-BACKLOG.md
-- Untracked: `plans/audit-2026-04-21-beta-readiness/`, `.claude/rules/`, `plans/CADENCE-MASTER-STATUS.md`
-- Version 0.9.6 (no bump; 0.9.7 gated on 4.1 auth link + 4.2 retest)
+- Branch: `main` · HEAD `d18df73` · **91 local commits ahead of `origin/main`** (do NOT push without explicit user confirmation)
+- Working tree (intentional uncommitted, do NOT touch):
+  - `M PICKUP.md` (this file — being overwritten this turn)
+  - `M package-lock.json` — postcss 8.5.8 → 8.5.10 audit-fix; awaits separate `chore(deps)` commit
+  - `?? .claude/rules/` — system-loaded TS/Rust rules; user-controlled config
+  - `?? .codex/` — pre-existing; not session-authored
+  - `?? AGENTS.md` — pre-existing; not session-authored
+- Version: 0.9.6 across all 5 version files
+- Gates green: `tsc --noEmit` clean · `vitest` **174 / 174** (164 baseline + 10 helper) · `cargo test --lib` **87 passed / 0 failed / 3 ignored** (78 baseline + 4 SQL + 5 Serato) · cargo check warnings unchanged from baseline
 
-## Truth
+## Commits This Session (5)
 
-| Item | State |
-|------|-------|
-| S-0 trust-invariant repair | done (`2d2ebb8`) |
-| S-1 Sync wedge polish | done (`906535d`) |
-| S-2 Activity Handoff Visibility | done (`46ace2c`) |
-| S-3 P0 trust-seam closure | done (`9e09961`) |
-| S-4 P1 pre-beta polish | done (`b37c041`) |
-| Background-progress gap closure | done (`3a8c3ff` · `2b8ed70` · `63ee212`) |
-| A2 iCloud backup mirror | code-complete · runtime-verified · uncommitted |
-| S-5a 5.3 cancel primitive | code-complete · cancel button confirmed · uncommitted |
-| S-5a 5.2 Activity summary header | code-complete · uncommitted |
-| 4.1 auth link | uncommitted · needs signed-binary test |
+| SHA | Summary |
+|-----|---------|
+| `d18df73` | chore(plans): mark C-3/C-14 cluster patched at 40af55d — playlist refs preserved during duplicate cleanup |
+| `40af55d` | fix(duplicates): C-3/C-14 preserve playlist refs during duplicate cleanup |
+| `08e2c78` | chore(standard): document /plan and /ultraplan availability protocol |
+| `23b4e80` | chore(plans): mark C-5 patched at 131fd18 — Backups cleanup Activity-routed with per-item failure truth |
+| `131fd18` | fix(backups): C-5 route cleanup through Activity with per-item failure truth |
 
-## Uncommitted Changes
+## Remaining 0.9.7 Blockers
 
-**A2 + S-5a (this + prior session):**
+1. **C-13 — Cloud canon resolution.** Product decision-pending. Three paths to choose from:
+   - (i) iCloud-only + remove R2 client
+   - (ii) Formalize dual destination with explicit user choice
+   - (iii) Hide cloud surface until 1.1
+   Files when chosen: `cloudBackup.ts` + `core/backup.rs`. No code work safe to start before the decision lands.
 
-| File | Change |
-|------|--------|
-| `src-tauri/src/core/backup.rs` | A2: mirror_to_icloud, prune_icloud_backups, 6 tests |
-| `src-tauri/src/lib.rs` | A2: ManualBackupResult · S-5a: EnrichCancelFlag, cancel_operation, BatchEnrichBatchResponse |
-| `src/panels/BackupsPanel.tsx` | A2: both invoke sites; Activity detail shows iCloud path |
-| `src/AppShell.tsx` | A2 test site · S-5a: markCancelled threaded |
-| `src/lib/useTaskCenter.ts` | S-5a: markCancelled mutator |
-| `src/lib/TaskCenterContext.tsx` | S-5a: markCancelled in interface |
-| `src/lib/enrichment.ts` | S-5a: batchEnrichTracks returns `{ results, error, cancelled }` |
-| `src/components/BatchEnrichUI.tsx` | S-5a: handleCancelRequest, enrichCancelling, cancel button |
-| `src/components/TaskCenter.tsx` | S-5a: summary header, cancelled task rows |
-| `src/components/TaskCenter.css` | S-5a: ac-header-left, ac-summary, ac-done-row-cancelled |
+After C-13 ships, the release gate moves to **A1** (wrong-account mismatch intercept on real `cadence://` deep-link) and **4.2** (3-method auth retest with screenshots) — both BLK on a notarized binary (5+ days). Escape valves: signed-beta-build cut today; Tauri integration-test deep-link harness (S-8 8.7).
 
-**Pre-existing uncommitted (4.1 auth link):**
-`src/auth/authClient.ts` · `src/auth/useAuth.ts` · `src/panels/AccountPanel.tsx` · `src/panels/ExportPanel.tsx`
+## Carry-forward findings (not absorbed this session)
 
-## Release Gate Status
+- **R-1 watchlist still open:** HealthPanel.tsx now ~3,924 lines (negligible delta this session). Not worsened by C-3/C-14 — substitute computation is one-line builds at 2 callsites.
+- **Whole-crate Rust style drift:** `cargo fmt --check` would currently reformat ~30 unrelated `core/*.rs` files. Worth a separate `chore(style)` PR; do not bundle with release-blocker work.
+- **Three-branch terminal-mapping pattern repeats:** `BackupsPanel::handleCleanup`, `BackupsPanel::executeRestore`, `applyBucket`, `applyDupActions` all follow the same `markCompleted | markNeedsReview | markFailed` shape. A `runActivityTask(...)` helper extraction is opportunistic — defer until a 4th near-duplicate appears.
+- **Cluster-resolve UX copy:** the duplicate-resolution screen does not currently tell the user that playlist refs will be preserved. Pre-cleanup confirmation could note "Playlist placement will be moved to the kept track where safe." Logged as UX follow-up.
+- **Serato path leading-`/` convention:** my substitute mirrors Cadence's existing build pattern (strip leading `/` before encoding). If Serato itself writes paths with leading `/` on some platforms, dedup matching could miss. Verify against real Serato file inspection in a future audit pass.
 
-- [x] S-2 · S-3 · S-4 closeable items
-- [x] Background-progress gap closure (S-4.5)
-- [x] A2 iCloud backup: runtime-verified (files confirmed both local + iCloud)
-- [x] S-5a cancel button: present + clickable during enriching phase (runtime confirmed)
-- [ ] S-5a "Cancelled — N of M": Activity label not visually confirmed (code path exists; Rust unit tests pass)
-- [ ] 4.1 auth link: needs signed-binary runtime test
-- [ ] commit A2 + S-5a + 4.1 changes
-- [ ] tsc silent / cargo test pass / npm test pass
-- [ ] npm run build succeeds
-- [ ] 0.9.7 changelog entry in `src/changelog.ts`
-- [ ] version bump 0.9.6 → 0.9.7
-- [ ] universal build + notarize + Vercel Blob + GitHub Release
-- [ ] 4.2 auth retest on notarized binary (3 screenshots from user)
+## Next Best Step
 
-## Resume
+**C-13 Cloud canon resolution** — bring the three product options to the user with risk + effort estimates. After C-13 ships, 0.9.7 engineering is fully closed and the release gate is exclusively A1/4.2 notarized-binary validation.
+
+## How to Resume
 
 ```
-cd /Users/nadim/Projects/cadence/dj
-git diff --stat  # confirm all A2 + S-5a + 4.1 uncommitted
+Cadence only.
+Read /Users/nadim/Projects/cadence/dj/plans/CADENCE-CURRENT-EXECUTION.md first.
+HEAD is d18df73. 91 commits ahead of origin/main — do NOT push.
+Remaining 0.9.7 work: C-13 Cloud canon (product decision, then code).
 ```

@@ -11,6 +11,12 @@ import { useToast } from "../components/Toast";
 import BatchEnrichUI, { type BatchEnrichHandle } from "../components/BatchEnrichUI";
 import SelectAllControl from "../components/SelectAllControl";
 import { pruneSelectionToVisible } from "../lib/selection";
+import {
+  buildQualityHistogram,
+  THRESHOLD_STEPS,
+  thresholdFromStepIndex,
+  stepIndexFromThreshold,
+} from "../lib/quality";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
@@ -1540,6 +1546,14 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         const pctHigh = total > 0 ? Math.max(0, Math.min(100, ((total - tracks.length) / total) * 100)) : 0;
         const pctLabel = pctHigh.toFixed(1);
         const handled = Math.max(0, sessionStartCount.current - tracks.length);
+        const histogram = buildQualityHistogram(
+          bitrateDistribution ?? [],
+          total,
+          qualityThreshold,
+        );
+        const histogramTotal = histogram.reduce((n, b) => n + b.count, 0);
+        const sliderIndex = stepIndexFromThreshold(qualityThreshold);
+        const sliderMax = THRESHOLD_STEPS.length - 1;
         return (
           <div className="hp-quality-header">
             <div className="hp-quality-header-row">
@@ -1550,27 +1564,71 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {topGenre ? <> · mostly <span className="hp-quality-stat-accent">{topGenre}</span></> : null}
                 </span>
               </div>
-              <div className="hp-quality-header-controls">
-                {handled > 0 && (
-                  <span className="hp-quality-handled" title="Tracks you've handled in this session">
-                    <span className="hp-quality-handled-check" aria-hidden="true">✓</span>
-                    Handled {handled}
-                  </span>
-                )}
-                <div className="hp-quality-threshold" role="group" aria-label="Quality threshold">
-                  <span className="hp-quality-threshold-label">Threshold</span>
-                  {[128, 192, 256, 320].map(n => (
+              {handled > 0 && (
+                <span className="hp-quality-handled" title="Tracks you've handled in this session">
+                  <span className="hp-quality-handled-check" aria-hidden="true">✓</span>
+                  Handled {handled}
+                </span>
+              )}
+            </div>
+            <div className="hp-quality-coach-histo" role="group" aria-label="Library quality distribution and threshold">
+              <div className="hp-quality-coach-histo-bar" aria-hidden="true">
+                {histogram.map(bucket => {
+                  const flexBasis = histogramTotal > 0 ? bucket.count / histogramTotal : 0;
+                  const isActiveFilter = bucket.filterBitrate !== null && bitrateTierFilter === bucket.filterBitrate;
+                  const isDimmed = bitrateTierFilter !== null && !isActiveFilter && bucket.filterBitrate !== null;
+                  const isClickable = bucket.filterBitrate !== null && bucket.count > 0;
+                  const segClass =
+                    "hp-quality-coach-histo-seg" +
+                    ` hp-quality-coach-histo-seg--${bucket.severity}` +
+                    (bucket.belowThreshold ? "" : " hp-quality-coach-histo-seg--above") +
+                    (isActiveFilter ? " hp-quality-coach-histo-seg--active" : "") +
+                    (isDimmed ? " hp-quality-coach-histo-seg--dim" : "") +
+                    (bucket.count === 0 ? " hp-quality-coach-histo-seg--empty" : "");
+                  const tooltip = bucket.key === "high"
+                    ? `${bucket.count.toLocaleString()} high-quality track${bucket.count === 1 ? "" : "s"} (above ${qualityThreshold} kbps)`
+                    : `${bucket.label} kbps tier — ${bucket.count.toLocaleString()} flagged track${bucket.count === 1 ? "" : "s"}${isClickable ? ". Click to focus." : "."}`;
+                  return (
                     <button
-                      key={n}
+                      key={bucket.key}
                       type="button"
-                      className={`hp-quality-threshold-btn${qualityThreshold === n ? " hp-quality-threshold-btn--active" : ""}`}
-                      onClick={() => { if (n !== qualityThreshold) handleThresholdChange(n); }}
-                      aria-pressed={qualityThreshold === n}
+                      className={segClass}
+                      style={{ flexGrow: Math.max(flexBasis, bucket.count > 0 ? 0.06 : 0.04) }}
+                      onClick={() => {
+                        if (!isClickable || bucket.filterBitrate === null) return;
+                        setBitrateTierFilter(prev => prev === bucket.filterBitrate ? null : bucket.filterBitrate);
+                      }}
+                      disabled={!isClickable}
+                      aria-pressed={isActiveFilter}
+                      title={tooltip}
                     >
-                      {n}
+                      <span className="hp-quality-coach-histo-seg-label">{bucket.label}</span>
+                      <span className="hp-quality-coach-histo-seg-count">{bucket.count.toLocaleString()}</span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
+              </div>
+              <div className="hp-quality-coach-slider-row">
+                <span className="hp-quality-coach-slider-label">Quality threshold</span>
+                <input
+                  type="range"
+                  className="hp-quality-coach-slider"
+                  min={0}
+                  max={sliderMax}
+                  step={1}
+                  value={sliderIndex}
+                  onChange={(e) => {
+                    const next = thresholdFromStepIndex(Number(e.target.value));
+                    if (next !== qualityThreshold) handleThresholdChange(next);
+                  }}
+                  aria-label="Quality threshold"
+                  aria-valuetext={`${qualityThreshold} kbps`}
+                  list="hp-quality-threshold-ticks"
+                />
+                <datalist id="hp-quality-threshold-ticks">
+                  {THRESHOLD_STEPS.map(s => <option key={s} value={stepIndexFromThreshold(s)} label={`${s}`} />)}
+                </datalist>
+                <span className="hp-quality-coach-slider-value" aria-hidden="true">{qualityThreshold} kbps</span>
               </div>
             </div>
             <div className="hp-quality-sub">Ranked by impact — what you play most, at the widest gap from your threshold.</div>
@@ -1853,41 +1911,19 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             </div>
           )}
 
-          {/* Bitrate distribution (quality view only) — click a tier to focus it */}
-          {activeView === "health-quality" && bitrateDistribution && bitrateDistribution.length > 0 && (
-            <div className="hp-drill-bitrate-bar">
-              {bitrateDistribution.map(({ bitrate, count }) => {
-                const pct = (count / tracks.length) * 100;
-                const cls = bitrate <= 128 ? "critical" : bitrate <= 192 ? "warn" : "mild";
-                const isActive = bitrateTierFilter === bitrate;
-                const isDimmed = bitrateTierFilter !== null && !isActive;
-                return (
-                  <button
-                    key={bitrate}
-                    type="button"
-                    className={`hp-drill-bitrate-seg hp-drill-bitrate-seg--${cls}${isActive ? " hp-drill-bitrate-seg--active" : ""}${isDimmed ? " hp-drill-bitrate-seg--dim" : ""}`}
-                    style={{ flex: pct }}
-                    onClick={() => setBitrateTierFilter(prev => prev === bitrate ? null : bitrate)}
-                    aria-pressed={isActive}
-                    title={`${bitrate} kbps — ${count.toLocaleString()} track${count !== 1 ? "s" : ""}. Click to filter.`}
-                  >
-                    <span className="hp-drill-bitrate-label">{bitrate}</span>
-                    <div className="hp-drill-bitrate-tooltip">
-                      {bitrate} kbps — {count.toLocaleString()} track{count !== 1 ? "s" : ""}
-                    </div>
-                  </button>
-                );
-              })}
-              {bitrateTierFilter !== null && (
-                <button
-                  type="button"
-                  className="hp-drill-bitrate-clear"
-                  onClick={() => setBitrateTierFilter(null)}
-                  title="Clear bitrate filter"
-                >
-                  Show all
-                </button>
-              )}
+          {/* Bitrate distribution moved into the Quality Coach header (Slice 5). */}
+          {activeView === "health-quality" && bitrateTierFilter !== null && (
+            <div className="hp-quality-coach-filter-active" role="status">
+              <span className="hp-quality-coach-filter-text">
+                Focused on the {bitrateTierFilter} kbps tier
+              </span>
+              <button
+                type="button"
+                className="hp-quality-coach-filter-clear"
+                onClick={() => setBitrateTierFilter(null)}
+              >
+                Show all
+              </button>
             </div>
           )}
 

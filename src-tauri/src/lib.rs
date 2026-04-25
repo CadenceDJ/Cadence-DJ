@@ -1801,9 +1801,13 @@ pub(crate) fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
 
 
 #[tauri::command]
-fn list_library_tracks() -> Vec<LibraryTrack> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    list_library_tracks_inner(&home)
+async fn list_library_tracks() -> Result<Vec<LibraryTrack>, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let home = std::env::var("HOME").unwrap_or_default();
+        list_library_tracks_inner(&home)
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
 }
 
 // ─────────────────────────────────────────────────────────────

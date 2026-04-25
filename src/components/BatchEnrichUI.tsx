@@ -229,9 +229,18 @@ const BatchEnrichUI = forwardRef<BatchEnrichHandle, Props>(function BatchEnrichU
           setEnrichResults(results);
           setEnrichPhase("reviewing");
           const matchCount = results.filter(r => r.analysis?.best_match).length;
+          const errorCount = results.filter(r => r.error).length;
           if (taskIdRef.current) {
-            if (matchCount > 0) activity.markNeedsReview(taskIdRef.current, `Review ${matchCount} matches`, "health-missing-tags", matchCount);
-            else activity.markCompleted(taskIdRef.current);
+            if (errorCount > 0 && matchCount === 0) {
+              activity.markFailed(taskIdRef.current, `${errorCount} of ${results.length} failed`);
+            } else if (matchCount > 0) {
+              const detail = errorCount > 0
+                ? `Review ${matchCount} matches · ${errorCount} failed`
+                : `Review ${matchCount} matches`;
+              activity.markNeedsReview(taskIdRef.current, detail, "health-missing-tags", matchCount);
+            } else {
+              activity.markCompleted(taskIdRef.current);
+            }
           }
           onScanCompleted?.();
           return;
@@ -263,9 +272,18 @@ const BatchEnrichUI = forwardRef<BatchEnrichHandle, Props>(function BatchEnrichU
       setEnrichResults(results);
       setEnrichPhase("reviewing");
       const matchCount = results.filter(r => r.analysis?.best_match).length;
+      const errorCount = results.filter(r => r.error).length;
       if (taskIdRef.current) {
-        if (matchCount > 0) activity.markNeedsReview(taskIdRef.current, `Review ${matchCount} matches`, "health-missing-tags", matchCount);
-        else activity.markCompleted(taskIdRef.current);
+        if (errorCount > 0 && matchCount === 0) {
+          activity.markFailed(taskIdRef.current, `${errorCount} of ${results.length} failed`);
+        } else if (matchCount > 0) {
+          const detail = errorCount > 0
+            ? `Review ${matchCount} matches · ${errorCount} failed`
+            : `Review ${matchCount} matches`;
+          activity.markNeedsReview(taskIdRef.current, detail, "health-missing-tags", matchCount);
+        } else {
+          activity.markCompleted(taskIdRef.current);
+        }
       }
       onScanCompleted?.();
     } catch (err) {

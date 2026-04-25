@@ -1,0 +1,107 @@
+# Cadence — Current Execution (read-first)
+
+> **Authoritative as of 2026-04-25.** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+
+## Repo
+
+- **HEAD:** `0c0bd18` (`fix(export): partial-fail Activity terminal mapping (Phase 1B audit blocker)` · 2026-04-25 04:57)
+- **Branch:** `main` · 71 local commits ahead of `origin/main` · do NOT push without user confirmation
+- **Version:** 0.9.6 across 5 sites — VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts
+- **Working tree:** 2 modified (`PICKUP.md`, `package-lock.json` postcss bump) + several untracked audit artifacts (audit workspaces + AGENTS.md + .claude/rules/)
+
+## Release posture
+
+- **0.9.7 = LAST BETA.** Ships after Phase A2 closure + Phase B decisions + Phase C patches.
+- **1.0 = FULL RELEASE.** Ships after Phases D (rewrites) + E (premium polish + token sweep) + F (perf + cold-start) + G (E2E + CI) + H (final audit) + I (release mechanics).
+- **Realistic 1.0 calendar:** 6-9 working weeks from 2026-04-25. See `plans/audit-2026-04-25-pre-release/06-AUDIT-EXECUTION-PLAN.md`.
+
+## Current audit phase
+
+- **A0 + A1 complete:** `00-CURRENT-TRUTH.md` · `01-RISK-REGISTER.md` · `02-STRUCTURAL-INVENTORY.md` · `03-HARDCODED-DEBT.md` · `04-TRUST-FLOW-MAP.md` · `05-REWRITE-WATCHLIST.md` · `06-AUDIT-EXECUTION-PLAN.md` · `07-PREMIUM-STANDARDS-ADDENDUM.md`
+- **A2.0 – A2.4 complete:** evidence files in `plans/audit-2026-04-25-pre-release/evidence/`
+- **A2.5 – A2.12 pending:** source-chip · premium-bar + background-orb · cold-start · onboarding state-machine · hardcoded triage · light-theme decision input · click-path · auth deep-link harness
+
+## Confirmed 0.9.7 blockers (Phase C — 12 items, ~1.5-2 working days)
+
+| # | Patch | File:line | Source |
+|---|-------|-----------|--------|
+| C-1 | Quality Coach Replace `addTask` wrap | `HealthPanel.tsx:912` | A2.3 |
+| C-3 | Duplicates Remove `addTask` + snapshot wrap (frontend orchestration; Rust commands already snapshot per A2.1) | `HealthPanel.tsx:1050-1074` | A2.3 + A2.1 reframing |
+| C-4 | Missing Files scan `addTask` | `HealthPanel.tsx:1758` | A2.3 |
+| C-5 | Backups Cleanup `addTask` + per-item failure surfacing | `BackupsPanel.tsx:492-505` | A2.3 |
+| C-6 | Duplicate scan auto-trigger `addTask` | `HealthPanel.tsx:2755` | A2.3 NEW |
+| C-7 | Missing Files relocate `addTask` | `HealthPanel.tsx:576` | A2.3 NEW |
+| C-8 | Missing Files trash refs `addTask` | `HealthPanel.tsx:2927/2939/2951` | A2.3 NEW |
+| C-9 | LibraryPanel V-1 — `batch_analyze_tracks` errCount-aware terminal mapping | `LibraryPanel.tsx:2042` | A2.2 |
+| ~~C-10~~ | ~~BatchEnrichUI matchCount-only guard fix~~ | ~~`BatchEnrichUI.tsx:231-234, 265-268`~~ | **PATCHED 2026-04-25 — uncommitted; tsc + vitest 164/164 green; awaiting user commit auth** |
+| C-11 | Onboarding inline-style colors → tokens | `Onboarding.tsx:1009, 1011` | 03-HARDCODED-DEBT |
+| C-12 | Organize "Both" partial cancel — short-circuit before SR | `OrganizePanel.tsx:330-372` | 04-TRUST-FLOW-MAP F-RF-12 |
+| C-13 | Cloud canon resolution per Phase B decision | `cloudBackup.ts` + `core/backup.rs` | R-4 |
+
+REFUTED (no patch needed): `replace_audio_file` backup-abort verification — Rust contract honored at `health_commands.rs:415-418`.
+
+## A1 / 4.2 (BLK on notarized binary, 5+ days)
+
+- **A1:** wrong-account mismatch intercept on real `cadence://` deep-link
+- **4.2:** 3-method auth retest (email / Apple / Google) with screenshots
+- **Escape valves:** (a) cut signed beta build today; (b) Tauri integration-test harness for deep-link receipt (S-8 8.7)
+- **Phase B decision required**
+
+## Confirmed 1.0 rewrite watchlist (10 items)
+
+R-1 HealthPanel split · R-2 LibraryPanel split · R-3 lib.rs decomposition · R-4 cloud canon resolution · R-5 #14 count cache root cause · R-6 Sync Conflicts batch atomicity (LIKELY DOWNGRADE per A2-1 + A2-4 evidence; needs final 5-line `publish_tags_to_serato_inner` quote) · R-7 Duplicates Remove unification · R-8 DangerConfirmModal full migration (master-status "5 callers" claim was FALSE; reality is 1 caller) · R-9 Selection primitive consolidation · R-10 Virtualized-list primitive
+
+## Source-of-truth cascade (when sources disagree)
+
+1. Repo HEAD code (truth-by-execution)
+2. A2 evidence (`plans/audit-2026-04-25-pre-release/evidence/A2-*.md`)
+3. Phase 1A / 1B evidence (`plans/AUDIT-PHASE-1A-EVIDENCE.md`, `1B-EVIDENCE.md`)
+4. `plans/CADENCE-MASTER-STATUS.md` (sprint board + Release Gate)
+5. `plans/CADENCE-OPERATING-STANDARD.md` (operating discipline)
+6. `plans/product-north-star.md` (vision)
+
+## Files NOT to use as execution truth
+
+- `PICKUP.md` — handoff-skill written; banner-stamped; tooling-required
+- `.context/TRUTH.md` — redirect stub
+- `.context/ISSUES.md` — redirect stub
+- `.context/DECISIONS.md` — append-only history; banner-stamped
+- `.context/VERIFY.md` — checklist starter; banner-stamped
+- `plans/archive/superseded-2026-04-25/current-plan.md` — archived; do not resurrect
+- `plans/archive/superseded-2026-04-25/SPRINT-BACKLOG.md` — archived
+- `~/.claude/projects/-Users-nadim/memory/session-*.md` — low-trust hint only
+- Any global memory file — cross-project; not Cadence execution truth
+
+## Active constraints
+
+- **No-monolith rule:** if next change worsens HealthPanel / LibraryPanel / AppShell / lib.rs concern count, stop and propose bounded split first.
+- **Hardcoded-as-structural rule:** every hardcode classification in A2.9 must say release-blocker / 0.9.7 / 1.0 / bounded-rewrite / token-migration / safe-defer with rationale. No "sweep later."
+- **Activity 7-question contract** binding for all long-running commands (see `07-PREMIUM-STANDARDS-ADDENDUM.md`).
+- **Visual fidelity** is part of release argument, not polish. Background-orb retina behavior gets explicit 0.9.7 / 1.0 / defer classification in A2.6.
+- **No deletes / no archive moves without manifest** (see `plans/context-diet-2026-04-25/ARCHIVE-DELETE-PLAN.md`).
+- **Phase B decision freeze** required before Phase C ships: cloud canon, light-theme, A1 escape valve.
+- **Push: never without user confirmation.**
+- **Git identity for Cadence:** `hello@cadencedj.com`.
+
+## Read-first protocol
+
+1. Read this file (`CADENCE-CURRENT-EXECUTION.md`).
+2. If working on audit: read only the relevant `plans/audit-2026-04-25-pre-release/` artifact for the active phase.
+3. If working on patch: read only the relevant `evidence/A2-*.md` for the patch's source.
+4. Use targeted grep / line-range Reads instead of loading 38 KB master-status.
+5. Do NOT read `PICKUP.md`, `.context/*`, session-* memory files for execution truth.
+6. For rewrite work: read `05-REWRITE-WATCHLIST.md` first, then specific evidence files.
+
+## Next active step
+
+**Phase C-10 LANDED 2026-04-25** in working tree (uncommitted). `BatchEnrichUI.tsx:231-235` and `:266-280` now use error-aware terminal mapping: `errorCount > 0 && matchCount === 0 → markFailed`; `matchCount > 0 with optional errorCount surfacing → markNeedsReview`; clean → `markCompleted`. tsc silent · vitest 164/164. Awaiting user commit authorization.
+
+After C-10 commit:
+- A2.5 source-chip primitive verification (~0.25 day)
+- A2.6 premium-bar design review + background-orb (~1.5 days)
+- Then Phase B decision freeze
+- Then remaining Phase C patches in order C-1, C-3, C-4, C-5, C-6, C-7, C-8, C-9, C-11, C-12, C-13
+
+## Where Phase B decisions land
+
+`plans/audit-2026-04-25-pre-release/B-DECISION-FREEZE.md` (to be created when Phase B begins).

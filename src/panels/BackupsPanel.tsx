@@ -266,12 +266,21 @@ export default function BackupsPanel() {
             activity.updateTask(taskId, { progress: 20, detail: "Writing library snapshot to local backup folder" });
             const result = await invoke<{ count: number; icloud_paths: string[]; icloud_warning?: string }>("create_manual_backup");
             const { count, icloud_paths, icloud_warning } = result;
-            const detail = backupCompletionDetail(count, icloud_paths);
-            toast.success("Backup created", detail);
-            activity.updateTask(taskId, { detail });
-            activity.markCompleted(taskId);
-            if (icloud_warning) toast.info("iCloud Drive unavailable", icloud_warning);
-            loadBackups();
+            if (count === 0) {
+              // No supported library detected — do not claim success. Route through
+              // needs-review so the next user touchpoint is "connect a library."
+              const emptyDetail = "No rekordbox or Serato library found to back up";
+              toast.info("Nothing to back up", "Connect a rekordbox or Serato library in Settings to enable backups.");
+              activity.updateTask(taskId, { detail: emptyDetail });
+              activity.markNeedsReview(taskId, "Connect a library", "settings");
+            } else {
+              const detail = backupCompletionDetail(count, icloud_paths);
+              toast.success("Backup created", detail);
+              activity.updateTask(taskId, { detail });
+              activity.markCompleted(taskId);
+              if (icloud_warning) toast.info("iCloud Drive unavailable", icloud_warning);
+              loadBackups();
+            }
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
             activity.markFailed(taskId, msg);

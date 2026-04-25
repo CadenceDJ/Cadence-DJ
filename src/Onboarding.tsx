@@ -929,7 +929,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   Create one
                 </button>
                 <span style={{ margin: "0 6px", opacity: 0.4 }}>·</span>
-                Signing in unlocks cloud backup, richer metadata, and more.
+                Signing in unlocks richer metadata, sync, and more.
               </p>
             </div>
           );

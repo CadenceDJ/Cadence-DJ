@@ -946,7 +946,7 @@ export default function AccountPanel() {
                     <li>Your account profile and email</li>
                     <li>All linked sign-in methods</li>
                     <li>Your subscription and billing</li>
-                    <li>Cloud backups, devices, and sessions</li>
+                    <li>Linked devices and sessions</li>
                   </ul>
                 </div>
                 <label className="ap-field-label">

@@ -81,6 +81,39 @@ Red flags:
 - Panel has a "beta" label that excuses missing core functionality → evaluate honestly
 - Panel is present in the sidebar but provides no real value → consider hiding or gating
 
+## Whole-Surface Quality Standard (added 2026-04-25)
+
+Every audit / fix / coding task evaluates the whole quality impact of the area touched, not the narrow code concern in isolation. Always consider:
+
+- code correctness · architecture / monolith risk · hardcoded debt · UI layout · UX flow · graphics / visual fidelity · button formatting · alignment · spacing · typography · copy / verbiage · interaction behavior · Activity / background truth · trust / safety · performance / responsiveness · maintainability · whether the current approach should be rewritten instead of patched
+
+### Disciplined absorption rule
+- **Fix it now** if the issue is directly related to the touched area, bounded, and improves the current lane.
+- **Record as follow-up** if real but not safe to absorb in the current commit (use `## Quality / UX Findings Not Absorbed` in the response).
+- **Stop and propose a bounded rewrite** if the structure is wrong; do not stack patches on weak structure.
+- **Do not turn every task into app-wide sprawl.** No-mixed-commits rule still applies.
+
+### Patch vs Rewrite
+A patch is acceptable only if it is: truly small · local · release-critical · does not worsen the monolith · does not duplicate an existing pattern · does not make the future clean split harder. Otherwise propose a bounded split / rewrite.
+
+### No Monoliths
+`HealthPanel.tsx` (3,880 lines, 12 concerns), `LibraryPanel.tsx` (3,536), `AppShell.tsx` (2,419), `lib.rs` (6,728, 17 domains) are confirmed R-1/R-2/R-3 rewrite candidates. If a change would worsen them — stop and propose the bounded split first.
+
+### Hardcoded / Dynamic Systems
+Hardcoded typography sizes, hex colors, spacing, radii, button sizing, motion timings, copy patterns, repeated UI grammar are structural debt. Tokens defined in `AppShell.css:22-100+` must be consumed. No "sweep later" without rationale; classify each finding (release-blocker / 0.9.7 / 1.0 / bounded-rewrite / token-migration / safe-defer).
+
+### Visual / Graphics Fidelity
+Pixelation, weak alignment, low-resolution graphics, inconsistent chips / buttons / badges / dividers, crowded layouts, sub-12px misuse, inconsistent typography are release-quality concerns, not "polish later." Visual fidelity is part of the trust contract, not a polish argument.
+
+### Tools / Skills (per-task audit)
+Use the strongest available capability. Relevant tools to consider: design-system / typography / refactoring guidance · Playwright for UI runtime · Chrome DevTools for layout / computed-style inspection · seeded dummy data · targeted tests · subagents for parallel inventory / UI audit / trust-flow audit. Do not install random tooling. If a tool is missing and would materially help, justify before installing.
+
+### Context Efficiency
+Read-first: `plans/CADENCE-CURRENT-EXECUTION.md`. Then targeted source ranges via `rg` / `sed -n` / line-bounded `Read`. Avoid loading whole monoliths, `PICKUP.md`, `MEMORY.md`, `.context/*`, archived plans as execution truth. See `plans/context-diet-2026-04-25/READ-FIRST-PROTOCOL.md`.
+
+### Audit-evidence skepticism
+Audit-cited line numbers may be wrong. C-6 and C-4 (and likely C-7) were false positives where A2-3 cited section-header lines instead of IPC invoke lines. Re-verify every cited blocker from HEAD before patching; never write a "release-safety" addTask wrap on top of an already-wrapped flow.
+
 ## Working With the User
 - Be direct. Be concise. Be honest.
 - Do not ask for the next obvious step unless truly blocked

@@ -73,6 +73,14 @@ R-1 HealthPanel split · R-2 LibraryPanel split · R-3 lib.rs decomposition · R
 - `~/.claude/projects/-Users-nadim/memory/session-*.md` — low-trust hint only
 - Any global memory file — cross-project; not Cadence execution truth
 
+## Whole-surface quality standard (read before any task)
+
+Every audit / fix / coding task evaluates the WHOLE quality impact of the touched area: code correctness · architecture · hardcoded debt · UI / UX / layout · graphics · alignment · spacing · typography · copy · interaction · Activity truth · trust · performance · maintainability · patch-vs-rewrite judgment.
+
+**Disciplined absorption:** fix-bounded-related-issues-now, record-broader-as-follow-up, stop-and-rewrite-if-structure-wrong, no-app-wide-sprawl. **Audit-evidence skepticism:** re-verify every blocker from HEAD before patching (C-6, C-4 were both false positives).
+
+Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality Standard (added 2026-04-25)".
+
 ## Active constraints
 
 - **No-monolith rule:** if next change worsens HealthPanel / LibraryPanel / AppShell / lib.rs concern count, stop and propose bounded split first.

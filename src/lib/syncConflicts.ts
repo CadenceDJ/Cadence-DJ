@@ -106,3 +106,88 @@ export function buildGapFillItems(
   }
   return items;
 }
+
+/**
+ * Build per-conflict resolution items for the "use one source" batch
+ * action (the existing `Use Rekordbox` / `Use Serato` selection-bar
+ * buttons in the Sync Conflicts drilldown).
+ *
+ * Closes the empty-string-write footgun on that path: previously the
+ * inline call site built items with `use_value = c[useSource]_value`
+ * regardless of whether that side was empty after trim, and the Rust
+ * write path didn't guard against an empty value. Result: a track with
+ * an empty source-side could silently overwrite the real value on the
+ * other side. This helper enforces the same "use_value never empty"
+ * invariant `buildGapFillItems` enforces.
+ *
+ * Returns the items plus skip counts so the host can surface honest
+ * feedback in the toast / Activity detail.
+ *
+ * Invariants pinned by tests:
+ *   1. `use_value` is non-empty after trim — never overwrites real data
+ *      with an empty value.
+ *   2. Per-conflict skip when the chosen source is empty for that field.
+ *   3. `skippedTracks` counts tracks where ALL conflicts were skipped
+ *      (so the host can say "5 tracks couldn't apply at all").
+ *   4. `skippedConflicts` counts every per-conflict skip, including the
+ *      partial cases inside otherwise-resolvable tracks.
+ *   5. Unsupported fields counted as skips (defense-in-depth — the Rust
+ *      write set is title/artist/bpm/key/genre).
+ *   6. Tracks without a syncDetails entry are skipped silently and
+ *      neither counted as "skipped" nor "resolved" — they shouldn't be
+ *      in the input set in the first place.
+ */
+export interface SourceWriteResult {
+  items: GapFillItem[];
+  /** Count of input tracks where every per-conflict item was skipped. */
+  skippedTracks: number;
+  /** Count of per-conflict items skipped, summed across all input tracks. */
+  skippedConflicts: number;
+}
+
+export function buildSourceWriteItems(
+  tracks: ReadonlyArray<TrackLike>,
+  syncDetails: ReadonlyMap<string, SyncConflictDetailLike>,
+  useSource: "rekordbox" | "serato",
+): SourceWriteResult {
+  const items: GapFillItem[] = [];
+  let skippedTracks = 0;
+  let skippedConflicts = 0;
+
+  for (const track of tracks) {
+    const detail = syncDetails.get(syncDetailsKey(track.filePath));
+    if (!detail || detail.conflicts.length === 0) continue;
+
+    let producedForTrack = 0;
+    let skippedForTrack = 0;
+
+    for (const c of detail.conflicts) {
+      if (!SUPPORTED_FIELDS.has(c.field)) {
+        skippedForTrack += 1;
+        continue;
+      }
+      const sourceValue = (useSource === "rekordbox" ? c.rb_value : c.sr_value) ?? "";
+      const trimmed = sourceValue.trim();
+      if (trimmed === "") {
+        // Source side empty for this field — writing an empty value to
+        // the other side would overwrite real data. Skip strictly.
+        skippedForTrack += 1;
+        continue;
+      }
+      items.push({
+        file_path: track.filePath,
+        field: c.field as SupportedSyncField,
+        use_value: trimmed,
+        target: useSource === "rekordbox" ? "serato" : "rekordbox",
+      });
+      producedForTrack += 1;
+    }
+
+    skippedConflicts += skippedForTrack;
+    if (producedForTrack === 0 && skippedForTrack > 0) {
+      skippedTracks += 1;
+    }
+  }
+
+  return { items, skippedTracks, skippedConflicts };
+}

@@ -17,7 +17,7 @@ import {
   thresholdFromStepIndex,
   stepIndexFromThreshold,
 } from "../lib/quality";
-import { buildGapFillItems } from "../lib/syncConflicts";
+import { buildGapFillItems, buildSourceWriteItems } from "../lib/syncConflicts";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
@@ -636,69 +636,87 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const handleBatchResolveConflicts = useCallback(async (useSource: "rekordbox" | "serato") => {
     if (selectedPaths.size === 0) return;
     setBatchResolving(true);
-    // Build resolution items from syncDetails for all selected tracks
-    const items: { file_path: string; field: string; use_value: string; target: string }[] = [];
     const selectedTracks = tracks.filter(t => selectedPaths.has(t.filePath));
 
-    for (const t of selectedTracks) {
-      const key = t.filePath.replace(/\\/g, "/").toLowerCase();
-      const detail = syncDetails.get(key);
-      if (!detail) continue;
-      for (const c of detail.conflicts) {
-        const useValue = useSource === "rekordbox" ? c.rb_value : c.sr_value;
-        // Write the chosen value to the OTHER db
-        const target = useSource === "rekordbox" ? "serato" : "rekordbox";
-        items.push({ file_path: t.filePath, field: c.field, use_value: useValue, target });
-      }
-    }
+    // Trust fix: helper guarantees use_value is never empty after trim.
+    // Closes the silent-overwrite footgun the inline path used to have
+    // (an empty source-side would otherwise nuke the real value on the
+    // target side via the unguarded Rust write path).
+    const { items, skippedTracks, skippedConflicts } = buildSourceWriteItems(
+      selectedTracks, syncDetails, useSource,
+    );
+
+    const sourceLabel = useSource === "rekordbox" ? "rekordbox" : "Serato";
+    const targetLib = useSource === "rekordbox" ? "Serato" : "rekordbox";
 
     if (items.length === 0) {
-      toast.info("No conflicts found for selected tracks");
+      // Every selected track had the source side empty for every field.
+      // Don't dispatch — there's nothing to write.
+      const msg = skippedConflicts > 0
+        ? `Every selected track had ${sourceLabel} empty for the field — nothing to copy.`
+        : "No conflicts found for selected tracks.";
+      toast.info("Nothing to resolve", msg);
       setBatchResolving(false);
       return;
     }
 
-    const targetLib = useSource === "rekordbox" ? "Serato" : "rekordbox";
-    const taskId = activity.addTask(
-      "sync-resolve",
-      `Resolving ${items.length} sync conflict${items.length === 1 ? "" : "s"} — writing to ${targetLib}`,
-    );
+    const taskTitle = skippedConflicts > 0
+      ? `Resolving ${items.length} sync conflict${items.length === 1 ? "" : "s"} — writing to ${targetLib} (skipping ${skippedConflicts} where ${sourceLabel} was empty)`
+      : `Resolving ${items.length} sync conflict${items.length === 1 ? "" : "s"} — writing to ${targetLib}`;
+    const taskId = activity.addTask("sync-resolve", taskTitle);
     try {
-      activity.updateTask(taskId, { progress: 20, detail: `Using ${useSource} as source` });
+      activity.updateTask(taskId, { progress: 20, detail: `Using ${sourceLabel} as source` });
       const result = await invoke<{ resolved: number; errors: string[] }>(
         "batch_resolve_sync_conflicts", { items }
       );
 
+      // Compose suffix used in toast / Activity detail when items were skipped.
+      const skipSuffix = skippedConflicts > 0
+        ? ` · skipped ${skippedConflicts} where ${sourceLabel} was empty`
+        : "";
+
       if (result.resolved > 0 && result.errors.length === 0) {
-        // All resolved successfully — safe to remove from UI
-        const resolvedSet = new Set(selectedTracks.map(t => t.filePath));
-        setTracks(prev => prev.filter(t => !resolvedSet.has(t.filePath)));
+        // All dispatched items resolved. Tracks where every conflict was
+        // skipped stay in the list (they couldn't be acted on with this
+        // source). Tracks that produced ≥1 item are removed.
+        const resolvedTrackPaths = new Set(items.map(i => i.file_path));
+        const removedTracks = selectedTracks.filter(t => resolvedTrackPaths.has(t.filePath));
+        setTracks(prev => prev.filter(t => !resolvedTrackPaths.has(t.filePath)));
         setSyncDetails(prev => {
           const next = new Map(prev);
-          for (const t of selectedTracks) {
+          for (const t of removedTracks) {
             next.delete(t.filePath.replace(/\\/g, "/").toLowerCase());
           }
           return next;
         });
         setSelectedPaths(new Set());
-        const remaining = tracks.length - selectedTracks.length;
+        const remaining = tracks.length - removedTracks.length;
         setBatchComplete({
           action: "resolved", count: result.resolved,
           breakdown: [
-            { label: `${targetLib} updated to match ${useSource}`, value: `${result.resolved} field${result.resolved !== 1 ? "s" : ""}`, badge: useSource === "rekordbox" ? "rb" : "sr" },
+            { label: `${targetLib} updated to match ${sourceLabel}`, value: `${result.resolved} field${result.resolved !== 1 ? "s" : ""}`, badge: useSource === "rekordbox" ? "rb" : "sr" },
           ],
           remaining: remaining > 0 ? remaining : undefined,
         });
         onRefreshCounts?.();
-        activity.updateTask(taskId, { detail: `${targetLib} updated to match ${useSource} — ${result.resolved} field${result.resolved !== 1 ? "s" : ""}` });
-        activity.markCompleted(taskId);
+        activity.updateTask(taskId, { detail: `${targetLib} updated to match ${sourceLabel} — ${result.resolved} field${result.resolved !== 1 ? "s" : ""}${skipSuffix}` });
+        if (skippedTracks > 0) {
+          activity.markNeedsReview(
+            taskId,
+            `Review ${skippedTracks} track${skippedTracks === 1 ? "" : "s"} where ${sourceLabel} was empty for every field`,
+            activeView,
+            skippedTracks,
+          );
+        } else {
+          activity.markCompleted(taskId);
+        }
       } else if (result.resolved > 0 && result.errors.length > 0) {
         // Partial success — keep all in UI so user can see what failed
         toast.info(
-          `Resolved ${result.resolved} but ${result.errors.length} failed`,
+          `Resolved ${result.resolved} but ${result.errors.length} failed${skipSuffix}`,
           `${result.errors[0]}. Conflicts kept in list — re-check before dismissing.`,
         );
-        activity.updateTask(taskId, { detail: `${result.resolved} resolved, ${result.errors.length} failed` });
+        activity.updateTask(taskId, { detail: `${result.resolved} resolved, ${result.errors.length} failed${skipSuffix}` });
         activity.markNeedsReview(
           taskId,
           `Review ${result.errors.length} sync-resolve failure${result.errors.length === 1 ? "" : "s"}`,
@@ -717,7 +735,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       toast.error("Batch resolve failed", msg);
     }
     setBatchResolving(false);
-  }, [selectedPaths, tracks, syncDetails, toast]);
+  }, [selectedPaths, tracks, syncDetails, activity, activeView, toast, onRefreshCounts]);
 
   // Flag for replacement (Low Quality + Stale Tracks)
   const [flaggedPaths, setFlaggedPaths] = useState<Set<string>>(new Set());

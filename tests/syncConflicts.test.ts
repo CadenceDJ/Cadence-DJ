@@ -15,6 +15,7 @@
 import { describe, it, expect } from "vitest";
 import {
   buildGapFillItems,
+  buildSourceWriteItems,
   syncDetailsKey,
   type GapFillItem,
 } from "../src/lib/syncConflicts";
@@ -177,5 +178,152 @@ describe("buildGapFillItems", () => {
     const out = buildGapFillItems([{ filePath: "/m/i.mp3" }], details);
     expect(out).toHaveLength(3);
     expect(out.map(i => i.target)).toEqual(["rekordbox", "serato", "rekordbox"]);
+  });
+});
+
+describe("buildSourceWriteItems", () => {
+  it("returns empty result on empty input", () => {
+    expect(buildSourceWriteItems([], new Map(), "rekordbox")).toEqual({
+      items: [],
+      skippedTracks: 0,
+      skippedConflicts: 0,
+    });
+  });
+
+  it("when target source has the value: writes it to the other side (success path)", () => {
+    const details = makeDetails({
+      file_path: "/m/a.mp3",
+      conflicts: [
+        { field: "bpm",   rb_value: "126",   sr_value: "127" },
+        { field: "genre", rb_value: "House", sr_value: "Tech" },
+      ],
+    });
+    const out = buildSourceWriteItems([{ filePath: "/m/a.mp3" }], details, "rekordbox");
+    // Both conflicts have rb-side non-empty; both produce items writing to Serato.
+    expect(out.items).toEqual<GapFillItem[]>([
+      { file_path: "/m/a.mp3", field: "bpm",   use_value: "126",   target: "serato" },
+      { file_path: "/m/a.mp3", field: "genre", use_value: "House", target: "serato" },
+    ]);
+    expect(out.skippedTracks).toBe(0);
+    expect(out.skippedConflicts).toBe(0);
+  });
+
+  it("skips per-conflict when the chosen source side is empty (the trust fix)", () => {
+    const details = makeDetails({
+      file_path: "/m/b.mp3",
+      conflicts: [
+        { field: "bpm",   rb_value: "",      sr_value: "127" },     // rb empty → skip when useSource=rekordbox
+        { field: "genre", rb_value: "House", sr_value: "Tech" },    // both filled → resolves
+      ],
+    });
+    const out = buildSourceWriteItems([{ filePath: "/m/b.mp3" }], details, "rekordbox");
+    expect(out.items).toEqual<GapFillItem[]>([
+      { file_path: "/m/b.mp3", field: "genre", use_value: "House", target: "serato" },
+    ]);
+    expect(out.skippedTracks).toBe(0);   // track produced ≥1 item, not all-skipped
+    expect(out.skippedConflicts).toBe(1);
+  });
+
+  it("treats whitespace-only as empty on the source side", () => {
+    const details = makeDetails({
+      file_path: "/m/c.mp3",
+      conflicts: [
+        { field: "title",  rb_value: "  \t ",     sr_value: "Real Title" },
+        { field: "artist", rb_value: "Artist",    sr_value: "Other"      },
+      ],
+    });
+    const out = buildSourceWriteItems([{ filePath: "/m/c.mp3" }], details, "rekordbox");
+    // First skipped (rb whitespace-only), second resolves.
+    expect(out.items).toEqual<GapFillItem[]>([
+      { file_path: "/m/c.mp3", field: "artist", use_value: "Artist", target: "serato" },
+    ]);
+    expect(out.skippedConflicts).toBe(1);
+  });
+
+  it("counts a track as skippedTracks only when ALL of its conflicts were skipped", () => {
+    const details = makeDetails(
+      // Track A: every conflict has rb empty → all skipped → skippedTracks += 1
+      { file_path: "/m/a.mp3", conflicts: [
+        { field: "bpm",   rb_value: "", sr_value: "127" },
+        { field: "genre", rb_value: "", sr_value: "Tech" },
+      ]},
+      // Track B: one of two conflicts skippable → partial; track NOT skippedTracks (still produced 1 item)
+      { file_path: "/m/b.mp3", conflicts: [
+        { field: "bpm",   rb_value: "",      sr_value: "120" },
+        { field: "genre", rb_value: "House", sr_value: "Tech" },
+      ]},
+      // Track C: nothing skipped
+      { file_path: "/m/c.mp3", conflicts: [
+        { field: "key",   rb_value: "8A",    sr_value: "9A" },
+      ]},
+    );
+    const out = buildSourceWriteItems(
+      [{ filePath: "/m/a.mp3" }, { filePath: "/m/b.mp3" }, { filePath: "/m/c.mp3" }],
+      details,
+      "rekordbox",
+    );
+    expect(out.items).toHaveLength(2);  // track B's genre + track C's key
+    expect(out.skippedTracks).toBe(1);   // track A only
+    expect(out.skippedConflicts).toBe(3); // track A's two + track B's one
+  });
+
+  it("never produces an empty use_value (the safety invariant)", () => {
+    const details = makeDetails(
+      { file_path: "/m/a.mp3", conflicts: [{ field: "bpm",   rb_value: "",     sr_value: "127" }] },
+      { file_path: "/m/b.mp3", conflicts: [{ field: "genre", rb_value: " \t",  sr_value: "Tech" }] },
+      { file_path: "/m/c.mp3", conflicts: [{ field: "key",   rb_value: "8A",   sr_value: "9A"   }] },
+    );
+    const out = buildSourceWriteItems(
+      [{ filePath: "/m/a.mp3" }, { filePath: "/m/b.mp3" }, { filePath: "/m/c.mp3" }],
+      details,
+      "rekordbox",
+    );
+    for (const item of out.items) {
+      expect(item.use_value.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("respects useSource=serato by inverting use_value and target", () => {
+    const details = makeDetails({
+      file_path: "/m/d.mp3",
+      conflicts: [
+        { field: "bpm",   rb_value: "126",  sr_value: ""     },  // serato empty → skip when useSource=serato
+        { field: "genre", rb_value: "Tech", sr_value: "House" }, // serato has value → resolves to rekordbox
+      ],
+    });
+    const out = buildSourceWriteItems([{ filePath: "/m/d.mp3" }], details, "serato");
+    expect(out.items).toEqual<GapFillItem[]>([
+      { file_path: "/m/d.mp3", field: "genre", use_value: "House", target: "rekordbox" },
+    ]);
+    expect(out.skippedConflicts).toBe(1);
+  });
+
+  it("counts unsupported fields as skips (defense-in-depth)", () => {
+    const details = makeDetails({
+      file_path: "/m/e.mp3",
+      conflicts: [
+        { field: "comment", rb_value: "Note", sr_value: "Other" }, // unsupported → skip
+        { field: "rating",  rb_value: "5",    sr_value: "4"     }, // unsupported → skip
+        { field: "genre",   rb_value: "Tech", sr_value: "House" }, // resolves
+      ],
+    });
+    const out = buildSourceWriteItems([{ filePath: "/m/e.mp3" }], details, "rekordbox");
+    expect(out.items.map(i => i.field)).toEqual(["genre"]);
+    expect(out.skippedConflicts).toBe(2);
+  });
+
+  it("silently ignores tracks with no syncDetails entry", () => {
+    const details = makeDetails({
+      file_path: "/m/a.mp3",
+      conflicts: [{ field: "bpm", rb_value: "120", sr_value: "121" }],
+    });
+    const out = buildSourceWriteItems(
+      [{ filePath: "/m/a.mp3" }, { filePath: "/m/missing.mp3" }],
+      details,
+      "rekordbox",
+    );
+    expect(out.items).toHaveLength(1);
+    expect(out.skippedTracks).toBe(0);    // missing track wasn't even in the work set
+    expect(out.skippedConflicts).toBe(0);
   });
 });

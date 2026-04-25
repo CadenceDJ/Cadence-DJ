@@ -159,6 +159,17 @@ export function useTaskCenter() {
   const reviewCount = tasks.filter(t => t.status === "needs_review").length;
   const badgeCount = runningCount + reviewCount;
 
+  // Per-target needs_review counts so the sidebar can surface a dot on the
+  // matching nav item. Empty/missing reviewTargets are skipped (markNeedsReview
+  // already rejects empty targets, but defensive against persisted noise).
+  const needsReviewByTarget: Record<string, number> = {};
+  for (const t of tasks) {
+    if (t.status !== "needs_review") continue;
+    const target = t.reviewTarget?.trim();
+    if (!target) continue;
+    needsReviewByTarget[target] = (needsReviewByTarget[target] ?? 0) + 1;
+  }
+
   // ── Tauri event listeners ─────────────────────────────
   // These update tasks that were started by panels. The panel calls addTask()
   // and passes the id; progress events use the task type to find the active task.
@@ -257,5 +268,6 @@ export function useTaskCenter() {
     runningCount,
     reviewCount,
     badgeCount,
+    needsReviewByTarget,
   };
 }

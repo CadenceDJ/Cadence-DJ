@@ -179,6 +179,33 @@ function BarsLogo({ size = 26 }: { size?: number }) {
   );
 }
 
+/* ── Nav-item needs-review dot ────────────────────────
+   Tiny rose dot rendered next to a sidebar nav-item label when one or more
+   Activity tasks are in needs_review state with that view's id as their
+   reviewTarget. Stays silent (returns null) when count is 0 so the sidebar
+   does not get noisy. Inline-styled to keep nav rendering bounded to this
+   file pair (useTaskCenter.ts + AppShell.tsx). */
+function NavReviewDot({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = `${count} ${count === 1 ? "task needs" : "tasks need"} review`;
+  return (
+    <span
+      aria-label={label}
+      title={label}
+      style={{
+        display: "inline-block",
+        width: 6,
+        height: 6,
+        borderRadius: "50%",
+        background: "var(--accent-rose, #D85C74)",
+        marginLeft: 6,
+        flexShrink: 0,
+        verticalAlign: "middle",
+      }}
+    />
+  );
+}
+
 /* ── Main Component ──────────────────────────────────── */
 export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onFirstRunDone, topTracks = [], preloadedTracks, preloadedPlaylists }: Props) {
   const [view, setView]             = useState<ActiveView>("library-all");
@@ -789,6 +816,25 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => clearTimeout(timer);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Needs-review surfacing — fire a one-time toast on every NEW transition
+  // into needs_review during this session. The ref is null on first effect
+  // run; we seed it with the IDs already in needs_review (loaded from
+  // localStorage) so persisted tasks do not re-toast on app reload.
+  const announcedReviewIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const reviewTasks = taskCenter.tasks.filter(t => t.status === "needs_review");
+    if (announcedReviewIdsRef.current === null) {
+      announcedReviewIdsRef.current = new Set(reviewTasks.map(t => t.id));
+      return;
+    }
+    for (const t of reviewTasks) {
+      if (announcedReviewIdsRef.current.has(t.id)) continue;
+      const subtitle = (t.reviewAction?.trim()) || t.label;
+      toast.info("Review needed", subtitle);
+      announcedReviewIdsRef.current.add(t.id);
+    }
+  }, [taskCenter.tasks, toast]);
+
   // First-run nudge: suggest Health scan after onboarding
   useEffect(() => {
     if (!isFirstRun) return;
@@ -1292,6 +1338,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   onClick={() => { if (!disabled) selectNavItem(it.id, "Health"); }}>
                   <span className="nav-icon" style={{ color: it.id === "library-health" ? healthDotColor : it.iconColor }}>{it.icon}</span>
                   {it.label}
+                  <NavReviewDot count={taskCenter.needsReviewByTarget[it.id] ?? 0} />
                   {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
                 </button>
                 );
@@ -1306,6 +1353,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                   onClick={() => { selectNavItem(it.id, "Health"); }}>
                   <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                   {it.label}
+                  <NavReviewDot count={taskCenter.needsReviewByTarget[it.id] ?? 0} />
                   {navCounts[it.id] && <span className="nav-count">{navCounts[it.id]}</span>}
                 </button>
                 );
@@ -1329,6 +1377,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
                     onClick={() => selectNavItem(it.id, "Library")}>
                     <span className="nav-icon" style={it.iconColor ? { color: it.iconColor } : undefined}>{it.icon}</span>
                     {it.label}
+                    <NavReviewDot count={taskCenter.needsReviewByTarget[it.id] ?? 0} />
                     {it.id === "library-all" ? (
                       totalTracks > 0 && <span className="nav-count">{totalTracks.toLocaleString()}</span>
                     ) : (
@@ -1572,6 +1621,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             >
               <span className="nav-icon" style={{ color: "#60a5fa" }}>⇄</span>
               Library Sync
+              <NavReviewDot count={taskCenter.needsReviewByTarget["sync"] ?? 0} />
             </button>
           </div>
 
@@ -1625,6 +1675,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           >
             <span className="nav-icon" style={{ color: "#a78bfa" }}>◈</span>
             Backups
+            <NavReviewDot count={taskCenter.needsReviewByTarget["backups"] ?? 0} />
           </button>
           <button
             className={`nav-item${view === "feedback" ? " active" : ""}`}
@@ -1645,6 +1696,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
           >
             <span className="nav-icon">&#x2699;</span>
             Settings
+            <NavReviewDot count={taskCenter.needsReviewByTarget["settings"] ?? 0} />
           </button>
           {auth.status === "signedIn" && (
             <button className="nav-item nav-item-signout" onClick={() => authSignOut()}>

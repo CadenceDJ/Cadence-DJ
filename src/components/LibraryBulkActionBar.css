@@ -1,0 +1,148 @@
+/* LibraryBulkActionBar — Library Slice 1. Bulk-action bar styled to
+   match the Health drilldown action grammar so the multi-select moment
+   reads consistent across panels. */
+
+.lp-bulk-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px;
+  background: linear-gradient(
+    180deg,
+    rgba(var(--accent-pink-rgb, 216, 92, 116), 0.10),
+    rgba(var(--accent-pink-rgb, 216, 92, 116), 0.04)
+  );
+  border-top: 1px solid rgba(var(--accent-pink-rgb, 216, 92, 116), 0.18);
+  border-bottom: 1px solid rgba(var(--accent-pink-rgb, 216, 92, 116), 0.10);
+  flex-shrink: 0;
+  z-index: 4; /* above the virtualized row list shadow */
+}
+
+.lp-bulk-count {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.lp-bulk-count-num {
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  color: var(--accent-pink, #D85C74);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.lp-bulk-count-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+}
+
+.lp-bulk-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+}
+
+.lp-bulk-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, opacity 0.15s, transform 0.1s;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.lp-bulk-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+.lp-bulk-btn:active:not(:disabled) { transform: translateY(1px); }
+.lp-bulk-btn:disabled {
+  opacity: 0.5;
+  cursor: progress;
+  transform: none;
+}
+
+.lp-bulk-btn--primary {
+  background: linear-gradient(
+    135deg,
+    rgba(74, 222, 128, 0.95),
+    rgba(34, 197, 94, 0.95)
+  );
+  border-color: transparent;
+  color: #fff;
+}
+.lp-bulk-btn--primary:hover:not(:disabled) {
+  background: linear-gradient(
+    135deg,
+    rgba(74, 222, 128, 1),
+    rgba(34, 197, 94, 1)
+  );
+  border-color: transparent;
+  opacity: 0.94;
+}
+
+.lp-bulk-btn--clear {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.06);
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+  font-weight: 600;
+}
+.lp-bulk-btn--clear:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--text-1, rgba(255, 255, 255, 0.92));
+}
+
+/* ── Light theme parity ───────────────────────────────────── */
+[data-theme="light"] .lp-bulk-bar {
+  background: linear-gradient(
+    180deg,
+    rgba(216, 92, 116, 0.06),
+    rgba(216, 92, 116, 0.02)
+  );
+  border-top-color: rgba(216, 92, 116, 0.16);
+  border-bottom-color: rgba(216, 92, 116, 0.08);
+}
+[data-theme="light"] .lp-bulk-count-num { color: #a33d51; }
+[data-theme="light"] .lp-bulk-count-label { color: rgba(0, 0, 20, 0.68); }
+[data-theme="light"] .lp-bulk-btn {
+  background: rgba(0, 0, 0, 0.04);
+  border-color: rgba(0, 0, 0, 0.08);
+  color: rgba(0, 0, 20, 0.85);
+}
+[data-theme="light"] .lp-bulk-btn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.07);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+[data-theme="light"] .lp-bulk-btn--primary {
+  background: linear-gradient(
+    135deg,
+    rgba(34, 168, 85, 0.95),
+    rgba(22, 134, 58, 0.95)
+  );
+  color: #fff;
+}
+[data-theme="light"] .lp-bulk-btn--clear {
+  background: transparent;
+  border-color: rgba(0, 0, 0, 0.05);
+  color: rgba(0, 0, 20, 0.55);
+}
+[data-theme="light"] .lp-bulk-btn--clear:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.10);
+  color: rgba(0, 0, 20, 0.85);
+}

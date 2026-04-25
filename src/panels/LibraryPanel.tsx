@@ -16,6 +16,7 @@ import "../components/CamelotWheel.css";
 import type { WaveformData, CuePoint } from "../components/WaveformRenderer";
 import "../components/WaveformRenderer.css";
 import "./LibraryPanel.css";
+import LibraryBulkActionBar from "../components/LibraryBulkActionBar";
 import type { ColumnDef } from "./LibraryColumns";
 // Column definitions, ColumnPicker, SortArrow, BatchEditModal also available
 // from ./LibraryColumns.tsx for external consumers.
@@ -2001,6 +2002,68 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     return [];
   }, [selectedIdxs, selectedIdx, filtered]);
 
+  // ── Library Slice 1: bulk-action handlers extracted so the bar and
+  // any other call site share identical semantics. ────────────────
+  const [analyzingSelected, setAnalyzingSelected] = useState(false);
+
+  const handleAnalyzeSelected = useCallback(async () => {
+    if (analyzingSelected) return;
+    const tracks = getSelectedTracks();
+    if (tracks.length === 0) return;
+    const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
+    if (paths.length === 0) return;
+    const taskId = activity.addTask("analyze", `Analyzing ${paths.length} track${paths.length > 1 ? "s" : ""}`);
+    setAnalyzingSelected(true);
+    const unlisten = await listen<{ current: number; total: number; track: string }>(
+      "batch-analyze-progress",
+      (e) => {
+        const pct = e.payload.total > 0 ? Math.round((e.payload.current / e.payload.total) * 100) : undefined;
+        activity.updateTask(taskId, {
+          detail: `${e.payload.current}/${e.payload.total} · ${e.payload.track}`,
+          progress: pct,
+        });
+      }
+    );
+    try {
+      const res = await invoke<{ analyzed?: number; bpmFilled?: number; keyFilled?: number; bpm_filled?: number; key_filled?: number; errors?: number | string[]; total?: number }>(
+        "batch_analyze_tracks", { filePaths: paths }
+      );
+      const bpm = res.bpmFilled ?? res.bpm_filled ?? 0;
+      const key = res.keyFilled ?? res.key_filled ?? 0;
+      const errCount = Array.isArray(res.errors) ? res.errors.length : (res.errors ?? 0);
+      activity.markCompleted(taskId);
+      toast.success(
+        `Analysis complete — ${bpm} BPM, ${key} key detected`,
+        errCount > 0 ? `${errCount} error${errCount > 1 ? "s" : ""}` : undefined
+      );
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
+      toast.error("Batch analysis failed", msg);
+    } finally {
+      unlisten();
+      setAnalyzingSelected(false);
+    }
+  }, [analyzingSelected, getSelectedTracks, activity, toast]);
+
+  const handleEditSelected = useCallback(() => {
+    const tracks = getSelectedTracks();
+    if (tracks.length === 0) return;
+    setBatchEditTracks(tracks);
+  }, [getSelectedTracks]);
+
+  const handleCopySelected = useCallback(() => {
+    const tracks = getSelectedTracks();
+    if (tracks.length === 0) return;
+    const lines = tracks.map(t => `${t.artist || ""} - ${t.title || ""}`.trim().replace(/^- /, ""));
+    navigator.clipboard.writeText(lines.join("\n")).catch(() => { /* best-effort */ });
+  }, [getSelectedTracks]);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedIdxs(new Set());
+    setSelectedIdx(null);
+  }, []);
+
   const handleRemoveRefs = useCallback(async (tracks: Track[]) => {
     const paths = tracks.map(t => t.file_path || t.filePath || "").filter(Boolean);
     if (paths.length === 0) return;
@@ -2497,6 +2560,16 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         </div>
       </div>
 
+      {/* ══ Library Slice 1: bulk-action bar (visible when N selected > 0) ══ */}
+      <LibraryBulkActionBar
+        selectedCount={selectedIdxs.size}
+        analyzing={analyzingSelected}
+        onAnalyze={handleAnalyzeSelected}
+        onEditTags={handleEditSelected}
+        onCopy={handleCopySelected}
+        onClear={handleClearSelection}
+      />
+
       {/* ══ TRACK ROWS — virtualized ══ */}
       {membershipLoading && (
         <div className="lp-empty-state">Loading playlist…</div>
@@ -2632,44 +2705,6 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           <>
             <div className="lp-statusbar-divider"/>
             <span className="lp-statusbar-sel">{selectedIdxs.size} selected</span>
-            <button className="lp-statusbar-action" title="Analyze selected tracks (BPM, Key, Energy)" onClick={async () => {
-              const tracks = Array.from(selectedIdxs).map(i => filtered[i]).filter(Boolean);
-              if (tracks.length === 0) return;
-              const paths = tracks.map(t => t.file_path || (t as any).filePath || "").filter(Boolean);
-              if (paths.length === 0) return;
-              const taskId = activity.addTask("analyze", `Analyzing ${paths.length} track${paths.length > 1 ? "s" : ""}`);
-              const unlisten = await listen<{ current: number; total: number; track: string }>(
-                "batch-analyze-progress",
-                (e) => {
-                  const pct = e.payload.total > 0 ? Math.round((e.payload.current / e.payload.total) * 100) : undefined;
-                  activity.updateTask(taskId, {
-                    detail: `${e.payload.current}/${e.payload.total} · ${e.payload.track}`,
-                    progress: pct,
-                  });
-                }
-              );
-              try {
-                const res = await invoke<{ analyzed?: number; bpmFilled?: number; keyFilled?: number; bpm_filled?: number; key_filled?: number; errors?: number | string[]; total?: number }>(
-                  "batch_analyze_tracks", { filePaths: paths }
-                );
-                const bpm = res.bpmFilled ?? res.bpm_filled ?? 0;
-                const key = res.keyFilled ?? res.key_filled ?? 0;
-                const errCount = Array.isArray(res.errors) ? res.errors.length : (res.errors ?? 0);
-                activity.markCompleted(taskId);
-                toast.success(
-                  `Analysis complete — ${bpm} BPM, ${key} key detected`,
-                  errCount > 0 ? `${errCount} error${errCount > 1 ? "s" : ""}` : undefined
-                );
-              } catch (e) {
-                const msg = e instanceof Error ? e.message : String(e);
-                activity.markFailed(taskId, msg);
-                toast.error("Batch analysis failed", msg);
-              } finally {
-                unlisten();
-              }
-            }}>
-              Analyze
-            </button>
           </>
         )}
         <div className="lp-statusbar-spacer"/>

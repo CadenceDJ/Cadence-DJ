@@ -9,6 +9,14 @@ import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import UpgradeGate from "../components/UpgradeGate";
 import { RekordboxLogo, SeratoLogo } from "../components/DJLogos";
+import {
+  selectionAfterRowClick,
+  pruneSelectionToVisibleIds,
+  getApplicableConflictIds,
+  headerCheckboxState,
+  type ClickModifiers,
+  type HeaderCheckboxState,
+} from "../lib/organizeSelection";
 
 // ── Slice 1 helpers — elapsed-time formatting + home-dir expansion. ──
 // home-dir derivation mirrors the pattern used in HealthPanel:760-762.
@@ -96,18 +104,34 @@ type Stage  = "pick" | "loading" | "ready" | "conflicts" | "moving" | "done";
 // ── Icons ──────────────────────────────────────────────────────────────────
 
 const ArrowIcon    = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1.5 5.5 L9.5 5.5 M6.5 2.5 L9.5 5.5 L6.5 8.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+const CheckMark    = () => <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2 5 L4 7 L8 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+const DashMark     = () => <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="M2.5 5 L7.5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>;
 const WarnIcon     = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1 L10 9.5 L1 9.5 Z" stroke="var(--amber)" strokeWidth="1.1" fill="none" strokeLinejoin="round"/><path d="M5.5 4.5 L5.5 7 M5.5 8 L5.5 8.3" stroke="var(--amber)" strokeWidth="1.2" strokeLinecap="round"/></svg>;
 const CheckCircle  = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green)" strokeWidth="1.1"/><path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 const ConflictIcon = () => <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><circle cx="5.5" cy="5.5" r="4.3" stroke="var(--red,#f44)" strokeWidth="1.1"/><path d="M5.5 3 L5.5 6 M5.5 7.5 L5.5 8" stroke="var(--red,#f44)" strokeWidth="1.3" strokeLinecap="round"/></svg>;
 
 // ── Virtualized table ─────────────────────────────────────────────────────
 
-function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMore }: {
+function VirtualTable({
+  rows,
+  resolutions,
+  setResolution,
+  onLoadMore,
+  loadingMore,
+  selectedIds,
+  onRowClick,
+  headerState,
+  onHeaderClick,
+}: {
   rows: MoveItem[];
   resolutions: Record<string, ConflictResolution>;
   setResolution: (id: number, r: ConflictResolution) => void;
   onLoadMore?: () => void;
   loadingMore?: boolean;
+  selectedIds: ReadonlySet<number>;
+  onRowClick: (trackId: number, modifiers: ClickModifiers) => void;
+  headerState: HeaderCheckboxState;
+  onHeaderClick: () => void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -150,6 +174,23 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
   return (
     <div className="org-table">
       <div className="org-thead">
+        <div className="org-th org-th-check" style={{width:32}}>
+          <button
+            type="button"
+            className={`org-check-cell org-check-cell--header org-check-cell--${headerState}`}
+            onClick={onHeaderClick}
+            aria-label={
+              headerState === "all" ? "Clear selection of visible rows"
+                : headerState === "some" ? "Select all visible rows"
+                : "Select all visible rows"
+            }
+            aria-checked={headerState === "all"}
+            role="checkbox"
+          >
+            {headerState === "all" && <CheckMark />}
+            {headerState === "some" && <DashMark />}
+          </button>
+        </div>
         <div className="org-th" style={{flex:2}}>Track</div>
         <div className="org-th" style={{flex:1}}>From</div>
         <div className="org-th" style={{width:20}}/>
@@ -160,8 +201,36 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
         {rows.length > 0 && (
           <div style={{ height: totalHeight, position: "relative" }}>
             <div style={{ position: "absolute", top: startIdx * ROW_HEIGHT, left: 0, right: 0 }}>
-              {visibleRows.map(m => (
-                <div key={m.track_id} className={`org-row ${m.flagged_no_artist ? "org-row-warn" : ""} ${m.has_conflict ? "org-row-conflict" : ""}`} style={{ height: ROW_HEIGHT }}>
+              {visibleRows.map(m => {
+                const isSelected = selectedIds.has(m.track_id);
+                return (
+                <div
+                  key={m.track_id}
+                  className={`org-row ${m.flagged_no_artist ? "org-row-warn" : ""} ${m.has_conflict ? "org-row-conflict" : ""} ${isSelected ? "org-row-selected" : ""}`}
+                  style={{ height: ROW_HEIGHT }}
+                  onClick={(e) => {
+                    onRowClick(m.track_id, { shift: e.shiftKey, meta: e.metaKey, ctrl: e.ctrlKey });
+                  }}
+                  aria-selected={isSelected}
+                >
+                  <div className="org-td org-td-check" style={{width:32}}>
+                    <button
+                      type="button"
+                      className={`org-check-cell ${isSelected ? "org-check-cell--all" : "org-check-cell--none"}`}
+                      onClick={(e) => {
+                        // Click on the checkbox is a deliberate select toggle —
+                        // forward as cmd-click so it composes with shift-extension
+                        // without disturbing the existing range anchor.
+                        e.stopPropagation();
+                        onRowClick(m.track_id, { shift: e.shiftKey, meta: true, ctrl: false });
+                      }}
+                      aria-label={isSelected ? `Deselect row` : `Select row`}
+                      aria-checked={isSelected}
+                      role="checkbox"
+                    >
+                      {isSelected && <CheckMark />}
+                    </button>
+                  </div>
                   <div className="org-td" style={{flex:2}}>
                     <div className="org-track-name">{m.title || m.filename}</div>
                     {m.flagged_no_artist
@@ -187,7 +256,12 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
                             <button
                               key={r}
                               className={`org-conflict-btn ${resolutions[String(m.track_id)] === r ? "active" : ""}`}
-                              onClick={() => setResolution(m.track_id, r)}
+                              onClick={(e) => {
+                                // Per-row resolution buttons are a focused control —
+                                // they must not also toggle row selection.
+                                e.stopPropagation();
+                                setResolution(m.track_id, r);
+                              }}
                             >
                               {r === "rename" ? "Rename" : r === "overwrite" ? "Overwrite" : "Skip"}
                             </button>
@@ -202,7 +276,8 @@ function VirtualTable({ rows, resolutions, setResolution, onLoadMore, loadingMor
                     )}
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -252,6 +327,14 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   // "Apply same to all remaining conflicts"
   const [applyAll,    setApplyAll]    = useState<ConflictResolution | null>(null);
 
+  // ── Slice 2: row selection state. Mirrors the LibraryPanel/Health
+  // selection contract — shift-click range against visible filtered
+  // ordering, cmd-click toggle, plain click single-select, anchor
+  // tracks the last range origin. Both reset on stage reset and on
+  // filter narrowing (via the prune-to-visible effect below). ──
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const [selectionAnchor, setSelectionAnchor] = useState<number | null>(null);
+
   // Unlisten ref for progress events — cleaned on unmount
   const unlistenRef = useRef<(() => void) | null>(null);
   useEffect(() => {
@@ -265,18 +348,116 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
   }
 
   function applyToAll(res: ConflictResolution) {
+    // Slice 2 — hidden-state fix. Operate only on visible filtered conflicts;
+    // a "Rename all" while filtered to "Downloads" must NOT silently mutate
+    // the hidden Desktop / Other conflicts the user can't see.
     const next: Record<string, ConflictResolution> = {};
-    rows.filter(m => m.has_conflict).forEach(m => {
+    filteredRows.filter(m => m.has_conflict).forEach(m => {
       next[String(m.track_id)] = res;
     });
     setResolutions(prev => ({ ...prev, ...next }));
     setApplyAll(res);
   }
 
+  // Slice 2 — apply a resolution only to rows in the current selection
+  // that actually have a conflict AND are currently visible. Non-conflict
+  // rows in the selection are silently no-ops (selecting them carries no
+  // penalty; bulk-apply just doesn't act on them).
+  function applyToSelected(res: ConflictResolution, applicableIds: number[]) {
+    if (applicableIds.length === 0) return;
+    setResolutions(prev => {
+      const next = { ...prev };
+      for (const id of applicableIds) next[String(id)] = res;
+      return next;
+    });
+  }
+
   const conflictMoves = useMemo(
     () => rows.filter(m => m.has_conflict),
     [rows]
   );
+
+  // Filtered rows declared up here so the selection helpers below can
+  // reference it (helpers must be in scope before render reaches them
+  // and before the cmd+a / prune effects use it in their dep arrays).
+  const filteredRows = useMemo(() => rows.filter(m => {
+    if (filter === "unknown")   return m.flagged_no_artist;
+    if (filter === "conflicts") return m.has_conflict;
+    if (filter === "desktop")   return m.current_location === "Desktop";
+    if (filter === "downloads") return m.current_location === "Downloads";
+    if (filter === "other")     return !["Desktop","Downloads"].includes(m.current_location);
+    return true;
+  }), [rows, filter]);
+
+  // ── Slice 2 selection helpers ───────────────────────────────────────
+  const handleRowClick = useCallback((trackId: number, modifiers: ClickModifiers) => {
+    setSelectedIds(prevSelected => {
+      const visibleOrderedIds = filteredRows.map(r => r.track_id);
+      const result = selectionAfterRowClick(
+        trackId, visibleOrderedIds, prevSelected, selectionAnchor, modifiers,
+      );
+      setSelectionAnchor(result.anchor);
+      return result.selected;
+    });
+  }, [filteredRows, selectionAnchor]);
+
+  const handleHeaderCheckboxClick = useCallback(() => {
+    const visibleIds = filteredRows.map(r => r.track_id);
+    if (visibleIds.length === 0) return;
+    setSelectedIds(prev => {
+      const allSelected = visibleIds.every(id => prev.has(id));
+      if (allSelected) return new Set();
+      // Replace selection with all-visible (header acts as "select all visible").
+      return new Set(visibleIds);
+    });
+  }, [filteredRows]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+    setSelectionAnchor(null);
+  }, []);
+
+  // Prune selection to visible whenever the filtered set changes — drops
+  // any selected ids that are no longer visible. Same Object.is-stable
+  // return contract as src/lib/selection.ts so this effect does not loop.
+  useEffect(() => {
+    const visibleIds = filteredRows.map(r => r.track_id);
+    setSelectedIds(prev => pruneSelectionToVisibleIds(prev, visibleIds));
+  }, [filteredRows]);
+
+  // cmd+a / ctrl+a — select all visible rows in the active preview surface.
+  // Scoped: only mounts when the preview is showing (ready/conflicts), and
+  // skips when focus is inside an editable element so it does not hijack
+  // typing in the destination chooser, modal inputs, etc.
+  useEffect(() => {
+    if (stage !== "ready" && stage !== "conflicts") return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "a" && e.key !== "A") return;
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const t = e.target as HTMLElement | null;
+      if (t) {
+        const tag = t.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || t.isContentEditable) return;
+      }
+      e.preventDefault();
+      const visibleIds = filteredRows.map(r => r.track_id);
+      setSelectedIds(new Set(visibleIds));
+    };
+    document.addEventListener("keydown", handler);
+    return () => document.removeEventListener("keydown", handler);
+  }, [stage, filteredRows]);
+
+  const applicableConflictIds = useMemo(
+    () => getApplicableConflictIds(selectedIds, filteredRows),
+    [selectedIds, filteredRows],
+  );
+
+  const headerState = useMemo<HeaderCheckboxState>(() => {
+    const visibleSelected = filteredRows.reduce(
+      (n, r) => (selectedIds.has(r.track_id) ? n + 1 : n), 0,
+    );
+    return headerCheckboxState(visibleSelected, filteredRows.length);
+  }, [filteredRows, selectedIds]);
   const unresolvedCount = useMemo(
     () => conflictMoves.filter(m => !resolutions[String(m.track_id)]).length,
     [conflictMoves, resolutions]
@@ -445,17 +626,6 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
       setErrMsg(String(e)); setStage("ready");
     }
   }
-
-  // ── Table rows based on filter ────────────────────────────────────────────
-
-  const filteredRows = useMemo(() => rows.filter(m => {
-    if (filter === "unknown")   return m.flagged_no_artist;
-    if (filter === "conflicts") return m.has_conflict;
-    if (filter === "desktop")   return m.current_location === "Desktop";
-    if (filter === "downloads") return m.current_location === "Downloads";
-    if (filter === "other")     return !["Desktop","Downloads"].includes(m.current_location);
-    return true;
-  }), [rows, filter]);
 
   // ── Render ────────────────────────────────────────────────────────────────
 
@@ -628,7 +798,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
             {summary.already_organized > 0 && <div className="org-stat org-stat-dim"><span className="org-stat-n">{summary.already_organized}</span><span className="org-stat-l">already organized</span></div>}
             {summary.missing > 0 && <div className="org-stat org-stat-dim"><span className="org-stat-n">{summary.missing}</span><span className="org-stat-l">missing</span></div>}
             <div style={{flex:1}}/>
-            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setSummary(null); setRows([]); }}>← Back</button>
+            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setSummary(null); setRows([]); setSelectedIds(new Set()); setSelectionAnchor(null); }}>← Back</button>
             <button className="org-ghost-btn" onClick={handleScan}>Re-scan</button>
           </div>
 
@@ -649,15 +819,70 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
           </div>
 
           {/* Virtualized Table */}
-          <VirtualTable rows={filteredRows} resolutions={resolutions} setResolution={setResolution} onLoadMore={rows.length < summary.total ? loadMoreRows : undefined} loadingMore={loadingMore} />
+          <VirtualTable
+            rows={filteredRows}
+            resolutions={resolutions}
+            setResolution={setResolution}
+            onLoadMore={rows.length < summary.total ? loadMoreRows : undefined}
+            loadingMore={loadingMore}
+            selectedIds={selectedIds}
+            onRowClick={handleRowClick}
+            headerState={headerState}
+            onHeaderClick={handleHeaderCheckboxClick}
+          />
 
-          {/* Conflict banner — shown when there are unresolved conflicts */}
+          {/* Slice 2 — Apply to selected. Mounts when the selection
+              includes ≥1 conflict-having row in the visible filtered set.
+              Acts only on those rows (truthful action count). */}
+          {selectedIds.size > 0 && (
+            <div className="org-selection-bar" role="toolbar" aria-label="Apply resolution to selected rows">
+              <span className="org-selection-count">
+                <span className="org-selection-count-num">{selectedIds.size.toLocaleString()}</span>
+                <span className="org-selection-count-label">selected</span>
+              </span>
+              {applicableConflictIds.length > 0 ? (
+                <>
+                  <span className="org-selection-sep" aria-hidden="true">·</span>
+                  <span className="org-selection-applicable">
+                    {applicableConflictIds.length} conflict{applicableConflictIds.length === 1 ? "" : "s"} can be resolved
+                  </span>
+                  <div style={{flex:1}}/>
+                  {(["rename","overwrite","skip"] as ConflictResolution[]).map(r => (
+                    <button
+                      key={r}
+                      className="org-conflict-btn"
+                      onClick={() => applyToSelected(r, applicableConflictIds)}
+                      title={`Set ${r} on the ${applicableConflictIds.length} selected conflict${applicableConflictIds.length === 1 ? "" : "s"}`}
+                    >
+                      {r === "rename" ? `Rename ${applicableConflictIds.length}`
+                        : r === "overwrite" ? `Overwrite ${applicableConflictIds.length}`
+                        : `Skip ${applicableConflictIds.length}`}
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <>
+                  <div style={{flex:1}}/>
+                  <span className="org-selection-noop">No selected rows have conflicts to resolve</span>
+                </>
+              )}
+              <button className="org-ghost-btn org-selection-clear" onClick={clearSelection}>
+                Clear selection
+              </button>
+            </div>
+          )}
+
+          {/* Conflict banner — shown when there are unresolved conflicts.
+              Slice 2: action labels reframed as "all visible" so the user
+              understands the scope; underlying applyToAll now operates on
+              filteredRows (not rows) so the action only touches what the
+              user can see. */}
           {summary.conflict_count > 0 && !allConflictsResolved && (
             <div className="org-conflict-banner">
               <ConflictIcon />
               <span>{unresolvedCount} conflict{unresolvedCount !== 1 ? "s" : ""} need a decision</span>
               <div style={{flex:1}}/>
-              <span className="org-conflict-apply-label">Apply to all:</span>
+              <span className="org-conflict-apply-label">Apply to all visible:</span>
               {(["rename","overwrite","skip"] as ConflictResolution[]).map(r => (
                 <button key={r} className={`org-conflict-btn ${applyAll===r?"active":""}`} onClick={() => applyToAll(r)}>
                   {r === "rename" ? "Rename all" : r === "overwrite" ? "Overwrite all" : "Skip all"}
@@ -704,7 +929,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
                   : `Organize ${summary.total.toLocaleString()} Files`}
               </button>
             </UpgradeGate>
-            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setSummary(null); setRows([]); }}>
+            <button className="org-ghost-btn" onClick={() => { setStage("pick"); setSummary(null); setRows([]); setSelectedIds(new Set()); setSelectionAnchor(null); }}>
               Cancel
             </button>
           </div>
@@ -841,7 +1066,7 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
               Verify your library in rekordbox or Serato. Use Cmd+Shift+H to run a health check.
             </div>
             <button className="org-primary-btn" style={{marginTop:12}}
-              onClick={() => { setStage("pick"); setSummary(null); setRows([]); setResult(null); setResolutions({}); setApplyAll(null); setShowAllErrors(false); }}>
+              onClick={() => { setStage("pick"); setSummary(null); setRows([]); setSelectedIds(new Set()); setSelectionAnchor(null); setResult(null); setResolutions({}); setApplyAll(null); setShowAllErrors(false); }}>
               Done
             </button>
           </div>

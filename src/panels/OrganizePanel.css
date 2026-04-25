@@ -326,10 +326,59 @@
   display: flex; align-items: center; padding: 8px 14px;
   border-bottom: 1px solid var(--border);
   transition: background 0.1s;
+  cursor: pointer;
 }
 .org-row:hover { background: var(--glass-bg); }
 .org-row-warn { background: rgba(var(--accent-orange-rgb),0.03); }
 .org-row-conflict { background: rgba(239,68,68,0.03); }
+/* Slice 2 — selected row treatment. Subtle accent-pink wash so it
+   reads visibly selected without competing with the conflict-row red. */
+.org-row-selected {
+  background: rgba(var(--accent-pink-rgb, 216, 92, 116), 0.10);
+  box-shadow: inset 2px 0 0 var(--accent-pink, #D85C74);
+}
+.org-row-selected:hover {
+  background: rgba(var(--accent-pink-rgb, 216, 92, 116), 0.14);
+}
+/* Selection wins over conflict-row tint when both apply. */
+.org-row-conflict.org-row-selected {
+  background: rgba(var(--accent-pink-rgb, 216, 92, 116), 0.10);
+}
+
+/* Slice 2 — checkbox cell + button. The cell hosts the visible
+   affordance; the row click handler also toggles selection so the cell
+   itself stays a focused control rather than the only entry path. */
+.org-th-check, .org-td-check {
+  display: flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.org-check-cell {
+  appearance: none;
+  width: 16px; height: 16px;
+  border-radius: 4px;
+  border: 1.5px solid rgba(255, 255, 255, 0.20);
+  background: rgba(255, 255, 255, 0.04);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  color: #fff;
+  transition: background 0.12s, border-color 0.12s, transform 0.1s;
+}
+.org-check-cell:hover { border-color: rgba(255, 255, 255, 0.40); }
+.org-check-cell:active { transform: scale(0.94); }
+.org-check-cell--all,
+.org-check-cell--some {
+  background: var(--accent-pink, #D85C74);
+  border-color: var(--accent-pink, #D85C74);
+}
+.org-check-cell--header {
+  /* slightly larger feel via greater border contrast on the header */
+  border-color: rgba(255, 255, 255, 0.30);
+}
+.org-check-cell:focus-visible {
+  outline: 2px solid rgba(var(--accent-pink-rgb, 216, 92, 116), 0.5);
+  outline-offset: 2px;
+}
 .org-td { font-size: 13px; color: var(--text-2); overflow: hidden; }
 .org-td-arrow { color: var(--text-4); display: flex; align-items: center; justify-content: center; }
 .org-track-name {
@@ -356,6 +405,59 @@
 .org-empty-filter {
   padding: 40px; text-align: center;
   font-size: 13px; color: var(--text-4);
+}
+
+/* Slice 2 — Apply-to-selected band. Sits above the conflict-banner
+   when the user has selected ≥1 row. Mirrors the conflict-banner
+   visual rhythm with an accent-pink hue to signal "user intent" over
+   the red "needs decision" hue of the conflict-banner. */
+.org-selection-bar {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px;
+  margin-top: 8px;
+  border-radius: 8px;
+  background: rgba(var(--accent-pink-rgb, 216, 92, 116), 0.08);
+  border: 1px solid rgba(var(--accent-pink-rgb, 216, 92, 116), 0.20);
+  flex-wrap: wrap;
+}
+.org-selection-count {
+  display: inline-flex; align-items: baseline; gap: 6px;
+  flex-shrink: 0;
+}
+.org-selection-count-num {
+  font-size: 14px; font-weight: 800;
+  color: var(--accent-pink, #D85C74);
+  letter-spacing: -0.005em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.org-selection-count-label {
+  font-size: 10px; font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+}
+.org-selection-sep {
+  color: rgba(255, 255, 255, 0.20);
+  font-weight: 600;
+}
+.org-selection-applicable {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-2, rgba(255, 255, 255, 0.72));
+}
+.org-selection-noop {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-3, rgba(255, 255, 255, 0.55));
+}
+.org-selection-clear {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  flex-shrink: 0;
 }
 
 /* Conflict resolution */
@@ -640,6 +742,38 @@
 .org-confirm-footer {
   display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;
 }
+
+/* Slice 2 — light-theme parity for selection surfaces. */
+[data-theme="light"] .org-row-selected {
+  background: rgba(216, 92, 116, 0.07);
+  box-shadow: inset 2px 0 0 #a33d51;
+}
+[data-theme="light"] .org-row-selected:hover {
+  background: rgba(216, 92, 116, 0.10);
+}
+[data-theme="light"] .org-row-conflict.org-row-selected {
+  background: rgba(216, 92, 116, 0.07);
+}
+[data-theme="light"] .org-check-cell {
+  border-color: rgba(0, 0, 0, 0.20);
+  background: rgba(0, 0, 0, 0.02);
+  color: #fff;
+}
+[data-theme="light"] .org-check-cell:hover { border-color: rgba(0, 0, 0, 0.40); }
+[data-theme="light"] .org-check-cell--all,
+[data-theme="light"] .org-check-cell--some {
+  background: #a33d51;
+  border-color: #a33d51;
+}
+[data-theme="light"] .org-selection-bar {
+  background: rgba(163, 61, 81, 0.06);
+  border-color: rgba(163, 61, 81, 0.20);
+}
+[data-theme="light"] .org-selection-count-num { color: #a33d51; }
+[data-theme="light"] .org-selection-count-label { color: rgba(0, 0, 20, 0.70); }
+[data-theme="light"] .org-selection-sep { color: rgba(0, 0, 20, 0.20); }
+[data-theme="light"] .org-selection-applicable { color: rgba(0, 0, 20, 0.70); }
+[data-theme="light"] .org-selection-noop { color: rgba(0, 0, 20, 0.55); }
 
 /* Slice 1 — light-theme parity for new Done-state surfaces. */
 [data-theme="light"] .org-done-elapsed { color: rgba(0, 0, 20, 0.70); }

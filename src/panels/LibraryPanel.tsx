@@ -2039,11 +2039,30 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       const bpm = res.bpmFilled ?? res.bpm_filled ?? 0;
       const key = res.keyFilled ?? res.key_filled ?? 0;
       const errCount = Array.isArray(res.errors) ? res.errors.length : (res.errors ?? 0);
-      activity.markCompleted(taskId);
-      toast.success(
-        `Analysis complete — ${bpm} BPM, ${key} key detected`,
-        errCount > 0 ? `${errCount} error${errCount > 1 ? "s" : ""}` : undefined
-      );
+      const analyzed = res.analyzed ?? 0;
+      const summary = `${bpm} BPM, ${key} key detected`;
+      if (errCount > 0 && analyzed === 0) {
+        const detail = `${errCount} of ${paths.length} failed`;
+        activity.updateTask(taskId, { detail });
+        activity.markFailed(taskId, detail);
+        toast.error("Batch analysis failed", `${errCount} error${errCount > 1 ? "s" : ""}`);
+      } else if (errCount > 0) {
+        activity.updateTask(taskId, { detail: `${summary} — ${errCount} error${errCount > 1 ? "s" : ""}` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${errCount} analyze error${errCount > 1 ? "s" : ""}`,
+          "library-all",
+          errCount,
+        );
+        toast.success(
+          `Analysis partial — ${summary}`,
+          `${errCount} error${errCount > 1 ? "s" : ""}`,
+        );
+      } else {
+        activity.updateTask(taskId, { detail: summary });
+        activity.markCompleted(taskId);
+        toast.success(`Analysis complete — ${summary}`);
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       activity.markFailed(taskId, msg);

@@ -32,7 +32,7 @@
 | C-6 | Duplicate scan auto-trigger `addTask` | `HealthPanel.tsx:2755` | A2.3 NEW |
 | C-7 | Missing Files relocate `addTask` | `HealthPanel.tsx:576` | A2.3 NEW |
 | C-8 | Missing Files trash refs `addTask` | `HealthPanel.tsx:2927/2939/2951` | A2.3 NEW |
-| C-9 | LibraryPanel V-1 — `batch_analyze_tracks` errCount-aware terminal mapping | `LibraryPanel.tsx:2042` | A2.2 |
+| ~~C-9~~ | ~~LibraryPanel V-1 — `batch_analyze_tracks` errCount-aware terminal mapping~~ | ~~`LibraryPanel.tsx:2042`~~ | **PATCHED 2026-04-25 — three-branch error-aware mapping (markFailed all-fail; markNeedsReview partial; markCompleted clean) with `"library-all"` reviewTarget; tsc + vitest 164/164 green** |
 | ~~C-10~~ | ~~BatchEnrichUI matchCount-only guard fix~~ | ~~`BatchEnrichUI.tsx:231-234, 265-268`~~ | **PATCHED 2026-04-25 — uncommitted; tsc + vitest 164/164 green; awaiting user commit auth** |
 | C-11 | Onboarding inline-style colors → tokens | `Onboarding.tsx:1009, 1011` | 03-HARDCODED-DEBT |
 | C-12 | Organize "Both" partial cancel — short-circuit before SR | `OrganizePanel.tsx:330-372` | 04-TRUST-FLOW-MAP F-RF-12 |

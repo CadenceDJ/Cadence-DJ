@@ -7,6 +7,7 @@ import UpgradeGate from "../components/UpgradeGate";
 import { useTaskCenterAPI } from "../lib/TaskCenterContext";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import { setHeroActive } from "../lib/heroState";
+import { camelotColor } from "../camelot";
 import "./SyncPanel.css";
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -383,7 +384,13 @@ export default function SyncPanel() {
                       <div className="sync-track-sub">{t.artist}</div>
                     </div>
                     <div className="sync-td sync-td-mono" style={{flex:1}}>{t.bpm}</div>
-                    <div className="sync-td sync-td-mono" style={{flex:1}}>{t.key}</div>
+                    {/* Slice — S-6.10. Camelot key color coding so the
+                        DJ keeps the harmonic-mixing visual anchor at
+                        the moment they're deciding to commit the sync.
+                        Mirrors LibraryPanel.tsx:3258 — empty keys fall
+                        through to the helper's default (no special
+                        guard needed; helper handles "" trustworthily). */}
+                    <div className="sync-td sync-td-mono" style={{flex:1, color: camelotColor(t.key) }}>{t.key}</div>
                     <div className="sync-td" style={{flex:1}}>
                       {/* Derive source from tab — backend sends tracks that go TO the tab's target,
                           meaning they originate FROM the other platform. */}

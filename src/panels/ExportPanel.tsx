@@ -185,8 +185,24 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
         toast.success(`Exported ${res.copied} tracks (${res.total_size_mb} MB)`, "USB is ready for CDJs");
         if (taskIdRef.current) activity.markCompleted(taskIdRef.current);
       } else {
-        toast.info(`Exported ${res.copied} tracks with ${res.errors.length} errors`);
-        if (taskIdRef.current) activity.markCompleted(taskIdRef.current);
+        // Partial-fail terminal mapping — mirrors SyncPanel.tsx:185-190
+        // and OrganizePanel.tsx:362-367. The Activity row must NOT report
+        // green completed when N tracks failed to copy; demote to
+        // markNeedsReview so the Task Center surfaces the partial truth
+        // matching what the Done state + toast already show.
+        const errorCount = res.errors.length;
+        toast.info(`Exported ${res.copied} tracks with ${errorCount} error${errorCount === 1 ? "" : "s"}`);
+        if (taskIdRef.current) {
+          activity.updateTask(taskIdRef.current, {
+            detail: `${res.copied} copied, ${errorCount} error${errorCount === 1 ? "" : "s"}`,
+          });
+          activity.markNeedsReview(
+            taskIdRef.current,
+            `Review ${errorCount} export error${errorCount === 1 ? "" : "s"}`,
+            "export",
+            errorCount,
+          );
+        }
       }
     } catch (e) {
       toast.error("Export failed", e instanceof Error ? e.message : String(e));

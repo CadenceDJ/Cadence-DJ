@@ -73,16 +73,16 @@
   box-shadow: 0 0 0 2px rgba(var(--accent-pink-rgb, 216, 92, 116), 0.5);
 }
 .bt-marker--rekordbox {
-  background: linear-gradient(135deg, #F0B856, #D88E2E);
-  box-shadow: 0 0 0 2px rgba(232, 169, 62, 0.18);
+  background: linear-gradient(135deg, rgba(var(--accent-orange-rgb), 1), rgba(var(--accent-orange-rgb), 0.65));
+  box-shadow: 0 0 0 2px rgba(var(--accent-orange-rgb), 0.18);
 }
 .bt-marker--serato {
-  background: linear-gradient(135deg, #38DBFF, #00B4DA);
-  box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.18);
+  background: linear-gradient(135deg, rgba(var(--accent-cyan-rgb), 1), rgba(var(--accent-cyan-rgb), 0.65));
+  box-shadow: 0 0 0 2px rgba(var(--accent-cyan-rgb), 0.18);
 }
 .bt-marker--snapshot {
-  background: linear-gradient(135deg, #D693C2, #B26FA0);
-  box-shadow: 0 0 0 2px rgba(196, 122, 172, 0.18);
+  background: linear-gradient(135deg, rgba(var(--accent-orchid-rgb), 1), rgba(var(--accent-orchid-rgb), 0.65));
+  box-shadow: 0 0 0 2px rgba(var(--accent-orchid-rgb), 0.18);
 }
 .bt-marker:hover,
 .bt-marker--hover {
@@ -117,9 +117,9 @@
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
-.bt-tooltip-kind--rekordbox { color: #F0B856; }
-.bt-tooltip-kind--serato    { color: #38DBFF; }
-.bt-tooltip-kind--snapshot  { color: #D693C2; }
+.bt-tooltip-kind--rekordbox { color: var(--accent-orange); }
+.bt-tooltip-kind--serato    { color: var(--accent-cyan); }
+.bt-tooltip-kind--snapshot  { color: var(--accent-orchid); }
 .bt-tooltip-date {
   color: rgba(255, 255, 255, 0.92);
   font-variant-numeric: tabular-nums;

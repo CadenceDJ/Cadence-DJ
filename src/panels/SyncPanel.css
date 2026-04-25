@@ -278,14 +278,14 @@
   white-space: nowrap;
 }
 .sync-source-badge.rekordbox {
-  background: rgba(232,5,42,0.1);
-  color: #E8052A;
-  border: 1px solid rgba(232,5,42,0.15);
+  background: rgba(var(--accent-orange-rgb),0.12);
+  color: rgba(var(--accent-orange-rgb),0.9);
+  border: 1px solid rgba(var(--accent-orange-rgb),0.18);
 }
 .sync-source-badge.serato {
-  background: rgba(0,201,255,0.08);
-  color: #00C9FF;
-  border: 1px solid rgba(0,201,255,0.12);
+  background: rgba(var(--accent-cyan-rgb),0.12);
+  color: rgba(var(--accent-cyan-rgb),0.9);
+  border: 1px solid rgba(var(--accent-cyan-rgb),0.18);
 }
 
 /* Playlist match indicators */
@@ -434,12 +434,12 @@
 
 /* Source badges */
 [data-theme="light"] .sync-source-badge.rekordbox {
-  background: rgba(232,5,42,0.08);
-  border-color: rgba(232,5,42,0.15);
+  background: rgba(var(--accent-orange-rgb),0.08);
+  border-color: rgba(var(--accent-orange-rgb),0.22);
 }
 [data-theme="light"] .sync-source-badge.serato {
-  background: rgba(0,201,255,0.06);
-  border-color: rgba(0,201,255,0.12);
+  background: rgba(var(--accent-cyan-rgb),0.08);
+  border-color: rgba(var(--accent-cyan-rgb),0.25);
 }
 
 /* ── Focus visible ── */

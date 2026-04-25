@@ -12,9 +12,9 @@
   padding: 10px 12px 8px;
   background: rgba(255, 255, 255, 0.02);
 }
-.bcm-group--rekordbox { border-left: 3px solid #E8A93E; }
-.bcm-group--serato    { border-left: 3px solid #00D4FF; }
-.bcm-group--snapshot  { border-left: 3px solid #C47AAC; }
+.bcm-group--rekordbox { border-left: 3px solid var(--accent-orange); }
+.bcm-group--serato    { border-left: 3px solid var(--accent-cyan); }
+.bcm-group--snapshot  { border-left: 3px solid var(--accent-orchid); }
 
 .bcm-group-header {
   display: flex;

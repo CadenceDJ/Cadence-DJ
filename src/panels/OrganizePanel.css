@@ -452,9 +452,9 @@
   border-color: rgba(var(--accent-orange-rgb),0.24);
 }
 .org-source-chip--serato {
-  color: #58c7ff;
-  background: rgba(88,199,255,0.10);
-  border-color: rgba(88,199,255,0.24);
+  color: var(--accent-cyan);
+  background: rgba(var(--accent-cyan-rgb),0.10);
+  border-color: rgba(var(--accent-cyan-rgb),0.24);
 }
 .org-dest-folder { color: var(--accent-pink); font-weight: 600; font-size: 12px; }
 .org-dest-file { color: var(--text-3); font-size: 12px; }
@@ -686,9 +686,9 @@
   border-color: rgba(var(--accent-orange-rgb),0.20);
 }
 [data-theme="light"] .org-source-chip--serato {
-  color: #0877a9;
-  background: rgba(8,119,169,0.08);
-  border-color: rgba(8,119,169,0.20);
+  color: rgba(0, 140, 170, 1);
+  background: rgba(var(--accent-cyan-rgb),0.08);
+  border-color: rgba(var(--accent-cyan-rgb),0.25);
 }
 [data-theme="light"] .org-idle-desc code {
   background: rgba(0,0,0,0.04);

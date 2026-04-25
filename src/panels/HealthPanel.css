@@ -986,6 +986,33 @@
   background: linear-gradient(135deg, rgba(34,168,85,0.95), rgba(22,134,58,0.95));
 }
 
+/* Sync Conflicts Slice 2 — Fill N gaps action button. Shape matches
+   .hp-drill-apply-safe so the safe-action surface reads consistent
+   across F-2 (Missing Tags) and Sync Conflicts. The orchid hue mirrors
+   the surface's accent color (var(--accent-orchid)) instead of green. */
+.hp-sc-fill-gaps {
+  appearance: none; border: none;
+  margin-left: auto;
+  padding: 6px 14px;
+  font-family: var(--font);
+  font-size: 12px; font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(196,122,172,0.95), rgba(166,93,148,0.95));
+  border-radius: 999px;
+  cursor: pointer;
+  transition: opacity 0.15s, transform 0.1s;
+  font-variant-numeric: tabular-nums;
+}
+.hp-sc-fill-gaps:hover { opacity: 0.92; }
+.hp-sc-fill-gaps:active { transform: translateY(1px); }
+.hp-sc-fill-gaps:disabled {
+  opacity: 0.5; cursor: progress; transform: none;
+}
+[data-theme="light"] .hp-sc-fill-gaps {
+  background: linear-gradient(135deg, rgba(155,86,140,0.95), rgba(124,68,112,0.95));
+}
+
 /* Sync Conflicts Slice 1 — gap vs mismatch classification layer */
 .hp-drill-chip-group--cclass {
   display: flex; flex-wrap: wrap; align-items: center; gap: 10px;

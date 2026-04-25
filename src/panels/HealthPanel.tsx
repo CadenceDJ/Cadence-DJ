@@ -17,6 +17,7 @@ import {
   thresholdFromStepIndex,
   stepIndexFromThreshold,
 } from "../lib/quality";
+import { buildGapFillItems } from "../lib/syncConflicts";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
@@ -630,6 +631,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   }, [activeView]);
 
   const [batchResolving, setBatchResolving] = useState(false);
+  const [applyingGapFill, setApplyingGapFill] = useState(false);
 
   const handleBatchResolveConflicts = useCallback(async (useSource: "rekordbox" | "serato") => {
     if (selectedPaths.size === 0) return;
@@ -1207,6 +1209,76 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     });
     return { fillable, mismatches };
   }, [conflictClassByPath]);
+
+  // Sync Conflicts Slice 2 — one-click safe gap-fill action. Builds per-conflict
+  // items via the pure helper (which enforces the empty-string-write
+  // invariant), then submits through the existing batch_resolve_sync_conflicts
+  // IPC. No new Rust path; the safety belt is the helper's "use_value never
+  // empty after trim" pinned by tests/syncConflicts.test.ts.
+  const handleApplySafeGapFills = useCallback(async () => {
+    if (applyingGapFill || activeView !== "health-metadata") return;
+    if (!conflictClassByPath) return;
+    const gapOnlyTracks = tracks.filter(t => conflictClassByPath.get(t.filePath) === "gap-only");
+    if (gapOnlyTracks.length === 0) return;
+    const items = buildGapFillItems(gapOnlyTracks, syncDetails);
+    if (items.length === 0) return;
+
+    const trackCount = gapOnlyTracks.length;
+    const taskId = activity.addTask(
+      "sync-resolve",
+      `Filling ${items.length} gap${items.length === 1 ? "" : "s"} across ${trackCount} track${trackCount === 1 ? "" : "s"}`,
+    );
+    setApplyingGapFill(true);
+    try {
+      activity.updateTask(taskId, { progress: 20, detail: "Writing the non-empty side to the empty side per conflict" });
+      const result = await invoke<{ resolved: number; rb_resolved?: number; serato_resolved?: number; errors: string[] }>(
+        "batch_resolve_sync_conflicts", { items }
+      );
+
+      if (result.resolved > 0 && result.errors.length === 0) {
+        const resolvedSet = new Set(gapOnlyTracks.map(t => t.filePath));
+        setTracks(prev => prev.filter(t => !resolvedSet.has(t.filePath)));
+        setSyncDetails(prev => {
+          const next = new Map(prev);
+          for (const t of gapOnlyTracks) next.delete(t.filePath.replace(/\\/g, "/").toLowerCase());
+          return next;
+        });
+        if (conflictClassFilter === "gap-only") setConflictClassFilter(null);
+        if (drilldownCache[activeView]) delete drilldownCache[activeView];
+        onRefreshCounts?.();
+        const rbN = result.rb_resolved ?? 0;
+        const srN = result.serato_resolved ?? 0;
+        activity.updateTask(taskId, { detail: `Filled ${result.resolved} gap${result.resolved === 1 ? "" : "s"} — rekordbox ${rbN}, Serato ${srN}` });
+        activity.markCompleted(taskId);
+        toast.success(
+          `Filled ${result.resolved} safe gap${result.resolved === 1 ? "" : "s"}`,
+          `Wrote the non-empty side to fill ${trackCount} track${trackCount === 1 ? "" : "s"}.`,
+        );
+      } else if (result.resolved > 0 && result.errors.length > 0) {
+        activity.updateTask(taskId, { detail: `${result.resolved} filled, ${result.errors.length} failed` });
+        activity.markNeedsReview(
+          taskId,
+          `Review ${result.errors.length} gap-fill failure${result.errors.length === 1 ? "" : "s"}`,
+          activeView,
+          result.errors.length,
+        );
+        toast.info(
+          `Filled ${result.resolved} but ${result.errors.length} failed`,
+          `${result.errors[0]}. Tracks kept in list — re-check before dismissing.`,
+        );
+      } else {
+        const errText = result.errors.length > 0 ? result.errors[0] : "No gaps were filled.";
+        activity.markFailed(taskId, errText);
+        toast.error("Could not fill gaps", errText);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      activity.markFailed(taskId, msg);
+      toast.error("Apply safe gap-fills failed", msg);
+    } finally {
+      setApplyingGapFill(false);
+    }
+  }, [applyingGapFill, activeView, conflictClassByPath, conflictClassFilter, tracks, syncDetails, activity, toast, onRefreshCounts]);
 
   // Quality Coach priority ranking — score = bitrate_gap × play-count boost.
   // Tracks with the widest gap from the threshold, weighted by what the DJ actually plays.
@@ -1834,6 +1906,29 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   Clear
                 </button>
               )}
+              {/* Sync Conflicts Slice 2 — one-click safe gap-fill action */}
+              {conflictClassCounts.fillable > 0 && (() => {
+                // Re-derive item count via the helper so the button label reflects
+                // exactly what would be written if clicked. Pure call, no IPC.
+                const gapOnlyTracks = tracks.filter(t => conflictClassByPath?.get(t.filePath) === "gap-only");
+                const items = buildGapFillItems(gapOnlyTracks, syncDetails);
+                if (items.length === 0) return null;
+                return (
+                  <UpgradeGate feature="healthFix" plan="pro" mode="inline">
+                    <button
+                      type="button"
+                      className="hp-sc-fill-gaps"
+                      onClick={handleApplySafeGapFills}
+                      disabled={applyingGapFill}
+                      title="Fill every gap-only conflict by writing the non-empty side to the empty side"
+                    >
+                      {applyingGapFill
+                        ? `Filling ${items.length}…`
+                        : `Fill ${items.length} gap${items.length === 1 ? "" : "s"}`}
+                    </button>
+                  </UpgradeGate>
+                );
+              })()}
             </div>
           )}
 

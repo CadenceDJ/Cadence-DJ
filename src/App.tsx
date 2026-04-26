@@ -434,7 +434,14 @@ function AppInner() {
             setOnboarded(true);
             setFirstRun(true);
             _hasBooted = true;
-            localStorage.setItem("cadence_prefs",        JSON.stringify(p));
+            // Merge instead of overwrite: Onboarding writes autoCheckUpdates
+            // (and may write other keys in future) into cadence_prefs before
+            // calling onComplete; a bare overwrite would silently drop them.
+            const existingPrefs = (() => {
+              try { return JSON.parse(localStorage.getItem("cadence_prefs") || "{}"); }
+              catch { return {}; }
+            })();
+            localStorage.setItem("cadence_prefs",        JSON.stringify({ ...existingPrefs, ...p }));
             localStorage.setItem("cadence_onboarded",    "1");
             localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));
             const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };

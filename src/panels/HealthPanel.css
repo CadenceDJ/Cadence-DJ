@@ -411,8 +411,8 @@
   animation: fadeIn 0.18s ease both;
 }
 .hp-drill-header {
-  display: flex; align-items: center; gap: 12px;
-  padding: 16px 20px; flex-shrink: 0;
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 14px 20px 12px; flex-shrink: 0;
   border-bottom: 2px solid rgba(var(--drill-color-rgb, 216,92,116), 0.25);
   transition: background-color 0.7s ease, border-color 0.7s ease;
 }
@@ -422,6 +422,7 @@
   border: 1px solid var(--border-glass);
   background: var(--bg-glass); cursor: pointer;
   color: var(--text-2); font-size: 14px; transition: all 0.12s;
+  flex-shrink: 0;
 }
 .hp-drill-back:hover {
   background: rgba(var(--drill-color-rgb, 216,92,116), 0.10);
@@ -430,16 +431,28 @@
 }
 .hp-drill-icon {
   font-size: 20px; flex-shrink: 0;
+  line-height: 30px; /* visually align with the back-button height */
 }
-.hp-drill-title {
-  font-size: 16px; font-weight: 800; letter-spacing: -0.02em;
-  color: rgba(var(--drill-color-rgb, 216,92,116), 0.85);
-  margin: 0;
+/* Title-block stacks count anchor + secondary hint vertically inside the
+   single header row, replacing the old separate hp-drill-title/.hp-drill-desc
+   pair. cfg.title is shown by the top toolbar; the inner h2 was redundant. */
+.hp-drill-title-block {
+  flex: 1; min-width: 0;
+  display: flex; flex-direction: column; gap: 3px;
+  padding-top: 4px; /* nudge to align with back/icon centerline */
 }
 .hp-drill-count {
-  font-size: 12px; font-weight: 600; color: var(--text-3);
-  margin-left: auto; font-variant-numeric: tabular-nums; flex-shrink: 0;
+  font-size: 14px; font-weight: 700; color: var(--text-1);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
+.hp-drill-hint {
+  font-size: 12px; color: var(--text-3); line-height: 1.5;
+}
+/* Legacy classes — kept dormant to avoid breaking any stale selector overrides
+   in light-theme blocks below. New drilldown markup does not render these. */
+.hp-drill-title { display: none; }
+.hp-drill-desc { display: none; }
 
 /* Loading / empty / error states */
 .hp-drill-loading {
@@ -763,7 +776,7 @@
 
 /* Search input in header */
 .hp-drill-search {
-  margin-left: auto;
+  align-self: center;
   padding: 5px 12px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-glass);
@@ -773,6 +786,7 @@
   font-family: inherit;
   outline: none;
   width: 180px;
+  flex-shrink: 0;
   transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
 }
 .hp-drill-search::placeholder { color: var(--text-4); }
@@ -1598,31 +1612,33 @@
   font-family: var(--font);
 }
 
-/* ── Header bar — glass strip ──────────────────────────── */
+/* ── Header bar — glass strip. Title and count are owned by the top
+   toolbar and the stream header respectively; this row carries only the
+   back action, an accent icon, and contextual buttons (Restore Previous,
+   dev export, etc.). */
 .hp-dup-header {
   display: flex; align-items: center; gap: 10px;
   padding: 14px 20px; flex-shrink: 0;
   border-bottom: 1px solid var(--border);
   background: var(--glass-bg);
   backdrop-filter: blur(var(--blur));
-
 }
 .hp-dup-back {
   width: 30px; height: 30px; border-radius: var(--radius-sm); border: none;
   background: var(--border); color: var(--text-2);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; transition: all 0.15s;
+  flex-shrink: 0;
 }
 .hp-dup-back:hover { background: rgba(255,255,255,0.1); color: var(--text-1); }
-.hp-dup-header-title {
-  font-size: 15px; font-weight: 700;
-  background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-}
-.hp-dup-header-meta {
-  font-size: 12px; color: var(--text-3); margin-left: auto;
+.hp-dup-header-status {
+  font-size: 12px; color: var(--text-3);
   font-variant-numeric: tabular-nums;
 }
+.hp-dup-header-spacer { flex: 1; }
+/* Legacy — kept dormant for any stale overrides. */
+.hp-dup-header-title { display: none; }
+.hp-dup-header-meta { display: none; }
 
 /* ── Empty / idle / scanning / applying states ─────────── */
 .hp-dup-empty {
@@ -1670,9 +1686,11 @@
 .hp-dup-stream-header {
   flex-shrink: 0;
   padding: 14px 24px;
-  display: flex;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
   align-items: baseline;
-  gap: 10px;
+  column-gap: 10px;
+  row-gap: 4px;
   border-bottom: 1px solid var(--border-glass);
   background: rgba(255,255,255,0.015);
 }
@@ -1689,10 +1707,18 @@
   color: var(--text-2);
 }
 .hp-dup-stream-meta {
-  margin-left: auto;
   font-size: 12px;
   color: var(--text-3);
   letter-spacing: 0.01em;
+  text-align: right;
+}
+/* Quiet review hint folded into the stream header so it shares context with
+   the count, replacing the old standalone BetaNote row. */
+.hp-dup-stream-hint {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.5;
 }
 .hp-dup-stream-list {
   flex: 1;

@@ -1519,6 +1519,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
   return (
     <div className="hp-drill-view" style={{ "--drill-color": cfg.color, "--drill-color-rgb": hexToRgb(cfg.color) } as React.CSSProperties}>
+      {/* Drilldown header — back + icon + count anchor + secondary hint.
+          The drilldown's name is already shown by the top toolbar; the inner
+          h2 was redundant. Description is folded into the same header as a
+          quiet hint instead of a separate full-width row. */}
       <div className="hp-drill-header">
         <button className="hp-drill-back" onClick={onBack} aria-label="Back to health overview">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -1526,7 +1530,16 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
           </svg>
         </button>
         <span className="hp-drill-icon" style={{ color: cfg.color }}>{cfg.icon}</span>
-        <h2 className="hp-drill-title">{cfg.title}</h2>
+        <div className="hp-drill-title-block">
+          {!loading && !error && tracks.length > 0 && (
+            <span className="hp-drill-count">
+              {`${filtered.length}${search ? ` / ${tracks.length}` : ""} track${filtered.length !== 1 ? "s" : ""}`}
+            </span>
+          )}
+          {!loading && !error && tracks.length > 0 && !isMissingTags && (
+            <span className="hp-drill-hint">{cfg.description}</span>
+          )}
+        </div>
         {!loading && !error && tracks.length > 0 && (
           <input
             className="hp-drill-search"
@@ -1536,15 +1549,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             onChange={e => setSearch(e.target.value)}
           />
         )}
-        <span className="hp-drill-count">
-          {loading ? "" : error ? "" : `${filtered.length}${search ? ` / ${tracks.length}` : ""} track${filtered.length !== 1 ? "s" : ""}`}
-        </span>
       </div>
-
-      {/* Description bar — skipped for missing-tags (replaced by stat block below) */}
-      {!loading && !error && tracks.length > 0 && !isMissingTags && (
-        <div className="hp-drill-desc">{cfg.description}</div>
-      )}
 
       {/* Missing Tags — identity-match stat block + why band + persistent enrich CTA */}
       {isMissingTags && !loading && !error && tracks.length > 0 && (() => {
@@ -3224,17 +3229,18 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       <div className="hp-dup-root hp-view-transition" key={viewKey}>
         {/* Hidden SVG defs for spinner gradient */}
         <svg width="0" height="0" style={{ position: "absolute" }}><defs><linearGradient id="dup-grad" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stopColor="#E8A93E" /><stop offset="100%" stopColor="#D85C74" /></linearGradient></defs></svg>
-        {/* Header bar */}
+        {/* Header bar — back + icon + restore/dev actions. The "Duplicates"
+            title is already shown by the top toolbar, and the count anchor
+            lives in the stream header below; both were redundant here. */}
         <div className="hp-dup-header">
           <button className="hp-dup-back" onClick={() => onNavigate("health-overview")} title="Back">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
           </button>
           <span className="hp-drill-icon" style={{ color: "var(--accent-orange)" }}>⧉</span>
-          <div className="hp-dup-header-title">Duplicates</div>
-          <div className="hp-dup-header-meta">
-            {dupPhase === "review" && `${dupClusters.length} groups · ${dupTotalScanned.toLocaleString()} scanned · matched by title, artist, BPM`}
-            {dupPhase === "scanning" && "Scanning…"}
-          </div>
+          {dupPhase === "scanning" && (
+            <span className="hp-dup-header-status">Scanning…</span>
+          )}
+          <div className="hp-dup-header-spacer" />
           {lastApply && (
             <button
               className="hp-drill-btn hp-drill-btn-secondary hp-restore-btn"
@@ -3284,9 +3290,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
           )}
         </div>
 
-        {dupPhase === "review" && dupClusters.length > 0 && (
-          <BetaNote>Review each group carefully. Duplicates are matched by title, artist, and BPM. Choose which copy to keep before applying changes.</BetaNote>
-        )}
+        {/* Review hint folded into the stream header below, not a standalone row. */}
 
         {/* Idle — prompt to scan, or blank while auto-start fires from warm cache */}
         {dupPhase === "idle" && (
@@ -3372,6 +3376,9 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
               <span className="hp-dup-stream-label">duplicate group{dupClusters.length !== 1 ? "s" : ""}</span>
               <span className="hp-dup-stream-meta">
                 {dupTotalScanned.toLocaleString()} scanned · matched on title, artist, BPM
+              </span>
+              <span className="hp-dup-stream-hint">
+                Choose which copy to keep before applying changes.
               </span>
             </div>
 

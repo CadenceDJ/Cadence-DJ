@@ -1,26 +1,26 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-04-25 (post-A2.5/A2.6/A2.10 + light-theme RC-polish refresh).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-04-25 (post-A2.7→A2.12 audit closeout refresh).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** `f410cb8` (`fix(health): classify compact badge legibility` · 2026-04-25)
-- **Branch:** `main` · 119 local commits ahead of `origin/main` · do NOT push without user confirmation
+- **HEAD:** `57e82fe` (`chore(auth): remove A1 diagnostic logs after unit-test coverage` · 2026-04-25)
+- **Branch:** `main` · 127 local commits ahead of `origin/main` · do NOT push without user confirmation
 - **Version:** 0.9.6 across 5 sites — VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts (no bump this wave)
 - **Working tree:** `M PICKUP.md` (handoff hint, not execution truth) plus intentional untracked artifacts only — `?? .claude/rules/` · `?? .codex/` · `?? AGENTS.md` · `?? plans/audit-2026-04-25-claude-full-review.zip` · `?? plans/audit-2026-04-25-full-a-z.zip` · `?? plans/audit-2026-04-25-full-a-z/Archive.zip`. No product-code drift; tree is not clean (PICKUP.md modified by handoff skill, not by this refresh).
 
-## Verification truth (HEAD `f410cb8`)
+## Verification truth (HEAD `57e82fe`)
 
 - `npx tsc --noEmit` — clean
-- `npx vitest run` — **15 files / 190 tests passed**
-- `npm run runtime:audit` — **14/14 captures · 0 console errors · 0 failed requests** (light + dark main-shell parity; `/tmp/cadence-claude-audit/observations.json`)
-- `npm run build` — succeeds (chunk-size warning only)
+- `npx vitest run` — **16 files / 212 tests passed** (+22 tests vs prior baseline; new file `tests/authDeepLink.test.ts` covers the deep-link parser + wrong-account mismatch decision matrix)
+- `npm run runtime:audit` — **14/14 captures · 0 console errors · 0 page-errors · 8 dev-only warnings** (`import.meta.env.DEV`-gated `[auth]` + `[health]` informational logs; light + dark main-shell parity; `/tmp/cadence-claude-audit/observations.json`)
+- `npm run build` — succeeds (chunk-size warning only, pre-existing)
 - `npm audit --audit-level=moderate` — 0 vulnerabilities
-- **Rust gates not re-run after `b78a0de`.** The 6 follow-on commits (`a671ffb`, `58d9a8e`, `4272076`, `8da036d`, `f410cb8`) are CSS / TS / docs / harness only — no Rust changed. Latest known Rust validation is at `b78a0de`: `cargo check --lib` clean (13 pre-existing warnings: 12 `objc` FFI macro `cfg(cargo-clippy)` notes + 1 `unused_mut` in `core/credentials.rs:118`); `cargo test --lib` **87 passed · 0 failed · 3 ignored**.
+- **Rust gates last re-run at `bf44bd8`** (preload-IPC `spawn_blocking` conversion). The 6 follow-on commits (`02138fe`, `c5d26c7`, `497af39`, `8bd7fc6`, `7aadeb1`, `57e82fe`) are TS / test / harness only — no Rust changed. At `bf44bd8`: `cargo check --lib` clean (13 pre-existing warnings: 12 `objc` FFI macro `cfg(cargo-clippy)` notes + 1 `unused_mut` in `core/credentials.rs:118`); `cargo test --lib` **87 passed · 0 failed · 3 ignored**.
 
 ## Release posture
 
-- **0.9.7 = LAST BETA.** Should-fix wave **closed** through `f410cb8` (light-theme RC-polish complete: A2.5/A2.6/A2.10 closed end-to-end; runtime harness extended 9→14 captures with light/dark parity; 5 hardcoded brand-color sites tokenized; V-1 onboarding orbs replaced; HealthPanel sub-12px badges classified per-site). Only notarized-RC validation blockers remain (see below). No further Phase C patches expected — remaining pre-RC work is bounded validation + the A2.7–A2.12 audit sweeps.
+- **0.9.7 = LAST BETA.** Should-fix wave **closed** through `57e82fe`. **All A2 audit gates closed end-to-end** (A2.5 source-chip · A2.6 visual fidelity · A2.7 cold-start · A2.8 onboarding state-machine · A2.9 hardcoded triage · A2.10 light theme · A2.11 click-path · A2.12 auth deep-link harness). Closeout-wave additions since the prior refresh: 3 startup/preload IPCs converted to `spawn_blocking`, onboarding `autoCheckUpdates` persistence bug fixed, two onboarding copy gaps tightened, HealthDrilldown null-guarded against malformed IPC responses, harness fixtures added for 9 IPCs, deep-link parser + wrong-account mismatch decision unit-tested, A1 diagnostic logs removed. Only notarized-RC validation blockers remain (see below). No further audit sweeps planned — remaining pre-RC work is plumbing-only validation on a signed/notarized binary.
 - **1.0 = FULL RELEASE.** Ships after Phases D (rewrites) + E (premium polish + token sweep) + F (perf + cold-start) + G (E2E + CI) + H (final audit) + I (release mechanics).
 - **Realistic 1.0 calendar:** 6–9 working weeks from 2026-04-25. See `plans/audit-2026-04-25-pre-release/06-AUDIT-EXECUTION-PLAN.md`.
 
@@ -28,18 +28,31 @@
 
 All twelve confirmed 0.9.7 blockers from the audit-2026-04-25-pre-release Phase C list are resolved at HEAD. C-1, C-3+C-14 cluster, C-5, C-9, C-10, C-11, C-12, C-13 patched; C-4, C-6, C-7, C-8 verified-no-fix-needed against HEAD (all four were audit false-positives — line citations referred to non-IPC lines). Per-row evidence lives in commit messages between `cd62abb` and `b78a0de` and in `plans/audit-2026-04-25-pre-release/evidence/A2-*.md`. Cloud canon Option A shipped: R2 / upload surface fully closed (`grep -nR "r2.cloudflarestorage|upload_file_to_url|prepare_cloud_backup|cloudBackup" src/ src-tauri/src/` returns zero matches; `src/lib/cloudBackup.ts` deleted).
 
-## A2 closeout — light-theme RC-polish wave
+## A2 closeout — all gates closed
 
 - **A2.5 source-chip primitive verification — CLOSED.** Foundation `chip-source` contract verified stable; surfaced 5 hardcoded source-identity color sites across `OrganizePanel.css`, `SyncPanel.css`, `BackupsTimeline.css`, `BackupsCleanupModal.css`; all migrated to `--accent-orange/cyan/orchid` tokens (`a671ffb`). Parallel `SourceChip` consolidation (R-11) split out as 1.0/1.1 follow-up — see deferred list.
 - **A2.6 visual-fidelity classification — CLOSED for current runtime surfaces.** Onboarding permissions-screen 16-tile floating-bars-logo collage identified as first-impression weakness; replaced with three large soft glass orbs (warm orange / cool purple→cyan / tertiary pink) using token gradients with light-theme overrides + restructured drift keyframes (`58d9a8e`).
+- **A2.7 cold-start audit — CLOSED.** Boot path inspected end-to-end (static pre-splash in `index.html`, `_hasBooted` module guard, MIN/MAX splash bounds, `Promise.allSettled` parallel preload, `show_window_gentle` 150 ms post-mount, DEV-gated `trackLaunch` + `checkBetaGate`). Three sync preload IPCs (`detect_libraries`, `list_library_playlists`, `get_all_track_notes`) converted to `async fn` + `spawn_blocking` (`bf44bd8`) — consistent with the `b78a0de list_library_tracks` precedent.
+- **A2.8 onboarding state-machine — CLOSED.** 9-step flow verified end-to-end at runtime (Step 2 sign-in gate `disabled: true`, Step 3 library-required gate `disabled: true`, Step 8 Open Cadence `disabled: false`). Three bounded fixes shipped: `autoCheckUpdates` persistence merge prevents silent toggle drop (`02138fe`); Display Size subtitle copy + PermissionsGate "Library Paths" wayfinding tightened (`c5d26c7`).
+- **A2.9 hardcoded triage — CLOSED.** Per-site classification across 3,706 color literals + 98 sub-12px font sites. AppShell.css 18 sub-12px sites all `/* intentional */`; HealthPanel sub-12px reclassified at `f410cb8`; remaining ~14 uncommented sub-12px sites verified intentional micro-typography matching the established design-system 11px floor. 216 brand-color hardcodes → R-8 1.0 token migration. Zero release-visible legibility issues found.
 - **A2.10 light-theme decision — CLOSED. Option A: light theme officially ships in 0.9.7.** Three bounded commits: runtime-audit harness extended 9 → 14 captures (added 5 main-shell light-mode siblings + locked dark explicitly + seeded `theme: "auto"` in shim so App.tsx's strict equality respects Playwright's colorScheme) (`4272076`); Onboarding light-mode body/footer text contrast 0.45/0.6 → 0.65/0.75 alpha (WCAG AA pass), Backups Reveal light-theme color 0.30 → 0.55 alpha (WCAG AA pass), removed in-product "Light theme may have minor visual inconsistencies" admission from Settings (`8da036d`); HealthPanel sub-12px badge legibility classified per-site — single 10px → 11px design-system-floor consistency bump on `.hp-quality-coach-histo-seg-count`, 12 other sites verified intentional compact-badge patterns and left as-is (`f410cb8`).
+- **A2.11 click-path audit — CLOSED.** 57-path Playwright sweep across 9 onboarding steps + 12 nav items + 4 Health drilldowns + Backups + Sync + Organize + Practice + Community surfaced one real bug: HealthDrilldown crashed via `tracks.forEach` when an IPC response was null. Fixed via `Array.isArray(result) ? result : []` defensive guard + `r?.folder_groups ?? []` / `r?.tracks ?? []` on the missing-files-with-groups path (`497af39`). Re-verify confirmed 0 errors / 0 page-errors across all 4 drilldowns post-fix. 9 missing harness IPC fixtures added in follow-up (`8bd7fc6`) so future click-path drivers exercise drilldowns / Settings / Stores meaningfully without unhandled-IPC noise.
+- **A2.12 auth deep-link harness — CLOSED.** Pure deep-link parser (`parseAuthCallback`) and wrong-account mismatch decision (`isWrongAccountMismatch`) extracted into `src/auth/deepLinkParse.ts`; `tests/authDeepLink.test.ts` covers the URL classification matrix (ignored / error / code / legacy / no-payload) plus the full `(linkInFlight, callbackUserId, expectedUserId)` mismatch matrix (22 tests added) (`7aadeb1`). Three production `console.warn("[A1-DIAG] ...")` sites removed now that the guard logic is unit-verified (`57e82fe`). handleDeepLink runtime behavior preserved verbatim (inline `linkInFlight && !profile?.id` clause keeps the original "treat missing as mismatch during link" defense). **A1 logic risk closed; A1 plumbing risk (macOS Apple-Event delivery, `tauri_plugin_deep_link::on_open_url`, single_instance focus, real OAuth round-trip) still gated on notarized RC validation.**
 
-## Closeout wave — 22 commits
+## Closeout wave — 30 commits
 
 Authoritative commit slice (newest first; each is single-concern, verification-gated):
 
 | SHA | Concern | Note |
 |-----|---------|------|
+| `57e82fe` | chore(auth): remove A1 diagnostic logs after unit-test coverage | 3× `[A1-DIAG] console.warn` sites removed in `authClient.ts`; production console silent on auth success path |
+| `7aadeb1` | test(auth): cover deep-link mismatch logic | New `src/auth/deepLinkParse.ts` (pure helpers) + `tests/authDeepLink.test.ts` (+22 tests); A1 logic risk closed |
+| `8bd7fc6` | chore(qa): add missing runtime audit IPC fixtures | 9 fixtures added to mock-tauri shim (Health drilldowns, Settings, Stores) for click-path coverage |
+| `497af39` | fix(health): null-guard drilldown IPC responses | `HealthDrilldown` no longer crashes into ErrorBoundary on null IPC; defensive `Array.isArray` guard |
+| `c5d26c7` | fix(onboarding): tighten Display Size and Library Paths copy | Two 1-line copy fixes — Display Size subtitle honesty + PermissionsGate "Library Paths" wayfinding |
+| `02138fe` | fix(onboarding): preserve auto-update preference across handoff | `cadence_prefs` merge instead of overwrite on onboarding completion; closes silent `autoCheckUpdates` drop |
+| `bf44bd8` | fix(startup): run preload IPCs off blocking pool | `detect_libraries` / `list_library_playlists` / `get_all_track_notes` → `async fn` + `spawn_blocking` |
+| `0b1a687` | chore(plans): refresh current execution after A2.10 | Prior refresh (now superseded by this commit) |
 | `f410cb8` | fix(health): classify compact badge legibility | One 10→11px bump; 12 sub-12px badge sites verified intentional compact pattern |
 | `8da036d` | fix(theme): polish light-mode release surfaces | Onboarding text alpha 0.45/0.6 → 0.65/0.75; Backups Reveal alpha 0.30 → 0.55; Settings "Known Issues" admission removed |
 | `4272076` | chore(qa): capture light and dark runtime surfaces | runtime:audit 9 → 14 captures; light/dark parity; theme: "auto" shim seeding |
@@ -69,18 +82,19 @@ Plus `40af55d` (C-3+C-14 cluster) and earlier Phase C patches landed before this
 
 ### True release-mechanic blockers (BLK on notarized RC, 5+ days)
 
-- **A1** — wrong-account `cadence://` mismatch retest on a notarized RC build. **No code path** intercepts mismatch today; only signed-binary validation closes it.
+- **A1** — wrong-account `cadence://` mismatch validation on a notarized/distributed RC build. **Logic risk is closed**: the wrong-account mismatch guard exists in `src/auth/authClient.ts` (code-exchange path + legacy-token path) and is unit-tested in `tests/authDeepLink.test.ts` (22 tests covering URL classification + full mismatch decision matrix). **Remaining A1 risk is plumbing-only**: macOS Apple-Event delivery of `cadence://` URLs to a notarized binary via `tauri_plugin_deep_link::on_open_url`; `tauri_plugin_single_instance` window-focus on second-launch during active sign-in; real OAuth round-trip from cadencedj.com → browser → app; `close_browser_auth_tab` under sandbox; window focus/unminimize on real signed-binary callback receipt; CSRF state survival across the browser round-trip.
 - **4.2** — three-method auth retest (email · Apple · Google) on the distributed app path with screenshots/logs.
-- *Escape valves:* (a) cut signed beta build now to validate; (b) Tauri integration-test deep-link harness (S-8 8.7).
+- *Partial escape valve shipped:* `7aadeb1` + `57e82fe` close A1 logic risk via unit tests; remaining surface is plumbing on a signed binary. *Full escape valve still possible:* (a) cut signed beta build now to validate; (b) Tauri integration-test deep-link harness (S-8 8.7) if the plugin exposes a test seam.
 
 ### Validation still needed before RC (not code; gates the RC build)
 
-- **A2.7 cold-start audit** · **A2.8 onboarding state-machine** · **A2.9 hardcoded triage** (with the existing "every classification must say release-blocker / 0.9.7 / 1.0 / bounded-rewrite / token-migration / safe-defer with rationale — no sweep later" rule applied to each item) · **A2.11 click-path** · **A2.12 auth deep-link harness** (also serves as the A1 escape valve).
+- **All A2 audit gates closed end-to-end** (A2.5–A2.12). No further audit sweeps planned for 0.9.7.
+- **Notarized/distributed RC build validation** for A1 plumbing + 4.2 three-method auth retest is the only validation surface remaining.
 - **HEAD truth re-verification of every Codex-audit "Critical" claim** before patching anything new. C-4, C-6, C-7, C-8 were all audit false-positives this session (line citations were mis-pointed at non-IPC lines). Apply the same skepticism to any future finding.
 
 ### Bounded fix-now candidates
 
-**None open at HEAD `f410cb8`.** A2.5 (source-chip), A2.6 (Onboarding visual fidelity for current runtime surfaces), and A2.10 (light-theme decision + RC polish) all closed end-to-end. HealthPanel sub-12px reclassification done (one bumped, twelve verified intentional). Runtime-audit harness extended to 14-capture light/dark parity. Per the operating rule below, any new bounded finding from A2.7–A2.12 that meets bounded + low-risk + quality-improving gets pulled forward; otherwise nothing is currently waiting for a bounded patch.
+**None open at HEAD `57e82fe`.** All A2 audit gates closed; every bounded fix surfaced during the audit cycle has shipped (preload IPCs off blocking pool, onboarding `autoCheckUpdates` persistence, onboarding copy tightening, HealthDrilldown null-guard, harness IPC fixtures, deep-link unit tests, A1 diagnostic log cleanup). Per the operating rule below, any new bounded finding from a future audit or RC validation cycle that meets bounded + low-risk + quality-improving gets pulled forward; otherwise nothing is currently waiting for a bounded patch.
 
 ### 1.0 / 1.1 deferred work (do NOT pull into 0.9.7)
 
@@ -148,7 +162,7 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 - **Activity 7-question contract** binding for all long-running commands (see `07-PREMIUM-STANDARDS-ADDENDUM.md`). The `b78a0de` library-load conversion is the latest application of this contract — non-blocking by construction, not by hope.
 - **Visual fidelity** is part of release argument, not polish. Background-orb retina behavior gets explicit 0.9.7 / 1.0 / defer classification in A2.6 — do not skip the classification step.
 - **No deletes / no archive moves without manifest** (see `plans/context-diet-2026-04-25/ARCHIVE-DELETE-PLAN.md`).
-- **Phase B decision freeze:** cloud canon resolved for 0.9.7 (Option A shipped); light-theme decision resolved (Option A — light theme officially supported in 0.9.7, shipped via `4272076` + `8da036d` + `f410cb8`); only A1 escape-valve decision still needs explicit release classification.
+- **Phase B decision freeze:** cloud canon resolved for 0.9.7 (Option A shipped); light-theme decision resolved (Option A — light theme officially supported in 0.9.7, shipped via `4272076` + `8da036d` + `f410cb8`); A1 partial escape valve shipped (`7aadeb1` + `57e82fe` close logic risk via unit tests); only A1 plumbing-validation path on a signed/notarized binary remains.
 - **Push:** never without user confirmation.
 - **Git identity for Cadence:** `hello@cadencedj.com` / `CadenceDJ`.
 - **Bounded-finding rule** (above) is binding; do not bury bounded findings as "non-blocker" by default.
@@ -164,8 +178,8 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-A2.5 / A2.6 / A2.10 closed; light theme officially supported for 0.9.7. **Next step: start A2.7 cold-start audit + A2.8 onboarding state-machine in parallel with kicking off the notarized RC build for A1 + 4.2.** A2.9 hardcoded triage / A2.11 click-path / A2.12 auth deep-link harness can run after A2.7+A2.8 or in parallel if capacity allows. No bounded fix-now is currently waiting; pull a finding forward only if it meets the operating rule below (bounded + low-risk + quality-improving).
+All A2 audit gates closed (A2.5–A2.12); A1 logic risk closed by unit tests; production diagnostic noise removed. **Next step: kick off the signed/notarized RC build cycle for A1 plumbing validation + 4.2 three-method auth retest.** No bounded fix-now is currently waiting; pull a finding forward only if it surfaces from RC validation and meets the operating rule (bounded + low-risk + quality-improving).
 
 ## Where Phase B decisions land
 
-`plans/audit-2026-04-25-pre-release/B-DECISION-FREEZE.md` (to be created when Phase B begins). Cloud canon resolved (Option A); light-theme resolved (Option A); only A1 escape-valve remains as a Phase B decision.
+`plans/audit-2026-04-25-pre-release/B-DECISION-FREEZE.md` (to be created when Phase B begins). Cloud canon resolved (Option A); light-theme resolved (Option A); A1 partial escape valve shipped (logic verified via unit tests); only A1 plumbing-validation on signed/notarized binary remains.

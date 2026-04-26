@@ -239,6 +239,20 @@ export function useTaskCenter() {
       })
     );
 
+    // Sync conflict resolution progress (batch_resolve_sync_conflicts).
+    // Emitted from src-tauri/src/lib.rs via throttled callback wired through
+    // batch_resolve_sync_conflicts_inner (~50 events per batch regardless of size).
+    unlisteners.push(
+      listen<{ phase: string; progress: number }>("sync-resolve-progress", (e) => {
+        const task = tasksRef.current.find(t => t.type === "sync-resolve" && t.status === "running");
+        if (!task) return;
+        setTasks(prev => prev.map(t => t.id === task.id
+          ? { ...t, progress: Math.round(e.payload.progress), detail: e.payload.phase }
+          : t
+        ));
+      })
+    );
+
     // USB export progress
     unlisteners.push(
       listen<{ current: number; total: number; track: string }>("usb-export-progress", (e) => {

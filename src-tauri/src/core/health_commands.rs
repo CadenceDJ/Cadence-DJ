@@ -77,7 +77,10 @@ pub struct SyncConflictResolution {
 /// we never create NEW divergence by committing one side when the other silently failed.
 /// Returns per-side counters (`rb_resolved`, `serato_resolved`) plus the legacy
 /// combined `resolved` field for backward compatibility with existing TS consumers.
-pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) -> Result<serde_json::Value, String> {
+pub fn batch_resolve_sync_conflicts_inner(
+    items: Vec<SyncConflictResolution>,
+    on_progress: impl Fn(&str, f32),
+) -> Result<serde_json::Value, String> {
     if items.is_empty() {
         return Ok(serde_json::json!({
             "resolved": 0, "rb_resolved": 0, "serato_resolved": 0, "errors": []
@@ -121,6 +124,13 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
                 _ => errors.push(format!("Unsupported Serato field: {} for {}", item.field, item.file_path)),
             }
         }
+        // Throttle: ~50 emits per batch regardless of size; min 1 so small batches still tick.
+        let serato_total = by_path.len();
+        let serato_throttle = (serato_total / 50).max(1);
+        if serato_total > 0 {
+            on_progress(&format!("Writing Serato — 0 of {}", serato_total), 5.0);
+        }
+        let mut serato_done = 0usize;
         // Backup handled inside publish_tags_to_serato_inner.
         for (path, req) in &by_path {
             match crate::core::tag_commands::publish_tags_to_serato_inner(req) {
@@ -135,6 +145,12 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
                     errors.extend(res.errors);
                 }
                 Err(e) => errors.push(format!("{}: {}", path, e)),
+            }
+            serato_done += 1;
+            if serato_done % serato_throttle == 0 || serato_done == serato_total {
+                // Map Serato pass to 5-90% so the rekordbox phase has headroom.
+                let pct = (serato_done as f32 / serato_total as f32) * 85.0 + 5.0;
+                on_progress(&format!("Writing Serato — {} of {}", serato_done, serato_total), pct);
             }
         }
     }
@@ -157,6 +173,9 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
     }
 
     if !rb_items_filtered.is_empty() {
+        // Single atomic transaction — emit phase boundaries only (per-item progress
+        // inside a transaction is misleading because partial work isn't observable).
+        on_progress(&format!("Writing rekordbox — {} item{}", rb_items_filtered.len(), if rb_items_filtered.len() == 1 { "" } else { "s" }), 92.0);
         // Backup before writing.
         crate::core::backup::backup_rekordbox(&home)
             .map_err(|e| format!("RB backup failed — aborting: {}", e))?;
@@ -188,6 +207,7 @@ pub fn batch_resolve_sync_conflicts_inner(items: Vec<SyncConflictResolution>) ->
                 Err(e) => errors.push(format!("rb open: {}", e)),
             }
         }
+        on_progress("Finalizing", 99.0);
     }
 
     crate::clear_rb_cache();

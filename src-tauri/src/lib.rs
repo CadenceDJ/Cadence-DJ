@@ -3878,9 +3878,18 @@ fn resolve_sync_conflict(file_path: String, field: String, use_value: String, ta
 // Health batch commands — implementations extracted to core::health_commands
 
 #[tauri::command]
-async fn batch_resolve_sync_conflicts(items: Vec<core::health_commands::SyncConflictResolution>) -> Result<serde_json::Value, String> {
+async fn batch_resolve_sync_conflicts(
+    app: tauri::AppHandle,
+    items: Vec<core::health_commands::SyncConflictResolution>,
+) -> Result<serde_json::Value, String> {
+    let app_clone = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        core::health_commands::batch_resolve_sync_conflicts_inner(items)
+        core::health_commands::batch_resolve_sync_conflicts_inner(items, |phase, pct| {
+            let _ = app_clone.emit("sync-resolve-progress", ScanProgress {
+                phase: phase.to_string(),
+                progress: pct,
+            });
+        })
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?

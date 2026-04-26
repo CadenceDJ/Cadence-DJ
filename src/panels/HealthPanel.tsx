@@ -3378,7 +3378,10 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             <div className="hp-dup-stream-list">
               {dupClusters.map(cl => {
                 const act = dupActions[cl.id];
-                if (!act) return null;
+                // Skip clusters with missing action OR empty/missing tracks. Empty
+                // tracks render the card head's border-bottom but no content,
+                // producing the "rule lines, no data" symptom from a stale cache.
+                if (!act || !cl.tracks?.length) return null;
                 return (
                   <div key={cl.id} className="hp-dup-card">
                     <div className="hp-dup-card-head">

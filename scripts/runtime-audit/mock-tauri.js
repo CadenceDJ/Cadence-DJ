@@ -75,6 +75,25 @@
 
   const allTracks = [...seedTracks(60, "rekordbox"), ...seedTracks(40, "serato")];
 
+  // HealthTrack shape (per src-tauri/src/lib.rs:1224-1240 with serde renames):
+  // { title, artist, genre, bpm, key, bitrate, filePath, source, missingFields,
+  //   playCount?, dateAdded?, cleanedTitle? }
+  const seedHealthTracks = (n, source, missingFields = []) =>
+    Array.from({ length: n }, (_, i) => ({
+      title: `Track ${i}`,
+      artist: i % 2 === 0 ? "Kaito North" : "Circuit Choir",
+      genre: ["House", "Garage", "Breaks"][i % 3],
+      bpm: String(118 + (i % 17)),
+      key: ["10A", "4B", "5A", "11B"][i % 4],
+      bitrate: [320, 256, 192, null][i % 4],
+      filePath: `/Users/dj/Music/${source}/track-${i}.mp3`,
+      source,
+      missingFields,
+      playCount: i,
+      dateAdded: new Date(2026, 0, 1 + i).toISOString(),
+      cleanedTitle: null,
+    }));
+
   const detectedLibraries = [
     { type: "rekordbox", path: "/Users/dj/Music/rekordbox", trackCount: 60, available: true },
     { type: "serato", path: "/Users/dj/Music/_Serato_", trackCount: 40, available: true },
@@ -153,6 +172,46 @@
       stale_tracks: 0,
     }),
 
+    // Health drilldowns — each returns Vec<HealthTrack> per src-tauri/src/lib.rs.
+    // Shapes match the per-category render contract in HealthPanel/HealthDrillComponents.
+    get_low_quality_tracks: () => seedHealthTracks(4, "rekordbox"),
+    get_missing_tags_tracks: () => seedHealthTracks(3, "rekordbox", ["genre", "key"]),
+    get_stale_tracks: () => seedHealthTracks(2, "serato"),
+    get_metadata_issues: () => seedHealthTracks(2, "rekordbox", ["bpm"]),
+    get_missing_files_with_groups: () => ({
+      tracks: seedHealthTracks(2, "rekordbox"),
+      folder_groups: [
+        { old_prefix: "/Users/dj/Music/old-archive", track_count: 2 },
+      ],
+    }),
+    // DuplicateResult — see src/lib/duplicates.ts
+    detect_duplicates: () => ({
+      clusters: [
+        {
+          id: "dup-1",
+          match_type: "content",
+          tracks: Array.from({ length: 2 }, (_, i) => ({
+            title: "Padam Padam",
+            artist: "Kylie Minogue",
+            bpm: "124",
+            key: "6B",
+            duration: "3:24",
+            genre: "Pop",
+            bitrate: i === 0 ? 320 : 256,
+            file_path: `/Users/dj/Music/${i === 0 ? "rekordbox" : "serato"}/padam-${i}.mp3`,
+            sources: i === 0 ? ["rb"] : ["sr"],
+            sampleRate: 44100,
+            dateAdded: "2026-01-01T00:00:00Z",
+            fileSize: 10_000_000 + i,
+            pathDepth: 4,
+          })),
+          recommendedKeepIdx: 0,
+        },
+      ],
+      totalScanned: 100,
+    }),
+    get_last_relocate_batch: () => ({ entries: [], timestamp: null }),
+
     // Backups
     list_backups: () => backups,
 
@@ -206,11 +265,22 @@
     get_device_fingerprint: () => "mock-device",
     get_device_name: () => "Mock Mac",
 
-    // Settings
+    // Settings — get_library_paths returns Record<String, String>; consumer
+    // reads paths[pathKey] and paths[`${pathKey}_default`] (SettingsPanel.tsx:79-80).
+    get_library_paths: () => ({
+      rekordbox: "/Users/dj/Library/Pioneer/rekordbox",
+      serato: "/Users/dj/Music/_Serato_",
+      rekordbox_default: "/Users/dj/Library/Pioneer/rekordbox",
+      serato_default: "/Users/dj/Music/_Serato_",
+    }),
     set_quality_threshold: () => null,
     set_library_paths: () => null,
     clear_cache: () => null,
     get_cache_size: () => ({ bytes: 0, formatted: "0 B" }),
+
+    // Stores — beatport_status returns { connected: boolean }
+    // (src-tauri/src/core/beatport.rs:271). Default to disconnected for harness.
+    beatport_status: () => ({ connected: false }),
 
     // App version
     get_app_version: () => ({ version: "0.9.6", build_sha: "mock-runtime" }),

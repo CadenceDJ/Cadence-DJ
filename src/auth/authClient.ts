@@ -7,6 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AuthState, AuthListener, TokenPayload, UserProfile } from "./types.ts";
 import { fetchEntitlements, resetEntitlements, initEntitlements } from "./entitlements.ts";
+import { isWrongAccountMismatch } from "./deepLinkParse.ts";
 
 import { CADENCE_DOMAIN, API_BASE } from "../config.ts";
 
@@ -255,7 +256,13 @@ async function handleDeepLink(url: string) {
           linkInFlight, linkExpectedUserId, returnedId: profile?.id,
           willBlock: linkInFlight && profile?.id !== linkExpectedUserId,
         });
-        if (linkInFlight && profile?.id !== linkExpectedUserId) {
+        // Reject if (a) ids differ definitively, OR (b) linking but callback
+        // identity is unverifiable — preserves pre-extraction defensive
+        // behavior. isWrongAccountMismatch alone is stricter (returns false
+        // on missing data); the inline `linkInFlight && !profile?.id` clause
+        // keeps the original "treat missing as mismatch during link" guard.
+        if (isWrongAccountMismatch(profile?.id, linkExpectedUserId, linkInFlight)
+            || (linkInFlight && !profile?.id)) {
           browserSignInActive = false; linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null;
           invoke("close_browser_auth_tab").catch(() => {});
           return;
@@ -320,7 +327,10 @@ async function handleDeepLink(url: string) {
           linkInFlight, linkExpectedUserId, returnedId: profile?.id,
           willBlock: linkInFlight && profile?.id !== linkExpectedUserId,
         });
-        if (linkInFlight && profile?.id !== linkExpectedUserId) {
+        // Same guard contract as the code-exchange path above. Helper handles
+        // definite mismatch; inline clause preserves the missing-id defense.
+        if (isWrongAccountMismatch(profile?.id, linkExpectedUserId, linkInFlight)
+            || (linkInFlight && !profile?.id)) {
           browserSignInActive = false; linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null;
           invoke("close_browser_auth_tab").catch(() => {});
           return;

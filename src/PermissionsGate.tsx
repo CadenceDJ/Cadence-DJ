@@ -127,7 +127,7 @@ export default function PermissionsGate({ onAllow, onSkip }: Props) {
             </button>
           </div>
           <p className="pgate-hint">
-            You can allow access later in Cadence → Settings → Library Access
+            You can allow access later in Cadence → Settings → Library Paths
           </p>
         </div>
 

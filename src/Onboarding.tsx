@@ -656,7 +656,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
         {/* ═══ STEP 7: DISPLAY SIZE ═══ */}
         {step === 7 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12, width: "100%", maxWidth: 720 }}>
-            <Head title="Display Size" sub="Set how dense your track list feels." />
+            <Head title="Display Size" sub="Adjusts the overall app size and track density together." />
             <div style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", gap: 0 }}>
               <div style={{ marginBottom: 10 }}><RecBadge /></div>
               <div style={{ display: "flex", background: c.pillBg, borderRadius: 10, padding: 3, width: "100%", maxWidth: 400, boxSizing: "border-box", marginBottom: 20 }}>

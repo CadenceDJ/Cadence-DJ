@@ -477,7 +477,6 @@ export function BatchConfirmModal({ action, onConfirm, onCancel }: {
   onCancel: () => void;
 }) {
   const [confirmText, setConfirmText] = useState("");
-  const isSerato = action.kind === "resolve" && action.source === "serato";
   const needsTypedConfirm = action.kind === "remove" && action.count > 10;
   const previews = action.previews || [];
   const remaining = action.count - previews.length;
@@ -496,12 +495,11 @@ export function BatchConfirmModal({ action, onConfirm, onCancel }: {
     confirmClass = "hp-drill-btn hp-drill-btn-danger";
   } else if (action.kind === "resolve") {
     const source = action.source === "rekordbox" ? "rekordbox" : "Serato";
-    title = `Use ${source} Values`;
-    description = `${action.count} conflict${action.count !== 1 ? "s" : ""} will be resolved by overwriting metadata with ${source} values.`;
-    warning = action.source === "rekordbox"
-      ? "Serato metadata will be updated to match rekordbox for each conflicting field."
-      : "rekordbox metadata will be updated to match Serato for each conflicting field.";
-    confirmLabel = `Use ${source} (${action.count})`;
+    const target = action.source === "rekordbox" ? "Serato" : "rekordbox";
+    title = `Overwrite ${target} with ${source}`;
+    description = `Cadence will overwrite ${target} metadata for ${action.count} conflict${action.count !== 1 ? "s" : ""} using ${source} values.`;
+    warning = `${target} metadata will be updated to match ${source} for each conflicting field.`;
+    confirmLabel = `Overwrite ${target} (${action.count})`;
   }
 
   return (
@@ -533,9 +531,9 @@ export function BatchConfirmModal({ action, onConfirm, onCancel }: {
               Cue points, memory cues, and beatgrids are not affected — only metadata fields are written.
             </div>
           )}
-          {isSerato && (
+          {action.kind === "resolve" && (
             <div className="hp-modal-hint" style={{ marginTop: 8 }}>
-              A backup of your Serato database is created automatically before any changes.
+              A backup of your {action.source === "rekordbox" ? "Serato" : "rekordbox"} database is created automatically before any changes.
             </div>
           )}
           {needsTypedConfirm && (

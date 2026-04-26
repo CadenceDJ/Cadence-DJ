@@ -1117,15 +1117,18 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
 
     // Missing Files uses enhanced command with folder-move detection
     const loadPromise = activeView === "health-missing-files"
-      ? invoke<{ tracks: HealthTrack[]; folder_groups: { old_prefix: string; track_count: number }[] }>("get_missing_files_with_groups")
-          .then(r => { setFolderGroups(r.folder_groups); return r.tracks; })
-      : invoke<HealthTrack[]>(cfg.command);
+      ? invoke<{ tracks: HealthTrack[]; folder_groups: { old_prefix: string; track_count: number }[] } | null>("get_missing_files_with_groups")
+          .then(r => { setFolderGroups(r?.folder_groups ?? []); return r?.tracks ?? []; })
+      : invoke<HealthTrack[] | null>(cfg.command).then(r => r ?? []);
 
     Promise.race([loadPromise, timeout])
       .then((result) => {
         if (!cancelled) {
-          drilldownCache[activeView] = result;
-          setTracks(result);
+          // Defensive: any unexpected null/non-array response renders as empty
+          // rather than crashing downstream useMemos that iterate `tracks`.
+          const safeResult = Array.isArray(result) ? result : [];
+          drilldownCache[activeView] = safeResult;
+          setTracks(safeResult);
           setLoading(false);
           setShowSpinner(false);
           if (spinnerTimer.current) clearTimeout(spinnerTimer.current);

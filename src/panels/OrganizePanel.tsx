@@ -717,12 +717,10 @@ export default function OrganizePanel({ onUnknownArtistsFlagged }: Props) {
     <div className="org-panel">
       <BetaNote>Moves files and updates rekordbox/Serato references. Close DJ software first. Backup created automatically.</BetaNote>
 
-      {/* Header */}
+      {/* Header — the panel name is owned by the top toolbar; this row carries
+          a quiet subtitle and a destination pill (only when relevant). */}
       <div className="org-header">
-        <div>
-          <div className="org-title"><span style={{ marginRight: 8 }}>⇄</span>File Consolidator</div>
-          <div className="org-subtitle">Consolidate scattered tracks into one clean library folder</div>
-        </div>
+        <div className="org-subtitle">Consolidate scattered tracks into one clean library folder</div>
         {(stage === "ready" || stage === "conflicts") && (
           <div className="org-dest-pill" title={destination}>
             <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1 3 Q1 1.5 2.5 1.5 L4.5 1.5 L5.5 3 L10 3 Q10.5 3 10.5 3.8 L10.5 8.8 Q10.5 9.5 10 9.5 L1.5 9.5 Q1 9.5 1 8.8 Z" stroke="currentColor" strokeWidth="1.1" fill="none" strokeLinejoin="round"/></svg>

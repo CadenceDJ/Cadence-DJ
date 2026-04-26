@@ -2331,10 +2331,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                   {activeView === "health-metadata" && (
                     <>
                       <button className="hp-drill-btn hp-drill-btn-primary" onClick={() => setPendingBatchAction({ kind: "resolve", source: "rekordbox", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchResolving}>
-                        {batchResolving ? "Resolving…" : `Use Rekordbox (${selectedPaths.size})`}
+                        {batchResolving ? "Resolving…" : `Overwrite Serato (${selectedPaths.size})`}
                       </button>
                       <button className="hp-drill-btn hp-drill-btn-resolve-sr" onClick={() => setPendingBatchAction({ kind: "resolve", source: "serato", count: selectedPaths.size, previews: buildPreviews(selectedPaths) })} disabled={batchResolving}>
-                        {batchResolving ? "Resolving…" : `Use Serato (${selectedPaths.size})`}
+                        {batchResolving ? "Resolving…" : `Overwrite rekordbox (${selectedPaths.size})`}
                       </button>
                     </>
                   )}

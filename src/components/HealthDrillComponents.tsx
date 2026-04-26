@@ -235,12 +235,12 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                             <span className="hp-sync-label">{c.field}</span>
                             {canResolve && onResolveConflict ? (
                               <span className="hp-sync-values">
-                                <button className="hp-sync-pick hp-sync-pick-rb" title="Use rekordbox value for all"
+                                <button className="hp-sync-pick hp-sync-pick-rb" title="Overwrite Serato with the rekordbox value"
                                   onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.rb_value, "serato"); }}>
                                   {c.rb_value.slice(0, 18)}
                                 </button>
                                 <span className="hp-sync-vs">vs</span>
-                                <button className="hp-sync-pick hp-sync-pick-sr" title="Use Serato value for all"
+                                <button className="hp-sync-pick hp-sync-pick-sr" title="Overwrite rekordbox with the Serato value"
                                   onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.sr_value, "rekordbox"); }}>
                                   {c.sr_value.slice(0, 18)}
                                 </button>

@@ -183,15 +183,6 @@ async function handleDeepLink(url: string) {
     return; // Not for us
   }
 
-  // DIAG-A1: snapshot link-flow state at callback entry — remove after diagnosis
-  console.warn("[A1-DIAG] handleDeepLink entry", {
-    linkInFlight,
-    browserSignInActive,
-    linkExpectedUserId,
-    currentUserId: state.status === "signedIn" ? state.profile?.id : "(not signed in)",
-    url: url.slice(0, 120),
-  });
-
   try {
     const normalized = url.replace("cadence://", "https://cadence.app/");
     const parsed = new URL(normalized);
@@ -251,11 +242,6 @@ async function handleDeepLink(url: string) {
               avatarUrl: data.user_avatar || null,
             }
           : undefined;
-        // DIAG-A1: code-exchange path guard check — remove after diagnosis
-        console.warn("[A1-DIAG] code-exchange guard", {
-          linkInFlight, linkExpectedUserId, returnedId: profile?.id,
-          willBlock: linkInFlight && profile?.id !== linkExpectedUserId,
-        });
         // Reject if (a) ids differ definitively, OR (b) linking but callback
         // identity is unverifiable — preserves pre-extraction defensive
         // behavior. isWrongAccountMismatch alone is stricter (returns false
@@ -322,11 +308,6 @@ async function handleDeepLink(url: string) {
               avatarUrl:   parsed.searchParams.get("user_avatar") || null,
             }
           : undefined;
-        // DIAG-A1: legacy path guard check — remove after diagnosis
-        console.warn("[A1-DIAG] legacy-token guard", {
-          linkInFlight, linkExpectedUserId, returnedId: profile?.id,
-          willBlock: linkInFlight && profile?.id !== linkExpectedUserId,
-        });
         // Same guard contract as the code-exchange path above. Helper handles
         // definite mismatch; inline clause preserves the missing-id defense.
         if (isWrongAccountMismatch(profile?.id, linkExpectedUserId, linkInFlight)

@@ -704,8 +704,10 @@ fn read_rekordbox_master_db(home: &str) -> Option<RbXmlResult> {
 // parse_rekordbox_xml has been extracted to core::rekordbox module.
 
 #[tauri::command]
-fn detect_libraries() -> Vec<DetectedLibrary> {
-    core::library_commands::detect_libraries_inner()
+async fn detect_libraries() -> Result<Vec<DetectedLibrary>, String> {
+    tauri::async_runtime::spawn_blocking(core::library_commands::detect_libraries_inner)
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1832,7 +1834,13 @@ struct PlaylistResult {
 // parse_serato_crate has been extracted to core::serato module.
 
 #[tauri::command]
-fn list_library_playlists() -> PlaylistResult {
+async fn list_library_playlists() -> Result<PlaylistResult, String> {
+    tauri::async_runtime::spawn_blocking(list_library_playlists_inner)
+        .await
+        .map_err(|e| format!("Task join error: {e}"))
+}
+
+pub(crate) fn list_library_playlists_inner() -> PlaylistResult {
     let home = std::env::var("HOME").unwrap_or_default();
     let mut all_playlists: Vec<PlaylistDTO> = Vec::new();
     let mut all_memberships: HashMap<String, Vec<String>> = HashMap::new();
@@ -4250,7 +4258,13 @@ fn set_track_note(file_path: String, note: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn get_all_track_notes() -> Result<std::collections::HashMap<String, String>, String> {
+async fn get_all_track_notes() -> Result<std::collections::HashMap<String, String>, String> {
+    tauri::async_runtime::spawn_blocking(get_all_track_notes_inner)
+        .await
+        .map_err(|e| format!("Task join error: {e}"))?
+}
+
+fn get_all_track_notes_inner() -> Result<std::collections::HashMap<String, String>, String> {
     let db_path = core::db::analysis_db_path();
     if !db_path.exists() { return Ok(std::collections::HashMap::new()); }
     let conn = rusqlite::Connection::open(&db_path).map_err(|e| format!("open: {}", e))?;

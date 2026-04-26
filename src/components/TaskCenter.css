@@ -194,8 +194,8 @@
 .ac-section + .ac-section { border-top: 1px solid rgba(255,255,255,0.04); }
 
 .ac-section-label {
-  padding: 6px 8px 4px; font-size: 12px; font-weight: 700;
-  text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent-pink);
+  padding: 8px 8px 6px; font-size: 11px; font-weight: 600;
+  color: var(--text-4);
 }
 
 .ac-section-done { padding: 4px 8px 8px; }
@@ -216,11 +216,9 @@
   border-left-color: var(--accent-orange);
 }
 
-/* Needs Review — rose accent */
+/* Needs Review — rose accent on the left rail only; card body stays neutral
+   so the card reads as "available to review" rather than "alert". */
 .ac-card-review {
-  border-left-color: var(--accent-pink);
-  background: rgba(var(--accent-pink-rgb),0.03);
-  border-color: rgba(var(--accent-pink-rgb),0.08);
   border-left-color: var(--accent-pink);
 }
 
@@ -278,17 +276,23 @@
   transition: width 0.4s cubic-bezier(0.22,1,0.36,1);
 }
 
-/* Action button */
+/* Action button — quiet ghost. Review is a light decision, not a CTA. */
 .ac-card-action {
-  margin: 8px 0 0 22px; padding: 5px 14px; border-radius: 6px;
-  font-size: 12px; font-weight: 700; font-family: var(--font);
-  color: #fff; background: linear-gradient(135deg, #D85C74, #C47AAC);
-  border: none; cursor: pointer;
-  transition: opacity 0.15s, transform 0.1s;
+  margin: 8px 0 0 22px; padding: 5px 10px; border-radius: 6px;
+  font-size: 12px; font-weight: 600; font-family: var(--font);
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid var(--border-glass, rgba(255,255,255,0.10));
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
   letter-spacing: 0.01em;
 }
-.ac-card-action:hover { opacity: 0.88; transform: translateY(-0.5px); }
-.ac-card-action:active { transform: translateY(0); }
+.ac-card-action:hover {
+  background: rgba(255,255,255,0.04);
+  color: var(--text-1);
+  border-color: rgba(255,255,255,0.16);
+}
+.ac-card-action:active { background: rgba(255,255,255,0.06); }
 
 /* Dismiss */
 .ac-card-dismiss {
@@ -325,7 +329,16 @@
   box-shadow: 0 16px 64px rgba(0,0,0,0.12);
 }
 [data-theme="light"] .ac-card { background: rgba(0,0,0,0.015); border-color: rgba(0,0,0,0.05); }
-[data-theme="light"] .ac-card-review { background: rgba(var(--accent-pink-rgb),0.03); border-color: rgba(var(--accent-pink-rgb),0.1); }
+[data-theme="light"] .ac-card-review { /* base card bg — left rail provides the cue */ }
+[data-theme="light"] .ac-card-action {
+  color: rgba(0,0,20,0.78);
+  border-color: rgba(0,0,20,0.10);
+}
+[data-theme="light"] .ac-card-action:hover {
+  background: rgba(0,0,20,0.04);
+  color: rgba(0,0,20,0.92);
+  border-color: rgba(0,0,20,0.18);
+}
 [data-theme="light"] .ac-card-failed { background: rgba(255,69,58,0.03); }
 [data-theme="light"] .ac-progress { background: rgba(0,0,0,0.06); }
 [data-theme="light"] .ac-section + .ac-section { border-top-color: rgba(0,0,0,0.06); }

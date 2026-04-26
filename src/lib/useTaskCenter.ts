@@ -118,10 +118,25 @@ export function useTaskCenter() {
       ));
       return;
     }
-    setTasks(prev => prev.map(t => t.id === id
-      ? { ...t, status: "needs_review" as TaskStatus, progress: 100, reviewAction, reviewTarget: target, resultCount, completedAt: Date.now() }
-      : t
-    ));
+    // A fresh scan of the same kind supersedes any prior needs_review for the
+    // same (type, reviewTarget). Without this, repeated scans pile up multiple
+    // identical "Review N items" cards in the Activity Center.
+    const taskBeingReviewed = tasksRef.current.find(t => t.id === id);
+    const taskType = taskBeingReviewed?.type;
+    setTasks(prev => {
+      const filtered = taskType
+        ? prev.filter(t => !(
+            t.type === taskType
+            && t.status === "needs_review"
+            && t.reviewTarget === target
+            && t.id !== id
+          ))
+        : prev;
+      return filtered.map(t => t.id === id
+        ? { ...t, status: "needs_review" as TaskStatus, progress: 100, reviewAction, reviewTarget: target, resultCount, completedAt: Date.now() }
+        : t
+      );
+    });
   }, []);
 
   const markCompleted = useCallback((id: string) => {

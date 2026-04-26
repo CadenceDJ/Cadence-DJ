@@ -60,6 +60,7 @@
       "minimumSystemVersion": "10.15",
       "frameworks": [],
       "exceptionDomain": "localhost",
+      "entitlements": "Cadence.entitlements",
       "dmg": {
         "background": "dmg-assets/background.png",
         "windowSize": { "width": 760, "height": 400 },

@@ -2,53 +2,35 @@
    AccountPanel — in-app account management
    ═══════════════════════════════════════════════════════════ */
 
+/* Account panel — sized by content, scrolled by the parent .content wrapper.
+   The previous architecture set height: 100% + overflow: hidden on .ap-root
+   and overflow-y: auto on .ap-scroll, which created nested scroll inside a
+   container that was already overflow-y:auto. Native macOS settings surfaces
+   never nest scroll like that — the panel scrolls as a single column. */
 .ap-root {
-  height: 100%;
   display: flex; flex-direction: column;
-  overflow: hidden;
-  padding: 0 40px;
+  width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  width: 100%;
+  padding: 0 12px;
 }
-/* Use the panel width on wide / ultrawide displays so the form doesn't sit in
-   a narrow centered column with empty side margins. Same tiering as the
-   Health and Organize fixes. */
 @media (min-width: 1400px) {
-  .ap-root { max-width: 920px; padding: 0 48px; }
+  .ap-root { max-width: 920px; padding: 0 16px; }
 }
 @media (min-width: 1800px) {
-  .ap-root { max-width: 1100px; padding: 0 56px; }
+  .ap-root { max-width: 1100px; padding: 0 20px; }
 }
 
 /* Legacy header — top toolbar owns the panel name. */
 .ap-header { display: none; }
 .ap-title { display: none; }
 
+/* No more inner scroll container — .ap-scroll is now just a vertical
+   spacing wrapper. The parent .content (AppShell.css) handles scroll. */
 .ap-scroll {
-  flex: 1; min-height: 0;
-  overflow-y: auto; padding: 24px 0 12px;
-  /* Match macOS overlay-scrollbar behavior: invisible at rest, surfaces on
-     scroll/hover. Replaces the always-visible 4px rail that sat inside the
-     content area and read as a webby element. */
-  scrollbar-gutter: stable;
+  display: flex; flex-direction: column;
+  padding: 4px 0 12px;
 }
-.ap-scroll::-webkit-scrollbar { width: 6px; }
-.ap-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 3px;
-  transition: background 0.18s ease;
-}
-.ap-scroll:hover::-webkit-scrollbar-thumb,
-.ap-scroll:active::-webkit-scrollbar-thumb {
-  background: rgba(255,255,255,0.10);
-}
-.ap-scroll::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.18); }
-[data-theme="light"] .ap-scroll:hover::-webkit-scrollbar-thumb,
-[data-theme="light"] .ap-scroll:active::-webkit-scrollbar-thumb {
-  background: rgba(0,0,0,0.12);
-}
-[data-theme="light"] .ap-scroll::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.22); }
 
 /* ── Sections ── */
 .ap-section { margin-bottom: 14px; }

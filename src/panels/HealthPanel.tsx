@@ -2810,11 +2810,20 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
     try {
       const r = await invoke<DuplicateResult>("detect_duplicates");
       if (import.meta.env.DEV) console.log("[dup-scan] got result:", r.clusters.length, "clusters,", r.totalScanned, "scanned");
-      setDupClusters(r.clusters);
+      // Filter out singletons. A cluster with only one track is not a duplicate
+      // group by definition; upstream should never emit them, but if it does
+      // they render as empty-looking rule lines because there's no second
+      // track to compare against. Filter at the data boundary so all downstream
+      // consumers (count footer, action bar, map render) see only real groups.
+      const validClusters = r.clusters.filter(c => Array.isArray(c.tracks) && c.tracks.length >= 2);
+      if (import.meta.env.DEV && validClusters.length !== r.clusters.length) {
+        console.warn(`[dup-scan] filtered ${r.clusters.length - validClusters.length} singleton cluster(s) (length < 2)`);
+      }
+      setDupClusters(validClusters);
       setDupTotalScanned(r.totalScanned);
       // Initialize actions with recommended defaults
       const acts: Record<string, ClusterDecision> = {};
-      for (const c of r.clusters) {
+      for (const c of validClusters) {
         const removals: Record<number, RemovalToggles> = {};
         c.tracks.forEach((t, i) => {
           if (i !== c.recommendedKeepIdx) {
@@ -2831,7 +2840,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
       setSelCluster(0);
       setDupPhase(r.clusters.length > 0 ? "review" : "done");
       if (dupTaskRef.current) {
-        if (r.clusters.length > 0) activity.markNeedsReview(dupTaskRef.current, `Review ${r.clusters.length} duplicate groups`, "health-duplicates", r.clusters.length);
+        if (validClusters.length > 0) activity.markNeedsReview(dupTaskRef.current, `Review ${validClusters.length} duplicate group${validClusters.length === 1 ? "" : "s"}`, "health-duplicates", validClusters.length);
         else activity.markCompleted(dupTaskRef.current);
       }
     } catch (e: unknown) {
@@ -3419,10 +3428,12 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
             <div className="hp-dup-stream-list">
               {dupClusters.map(cl => {
                 const act = dupActions[cl.id];
-                // Skip clusters with missing action OR empty/missing tracks. Empty
-                // tracks render the card head's border-bottom but no content,
-                // producing the "rule lines, no data" symptom from a stale cache.
-                if (!act || !cl.tracks?.length) return null;
+                // Defense-in-depth: even though singletons are filtered at
+                // load time, render still requires a real duplicate group
+                // (>=2 tracks) and a populated action. A cluster with one
+                // track has no second copy to remove and produces an
+                // empty-looking row.
+                if (!act || !cl.tracks?.length || cl.tracks.length < 2) return null;
                 return (
                   <div key={cl.id} className="hp-dup-card">
                     <div className="hp-dup-card-head">

@@ -397,18 +397,29 @@
   display: inline-flex; align-items: center; justify-content: center;
   transition: all 0.15s; border: none; white-space: nowrap;
 }
+/* Native primary action — orange-tinted glass instead of full-color
+   gradient pill. Settled hover instead of brightness + lift. */
 .hp-drill-btn-primary {
-  background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
-  color: #fff; font-weight: 700;
-  box-shadow: 0 4px 20px rgba(var(--accent-orange-rgb),0.2);
+  background: rgba(var(--accent-orange-rgb), 0.14);
+  color: var(--accent-orange);
+  font-weight: 600;
+  border: 1px solid rgba(var(--accent-orange-rgb), 0.36);
+  border-radius: 7px;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
-.hp-drill-btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.hp-drill-btn-primary:hover {
+  background: rgba(var(--accent-orange-rgb), 0.20);
+  border-color: rgba(var(--accent-orange-rgb), 0.55);
+}
+.hp-drill-btn-primary:active { background: rgba(var(--accent-orange-rgb), 0.26); }
 .hp-drill-btn-secondary {
-  background: rgba(255,255,255,0.08); color: var(--text-2);
+  background: rgba(255,255,255,0.04); color: var(--text-2);
   border: 1px solid rgba(255,255,255,0.10);
+  border-radius: 7px;
 }
 .hp-drill-btn-secondary:hover {
-  background: rgba(255,255,255,0.1); color: var(--text-1);
+  background: rgba(255,255,255,0.08); color: var(--text-1);
+  border-color: rgba(255,255,255,0.16);
 }
 
 /* ── Drilldown view layout (Quality, Tags, Files, Orphans, Metadata) ── */
@@ -1218,31 +1229,30 @@
 .hp-mt-stat--review .hp-mt-stat-num { color: var(--accent-orange); }
 .hp-mt-stat--derivative .hp-mt-stat-num { color: #ef4444; }
 
-/* F-2 Layer 3A — primary Find matches CTA when cache is cold */
+/* F-2 Layer 3A — primary Find matches CTA when cache is cold. Native
+   purple-tinted glass to match the unified Health button treatment. */
 .hp-mt-find-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 40px;
-  padding: 0 18px;
+  height: 36px;
+  padding: 0 16px;
   margin-bottom: 10px;
-  border: none;
-  border-radius: 8px;
-  background: linear-gradient(135deg, #6656B2 0%, #8B5FBF 100%);
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  border-radius: 7px;
+  background: rgba(102,86,178,0.14);
+  border: 1px solid rgba(102,86,178,0.40);
+  color: rgba(157,139,219,0.95);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  box-shadow: 0 2px 10px rgba(102,86,178,0.28), 0 0 0 1px rgba(255,255,255,0.06) inset;
-  transition: box-shadow 0.15s ease, transform 0.15s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .hp-mt-find-btn:hover {
-  box-shadow: 0 4px 16px rgba(102,86,178,0.36), 0 0 0 1px rgba(255,255,255,0.1) inset;
+  background: rgba(102,86,178,0.20);
+  border-color: rgba(102,86,178,0.58);
 }
-.hp-mt-find-btn:active {
-  transform: translateY(1px);
-}
+.hp-mt-find-btn:active { background: rgba(102,86,178,0.26); }
 /* BatchEnrichUI empty state */
 .hp-enrich-idle--empty { display: flex; align-items: center; gap: 12px; }
 .hp-enrich-idle-hint {
@@ -2308,12 +2318,17 @@
 .hp-restore-btn-cancel:hover { background: var(--bg-glass-hover); }
 .hp-restore-btn-cancel:disabled { opacity: 0.4; cursor: default; }
 .hp-restore-btn-confirm {
-  padding: 8px 18px; border-radius: 999px; border: none;
-  background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));
-  color: #fff; font-size: 13px; font-weight: 600; cursor: pointer; font-family: var(--font);
-  transition: filter 0.15s;
+  padding: 7px 16px; border-radius: 7px;
+  background: rgba(var(--accent-orange-rgb), 0.14);
+  color: var(--accent-orange);
+  border: 1px solid rgba(var(--accent-orange-rgb), 0.36);
+  font-size: 13px; font-weight: 600; cursor: pointer; font-family: var(--font);
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
-.hp-restore-btn-confirm:hover { filter: brightness(1.1); }
+.hp-restore-btn-confirm:hover {
+  background: rgba(var(--accent-orange-rgb), 0.20);
+  border-color: rgba(var(--accent-orange-rgb), 0.55);
+}
 .hp-restore-btn-confirm:disabled { opacity: 0.4; cursor: default; }
 .hp-restore-msg {
   padding: 8px 12px; margin: 4px 0; border-radius: var(--radius-sm);
@@ -4083,13 +4098,10 @@
 .hp-mf-scan-actions {
   display: flex; gap: 8px; flex-shrink: 0;
 }
+/* Find on Disk — uses the unified .hp-drill-btn-primary native treatment;
+   the override now only sets a min-width so the label doesn't reflow. */
 .hp-mf-scan-btn {
   min-width: 120px;
-  background: linear-gradient(135deg, #E8A93E, #D85C74) !important;
-  box-shadow: 0 2px 12px rgba(var(--accent-orange-rgb),0.20), 0 0 0 1px rgba(255,255,255,0.06) inset !important;
-}
-.hp-mf-scan-btn:hover {
-  box-shadow: 0 4px 18px rgba(var(--accent-orange-rgb),0.28), 0 0 0 1px rgba(255,255,255,0.1) inset !important;
 }
 /* Remove Dead — destructive, demoted visual: ghost button with red text only. */
 .hp-mf-remove-btn {

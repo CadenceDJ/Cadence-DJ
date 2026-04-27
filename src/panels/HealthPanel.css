@@ -326,30 +326,25 @@
   flex-shrink: 0;
 }
 
+/* Welcome state primary action. Native glass treatment matching the new
+   .th-cta on Library Health idle. */
 .hp-welcome-btn {
-  padding: 13px 44px; border-radius: 999px;
-  border: 1px solid rgba(var(--accent-pink-rgb),0.30);
-  background: linear-gradient(135deg, rgba(var(--accent-orange-rgb),0.18), rgba(var(--accent-pink-rgb),0.22), rgba(var(--accent-purple-rgb),0.18));
-  color: rgba(255,255,255,0.92); font-size: 14px; font-weight: 700;
-  font-family: var(--font); cursor: pointer;
+  padding: 9px 22px;
+  border-radius: 8px;
+  border: 1px solid rgba(var(--accent-pink-rgb),0.32);
+  background: rgba(var(--accent-pink-rgb),0.10);
+  color: var(--text-1);
+  font-family: var(--font);
+  font-size: 13px; font-weight: 600;
+  cursor: pointer;
   letter-spacing: 0.01em;
-
-  box-shadow:
-    0 4px 16px rgba(0,0,0,0.3),
-    0 0 0 1px var(--border) inset,
-    0 1px 0 rgba(255,255,255,0.08) inset;
-  transition: all 0.25s ease;
+  transition: background 0.15s ease, border-color 0.15s ease;
 }
 .hp-welcome-btn:hover {
-  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
-  border-color: rgba(var(--accent-pink-rgb),0.6);
-  box-shadow:
-    0 6px 24px rgba(0,0,0,0.4),
-    0 0 0 1px rgba(255,255,255,0.08) inset;
-  color: #fff;
-  transform: translateY(-1px);
+  background: rgba(var(--accent-pink-rgb),0.16);
+  border-color: rgba(var(--accent-pink-rgb),0.50);
 }
-.hp-welcome-btn:active { transform: translateY(0); box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+.hp-welcome-btn:active { background: rgba(var(--accent-pink-rgb),0.22); }
 
 
 
@@ -989,54 +984,83 @@
 }
 
 /* Apply safe matches — primary action living in the tier chip row (Missing Tags) */
+/* Safe-action button (Missing Tags "Apply N safe matches"). Native glass with
+   green accent — invites action without the marketing-pill gradient. */
 .hp-drill-apply-safe {
-  appearance: none; border: none;
+  appearance: none;
   margin-left: auto;
-  padding: 6px 14px;
+  padding: 6px 12px;
   font-family: var(--font);
-  font-size: 12px; font-weight: 700;
+  font-size: 12px; font-weight: 600;
   letter-spacing: 0.01em;
-  color: #fff;
-  background: linear-gradient(135deg, rgba(74,222,128,0.95), rgba(34,197,94,0.95));
-  border-radius: 999px;
+  color: rgba(74,222,128,0.95);
+  background: rgba(74,222,128,0.10);
+  border: 1px solid rgba(74,222,128,0.34);
+  border-radius: 7px;
   cursor: pointer;
-  transition: opacity 0.15s, transform 0.1s;
+  transition: background 0.15s ease, border-color 0.15s ease;
   font-variant-numeric: tabular-nums;
 }
-.hp-drill-apply-safe:hover { opacity: 0.92; }
-.hp-drill-apply-safe:active { transform: translateY(1px); }
+.hp-drill-apply-safe:hover {
+  background: rgba(74,222,128,0.16);
+  border-color: rgba(74,222,128,0.52);
+}
+.hp-drill-apply-safe:active { background: rgba(74,222,128,0.22); }
 .hp-drill-apply-safe:disabled {
-  opacity: 0.5; cursor: progress; transform: none;
+  opacity: 0.5; cursor: progress;
+  background: rgba(74,222,128,0.08);
+  border-color: rgba(74,222,128,0.22);
 }
 [data-theme="light"] .hp-drill-apply-safe {
-  background: linear-gradient(135deg, rgba(34,168,85,0.95), rgba(22,134,58,0.95));
+  color: #1b7c3a;
+  background: rgba(34,168,85,0.10);
+  border-color: rgba(34,168,85,0.36);
+}
+[data-theme="light"] .hp-drill-apply-safe:hover {
+  background: rgba(34,168,85,0.16);
+  border-color: rgba(34,168,85,0.52);
 }
 
 /* Sync Conflicts Slice 2 — Fill N gaps action button. Shape matches
    .hp-drill-apply-safe so the safe-action surface reads consistent
    across F-2 (Missing Tags) and Sync Conflicts. The orchid hue mirrors
    the surface's accent color (var(--accent-orchid)) instead of green. */
+/* Sync Conflicts safe-action button. Same shape as .hp-drill-apply-safe so
+   the safe-action surface reads consistent across Missing Tags and Sync
+   Conflicts; orchid accent reflects the conflict surface color. */
 .hp-sc-fill-gaps {
-  appearance: none; border: none;
+  appearance: none;
   margin-left: auto;
-  padding: 6px 14px;
+  padding: 6px 12px;
   font-family: var(--font);
-  font-size: 12px; font-weight: 700;
+  font-size: 12px; font-weight: 600;
   letter-spacing: 0.01em;
-  color: #fff;
-  background: linear-gradient(135deg, rgba(196,122,172,0.95), rgba(166,93,148,0.95));
-  border-radius: 999px;
+  color: rgba(196,122,172,0.95);
+  background: rgba(196,122,172,0.10);
+  border: 1px solid rgba(196,122,172,0.34);
+  border-radius: 7px;
   cursor: pointer;
-  transition: opacity 0.15s, transform 0.1s;
+  transition: background 0.15s ease, border-color 0.15s ease;
   font-variant-numeric: tabular-nums;
 }
-.hp-sc-fill-gaps:hover { opacity: 0.92; }
-.hp-sc-fill-gaps:active { transform: translateY(1px); }
+.hp-sc-fill-gaps:hover {
+  background: rgba(196,122,172,0.16);
+  border-color: rgba(196,122,172,0.52);
+}
+.hp-sc-fill-gaps:active { background: rgba(196,122,172,0.22); }
 .hp-sc-fill-gaps:disabled {
-  opacity: 0.5; cursor: progress; transform: none;
+  opacity: 0.5; cursor: progress;
+  background: rgba(196,122,172,0.08);
+  border-color: rgba(196,122,172,0.22);
 }
 [data-theme="light"] .hp-sc-fill-gaps {
-  background: linear-gradient(135deg, rgba(155,86,140,0.95), rgba(124,68,112,0.95));
+  color: #8c4f7c;
+  background: rgba(155,86,140,0.10);
+  border-color: rgba(155,86,140,0.36);
+}
+[data-theme="light"] .hp-sc-fill-gaps:hover {
+  background: rgba(155,86,140,0.16);
+  border-color: rgba(155,86,140,0.52);
 }
 
 /* Sync Conflicts Slice 1 — gap vs mismatch classification layer */

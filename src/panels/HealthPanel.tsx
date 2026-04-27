@@ -179,6 +179,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [tagFilters, setTagFilters] = useState<Set<string>>(new Set());
   const [folderFilter, setFolderFilter] = useState<string>("all");
+  // Missing Files folder chips collapse to top-N by count by default to avoid
+  // a wall of 18+ chips on libraries with many scattered folders.
+  const [folderChipsExpanded, setFolderChipsExpanded] = useState(false);
   const [bitrateTierFilter, setBitrateTierFilter] = useState<number | null>(null);
   const [top5Only, setTop5Only] = useState(false);
   const sessionStartCount = useRef(0);
@@ -1646,10 +1649,9 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         );
       })()}
 
-      {/* Trust labels — honest context for destructive or complex surfaces */}
-      {activeView === "health-missing-files" && !loading && !error && tracks.length > 0 && (
-        <BetaNote>Relocate updates the library reference to point to the file's new location. No files are moved or deleted.</BetaNote>
-      )}
+      {/* Trust labels — kept only for surfaces with active safety guidance.
+          Missing Files used to render a BetaNote here, but it duplicated
+          cfg.description in the consolidated header. */}
       {activeView === "health-metadata" && !loading && !error && tracks.length > 0 && (
         <BetaNote>Conflict resolution writes to both rekordbox and Serato databases. Create a backup first.</BetaNote>
       )}
@@ -1758,13 +1760,10 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       {/* Missing Files — scan bar + folder chips + results */}
       {activeView === "health-missing-files" && !loading && tracks.length > 0 && (
         <div className="hp-missing-files-header">
-          {/* Scan bar — primary action */}
+          {/* Action row — count is already in the consolidated header above; this
+              row carries only the two primary actions (Find on Disk + Remove Dead). */}
           {!scanResult && (
-            <div className="hp-mf-scan-bar">
-              <div className="hp-mf-scan-info">
-                <span className="hp-mf-summary-count">{tracks.length.toLocaleString()} tracks</span>
-                <span className="hp-mf-scan-explain">can't be found at their expected location</span>
-              </div>
+            <div className="hp-mf-actions-row">
               <div className="hp-mf-scan-actions">
                 <button className="hp-drill-btn hp-drill-btn-primary hp-mf-scan-btn" disabled={scanning} onClick={async () => {
                   setScanning(true);
@@ -1796,7 +1795,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 }}>
                   {scanning ? "Searching…" : "Find on Disk"}
                 </button>
-                <button className="hp-drill-btn hp-drill-btn-danger" onClick={() => {
+                <button className="hp-drill-btn hp-drill-btn-secondary hp-mf-remove-btn" onClick={() => {
                   setPendingBatchAction({ kind: "remove", view: "health-missing-files", count: tracks.length, previews: buildPreviews(new Set(tracks.map(t => t.filePath))) });
                 }}>
                   Remove Dead ({tracks.length.toLocaleString()})
@@ -1852,30 +1851,65 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
             </div>
           )}
 
-          {/* Folder filter chips — secondary navigation */}
-          {!scanning && folderGroups.length > 1 && (
-            <div className="hp-mf-folder-chips">
-              {folderFilter !== "all" && (
-                <button
-                  className="hp-mf-folder-chip hp-mf-folder-chip--clear"
-                  onClick={() => setFolderFilter("all")}
-                >
-                  All folders ×
-                </button>
-              )}
-              {folderGroups.map(g => (
-                <button
-                  key={g.old_prefix}
-                  className={`hp-mf-folder-chip${folderFilter === g.old_prefix ? " hp-mf-folder-chip--active" : ""}`}
-                  onClick={() => setFolderFilter(folderFilter === g.old_prefix ? "all" : g.old_prefix)}
-                  title={g.old_prefix}
-                >
-                  {g.old_prefix.replace(/^\/Users\/[^/]+\//, "~/").split("/").slice(-2).join("/")}
-                  <span className="hp-mf-chip-count">{g.track_count}</span>
-                </button>
-              ))}
-            </div>
-          )}
+          {/* Folder filter chips — secondary navigation. Sorted by count desc;
+              first 5 visible by default to keep the surface scannable, with a
+              show-all expander when there are more. The active chip stays
+              visible even if it would otherwise be hidden by truncation. */}
+          {!scanning && folderGroups.length > 1 && (() => {
+            const TOP_N = 5;
+            const sorted = [...folderGroups].sort((a, b) => b.track_count - a.track_count);
+            const showAll = folderChipsExpanded || sorted.length <= TOP_N;
+            const visible = showAll
+              ? sorted
+              : (() => {
+                  const head = sorted.slice(0, TOP_N);
+                  if (folderFilter !== "all" && !head.some(g => g.old_prefix === folderFilter)) {
+                    const active = sorted.find(g => g.old_prefix === folderFilter);
+                    if (active) head.push(active);
+                  }
+                  return head;
+                })();
+            const hiddenCount = sorted.length - visible.length;
+            return (
+              <div className="hp-mf-folder-chips">
+                {folderFilter !== "all" && (
+                  <button
+                    className="hp-mf-folder-chip hp-mf-folder-chip--clear"
+                    onClick={() => setFolderFilter("all")}
+                  >
+                    All folders ×
+                  </button>
+                )}
+                {visible.map(g => (
+                  <button
+                    key={g.old_prefix}
+                    className={`hp-mf-folder-chip${folderFilter === g.old_prefix ? " hp-mf-folder-chip--active" : ""}`}
+                    onClick={() => setFolderFilter(folderFilter === g.old_prefix ? "all" : g.old_prefix)}
+                    title={g.old_prefix}
+                  >
+                    {g.old_prefix.replace(/^\/Users\/[^/]+\//, "~/").split("/").slice(-2).join("/")}
+                    <span className="hp-mf-chip-count">{g.track_count}</span>
+                  </button>
+                ))}
+                {hiddenCount > 0 && (
+                  <button
+                    className="hp-mf-folder-chip hp-mf-folder-chip--more"
+                    onClick={() => setFolderChipsExpanded(true)}
+                  >
+                    +{hiddenCount} more
+                  </button>
+                )}
+                {folderChipsExpanded && sorted.length > TOP_N && (
+                  <button
+                    className="hp-mf-folder-chip hp-mf-folder-chip--more"
+                    onClick={() => setFolderChipsExpanded(false)}
+                  >
+                    Show less
+                  </button>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 

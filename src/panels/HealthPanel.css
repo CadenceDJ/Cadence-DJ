@@ -4044,48 +4044,45 @@
   color: rgba(0,0,20,0.55);
 }
 
-/* ── Folder-move detection banners ── */
 /* ── Missing Files header ── */
 .hp-missing-files-header {
-  padding: 10px 20px 4px;
-  display: flex; flex-direction: column; gap: 10px;
+  padding: 8px 20px 4px;
+  display: flex; flex-direction: column; gap: 8px;
 }
 
-/* Scan bar — hero CTA */
-.hp-mf-scan-bar {
-  display: flex; align-items: center; gap: 16px;
-  padding: 14px 18px; border-radius: 12px;
-  background: linear-gradient(135deg, rgba(239,68,68,0.06) 0%, rgba(var(--accent-orange-rgb),0.04) 100%);
-  border: 1px solid rgba(239,68,68,0.10);
-  position: relative; overflow: hidden;
-}
-.hp-mf-scan-bar::before {
-  content: ''; position: absolute; inset: 0; opacity: 0.03;
-  background: repeating-linear-gradient(90deg, transparent, transparent 2px, rgba(255,255,255,0.5) 2px, rgba(255,255,255,0.5) 3px);
-  pointer-events: none;
-}
-.hp-mf-scan-info {
-  flex: 1; display: flex; align-items: baseline; gap: 8px;
-  position: relative; z-index: 1;
-}
-.hp-mf-summary-count {
-  font-size: 15px; font-weight: 800; color: #ef4444;
-  letter-spacing: -0.02em;
-}
-.hp-mf-scan-explain {
-  font-size: 12px; color: var(--text-3); font-weight: 500;
+/* Slim action row — count anchor lives in the consolidated drilldown header
+   above; this row carries only Find on Disk + Remove Dead. The old gradient
+   scan-bar duplicated the count and competed with the header for attention. */
+.hp-mf-actions-row {
+  display: flex; justify-content: flex-end;
 }
 .hp-mf-scan-actions {
-  display: flex; gap: 8px; flex-shrink: 0; position: relative; z-index: 1;
+  display: flex; gap: 8px; flex-shrink: 0;
 }
 .hp-mf-scan-btn {
   min-width: 120px;
   background: linear-gradient(135deg, #E8A93E, #D85C74) !important;
-  box-shadow: 0 2px 12px rgba(var(--accent-orange-rgb),0.25), 0 0 0 1px rgba(255,255,255,0.06) inset !important;
+  box-shadow: 0 2px 12px rgba(var(--accent-orange-rgb),0.20), 0 0 0 1px rgba(255,255,255,0.06) inset !important;
 }
 .hp-mf-scan-btn:hover {
-  box-shadow: 0 4px 20px rgba(var(--accent-orange-rgb),0.35), 0 0 0 1px rgba(255,255,255,0.1) inset !important;
+  box-shadow: 0 4px 18px rgba(var(--accent-orange-rgb),0.28), 0 0 0 1px rgba(255,255,255,0.1) inset !important;
 }
+/* Remove Dead — destructive, demoted visual: ghost button with red text only. */
+.hp-mf-remove-btn {
+  background: transparent !important;
+  border: 1px solid rgba(239,68,68,0.22) !important;
+  color: #ef4444 !important;
+  box-shadow: none !important;
+}
+.hp-mf-remove-btn:hover {
+  background: rgba(239,68,68,0.06) !important;
+  border-color: rgba(239,68,68,0.34) !important;
+}
+/* Legacy classes — kept dormant in case any stale theme override still targets them. */
+.hp-mf-scan-bar { display: none; }
+.hp-mf-scan-info { display: none; }
+.hp-mf-summary-count { display: none; }
+.hp-mf-scan-explain { display: none; }
 
 /* Scanning progress */
 .hp-mf-scanning {
@@ -4169,6 +4166,19 @@
 }
 .hp-mf-folder-chip--active:hover {
   background: rgba(239,68,68,0.12);
+}
+/* "+N more" / "Show less" expander — quiet, no accent color */
+.hp-mf-folder-chip--more {
+  background: transparent;
+  border-color: rgba(255,255,255,0.10);
+  color: var(--text-4);
+  font-weight: 500;
+}
+.hp-mf-folder-chip--more:hover {
+  color: var(--text-2);
+  background: rgba(255,255,255,0.04);
+  border-color: rgba(255,255,255,0.16);
+  transform: none;
 }
 .hp-mf-chip-count {
   font-weight: 700; font-size: 11px; /* intentional: compact badge */

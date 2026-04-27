@@ -3,15 +3,21 @@
    ═══════════════════════════════════════════════════════════ */
 
 .sp-root {
-  max-width: 580px; margin: 0 auto; padding: 8px 0 40px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 8px 12px 40px;
   animation: fadeSlideUp 0.25s ease both;
+}
+@media (min-width: 1400px) {
+  .sp-root { max-width: 880px; padding: 8px 16px 40px; }
+}
+@media (min-width: 1800px) {
+  .sp-root { max-width: 1000px; padding: 8px 20px 40px; }
 }
 
 .sp-header { margin-bottom: 28px; }
-.sp-title {
-  font-size: 22px; font-weight: 800; letter-spacing: -0.03em;
-  margin-bottom: 4px;
-}
+.sp-title { display: none; /* legacy — title owned by top toolbar */ }
 .sp-subtitle {
   font-size: 13px; color: var(--text-3); line-height: 1.5;
 }

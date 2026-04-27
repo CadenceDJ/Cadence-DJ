@@ -3,10 +3,22 @@
    Cross-Library Sync — compare · preview · sync
    ═══════════════════════════════════════════════════════════ */
 
+/* Sized by content, scrolled by parent .content. */
 .sync-panel {
-  display: flex; flex-direction: column; flex: 1;
-  min-height: 0; padding: 24px 28px; gap: 16px;
+  display: flex; flex-direction: column;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 12px;
+  gap: 16px;
 }
+@media (min-width: 1400px) {
+  .sync-panel { max-width: 1300px; padding: 0 16px; }
+}
+@media (min-width: 1800px) {
+  .sync-panel { max-width: 1500px; padding: 0 20px; }
+}
+.sync-title { display: none; /* legacy — title owned by top toolbar */ }
 
 /* ── Header ────────────────────────────────────────────── */
 .sync-header {

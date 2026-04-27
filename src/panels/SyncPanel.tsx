@@ -269,7 +269,7 @@ export default function SyncPanel() {
       {/* Header */}
       <div className="sync-header">
         <div>
-          <div className="sync-title"><SyncIcon /> Library Sync</div>
+          {/* Title owned by top toolbar */}
           <div className="sync-subtitle">Sync tracks and playlists between rekordbox and Serato</div>
         </div>
       </div>

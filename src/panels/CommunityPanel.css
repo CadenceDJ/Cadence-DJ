@@ -2,12 +2,22 @@
    CADENCE — CommunityPanel.css (Set-focused Community Hub)
    ═══════════════════════════════════════════════════════════ */
 
+/* Sized by content, scrolled by parent .content. No nested overflow. */
 .cp-root {
-  height: 100%; overflow-y: auto; padding: 0;
-  font-family: var(--font); background: var(--bg-base);
+  display: flex; flex-direction: column;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 0 12px;
+  font-family: var(--font);
+  background: var(--bg-base);
 }
-.cp-root::-webkit-scrollbar { width: 6px; }
-.cp-root::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+@media (min-width: 1400px) {
+  .cp-root { max-width: 1300px; padding: 0 16px; }
+}
+@media (min-width: 1800px) {
+  .cp-root { max-width: 1500px; padding: 0 20px; }
+}
 
 /* ── Loading ── */
 .cp-loading { padding: 60px; text-align: center; color: var(--text-4); font-size: 13px; }

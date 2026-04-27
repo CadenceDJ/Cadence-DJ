@@ -274,7 +274,7 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
   return (
     <div className="sp-root">
       <div className="sp-header">
-        <h2 className="sp-title">Settings</h2>
+        {/* Title owned by top toolbar */}
         <p className="sp-subtitle">Customize how Cadence looks and behaves</p>
       </div>
 

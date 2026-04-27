@@ -1089,7 +1089,7 @@ export default function StoresPanel({ prefillTitle, prefillArtist, prefillFilePa
       {/* Header */}
       <div className="stores-header">
         <div>
-          <div className="stores-title"><span style={{ marginRight: 8 }}>♪</span>Music Stores</div>
+          {/* Title owned by top toolbar */}
           <div className="stores-subtitle">Search platforms · Fix track metadata · Cross-analyze your library</div>
         </div>
         <div className="stores-header-pills">

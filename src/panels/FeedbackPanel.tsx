@@ -234,7 +234,7 @@ export default function FeedbackPanel({ initialCategory }: FeedbackPanelProps = 
     <div className="fb-root">
       <div className="fb-header">
         <div className="fb-header-left">
-          <h1 className="fb-title">Feedback</h1>
+          {/* Title owned by top toolbar */}
           <p className="fb-subtitle">
             Tell us what's breaking, missing, or off.
           </p>

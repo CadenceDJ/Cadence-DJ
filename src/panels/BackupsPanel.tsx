@@ -251,7 +251,7 @@ export default function BackupsPanel() {
       <BetaNote>Backups are saved locally and mirrored to iCloud Drive when available. Cadence also creates them automatically before changes.</BetaNote>
       <div className="bp-header">
         <div>
-          <h2 className="bp-title">Backups</h2>
+          {/* Title owned by top toolbar */}
           <p className="bp-subtitle">
             {backups.length > 0
               ? <>{backups.length} local backup{backups.length !== 1 ? "s" : ""} stored. Last: <strong style={{color:"var(--text-2)"}}>{relativeTime(backups[0]?.date)}</strong>. Mirrored to iCloud Drive when available.</>

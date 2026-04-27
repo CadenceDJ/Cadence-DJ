@@ -174,7 +174,7 @@ export default function PracticePanel({ libraryTracks }: { libraryTracks: { titl
     <div className="pr-root">
       <BetaNote>Practice is in preview. Compatibility analysis, key matching, and audio preview are available now; full deck transitions and guided practice flows are coming in a future update.</BetaNote>
       <div className="pr-header">
-        <h1 className="pr-title">Practice Mode</h1>
+        {/* Title owned by top toolbar */}
         <p className="pr-subtitle">Compare two tracks and plan your transition.</p>
       </div>
 

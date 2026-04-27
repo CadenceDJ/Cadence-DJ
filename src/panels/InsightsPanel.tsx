@@ -60,7 +60,7 @@ export default function InsightsPanel() {
     <div className="ip-root">
       <BetaNote>Library analytics based on your current scan. More detailed visualizations coming soon.</BetaNote>
       <div className="ip-header">
-        <h1 className="ip-title">Library Insights</h1>
+        {/* Title owned by top toolbar */}
         <div className="ip-hero-stats">
           <div className="ip-hero-stat">
             <div className="ip-hero-num">{data.trackCount.toLocaleString()}</div>

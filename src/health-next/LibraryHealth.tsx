@@ -228,6 +228,8 @@ export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }:
           {phase === "idle" && (
             <div className="th-idle">
               <div className="th-hero">
+                {/* Title owned by top toolbar — the inner gradient h1 was
+                    redundant and read like a marketing landing page. */}
                 <div className="th-hero-icon">
                   <svg width="32" height="20" viewBox="0 0 56 32" fill="none">
                     <defs>
@@ -242,10 +244,8 @@ export default function LibraryHealth({ counts, scan, onStartScan, onNavigate }:
                       strokeLinecap="round" strokeLinejoin="round"/>
                   </svg>
                 </div>
-                <h1 className="th-hero-title">Library Health</h1>
                 <p className="th-hero-desc">
                   Run a full diagnostic across every track in your collection.
-                  Six checks, one scan, zero guesswork.
                 </p>
                 <button className="th-cta" onClick={onStartScan}>
                   Analyze Library

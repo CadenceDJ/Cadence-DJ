@@ -1,6 +1,6 @@
 [package]
 name = "Cadence"
-version = "0.9.6"
+version = "0.9.7"
 description = "A NadUka Company"
 authors = ["Nadim Ukani"]
 edition = "2021"

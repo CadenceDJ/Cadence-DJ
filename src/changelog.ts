@@ -7,6 +7,23 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.7",
+    date: "2026-04-27",
+    highlights: [
+      "Final Tauri-based release. The next major Cadence is being rebuilt as a native macOS app.",
+      "Light theme officially supported across the app.",
+      "Library Health surface polished end-to-end — calm drilldowns, native action buttons, wide displays use horizontal space.",
+      "Duplicate cleanup now preserves playlist and crate placements (substitute, never silently delete).",
+      "Backups Cleanup runs through the Activity drawer with per-item failure reporting.",
+      "Sync Conflicts use clear overwrite vocabulary; large-batch progress is visible in the Activity drawer.",
+      "Quality Coach now has undo for the last replace.",
+      "Account panel cleaned up — no double scrollbars, full window width.",
+      "Activity drawer no longer accumulates stale needs-review tasks for the same target.",
+      "Backup creation now reports needs-review (not silent success) when no rekordbox or Serato library is detected.",
+      "Cloud surface area removed from desktop — iCloud mirror only.",
+    ],
+  },
+  {
     version: "0.9.6",
     date: "2026-04-07",
     highlights: [

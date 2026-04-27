@@ -415,10 +415,7 @@ export default function AccountPanel() {
 
   return (
     <div className="ap-root">
-      <div className="ap-header">
-        <h2 className="ap-title">Account</h2>
-      </div>
-
+      {/* Title is owned by the top toolbar; the inner h2 was redundant. */}
       <div className="ap-scroll">
         {/* ── Profile ── */}
         <div className="ap-section">

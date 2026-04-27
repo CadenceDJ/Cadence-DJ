@@ -44,13 +44,14 @@
   gap: 0;
   animation: fadeSlideUp 0.4s ease both;
 }
+/* Verdict text uses an inline color reflecting the score band (green/amber/
+   orange/red). The previous gradient + -webkit-text-fill-color: transparent
+   masked that signal — the verdict was always shown as the brand rainbow
+   regardless of library health. */
 .hp-ov-verdict {
   font-size: 18px; font-weight: 800;
   letter-spacing: -0.02em;
   margin-top: 10px;
-  background: linear-gradient(135deg, #E8A93E, #D85C74, #6656B2);
-  -webkit-background-clip: text; -webkit-text-fill-color: transparent;
-  background-clip: text;
 }
 .hp-ov-sub {
   font-size: 12px; color: var(--text-4);
@@ -227,11 +228,7 @@
 .hp-ov-card--issue:hover {
   border-top-color: rgba(var(--cc-rgb), 0.65);
   border-color: rgba(var(--cc-rgb), 0.20);
-  border-top-color: rgba(var(--cc-rgb), 0.65);
-  transform: translateY(-2px) scale(1.02);
-  box-shadow:
-    0 4px 20px rgba(0,0,0,0.25),
-    inset 0 1px 0 rgba(255,255,255,0.04);
+  background: rgba(var(--cc-rgb), 0.06);
 }
 .hp-ov-card--issue .hp-ov-card-icon {
   background: rgba(var(--cc-rgb), 0.14);

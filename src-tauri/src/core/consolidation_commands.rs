@@ -119,7 +119,11 @@ pub fn consolidation_preview_sync(source: String, destination: Option<String>, s
         }
     } else {
         let db_path = format!("{}/database V2", serato_dir(&home));
-        let track_map = crate::core::serato::parse_serato_main_db(&db_path);
+        let db = crate::core::serato::SeratoDb {
+            db_path: std::path::PathBuf::from(&db_path),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = crate::core::serato::parse_serato_main_db(&db);
         for (fp, t) in track_map {
             all_tracks.push(TrackInfo {
                 title: t.title,

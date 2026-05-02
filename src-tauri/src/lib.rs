@@ -359,7 +359,11 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
         "serato" => {
             let db_path = format!("{}/database V2", serato_dir(&home));
             let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
-            let mut track_map = parse_serato_main_db(&db_path);
+            let serato_db = core::serato::SeratoDb {
+                db_path: std::path::PathBuf::from(&db_path),
+                volume_root: std::path::PathBuf::from("/"),
+            };
+            let mut track_map = parse_serato_main_db(&serato_db);
             let play_counts = count_serato_plays(&sessions_dir);
             // Build normalized lookup for track_map keys
             let norm_to_raw: HashMap<String, String> = track_map.keys()
@@ -946,12 +950,19 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
 
     emit("Parsing Serato…", 20.0);
 
-    // ── Serato (binary DB) ──
-    let serato_db = format!("{}/database V2", serato_dir(&home));
-    if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
+    // ── Serato (binary DB + crate references) ──
+    // Walks every reachable Serato library (boot + connected drives) and
+    // also enumerates each library's Subcrates/*.crate so crate-only paths
+    // (referenced by a crate but absent from main DB) flow through the
+    // missing-files phase. Crate-only paths are typically the bulk of
+    // "missing" entries Serato shows in its UI — orphan crate references
+    // that survived a removal from main DB or were imported crate-only.
+    for db in core::serato::discover_serato_databases(&home) {
+        let track_map = parse_serato_main_db(&db);
         let sr_total = track_map.len();
+        let mut main_db_paths: HashSet<String> = HashSet::new();
         for (i, (fp, t)) in track_map.iter().enumerate() {
+            main_db_paths.insert(fp.replace('\\', "/").to_lowercase());
             let da = std::fs::metadata(fp).ok()
                 .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
                 .map(|ts| {
@@ -974,6 +985,50 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
                 let pct = 20.0 + (i as f32 / sr_total as f32) * 10.0; // 20–30%
                 emit("Parsing Serato…", pct);
             }
+        }
+
+        // Crate-only paths
+        let subcrates_dir = match db.db_path.parent() {
+            Some(p) => p.join("Subcrates"),
+            None => continue,
+        };
+        if !subcrates_dir.exists() { continue; }
+        let crate_paths = core::serato::collect_crate_track_paths(&subcrates_dir, &db.volume_root);
+        for fp in crate_paths {
+            if fp.is_empty() { continue; }
+            let key = fp.replace('\\', "/").to_lowercase();
+            if main_db_paths.contains(&key) { continue; }
+            // Crate refs carry no tag metadata; use filename as title fallback.
+            let fallback_title = std::path::Path::new(&fp)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            // Skip fs::metadata when the path doesn't exist — the whole
+            // point is that most of these are missing.
+            let path_obj = std::path::Path::new(&fp);
+            let date_added = if path_obj.exists() {
+                std::fs::metadata(path_obj).ok()
+                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                    .map(|ts| {
+                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(ts).naive_utc();
+                        dt.format("%Y-%m-%d").to_string()
+                    })
+            } else {
+                None
+            };
+            all_tracks.push(TrackInfo {
+                file_path: fp,
+                title: fallback_title,
+                artist: String::new(),
+                genre: String::new(),
+                bpm: String::new(),
+                key: String::new(),
+                bitrate: None,
+                play_count: 0,
+                source: "serato".into(),
+                date_added,
+            });
         }
     }
 
@@ -1313,18 +1368,22 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
         }
     }
 
-    // serato — enrich with play counts from session files
-    let serato_db = format!("{}/database V2", serato_dir(&home));
-    if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
-        let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
-        let play_counts = if std::path::Path::new(&sessions_dir).exists() {
-            count_serato_plays(&sessions_dir)
-        } else {
-            HashMap::new()
-        };
+    // serato — enrich with play counts from session files. Walks the boot
+    // _Serato_ database plus every connected drive's _Serato_ database.
+    // Disconnected drives are simply absent (not marked as missing).
+    let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
+    let play_counts = if std::path::Path::new(&sessions_dir).exists() {
+        count_serato_plays(&sessions_dir)
+    } else {
+        HashMap::new()
+    };
+    for db in core::serato::discover_serato_databases(&home) {
+        let track_map = parse_serato_main_db(&db);
+        // Track which paths the main DB owns so we can find crate-only entries below.
+        let mut main_db_paths: HashSet<String> = HashSet::new();
         for (fp, t) in &track_map {
             let norm_fp = normalize_path(fp);
+            main_db_paths.insert(norm_fp.clone());
             let pc = play_counts.get(&norm_fp).copied().unwrap_or(0);
             all.push(HealthTrack {
                 title: t.title.clone(), artist: t.artist.clone(),
@@ -1338,6 +1397,64 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                         let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
                         dt.format("%Y-%m-%d").to_string()
                     }),
+                cleaned_title: None,
+                flagged: false,
+            });
+        }
+
+        // Crate-only paths: any track referenced by a .crate file under this
+        // library's Subcrates/ but NOT in the main DB. These are the hidden
+        // bulk of Serato's missing-files set — orphan crate references that
+        // survived a removal from main DB or were imported crate-only.
+        // Surface them as Serato HealthTracks with sentinel metadata; they
+        // get filtered into "missing" by the standard !Path::exists() rule.
+        let subcrates_dir = match db.db_path.parent() {
+            Some(p) => p.join("Subcrates"),
+            None => continue,
+        };
+        if !subcrates_dir.exists() { continue; }
+        let crate_paths = core::serato::collect_crate_track_paths(&subcrates_dir, &db.volume_root);
+        for fp in crate_paths {
+            if fp.is_empty() { continue; }
+            let norm_fp = normalize_path(&fp);
+            if main_db_paths.contains(&norm_fp) { continue; }
+            let pc = play_counts.get(&norm_fp).copied().unwrap_or(0);
+            // Title fallback: filename without extension. Crate refs carry no
+            // tag metadata (title/artist/bpm/key are main-DB-only), so this
+            // is the most useful default for the Health UI.
+            let fallback_title = std::path::Path::new(&fp)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            // Skip the fs::metadata syscall when the file doesn't exist —
+            // most crate-only paths ARE missing (that's the whole point of
+            // surfacing them) so this avoids ~1ms × thousands of misses.
+            // For the rare crate-only path that still exists on disk we
+            // pay one stat to record date_added.
+            let path_obj = std::path::Path::new(&fp);
+            let date_added = if path_obj.exists() {
+                std::fs::metadata(path_obj).ok()
+                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                    .map(|t| {
+                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
+                        dt.format("%Y-%m-%d").to_string()
+                    })
+            } else {
+                None
+            };
+            all.push(HealthTrack {
+                title: fallback_title,
+                artist: String::new(),
+                genre: String::new(),
+                bpm: String::new(),
+                key: String::new(),
+                bitrate: None,
+                file_path: fp.clone(),
+                source: "serato".into(),
+                missing_fields: Vec::new(),
+                play_count: Some(pc),
+                date_added,
                 cleaned_title: None,
                 flagged: false,
             });
@@ -1730,7 +1847,11 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
     if lib_filter != "rekordbox" {
     let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
+        let db = core::serato::SeratoDb {
+            db_path: std::path::PathBuf::from(&serato_db),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = parse_serato_main_db(&db);
         for (fp, sr) in &track_map {
             if let Some(rb) = rb_map.get(fp) {
                 let mut diffs = Vec::new();
@@ -3690,7 +3811,11 @@ struct RemovalResult {
 /// Collect all file paths currently referenced in Serato database V2
 fn collect_serato_paths(home: &str) -> HashSet<String> {
     let db_path = format!("{}/database V2", serato_dir(&home));
-    let track_map = parse_serato_main_db(&db_path);
+    let db = core::serato::SeratoDb {
+        db_path: std::path::PathBuf::from(&db_path),
+        volume_root: std::path::PathBuf::from("/"),
+    };
+    let track_map = parse_serato_main_db(&db);
     track_map.keys().map(|p| normalize_path(p)).collect()
 }
 
@@ -3910,9 +4035,20 @@ fn batch_flag_tracks(paths: Vec<String>, flag_value: bool) -> Result<serde_json:
     core::health_commands::batch_flag_tracks_inner(&paths, flag_value)
 }
 
+/// Async wrapper that pushes the heavy rekordbox + Serato writes off the
+/// IPC thread so the UI stays responsive. The frontend already opens an
+/// Activity Center task and dismisses the modal as soon as this command
+/// is invoked, so the perceived UX is fire-and-forget — but if this runs
+/// on the IPC thread the entire Tauri main loop stalls until completion.
 #[tauri::command]
-fn batch_relocate_tracks(relocations: Vec<(String, String)>) -> Result<serde_json::Value, String> {
-    core::health_commands::batch_relocate_tracks_inner(&relocations)
+async fn batch_relocate_tracks(
+    relocations: Vec<(String, String)>,
+) -> Result<serde_json::Value, String> {
+    tokio::task::spawn_blocking(move || {
+        core::health_commands::batch_relocate_tracks_inner(&relocations)
+    })
+    .await
+    .map_err(|e| format!("relocate task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -3921,8 +4057,13 @@ fn get_last_relocate_batch() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn undo_last_relocate() -> Result<serde_json::Value, String> {
-    core::health_commands::undo_last_relocate_inner()
+async fn undo_last_relocate() -> Result<serde_json::Value, String> {
+    // Mirror of batch_relocate_tracks — must run off the IPC thread for the
+    // same reason: rekordbox + Serato writes can take many seconds on large
+    // batches and would otherwise freeze the UI.
+    tokio::task::spawn_blocking(core::health_commands::undo_last_relocate_inner)
+        .await
+        .map_err(|e| format!("undo task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -4738,14 +4879,17 @@ pub(crate) const RB_KEY: &str = {
 // All rb write paths now use bundled sqlcipher via open_rb_master_db_readwrite().
 
 #[tauri::command]
-fn remove_serato_track_refs(
+async fn remove_serato_track_refs(
     paths: Vec<String>,
     crate_ids: Option<Vec<String>>,
     substitutes: Option<HashMap<String, String>>,
     entitlements: State<'_, EntitlementState>,
 ) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    remove_serato_track_refs_inner(paths, crate_ids, substitutes)
+    // Serato binary rewrites at scale — keep the IPC thread free.
+    tokio::task::spawn_blocking(move || remove_serato_track_refs_inner(paths, crate_ids, substitutes))
+        .await
+        .map_err(|e| format!("remove_serato_track_refs task panicked: {e}"))?
 }
 
 fn remove_rekordbox_track_refs_inner(
@@ -4912,13 +5056,18 @@ fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
 }
 
 #[tauri::command]
-fn remove_rekordbox_track_refs(
+async fn remove_rekordbox_track_refs(
     paths: Vec<String>,
     substitutes: Option<HashMap<String, String>>,
     entitlements: State<'_, EntitlementState>,
 ) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    let result = remove_rekordbox_track_refs_inner(paths, substitutes);
+    // rekordbox master.db writes at scale — keep the IPC thread free.
+    let result = tokio::task::spawn_blocking(move || {
+        remove_rekordbox_track_refs_inner(paths, substitutes)
+    })
+    .await
+    .map_err(|e| format!("remove_rekordbox_track_refs task panicked: {e}"))?;
     clear_rb_cache(); // Invalidate cached data after modification
     result
 }
@@ -5060,9 +5209,16 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
 pub(crate) use core::tag_commands::{BatchTagEdit, BatchTagResult, PublishTagsRequest, PublishTagsResult};
 
 #[tauri::command]
-fn batch_write_tags(request: BatchTagEdit, entitlements: State<'_, EntitlementState>) -> Result<BatchTagResult, String> {
+async fn batch_write_tags(
+    request: BatchTagEdit,
+    entitlements: State<'_, EntitlementState>,
+) -> Result<BatchTagResult, String> {
     require_plan(&entitlements, "pro")?;
-    batch_write_tags_inner(request)
+    // Heavy file-tag rewrites — push off the IPC thread so the UI stays
+    // responsive while the Activity Center task runs.
+    tokio::task::spawn_blocking(move || batch_write_tags_inner(request))
+        .await
+        .map_err(|e| format!("batch_write_tags task panicked: {e}"))?
 }
 
 /// Inner implementation of batch tag writing (no entitlement check).
@@ -6196,6 +6352,7 @@ pub fn run() {
             get_missing_files_with_groups,
             scan_for_file,
             batch_scan_missing_files,
+            core::permissions::prime_filesystem_access,
             get_stale_tracks,
             get_metadata_issues,
             list_library_tracks,
@@ -6925,5 +7082,15 @@ mod tests {
 
         let after = pl_rows(&conn);
         assert!(after.is_empty(), "all refs gone");
+    }
+
+    #[test]
+    fn collect_all_health_tracks_returns_without_panic() {
+        // Smoke test: after the multi-DB Serato rewrite, the function must still
+        // be callable on a host with whatever Serato/rekordbox state happens to
+        // exist. We just assert it returns a Vec — the actual content depends on
+        // the host's libraries. Full integration coverage lives in the unit tests
+        // for parse_serato_main_db and discover_serato_databases.
+        let _ = collect_all_health_tracks();
     }
 }

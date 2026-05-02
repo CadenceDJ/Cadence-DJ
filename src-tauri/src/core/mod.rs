@@ -21,6 +21,7 @@ pub mod fingerprint;
 pub mod health_commands;
 pub mod library_commands;
 pub mod musicbrainz;
+pub mod permissions;
 pub mod playlist_commands;
 pub mod credentials;
 pub mod rb_conn;

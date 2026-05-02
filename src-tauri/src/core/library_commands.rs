@@ -2,7 +2,7 @@
 
 use super::config::{rb_dir, serato_dir};
 use super::rekordbox::count_rekordbox_tracks;
-use super::serato::{count_serato_tracks, parse_serato_main_db};
+use super::serato::{count_serato_tracks, parse_serato_main_db, SeratoDb};
 use super::utils::normalize_path;
 
 // ── Types ───────────────────────────────────────────────────────
@@ -152,7 +152,11 @@ pub fn list_library_tracks_inner(home: &str) -> Vec<LibraryTrack> {
 
     let serato_db = format!("{}/database V2", serato_dir(home));
     if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
+        let db = SeratoDb {
+            db_path: std::path::PathBuf::from(&serato_db),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = parse_serato_main_db(&db);
         for (fp, t) in &track_map {
             tracks.push(LibraryTrack {
                 file_path: normalize_path(fp), title: t.title.clone(),

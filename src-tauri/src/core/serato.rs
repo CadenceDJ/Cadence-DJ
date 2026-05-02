@@ -5,8 +5,157 @@
 //! No shared state dependencies — all functions take paths/data and return results.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use super::utils::normalize_path;
+
+/// Locator for a single Serato `database V2` file plus the volume root
+/// its `pfil` paths are relative to.
+///
+/// Boot Serato DB lives at `~/Music/_Serato_/database V2` and stores paths
+/// like `Users/dj/Music/song.mp3` (no leading slash), relative to `/`.
+/// External-drive Serato DBs live at `/Volumes/<DRIVE>/_Serato_/database V2`
+/// and store paths like `Music/song.mp3`, relative to `/Volumes/<DRIVE>`.
+#[derive(Debug, Clone)]
+pub struct SeratoDb {
+    pub db_path: PathBuf,
+    pub volume_root: PathBuf,
+}
+
+/// Resolve a raw `pfil` byte-decoded string into an absolute path,
+/// relative to the database's volume root. If the raw path is already
+/// absolute (rare but defensive), return it unchanged.
+pub fn decode_pfil_path(raw: &str, volume_root: &Path) -> PathBuf {
+    if raw.starts_with('/') {
+        PathBuf::from(raw)
+    } else {
+        volume_root.join(raw)
+    }
+}
+
+/// Find every `_Serato_/database V2` reachable on the system: the boot-volume
+/// library at `~/Music/_Serato_` plus one entry per connected external drive
+/// at `/Volumes/<DRIVE>/_Serato_`. Disconnected drives are absent from the
+/// result.
+pub fn discover_serato_databases(home: &str) -> Vec<SeratoDb> {
+    discover_serato_databases_in(home, std::path::Path::new("/Volumes"))
+}
+
+/// Test-only sibling: inject a custom volumes-root so tests don't depend on
+/// the host filesystem.
+pub fn discover_serato_databases_in(home: &str, volumes_root: &std::path::Path) -> Vec<SeratoDb> {
+    let mut dbs = Vec::new();
+
+    let boot = PathBuf::from(home).join("Music/_Serato_/database V2");
+    if boot.exists() {
+        dbs.push(SeratoDb {
+            db_path: boot,
+            volume_root: PathBuf::from("/"),
+        });
+    }
+
+    if let Ok(entries) = std::fs::read_dir(volumes_root) {
+        for entry in entries.flatten() {
+            let vol = entry.path();
+            // Skip /Volumes/Macintosh HD — it's a symlink to the boot volume,
+            // already covered by the ~/Music/_Serato_ path above. Including it
+            // would produce duplicate entries for tracks on the boot drive.
+            // Matches the same skip in scan_for_file (lib.rs).
+            if vol == std::path::Path::new("/Volumes/Macintosh HD") {
+                continue;
+            }
+            let candidate = vol.join("_Serato_/database V2");
+            if candidate.exists() {
+                dbs.push(SeratoDb {
+                    db_path: candidate,
+                    volume_root: vol,
+                });
+            }
+        }
+    }
+
+    dbs
+}
+
+/// Walk every `.crate` file under a Serato library's `Subcrates/` directory
+/// and return the union of all `ptrk` paths they reference. Crate-only paths
+/// (referenced by a crate but absent from `database V2`) are how Serato
+/// surfaces tracks that have been removed-from-DB-but-kept-in-a-crate, or
+/// imported into a crate without being added to the main library — these
+/// commonly become the bulk of "missing" entries Serato shows in its UI.
+///
+/// Paths are decoded relative to `volume_root`, mirroring the `pfil`
+/// convention. (Boot DB → `/`; external drive DB → `/Volumes/<DRIVE>`.)
+pub fn collect_crate_track_paths(subcrates_dir: &Path, volume_root: &Path) -> HashSet<String> {
+    let mut paths = HashSet::new();
+    let entries = match std::fs::read_dir(subcrates_dir) {
+        Ok(e) => e,
+        Err(_) => return paths,
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|s| s.to_str()) != Some("crate") {
+            continue;
+        }
+        let crate_path = match p.to_str() {
+            Some(s) => s,
+            None => continue,
+        };
+        for raw in parse_serato_crate_raw(crate_path) {
+            let resolved = decode_pfil_path(&raw, volume_root)
+                .to_string_lossy()
+                .into_owned();
+            paths.insert(resolved);
+        }
+    }
+    paths
+}
+
+/// Like `parse_serato_crate` but returns raw `ptrk` strings without prepending `/`.
+/// Use with `decode_pfil_path` so the volume root is honored correctly.
+pub fn parse_serato_crate_raw(path: &str) -> Vec<String> {
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return vec![],
+    };
+    let mut tracks = Vec::new();
+    let mut i = 0usize;
+    let max_iter = data.len() + 1;
+    let mut iter_count = 0usize;
+    while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter {
+            break;
+        }
+        if &data[i..i + 4] != b"otrk" {
+            i += 1;
+            continue;
+        }
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 {
+            i += 8;
+            continue;
+        }
+        let end = (i + 8 + block_len).min(data.len());
+        let mut j = i + 8;
+        while j + 8 <= end {
+            let tag = &data[j..j + 4];
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 {
+                j += 8;
+                continue;
+            }
+            let val = &data[(j + 8)..(j + 8 + tlen).min(end)];
+            if tag == b"ptrk" {
+                tracks.push(decode_utf16be(val));
+            }
+            j += 8 + tlen;
+        }
+        i = end;
+    }
+    tracks
+}
 
 /// A track parsed from Serato's database V2 binary format.
 #[derive(serde::Serialize, Clone)]
@@ -23,14 +172,48 @@ pub struct TopTrack {
 // ── Encoding helpers ────────────────────────────────────────────
 
 /// Decode a UTF-16 Big Endian byte sequence to a Rust String.
+///
+/// Single-pass decoder: pushes chars directly into the output to avoid the
+/// double allocation (`Vec<u16>` + trimmed clone) the naive form does.
+/// Skips NUL words inline (Serato pads with trailing NULs and never embeds
+/// real NULs in valid paths). Replaces invalid surrogate pairs with U+FFFD
+/// to match `String::from_utf16_lossy` semantics for the inputs we see.
 pub fn decode_utf16be(bytes: &[u8]) -> String {
-    let words: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|b| u16::from_be_bytes([b[0], b[1]]))
-        .collect();
-    String::from_utf16_lossy(&words)
-        .trim_matches('\0')
-        .to_string()
+    let mut out = String::with_capacity(bytes.len() / 2);
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        let unit = u16::from_be_bytes([bytes[i], bytes[i + 1]]);
+        i += 2;
+        if unit == 0 {
+            continue;
+        }
+        if (0xD800..=0xDBFF).contains(&unit) {
+            // High surrogate — peek (don't consume) the next word so a
+            // non-low-surrogate follower can still be decoded normally.
+            if i + 1 < bytes.len() {
+                let low = u16::from_be_bytes([bytes[i], bytes[i + 1]]);
+                if (0xDC00..=0xDFFF).contains(&low) {
+                    i += 2; // consume the low surrogate
+                    let cp = 0x10000
+                        + (((unit as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
+                    if let Some(c) = char::from_u32(cp) {
+                        out.push(c);
+                    } else {
+                        out.push('\u{FFFD}');
+                    }
+                    continue;
+                }
+            }
+            // Lone high surrogate, or no follower at all.
+            out.push('\u{FFFD}');
+        } else if (0xDC00..=0xDFFF).contains(&unit) {
+            // Stray low surrogate.
+            out.push('\u{FFFD}');
+        } else {
+            out.push(char::from_u32(unit as u32).unwrap_or('\u{FFFD}'));
+        }
+    }
+    out
 }
 
 /// Encode a Rust string to UTF-16 Big Endian bytes with null terminator.
@@ -48,11 +231,11 @@ pub fn encode_utf16be(s: &str) -> Vec<u8> {
 
 /// Parse Serato's main database V2 binary file into a track map.
 /// Returns a HashMap of file_path → TopTrack.
-pub fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
-    let data = match std::fs::read(path) {
+pub fn parse_serato_main_db(db: &SeratoDb) -> HashMap<String, TopTrack> {
+    let data = match std::fs::read(&db.db_path) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("[serato] Failed to read database at {}: {}", path, e);
+            eprintln!("[serato] Failed to read database at {}: {}", db.db_path.display(), e);
             return HashMap::new();
         }
     };
@@ -85,8 +268,7 @@ pub fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
         let mut genre = String::new();
         while j + 8 <= end {
             let tag = &data[j..j + 4];
-            let tlen =
-                u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -94,11 +276,10 @@ pub fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
             let val = &data[(j + 8)..(j + 8 + tlen).min(end)];
             match tag {
                 b"pfil" => {
-                    let mut fp = decode_utf16be(val);
-                    if !fp.starts_with('/') {
-                        fp.insert(0, '/');
-                    }
-                    file = fp;
+                    let raw = decode_utf16be(val);
+                    file = decode_pfil_path(&raw, &db.volume_root)
+                        .to_string_lossy()
+                        .into_owned();
                 }
                 b"tsng" => title = decode_utf16be(val),
                 b"tart" => artist = decode_utf16be(val),
@@ -135,10 +316,7 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
     let data = match std::fs::read(path) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!(
-                "[serato] Failed to read session file at {}: {}",
-                path, e
-            );
+            eprintln!("[serato] Failed to read session file at {}: {}", path, e);
             return vec![];
         }
     };
@@ -152,8 +330,7 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
             break;
         }
         let tag = &data[i..i + 4];
-        let length =
-            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let length = u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
         if length == 0 {
             i += 8;
             continue;
@@ -163,9 +340,8 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
             let mut j = 0usize;
             while j + 8 <= inner.len() {
                 let t2 = &inner[j..j + 4];
-                let l2 = u32::from_be_bytes(
-                    inner[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-                ) as usize;
+                let l2 =
+                    u32::from_be_bytes(inner[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
                 if l2 == 0 {
                     j += 8;
                     continue;
@@ -174,12 +350,10 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
                     let adat = &inner[(j + 8)..(j + 8 + l2).min(inner.len())];
                     let mut k = 0usize;
                     while k + 8 <= adat.len() {
-                        let fid = u32::from_be_bytes(
-                            adat[k..k + 4].try_into().unwrap_or([0; 4]),
-                        );
-                        let flen = u32::from_be_bytes(
-                            adat[k + 4..k + 8].try_into().unwrap_or([0; 4]),
-                        ) as usize;
+                        let fid = u32::from_be_bytes(adat[k..k + 4].try_into().unwrap_or([0; 4]));
+                        let flen =
+                            u32::from_be_bytes(adat[k + 4..k + 8].try_into().unwrap_or([0; 4]))
+                                as usize;
                         if flen == 0 {
                             k += 8;
                             continue;
@@ -268,8 +442,7 @@ pub fn parse_serato_crate(path: &str) -> Vec<String> {
         let mut j = i + 8;
         while j + 8 <= end {
             let tag = &data[j..j + 4];
-            let tlen =
-                u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -344,9 +517,8 @@ pub fn remove_otrk_blocks(
         let mut j = 8;
         while j + 8 <= block_data.len() {
             let tag = &block_data[j..j + 4];
-            let tlen = u32::from_be_bytes(
-                block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-            ) as usize;
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -454,9 +626,8 @@ pub fn substitute_or_remove_otrk_blocks(
         let mut j = 8;
         while j + 8 <= block_data.len() {
             let tag = &block_data[j..j + 4];
-            let tlen = u32::from_be_bytes(
-                block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-            ) as usize;
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -652,9 +823,8 @@ mod tests {
             let mut j = 8;
             while j + 8 <= block_data.len() {
                 let tag = &block_data[j..j + 4];
-                let tlen = u32::from_be_bytes(
-                    block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-                ) as usize;
+                let tlen = u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]))
+                    as usize;
                 if tlen == 0 {
                     j += 8;
                     continue;
@@ -759,15 +929,385 @@ mod tests {
     #[test]
     fn empty_inputs_return_data_unchanged() {
         let data = build_test_crate(&["/a.mp3"]);
-        let (out, summary) = substitute_or_remove_otrk_blocks(
-            &data,
-            &HashSet::new(),
-            &HashMap::new(),
-            b"ptrk",
-        );
+        let (out, summary) =
+            substitute_or_remove_otrk_blocks(&data, &HashSet::new(), &HashMap::new(), b"ptrk");
         assert_eq!(summary.removed, 0);
         assert_eq!(summary.substituted, 0);
         assert_eq!(summary.deduped, 0);
         assert_eq!(out, data);
+    }
+}
+
+#[cfg(test)]
+mod pfil_decode_tests {
+    use super::*;
+    use rstest::rstest;
+    use std::path::{Path, PathBuf};
+
+    #[rstest]
+    #[case("Users/dj/Music/song.mp3", "/", "/Users/dj/Music/song.mp3")]
+    #[case("Music/song.mp3", "/Volumes/GIGS", "/Volumes/GIGS/Music/song.mp3")]
+    #[case("/already/absolute.mp3", "/Volumes/GIGS", "/already/absolute.mp3")]
+    fn decodes_pfil_relative_to_volume_root(
+        #[case] raw: &str,
+        #[case] root: &str,
+        #[case] expected: &str,
+    ) {
+        let result = decode_pfil_path(raw, Path::new(root));
+        assert_eq!(result, PathBuf::from(expected));
+    }
+
+    #[test]
+    fn empty_pfil_with_root_slash_produces_root() {
+        let result = decode_pfil_path("", Path::new("/"));
+        assert_eq!(result, PathBuf::from("/"));
+    }
+}
+
+#[cfg(test)]
+mod parse_main_db_volume_root_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use tempfile::tempdir;
+
+    fn write_minimal_db_with_one_track(path: &std::path::Path, pfil_bytes: &[u8]) {
+        // Build a single-otrk DB: "otrk" + len(u32 BE) + ("pfil" + len + pfil_bytes)
+        let inner_tag = b"pfil";
+        let inner_len = (pfil_bytes.len() as u32).to_be_bytes();
+        let mut inner = Vec::new();
+        inner.extend_from_slice(inner_tag);
+        inner.extend_from_slice(&inner_len);
+        inner.extend_from_slice(pfil_bytes);
+
+        let outer_len = (inner.len() as u32).to_be_bytes();
+        let mut data = Vec::new();
+        data.extend_from_slice(b"otrk");
+        data.extend_from_slice(&outer_len);
+        data.extend_from_slice(&inner);
+
+        std::fs::write(path, data).unwrap();
+    }
+
+    fn utf16be(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(|u| u.to_be_bytes()).collect()
+    }
+
+    #[test]
+    fn parses_paths_with_external_volume_root() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("database V2");
+        let pfil = utf16be("Music/song.mp3");
+        write_minimal_db_with_one_track(&db_path, &pfil);
+
+        let db = SeratoDb {
+            db_path: db_path.clone(),
+            volume_root: PathBuf::from("/Volumes/GIGS"),
+        };
+        let map = parse_serato_main_db(&db);
+        assert_eq!(map.len(), 1);
+        let (key, _) = map.iter().next().unwrap();
+        assert_eq!(key, "/Volumes/GIGS/Music/song.mp3");
+    }
+
+    #[test]
+    fn parses_paths_with_boot_volume_root() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("database V2");
+        let pfil = utf16be("Users/dj/Music/song.mp3");
+        write_minimal_db_with_one_track(&db_path, &pfil);
+
+        let db = SeratoDb {
+            db_path: db_path.clone(),
+            volume_root: PathBuf::from("/"),
+        };
+        let map = parse_serato_main_db(&db);
+        assert_eq!(map.len(), 1);
+        let (key, _) = map.iter().next().unwrap();
+        assert_eq!(key, "/Users/dj/Music/song.mp3");
+    }
+}
+
+#[cfg(test)]
+mod discover_db_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use tempfile::tempdir;
+
+    fn make_fake_db(parent: &std::path::Path) {
+        let serato_dir = parent.join("_Serato_");
+        std::fs::create_dir_all(&serato_dir).unwrap();
+        std::fs::write(serato_dir.join("database V2"), b"otrk\x00\x00\x00\x00").unwrap();
+    }
+
+    #[test]
+    fn finds_boot_db_when_present() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let music = home_dir.path().join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        make_fake_db(&music);
+
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert_eq!(dbs.len(), 1);
+        assert_eq!(dbs[0].volume_root, PathBuf::from("/"));
+        assert!(dbs[0].db_path.ends_with("Music/_Serato_/database V2"));
+    }
+
+    #[test]
+    fn ignores_volumes_without_serato_folder() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        std::fs::create_dir_all(volumes_dir.path().join("PlainDrive")).unwrap();
+
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert!(dbs.is_empty());
+    }
+
+    #[test]
+    fn finds_multiple_external_dbs() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let drive_a = volumes_dir.path().join("DriveA");
+        let drive_b = volumes_dir.path().join("DriveB");
+        std::fs::create_dir_all(&drive_a).unwrap();
+        std::fs::create_dir_all(&drive_b).unwrap();
+        make_fake_db(&drive_a);
+        make_fake_db(&drive_b);
+
+        let mut dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        dbs.sort_by(|a, b| a.volume_root.cmp(&b.volume_root));
+        assert_eq!(dbs.len(), 2);
+        assert_eq!(dbs[0].volume_root, drive_a);
+        assert_eq!(dbs[1].volume_root, drive_b);
+    }
+
+    #[test]
+    fn returns_empty_when_no_db_anywhere() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert!(dbs.is_empty());
+    }
+
+    #[test]
+    fn finds_boot_and_externals_together() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let music = home_dir.path().join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        make_fake_db(&music);
+        let drive_a = volumes_dir.path().join("DriveA");
+        std::fs::create_dir_all(&drive_a).unwrap();
+        make_fake_db(&drive_a);
+
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert_eq!(dbs.len(), 2);
+    }
+}
+
+
+#[cfg(test)]
+mod crate_paths_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    fn build_crate_with_ptrk(paths: &[&str]) -> Vec<u8> {
+        // Each ptrk → otrk(8) + ptrk_inner. Crate-format: a series of otrk blocks each containing one ptrk tag.
+        let mut out = Vec::new();
+        for p in paths {
+            let utf16: Vec<u8> = p.encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
+            let mut inner = Vec::new();
+            inner.extend_from_slice(b"ptrk");
+            inner.extend_from_slice(&(utf16.len() as u32).to_be_bytes());
+            inner.extend_from_slice(&utf16);
+            out.extend_from_slice(b"otrk");
+            out.extend_from_slice(&(inner.len() as u32).to_be_bytes());
+            out.extend_from_slice(&inner);
+        }
+        out
+    }
+
+    #[test]
+    fn collects_paths_from_crate_with_volume_root() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        let crate_path = subcrates.join("test.crate");
+        std::fs::write(
+            &crate_path,
+            build_crate_with_ptrk(&["Music/A.mp3", "Music/B.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/Volumes/GIGS"));
+        assert_eq!(paths.len(), 2);
+        assert!(paths.contains("/Volumes/GIGS/Music/A.mp3"));
+        assert!(paths.contains("/Volumes/GIGS/Music/B.mp3"));
+    }
+
+    #[test]
+    fn collects_paths_from_boot_volume_crate() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        let crate_path = subcrates.join("boot.crate");
+        std::fs::write(
+            &crate_path,
+            build_crate_with_ptrk(&["Users/dj/Music/song.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/"));
+        assert_eq!(paths.len(), 1);
+        assert!(paths.contains("/Users/dj/Music/song.mp3"));
+    }
+
+    #[test]
+    fn dedupes_paths_referenced_by_multiple_crates() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        std::fs::write(
+            subcrates.join("a.crate"),
+            build_crate_with_ptrk(&["Music/shared.mp3"]),
+        )
+        .unwrap();
+        std::fs::write(
+            subcrates.join("b.crate"),
+            build_crate_with_ptrk(&["Music/shared.mp3", "Music/unique.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/"));
+        assert_eq!(paths.len(), 2);
+        assert!(paths.contains("/Music/shared.mp3"));
+        assert!(paths.contains("/Music/unique.mp3"));
+    }
+
+    #[test]
+    fn ignores_non_crate_files_in_subcrates() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        std::fs::write(subcrates.join(".DS_Store"), b"ignored").unwrap();
+        std::fs::write(subcrates.join("readme.txt"), b"ignored").unwrap();
+        std::fs::write(
+            subcrates.join("real.crate"),
+            build_crate_with_ptrk(&["Music/A.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/"));
+        assert_eq!(paths.len(), 1);
+        assert!(paths.contains("/Music/A.mp3"));
+    }
+
+    #[test]
+    fn returns_empty_when_subcrates_dir_missing() {
+        let dir = tempdir().unwrap();
+        let nonexistent = dir.path().join("does_not_exist");
+        let paths = collect_crate_track_paths(&nonexistent, std::path::Path::new("/"));
+        assert!(paths.is_empty());
+    }
+}
+
+
+#[cfg(test)]
+mod decode_utf16be_tests {
+    use super::*;
+
+    #[test]
+    fn ascii_round_trips() {
+        let bytes = encode_utf16be("Hello, world!");
+        // encode_utf16be appends a null terminator; decode should strip it.
+        assert_eq!(decode_utf16be(&bytes), "Hello, world!");
+    }
+
+    #[test]
+    fn empty_input() {
+        assert_eq!(decode_utf16be(&[]), "");
+    }
+
+    #[test]
+    fn unicode_outside_bmp() {
+        // 🎵 (U+1F3B5 MUSICAL NOTE) — surrogate pair
+        let bytes = encode_utf16be("Track 🎵 1");
+        assert_eq!(decode_utf16be(&bytes), "Track 🎵 1");
+    }
+
+    #[test]
+    fn embedded_nul_words_are_skipped() {
+        // [A] [NUL] [B]
+        let bytes = vec![0x00, 0x41, 0x00, 0x00, 0x00, 0x42];
+        assert_eq!(decode_utf16be(&bytes), "AB");
+    }
+
+    #[test]
+    fn lone_high_surrogate_yields_replacement() {
+        // 0xD800 alone (not followed by a low surrogate) → U+FFFD
+        let bytes = vec![0xD8, 0x00, 0x00, 0x41];
+        assert_eq!(decode_utf16be(&bytes), "\u{FFFD}A");
+    }
+
+    #[test]
+    fn lone_low_surrogate_yields_replacement() {
+        // 0xDC00 alone → U+FFFD
+        let bytes = vec![0xDC, 0x00, 0x00, 0x41];
+        assert_eq!(decode_utf16be(&bytes), "\u{FFFD}A");
+    }
+
+    #[test]
+    fn handles_typical_serato_pfil_path() {
+        let path = "Users/dj/Music/Track Name (Remix) [Label].mp3";
+        let bytes = encode_utf16be(path);
+        assert_eq!(decode_utf16be(&bytes), path);
+    }
+
+    #[test]
+    fn matches_string_from_utf16_lossy_for_valid_input() {
+        // Reference impl: the old behavior.
+        fn old_decode(bytes: &[u8]) -> String {
+            let words: Vec<u16> = bytes.chunks_exact(2)
+                .map(|b| u16::from_be_bytes([b[0], b[1]]))
+                .collect();
+            String::from_utf16_lossy(&words).trim_matches('\0').to_string()
+        }
+        for sample in [
+            "ASCII only",
+            "Café Münster",
+            "Track 🎵 中文",
+            "",
+            "Just\0NUL\0separators",
+        ] {
+            let bytes = encode_utf16be(sample);
+            // Old impl trims '\0' chars from edges only — emulate by removing
+            // edge nulls in our expectation. Our new impl skips ALL NUL
+            // words inline, which is stricter but matches Serato's real
+            // data better (no embedded NULs in valid paths).
+            let new = decode_utf16be(&bytes);
+            let old = old_decode(&bytes);
+            // For inputs without embedded NULs, the two must match exactly.
+            if !sample.contains('\0') {
+                assert_eq!(new, old, "mismatch on input: {:?}", sample);
+            } else {
+                // Embedded-NUL case: new strips inner NULs, old keeps them.
+                assert_eq!(new, sample.replace('\0', ""));
+            }
+        }
     }
 }

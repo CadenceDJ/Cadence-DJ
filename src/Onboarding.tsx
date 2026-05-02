@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { allGranted, scopeLabel, type ScopeStatus } from "./components/permissionPrimerLogic";
 import { CADENCE_DOMAIN } from "./config.ts";
 import type { TooltipId } from "./lib/tooltips";
 import { useAuth } from "./auth/useAuth.ts";
@@ -62,7 +63,7 @@ const KEY_EXAMPLES = [
   { camelot: "11A", musical: "F#m" },
   { camelot: "3A", musical: "Bbm" },
 ];
-const TOTAL_STEPS = 9;
+const TOTAL_STEPS = 10;
 
 const PREV_TRACKS = [
   { title: "Red Lights",    artist: "Tiësto",        bpm: "128", key: "8A" },
@@ -88,6 +89,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
   const [rescanning, setRescanning] = useState(false);
   const [localDetected, setLocalDetected] = useState<DetectedLibrary[]>(detected);
   const [autoUpdate, setAutoUpdate] = useState(true);
+  const [permStatuses, setPermStatuses] = useState<ScopeStatus[] | null>(null);
+  const [permRunning, setPermRunning] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const titleBarRef = useRef<HTMLDivElement>(null);
   const { auth, signIn: authSignIn, cancelSignIn, inFlight: authInFlight } = useAuth();
@@ -935,8 +938,91 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
           );
         })()}
 
-        {/* ═══ STEP 8: READY ═══ */}
+        {/* ═══ STEP 8: GRANT ACCESS ═══ */}
         {step === 8 && (
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0, width: "100%", maxWidth: 560 }}>
+            <div style={{ textAlign: "center", marginBottom: 28 }}>
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+                <svg width="56" height="56" viewBox="0 0 52 52" fill="none">
+                  <defs><linearGradient id="pg" x1="0" y1="0" x2="52" y2="52" gradientUnits="userSpaceOnUse"><stop offset="0%" stopColor="#E8A93E"/><stop offset="50%" stopColor="#D85C74"/><stop offset="100%" stopColor="#6656B2"/></linearGradient></defs>
+                  <path d="M26 6 L42 14 V26 C42 36 35 44 26 46 C17 44 10 36 10 26 V14 Z" stroke="url(#pg)" strokeWidth="2" fill="none"/>
+                  <path d="M19 26 L24 31 L34 21" stroke="url(#pg)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </div>
+              <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>Grant Folder Access</h2>
+              <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5, maxWidth: 480 }}>
+                Cadence needs read access to your music folders to find missing files and scan your library. macOS will ask once per location — four dialogs may stack; click through each.
+              </p>
+            </div>
+
+            {permStatuses === null ? (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, width: "100%", maxWidth: 440 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
+                  {(["music", "downloads", "desktop", "volumes"] as const).map((s) => (
+                    <div key={s} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", borderRadius: 10, background: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)", border: `1px solid ${isDark ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.08)"}` }}>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: "rgba(232,169,62,0.5)" }} />
+                      <span style={{ fontSize: 14, fontWeight: 600 }}>{scopeLabel(s)}</span>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={async () => {
+                    if (permRunning) return;
+                    setPermRunning(true);
+                    try {
+                      const result = await invoke<ScopeStatus[]>("prime_filesystem_access");
+                      setPermStatuses(result);
+                      if (allGranted(result)) {
+                        sessionStorage.setItem("cadence_fs_primed", "true");
+                      }
+                    } catch {
+                      setPermStatuses([]);
+                    } finally {
+                      setPermRunning(false);
+                    }
+                  }}
+                  disabled={permRunning}
+                  style={{
+                    padding: "13px 32px",
+                    borderRadius: 12,
+                    fontSize: 15,
+                    fontWeight: 700,
+                    cursor: permRunning ? "wait" : "pointer",
+                    fontFamily: "inherit",
+                    border: "none",
+                    background: "linear-gradient(135deg, #E8A93E, #D85C74)",
+                    color: "white",
+                    opacity: permRunning ? 0.6 : 1,
+                    transition: "all 0.2s cubic-bezier(0.4,0,0.2,1)",
+                  }}
+                >
+                  {permRunning ? "Requesting..." : "Grant Access"}
+                </button>
+                <p style={{ fontSize: 12, color: c.muted, margin: 0, textAlign: "center" }}>You can skip this and grant later — Cadence will ask again when needed.</p>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, width: "100%", maxWidth: 440 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
+                  {permStatuses.map((s) => (
+                    <div key={s.scope} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", borderRadius: 10, background: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)", border: `1px solid ${s.granted ? "rgba(74,222,128,0.25)" : "rgba(216,92,116,0.25)"}` }}>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: s.granted ? "#4ade80" : "#D85C74" }} />
+                      <span style={{ fontSize: 14, fontWeight: 600 }}>{scopeLabel(s.scope)}</span>
+                      <span style={{ marginLeft: "auto", fontSize: 12, color: s.granted ? "#4ade80" : c.muted, fontWeight: 600 }}>{s.granted ? "Granted" : "Denied"}</span>
+                    </div>
+                  ))}
+                </div>
+                {permStatuses.some((s) => !s.granted) && (
+                  <p style={{ fontSize: 12, color: c.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
+                    You can change these anytime in System Settings → Privacy & Security → Files and Folders.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══ STEP 9: READY ═══ */}
+        {step === 9 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0, width: "100%", maxWidth: 580 }}>
             <div style={{ textAlign: "center", marginBottom: 24 }}>
               <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>

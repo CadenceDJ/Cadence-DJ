@@ -21,6 +21,7 @@ import {
 import { buildGapFillItems, buildSourceWriteItems } from "../lib/syncConflicts";
 import HealthContextMenu from "../components/HealthContextMenu";
 import BetaNote from "../components/BetaNote";
+import { PermissionPrimer } from "../components/PermissionPrimer";
 import { ActivityRunningBanner } from "../components/ActivityRunningBanner";
 import { ConfirmCleanupModal, AutoCleanConsentModal, BatchConfirmModal, BatchCompleteModal, ReplaceCompareModal, WalkthroughStep, WalkthroughFinale } from "../components/HealthModals";
 import type { PendingBatchAction, BatchCompleteInfo, AudioProbe, ReplaceCandidate, WalkthroughResult } from "../components/HealthModals";
@@ -739,8 +740,22 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   const [showFlagged, setShowFlagged] = useState(false);
   // Scan for missing file on disk
   const [scanResults, setScanResults] = useState<{ track: HealthTrack; paths: string[]; x: number; y: number } | null>(null);
+  const [primerOpen, setPrimerOpen] = useState(false);
+  const primerResolveRef = useRef<((granted: boolean) => void) | null>(null);
+
+  const showPermissionPrimer = useCallback((): Promise<boolean> => {
+    return new Promise((resolve) => {
+      primerResolveRef.current = resolve;
+      setPrimerOpen(true);
+    });
+  }, []);
 
   const handleScanForFile = useCallback(async (track: HealthTrack, e: React.MouseEvent) => {
+    if (sessionStorage.getItem("cadence_fs_primed") !== "true") {
+      const granted = await showPermissionPrimer();
+      if (!granted) return;
+      sessionStorage.setItem("cadence_fs_primed", "true");
+    }
     const filename = track.filePath.split("/").pop() || "";
     if (!filename) { toast.error("No filename to search"); return; }
     try {
@@ -766,7 +781,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
     } catch (err) {
       toast.error("Scan failed", err instanceof Error ? err.message : String(err));
     }
-  }, [toast]);
+  }, [toast, showPermissionPrimer]);
 
   const handleScanRelocate = useCallback(async (oldPath: string, newPath: string) => {
     const fname = oldPath.split("/").pop() || oldPath;
@@ -2521,6 +2536,27 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                 Cancel
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {primerOpen && (
+        <div
+          className="hp-relocate-overlay"
+          onClick={() => {
+            setPrimerOpen(false);
+            primerResolveRef.current?.(false);
+            primerResolveRef.current = null;
+          }}
+        >
+          <div className="hp-relocate-preview" onClick={(e) => e.stopPropagation()}>
+            <PermissionPrimer
+              onComplete={(granted) => {
+                setPrimerOpen(false);
+                primerResolveRef.current?.(granted);
+                primerResolveRef.current = null;
+              }}
+            />
           </div>
         </div>
       )}

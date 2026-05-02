@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Cadence reads your Desktop to locate music files that may have moved here.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Cadence reads your Downloads folder to locate music files.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Cadence reads your Documents folder to locate music files.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Cadence reads connected drives to locate music files and Serato libraries.</string>
+</dict>
+</plist>

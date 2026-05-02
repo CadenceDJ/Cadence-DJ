@@ -123,7 +123,11 @@ pub fn build_duplicate_clusters() -> DuplicateResult {
     if lib_filter != "rekordbox" {
         let serato_db = format!("{}/database V2", serato_dir(&home));
         if std::path::Path::new(&serato_db).exists() {
-            let track_map = crate::core::serato::parse_serato_main_db(&serato_db);
+            let db = crate::core::serato::SeratoDb {
+                db_path: std::path::PathBuf::from(&serato_db),
+                volume_root: std::path::PathBuf::from("/"),
+            };
+            let track_map = crate::core::serato::parse_serato_main_db(&db);
             for (fp, t) in &track_map {
                 all_tracks.push(RawTrack {
                     file_path: fp.clone(), title: t.title.clone(), artist: t.artist.clone(),

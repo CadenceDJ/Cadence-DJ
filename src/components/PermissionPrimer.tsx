@@ -35,7 +35,7 @@ export function PermissionPrimer({ onComplete }: Props) {
         <p>
           Cadence needs to read your music folders to find missing files, scan
           your library, and surface health issues. macOS will ask permission
-          once per location. Grant once — never asked again.
+          once per location — four dialogs may stack; click through each.
         </p>
         <button onClick={handleGrant} disabled={running}>
           {running ? "Requesting..." : "Grant access"}

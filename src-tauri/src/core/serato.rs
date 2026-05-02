@@ -57,6 +57,13 @@ pub fn discover_serato_databases_in(home: &str, volumes_root: &std::path::Path) 
     if let Ok(entries) = std::fs::read_dir(volumes_root) {
         for entry in entries.flatten() {
             let vol = entry.path();
+            // Skip /Volumes/Macintosh HD — it's a symlink to the boot volume,
+            // already covered by the ~/Music/_Serato_ path above. Including it
+            // would produce duplicate entries for tracks on the boot drive.
+            // Matches the same skip in scan_for_file (lib.rs).
+            if vol == std::path::Path::new("/Volumes/Macintosh HD") {
+                continue;
+            }
             let candidate = vol.join("_Serato_/database V2");
             if candidate.exists() {
                 dbs.push(SeratoDb {

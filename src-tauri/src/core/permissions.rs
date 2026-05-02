@@ -44,7 +44,10 @@ pub async fn prime_filesystem_access() -> Vec<ScopeStatus> {
             .collect()
     })
     .await
-    .unwrap_or_default()
+    .unwrap_or_else(|e| {
+        eprintln!("[permissions] prime_filesystem_access task panicked: {e}");
+        Vec::new()
+    })
 }
 
 #[cfg(test)]

@@ -951,7 +951,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
               </div>
               <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>Grant Folder Access</h2>
               <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5, maxWidth: 480 }}>
-                Cadence needs read access to your music folders to find missing files and scan your library. macOS will ask once per location.
+                Cadence needs read access to your music folders to find missing files and scan your library. macOS will ask once per location — four dialogs may stack; click through each.
               </p>
             </div>
 

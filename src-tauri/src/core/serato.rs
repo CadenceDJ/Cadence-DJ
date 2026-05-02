@@ -33,6 +33,44 @@ pub fn decode_pfil_path(raw: &str, volume_root: &Path) -> PathBuf {
     }
 }
 
+/// Find every `_Serato_/database V2` reachable on the system: the boot-volume
+/// library at `~/Music/_Serato_` plus one entry per connected external drive
+/// at `/Volumes/<DRIVE>/_Serato_`. Disconnected drives are absent from the
+/// result.
+#[allow(dead_code)]
+pub fn discover_serato_databases(home: &str) -> Vec<SeratoDb> {
+    discover_serato_databases_in(home, std::path::Path::new("/Volumes"))
+}
+
+/// Test-only sibling: inject a custom volumes-root so tests don't depend on
+/// the host filesystem.
+pub fn discover_serato_databases_in(home: &str, volumes_root: &std::path::Path) -> Vec<SeratoDb> {
+    let mut dbs = Vec::new();
+
+    let boot = PathBuf::from(home).join("Music/_Serato_/database V2");
+    if boot.exists() {
+        dbs.push(SeratoDb {
+            db_path: boot,
+            volume_root: PathBuf::from("/"),
+        });
+    }
+
+    if let Ok(entries) = std::fs::read_dir(volumes_root) {
+        for entry in entries.flatten() {
+            let vol = entry.path();
+            let candidate = vol.join("_Serato_/database V2");
+            if candidate.exists() {
+                dbs.push(SeratoDb {
+                    db_path: candidate,
+                    volume_root: vol,
+                });
+            }
+        }
+    }
+
+    dbs
+}
+
 /// A track parsed from Serato's database V2 binary format.
 #[derive(serde::Serialize, Clone)]
 pub struct TopTrack {
@@ -866,5 +904,98 @@ mod parse_main_db_volume_root_tests {
         assert_eq!(map.len(), 1);
         let (key, _) = map.iter().next().unwrap();
         assert_eq!(key, "/Users/dj/Music/song.mp3");
+    }
+}
+
+#[cfg(test)]
+mod discover_db_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use tempfile::tempdir;
+
+    fn make_fake_db(parent: &std::path::Path) {
+        let serato_dir = parent.join("_Serato_");
+        std::fs::create_dir_all(&serato_dir).unwrap();
+        std::fs::write(serato_dir.join("database V2"), b"otrk\x00\x00\x00\x00").unwrap();
+    }
+
+    #[test]
+    fn finds_boot_db_when_present() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let music = home_dir.path().join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        make_fake_db(&music);
+
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert_eq!(dbs.len(), 1);
+        assert_eq!(dbs[0].volume_root, PathBuf::from("/"));
+        assert!(dbs[0].db_path.ends_with("Music/_Serato_/database V2"));
+    }
+
+    #[test]
+    fn ignores_volumes_without_serato_folder() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        std::fs::create_dir_all(volumes_dir.path().join("PlainDrive")).unwrap();
+
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert!(dbs.is_empty());
+    }
+
+    #[test]
+    fn finds_multiple_external_dbs() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let drive_a = volumes_dir.path().join("DriveA");
+        let drive_b = volumes_dir.path().join("DriveB");
+        std::fs::create_dir_all(&drive_a).unwrap();
+        std::fs::create_dir_all(&drive_b).unwrap();
+        make_fake_db(&drive_a);
+        make_fake_db(&drive_b);
+
+        let mut dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        dbs.sort_by(|a, b| a.volume_root.cmp(&b.volume_root));
+        assert_eq!(dbs.len(), 2);
+        assert_eq!(dbs[0].volume_root, drive_a);
+        assert_eq!(dbs[1].volume_root, drive_b);
+    }
+
+    #[test]
+    fn returns_empty_when_no_db_anywhere() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert!(dbs.is_empty());
+    }
+
+    #[test]
+    fn finds_boot_and_externals_together() {
+        let home_dir = tempdir().unwrap();
+        let volumes_dir = tempdir().unwrap();
+        let music = home_dir.path().join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        make_fake_db(&music);
+        let drive_a = volumes_dir.path().join("DriveA");
+        std::fs::create_dir_all(&drive_a).unwrap();
+        make_fake_db(&drive_a);
+
+        let dbs = discover_serato_databases_in(
+            home_dir.path().to_str().unwrap(),
+            volumes_dir.path(),
+        );
+        assert_eq!(dbs.len(), 2);
     }
 }

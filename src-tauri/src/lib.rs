@@ -1332,8 +1332,11 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     };
     for db in core::serato::discover_serato_databases(&home) {
         let track_map = parse_serato_main_db(&db);
+        // Track which paths the main DB owns so we can find crate-only entries below.
+        let mut main_db_paths: HashSet<String> = HashSet::new();
         for (fp, t) in &track_map {
             let norm_fp = normalize_path(fp);
+            main_db_paths.insert(norm_fp.clone());
             let pc = play_counts.get(&norm_fp).copied().unwrap_or(0);
             all.push(HealthTrack {
                 title: t.title.clone(), artist: t.artist.clone(),
@@ -1342,6 +1345,53 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                 missing_fields: Vec::new(),
                 play_count: Some(pc),
                 date_added: std::fs::metadata(fp).ok()
+                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                    .map(|t| {
+                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
+                        dt.format("%Y-%m-%d").to_string()
+                    }),
+                cleaned_title: None,
+                flagged: false,
+            });
+        }
+
+        // Crate-only paths: any track referenced by a .crate file under this
+        // library's Subcrates/ but NOT in the main DB. These are the hidden
+        // bulk of Serato's missing-files set — orphan crate references that
+        // survived a removal from main DB or were imported crate-only.
+        // Surface them as Serato HealthTracks with sentinel metadata; they
+        // get filtered into "missing" by the standard !Path::exists() rule.
+        let subcrates_dir = match db.db_path.parent() {
+            Some(p) => p.join("Subcrates"),
+            None => continue,
+        };
+        if !subcrates_dir.exists() { continue; }
+        let crate_paths = core::serato::collect_crate_track_paths(&subcrates_dir, &db.volume_root);
+        for fp in crate_paths {
+            if fp.is_empty() { continue; }
+            let norm_fp = normalize_path(&fp);
+            if main_db_paths.contains(&norm_fp) { continue; }
+            let pc = play_counts.get(&norm_fp).copied().unwrap_or(0);
+            // Title fallback: filename without extension. Crate refs carry no
+            // tag metadata (title/artist/bpm/key are main-DB-only), so this
+            // is the most useful default for the Health UI.
+            let fallback_title = std::path::Path::new(&fp)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            all.push(HealthTrack {
+                title: fallback_title,
+                artist: String::new(),
+                genre: String::new(),
+                bpm: String::new(),
+                key: String::new(),
+                bitrate: None,
+                file_path: fp.clone(),
+                source: "serato".into(),
+                missing_fields: Vec::new(),
+                play_count: Some(pc),
+                date_added: std::fs::metadata(&fp).ok()
                     .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
                     .map(|t| {
                         let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();

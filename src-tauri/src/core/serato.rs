@@ -77,6 +77,86 @@ pub fn discover_serato_databases_in(home: &str, volumes_root: &std::path::Path) 
     dbs
 }
 
+/// Walk every `.crate` file under a Serato library's `Subcrates/` directory
+/// and return the union of all `ptrk` paths they reference. Crate-only paths
+/// (referenced by a crate but absent from `database V2`) are how Serato
+/// surfaces tracks that have been removed-from-DB-but-kept-in-a-crate, or
+/// imported into a crate without being added to the main library — these
+/// commonly become the bulk of "missing" entries Serato shows in its UI.
+///
+/// Paths are decoded relative to `volume_root`, mirroring the `pfil`
+/// convention. (Boot DB → `/`; external drive DB → `/Volumes/<DRIVE>`.)
+pub fn collect_crate_track_paths(subcrates_dir: &Path, volume_root: &Path) -> HashSet<String> {
+    let mut paths = HashSet::new();
+    let entries = match std::fs::read_dir(subcrates_dir) {
+        Ok(e) => e,
+        Err(_) => return paths,
+    };
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|s| s.to_str()) != Some("crate") {
+            continue;
+        }
+        let crate_path = match p.to_str() {
+            Some(s) => s,
+            None => continue,
+        };
+        for raw in parse_serato_crate_raw(crate_path) {
+            let resolved = decode_pfil_path(&raw, volume_root)
+                .to_string_lossy()
+                .into_owned();
+            paths.insert(resolved);
+        }
+    }
+    paths
+}
+
+/// Like `parse_serato_crate` but returns raw `ptrk` strings without prepending `/`.
+/// Use with `decode_pfil_path` so the volume root is honored correctly.
+pub fn parse_serato_crate_raw(path: &str) -> Vec<String> {
+    let data = match std::fs::read(path) {
+        Ok(d) => d,
+        Err(_) => return vec![],
+    };
+    let mut tracks = Vec::new();
+    let mut i = 0usize;
+    let max_iter = data.len() + 1;
+    let mut iter_count = 0usize;
+    while i + 8 <= data.len() {
+        iter_count += 1;
+        if iter_count > max_iter {
+            break;
+        }
+        if &data[i..i + 4] != b"otrk" {
+            i += 1;
+            continue;
+        }
+        let block_len =
+            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        if block_len == 0 {
+            i += 8;
+            continue;
+        }
+        let end = (i + 8 + block_len).min(data.len());
+        let mut j = i + 8;
+        while j + 8 <= end {
+            let tag = &data[j..j + 4];
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            if tlen == 0 {
+                j += 8;
+                continue;
+            }
+            let val = &data[(j + 8)..(j + 8 + tlen).min(end)];
+            if tag == b"ptrk" {
+                tracks.push(decode_utf16be(val));
+            }
+            j += 8 + tlen;
+        }
+        i = end;
+    }
+    tracks
+}
+
 /// A track parsed from Serato's database V2 binary format.
 #[derive(serde::Serialize, Clone)]
 pub struct TopTrack {
@@ -1005,3 +1085,110 @@ mod discover_db_tests {
         assert_eq!(dbs.len(), 2);
     }
 }
+
+
+#[cfg(test)]
+mod crate_paths_tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    fn build_crate_with_ptrk(paths: &[&str]) -> Vec<u8> {
+        // Each ptrk → otrk(8) + ptrk_inner. Crate-format: a series of otrk blocks each containing one ptrk tag.
+        let mut out = Vec::new();
+        for p in paths {
+            let utf16: Vec<u8> = p.encode_utf16().flat_map(|u| u.to_be_bytes()).collect();
+            let mut inner = Vec::new();
+            inner.extend_from_slice(b"ptrk");
+            inner.extend_from_slice(&(utf16.len() as u32).to_be_bytes());
+            inner.extend_from_slice(&utf16);
+            out.extend_from_slice(b"otrk");
+            out.extend_from_slice(&(inner.len() as u32).to_be_bytes());
+            out.extend_from_slice(&inner);
+        }
+        out
+    }
+
+    #[test]
+    fn collects_paths_from_crate_with_volume_root() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        let crate_path = subcrates.join("test.crate");
+        std::fs::write(
+            &crate_path,
+            build_crate_with_ptrk(&["Music/A.mp3", "Music/B.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/Volumes/GIGS"));
+        assert_eq!(paths.len(), 2);
+        assert!(paths.contains("/Volumes/GIGS/Music/A.mp3"));
+        assert!(paths.contains("/Volumes/GIGS/Music/B.mp3"));
+    }
+
+    #[test]
+    fn collects_paths_from_boot_volume_crate() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        let crate_path = subcrates.join("boot.crate");
+        std::fs::write(
+            &crate_path,
+            build_crate_with_ptrk(&["Users/dj/Music/song.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/"));
+        assert_eq!(paths.len(), 1);
+        assert!(paths.contains("/Users/dj/Music/song.mp3"));
+    }
+
+    #[test]
+    fn dedupes_paths_referenced_by_multiple_crates() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        std::fs::write(
+            subcrates.join("a.crate"),
+            build_crate_with_ptrk(&["Music/shared.mp3"]),
+        )
+        .unwrap();
+        std::fs::write(
+            subcrates.join("b.crate"),
+            build_crate_with_ptrk(&["Music/shared.mp3", "Music/unique.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/"));
+        assert_eq!(paths.len(), 2);
+        assert!(paths.contains("/Music/shared.mp3"));
+        assert!(paths.contains("/Music/unique.mp3"));
+    }
+
+    #[test]
+    fn ignores_non_crate_files_in_subcrates() {
+        let dir = tempdir().unwrap();
+        let subcrates = dir.path().join("Subcrates");
+        std::fs::create_dir_all(&subcrates).unwrap();
+        std::fs::write(subcrates.join(".DS_Store"), b"ignored").unwrap();
+        std::fs::write(subcrates.join("readme.txt"), b"ignored").unwrap();
+        std::fs::write(
+            subcrates.join("real.crate"),
+            build_crate_with_ptrk(&["Music/A.mp3"]),
+        )
+        .unwrap();
+
+        let paths = collect_crate_track_paths(&subcrates, std::path::Path::new("/"));
+        assert_eq!(paths.len(), 1);
+        assert!(paths.contains("/Music/A.mp3"));
+    }
+
+    #[test]
+    fn returns_empty_when_subcrates_dir_missing() {
+        let dir = tempdir().unwrap();
+        let nonexistent = dir.path().join("does_not_exist");
+        let paths = collect_crate_track_paths(&nonexistent, std::path::Path::new("/"));
+        assert!(paths.is_empty());
+    }
+}
+

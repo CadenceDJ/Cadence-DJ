@@ -17,7 +17,6 @@ use super::utils::normalize_path;
 /// External-drive Serato DBs live at `/Volumes/<DRIVE>/_Serato_/database V2`
 /// and store paths like `Music/song.mp3`, relative to `/Volumes/<DRIVE>`.
 #[derive(Debug, Clone)]
-#[allow(dead_code)]
 pub struct SeratoDb {
     pub db_path: PathBuf,
     pub volume_root: PathBuf,
@@ -26,7 +25,6 @@ pub struct SeratoDb {
 /// Resolve a raw `pfil` byte-decoded string into an absolute path,
 /// relative to the database's volume root. If the raw path is already
 /// absolute (rare but defensive), return it unchanged.
-#[allow(dead_code)]
 pub fn decode_pfil_path(raw: &str, volume_root: &Path) -> PathBuf {
     if raw.starts_with('/') {
         PathBuf::from(raw)
@@ -75,11 +73,11 @@ pub fn encode_utf16be(s: &str) -> Vec<u8> {
 
 /// Parse Serato's main database V2 binary file into a track map.
 /// Returns a HashMap of file_path → TopTrack.
-pub fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
-    let data = match std::fs::read(path) {
+pub fn parse_serato_main_db(db: &SeratoDb) -> HashMap<String, TopTrack> {
+    let data = match std::fs::read(&db.db_path) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!("[serato] Failed to read database at {}: {}", path, e);
+            eprintln!("[serato] Failed to read database at {}: {}", db.db_path.display(), e);
             return HashMap::new();
         }
     };
@@ -120,11 +118,10 @@ pub fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
             let val = &data[(j + 8)..(j + 8 + tlen).min(end)];
             match tag {
                 b"pfil" => {
-                    let mut fp = decode_utf16be(val);
-                    if !fp.starts_with('/') {
-                        fp.insert(0, '/');
-                    }
-                    file = fp;
+                    let raw = decode_utf16be(val);
+                    file = decode_pfil_path(&raw, &db.volume_root)
+                        .to_string_lossy()
+                        .into_owned();
                 }
                 b"tsng" => title = decode_utf16be(val),
                 b"tart" => artist = decode_utf16be(val),
@@ -806,5 +803,68 @@ mod pfil_decode_tests {
     fn empty_pfil_with_root_slash_produces_root() {
         let result = decode_pfil_path("", Path::new("/"));
         assert_eq!(result, PathBuf::from("/"));
+    }
+}
+
+#[cfg(test)]
+mod parse_main_db_volume_root_tests {
+    use super::*;
+    use std::path::PathBuf;
+    use tempfile::tempdir;
+
+    fn write_minimal_db_with_one_track(path: &std::path::Path, pfil_bytes: &[u8]) {
+        // Build a single-otrk DB: "otrk" + len(u32 BE) + ("pfil" + len + pfil_bytes)
+        let inner_tag = b"pfil";
+        let inner_len = (pfil_bytes.len() as u32).to_be_bytes();
+        let mut inner = Vec::new();
+        inner.extend_from_slice(inner_tag);
+        inner.extend_from_slice(&inner_len);
+        inner.extend_from_slice(pfil_bytes);
+
+        let outer_len = (inner.len() as u32).to_be_bytes();
+        let mut data = Vec::new();
+        data.extend_from_slice(b"otrk");
+        data.extend_from_slice(&outer_len);
+        data.extend_from_slice(&inner);
+
+        std::fs::write(path, data).unwrap();
+    }
+
+    fn utf16be(s: &str) -> Vec<u8> {
+        s.encode_utf16().flat_map(|u| u.to_be_bytes()).collect()
+    }
+
+    #[test]
+    fn parses_paths_with_external_volume_root() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("database V2");
+        let pfil = utf16be("Music/song.mp3");
+        write_minimal_db_with_one_track(&db_path, &pfil);
+
+        let db = SeratoDb {
+            db_path: db_path.clone(),
+            volume_root: PathBuf::from("/Volumes/GIGS"),
+        };
+        let map = parse_serato_main_db(&db);
+        assert_eq!(map.len(), 1);
+        let (key, _) = map.iter().next().unwrap();
+        assert_eq!(key, "/Volumes/GIGS/Music/song.mp3");
+    }
+
+    #[test]
+    fn parses_paths_with_boot_volume_root() {
+        let dir = tempdir().unwrap();
+        let db_path = dir.path().join("database V2");
+        let pfil = utf16be("Users/dj/Music/song.mp3");
+        write_minimal_db_with_one_track(&db_path, &pfil);
+
+        let db = SeratoDb {
+            db_path: db_path.clone(),
+            volume_root: PathBuf::from("/"),
+        };
+        let map = parse_serato_main_db(&db);
+        assert_eq!(map.len(), 1);
+        let (key, _) = map.iter().next().unwrap();
+        assert_eq!(key, "/Users/dj/Music/song.mp3");
     }
 }

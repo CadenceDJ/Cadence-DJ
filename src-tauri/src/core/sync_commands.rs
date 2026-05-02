@@ -94,7 +94,11 @@ pub fn get_sync_conflicts_detailed_inner() -> Vec<SyncConflictTrack> {
 
     let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
-        let track_map = crate::core::serato::parse_serato_main_db(&serato_db);
+        let db = crate::core::serato::SeratoDb {
+            db_path: std::path::PathBuf::from(&serato_db),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = crate::core::serato::parse_serato_main_db(&db);
         for (fp, sr) in &track_map {
             let key = fp.replace('\\', "/").to_lowercase();
             if let Some(rb) = rb_map.get(&key) {
@@ -267,7 +271,11 @@ pub fn cross_library_sync_preview_inner() -> Result<SyncPreview, String> {
 
     let rb_data = crate::get_rekordbox_data(&home);
     let serato_db_path = format!("{}/database V2", serato_dir(&home));
-    let serato_tracks = crate::core::serato::parse_serato_main_db(&serato_db_path);
+    let serato_db = crate::core::serato::SeratoDb {
+        db_path: std::path::PathBuf::from(&serato_db_path),
+        volume_root: std::path::PathBuf::from("/"),
+    };
+    let serato_tracks = crate::core::serato::parse_serato_main_db(&serato_db);
 
     let mut rb_by_path: HashMap<String, (String, String, String, String, String)> = HashMap::new();
     let mut rb_path_to_original: HashMap<String, String> = HashMap::new();

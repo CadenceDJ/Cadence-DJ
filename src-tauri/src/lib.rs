@@ -359,7 +359,11 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
         "serato" => {
             let db_path = format!("{}/database V2", serato_dir(&home));
             let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
-            let mut track_map = parse_serato_main_db(&db_path);
+            let serato_db = core::serato::SeratoDb {
+                db_path: std::path::PathBuf::from(&db_path),
+                volume_root: std::path::PathBuf::from("/"),
+            };
+            let mut track_map = parse_serato_main_db(&serato_db);
             let play_counts = count_serato_plays(&sessions_dir);
             // Build normalized lookup for track_map keys
             let norm_to_raw: HashMap<String, String> = track_map.keys()
@@ -949,7 +953,11 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
     // ── Serato (binary DB) ──
     let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
+        let db = core::serato::SeratoDb {
+            db_path: std::path::PathBuf::from(&serato_db),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = parse_serato_main_db(&db);
         let sr_total = track_map.len();
         for (i, (fp, t)) in track_map.iter().enumerate() {
             let da = std::fs::metadata(fp).ok()
@@ -1316,7 +1324,11 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
     // serato — enrich with play counts from session files
     let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
+        let db = core::serato::SeratoDb {
+            db_path: std::path::PathBuf::from(&serato_db),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = parse_serato_main_db(&db);
         let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
         let play_counts = if std::path::Path::new(&sessions_dir).exists() {
             count_serato_plays(&sessions_dir)
@@ -1730,7 +1742,11 @@ fn get_metadata_issues() -> Vec<HealthTrack> {
     if lib_filter != "rekordbox" {
     let serato_db = format!("{}/database V2", serato_dir(&home));
     if std::path::Path::new(&serato_db).exists() {
-        let track_map = parse_serato_main_db(&serato_db);
+        let db = core::serato::SeratoDb {
+            db_path: std::path::PathBuf::from(&serato_db),
+            volume_root: std::path::PathBuf::from("/"),
+        };
+        let track_map = parse_serato_main_db(&db);
         for (fp, sr) in &track_map {
             if let Some(rb) = rb_map.get(fp) {
                 let mut diffs = Vec::new();
@@ -3690,7 +3706,11 @@ struct RemovalResult {
 /// Collect all file paths currently referenced in Serato database V2
 fn collect_serato_paths(home: &str) -> HashSet<String> {
     let db_path = format!("{}/database V2", serato_dir(&home));
-    let track_map = parse_serato_main_db(&db_path);
+    let db = core::serato::SeratoDb {
+        db_path: std::path::PathBuf::from(&db_path),
+        volume_root: std::path::PathBuf::from("/"),
+    };
+    let track_map = parse_serato_main_db(&db);
     track_map.keys().map(|p| normalize_path(p)).collect()
 }
 

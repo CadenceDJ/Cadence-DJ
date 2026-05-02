@@ -293,8 +293,13 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .lib-dot-sr { background: #00d4ff; }
 /* ── Nav ───────────────────────────────────────────────── */
 .sidebar-nav {
-  flex: 1; overflow-y: auto;
+  flex: 1; min-height: 0; overflow-y: auto;
   padding: 4px 8px 8px; position: relative; z-index: 1;
+  /* Required for `.nav-group-settings { margin-top: auto }` to pin to the
+     bottom. Without flex-column on this container the "auto" margin is a
+     no-op and Feedback/Settings/Sign Out fall below the visible area on
+     shorter screens (e.g. 1440x900 Intel laptops with the Dock showing). */
+  display: flex; flex-direction: column;
 }
 .sidebar-nav::-webkit-scrollbar { width: 3px; }
 .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 2px; }

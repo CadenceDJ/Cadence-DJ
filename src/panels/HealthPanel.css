@@ -1784,6 +1784,11 @@
   overflow: hidden;
   box-shadow: var(--glass-shadow-sm);
   transition: border-color 0.15s ease;
+  /* Required: parent .hp-dup-stream-list is a flex column. Without this,
+     2,000+ cards each get flex-shrink:1 by default and collapse toward 0
+     height, rendering only the head's border-bottom (the "lines, no
+     content" symptom). */
+  flex-shrink: 0;
 }
 .hp-dup-card:hover { border-color: var(--border-glass-strong); }
 .hp-dup-card-head {

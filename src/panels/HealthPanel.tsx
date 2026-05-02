@@ -3250,16 +3250,17 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
 
   // Count removals — scoped to selected clusters, or current cluster if none selected
   const dupRemovalCount = useMemo(() => {
-    const currentCluster = dupClusters[selCluster];
+    // Stream view: count across all clusters by default. When the user has
+    // explicitly checked clusters, narrow to that set. (The old behavior
+    // narrowed to selCluster — leftover from the sidebar UI — which made
+    // the action bar read "1 duplicate to remove across 2050 groups".)
     const entries = selectedClusters.size > 0
       ? Object.entries(dupActions).filter(([cid]) => selectedClusters.has(cid))
-      : currentCluster
-        ? Object.entries(dupActions).filter(([cid]) => cid === currentCluster.id)
-        : Object.entries(dupActions);
+      : Object.entries(dupActions);
     return entries.reduce((sum, [, dec]) => {
       return sum + Object.values(dec.removals).filter(r => r.removeFromRb || r.removeFromSr || r.moveToTrash).length;
     }, 0);
-  }, [dupActions, dupClusters, selCluster, selectedClusters]);
+  }, [dupActions, selectedClusters]);
 
   // ── View transition key — triggers CSS animation on view change ──
   const viewKey = activeView === "health-duplicates" ? "dup"

@@ -53,3 +53,7 @@ strip = true        # strip debug symbols from binary
 lto = "thin"         # thin LTO (avoids bitcode conflicts with native crates)
 codegen-units = 1    # single codegen unit for better optimization
 opt-level = 3        # maximum optimization
+
+[dev-dependencies]
+rstest = "0.26.1"
+tempfile = "3.27.0"

@@ -5,8 +5,35 @@
 //! No shared state dependencies — all functions take paths/data and return results.
 
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 use super::utils::normalize_path;
+
+/// Locator for a single Serato `database V2` file plus the volume root
+/// its `pfil` paths are relative to.
+///
+/// Boot Serato DB lives at `~/Music/_Serato_/database V2` and stores paths
+/// like `Users/dj/Music/song.mp3` (no leading slash), relative to `/`.
+/// External-drive Serato DBs live at `/Volumes/<DRIVE>/_Serato_/database V2`
+/// and store paths like `Music/song.mp3`, relative to `/Volumes/<DRIVE>`.
+#[derive(Debug, Clone)]
+#[allow(dead_code)]
+pub struct SeratoDb {
+    pub db_path: PathBuf,
+    pub volume_root: PathBuf,
+}
+
+/// Resolve a raw `pfil` byte-decoded string into an absolute path,
+/// relative to the database's volume root. If the raw path is already
+/// absolute (rare but defensive), return it unchanged.
+#[allow(dead_code)]
+pub fn decode_pfil_path(raw: &str, volume_root: &Path) -> PathBuf {
+    if raw.starts_with('/') {
+        PathBuf::from(raw)
+    } else {
+        volume_root.join(raw)
+    }
+}
 
 /// A track parsed from Serato's database V2 binary format.
 #[derive(serde::Serialize, Clone)]
@@ -85,8 +112,7 @@ pub fn parse_serato_main_db(path: &str) -> HashMap<String, TopTrack> {
         let mut genre = String::new();
         while j + 8 <= end {
             let tag = &data[j..j + 4];
-            let tlen =
-                u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -135,10 +161,7 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
     let data = match std::fs::read(path) {
         Ok(d) => d,
         Err(e) => {
-            eprintln!(
-                "[serato] Failed to read session file at {}: {}",
-                path, e
-            );
+            eprintln!("[serato] Failed to read session file at {}: {}", path, e);
             return vec![];
         }
     };
@@ -152,8 +175,7 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
             break;
         }
         let tag = &data[i..i + 4];
-        let length =
-            u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
+        let length = u32::from_be_bytes(data[i + 4..i + 8].try_into().unwrap_or([0; 4])) as usize;
         if length == 0 {
             i += 8;
             continue;
@@ -163,9 +185,8 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
             let mut j = 0usize;
             while j + 8 <= inner.len() {
                 let t2 = &inner[j..j + 4];
-                let l2 = u32::from_be_bytes(
-                    inner[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-                ) as usize;
+                let l2 =
+                    u32::from_be_bytes(inner[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
                 if l2 == 0 {
                     j += 8;
                     continue;
@@ -174,12 +195,10 @@ pub fn parse_serato_session(path: &str) -> Vec<String> {
                     let adat = &inner[(j + 8)..(j + 8 + l2).min(inner.len())];
                     let mut k = 0usize;
                     while k + 8 <= adat.len() {
-                        let fid = u32::from_be_bytes(
-                            adat[k..k + 4].try_into().unwrap_or([0; 4]),
-                        );
-                        let flen = u32::from_be_bytes(
-                            adat[k + 4..k + 8].try_into().unwrap_or([0; 4]),
-                        ) as usize;
+                        let fid = u32::from_be_bytes(adat[k..k + 4].try_into().unwrap_or([0; 4]));
+                        let flen =
+                            u32::from_be_bytes(adat[k + 4..k + 8].try_into().unwrap_or([0; 4]))
+                                as usize;
                         if flen == 0 {
                             k += 8;
                             continue;
@@ -268,8 +287,7 @@ pub fn parse_serato_crate(path: &str) -> Vec<String> {
         let mut j = i + 8;
         while j + 8 <= end {
             let tag = &data[j..j + 4];
-            let tlen =
-                u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
+            let tlen = u32::from_be_bytes(data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -344,9 +362,8 @@ pub fn remove_otrk_blocks(
         let mut j = 8;
         while j + 8 <= block_data.len() {
             let tag = &block_data[j..j + 4];
-            let tlen = u32::from_be_bytes(
-                block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-            ) as usize;
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -454,9 +471,8 @@ pub fn substitute_or_remove_otrk_blocks(
         let mut j = 8;
         while j + 8 <= block_data.len() {
             let tag = &block_data[j..j + 4];
-            let tlen = u32::from_be_bytes(
-                block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-            ) as usize;
+            let tlen =
+                u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4])) as usize;
             if tlen == 0 {
                 j += 8;
                 continue;
@@ -652,9 +668,8 @@ mod tests {
             let mut j = 8;
             while j + 8 <= block_data.len() {
                 let tag = &block_data[j..j + 4];
-                let tlen = u32::from_be_bytes(
-                    block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]),
-                ) as usize;
+                let tlen = u32::from_be_bytes(block_data[j + 4..j + 8].try_into().unwrap_or([0; 4]))
+                    as usize;
                 if tlen == 0 {
                     j += 8;
                     continue;
@@ -759,15 +774,37 @@ mod tests {
     #[test]
     fn empty_inputs_return_data_unchanged() {
         let data = build_test_crate(&["/a.mp3"]);
-        let (out, summary) = substitute_or_remove_otrk_blocks(
-            &data,
-            &HashSet::new(),
-            &HashMap::new(),
-            b"ptrk",
-        );
+        let (out, summary) =
+            substitute_or_remove_otrk_blocks(&data, &HashSet::new(), &HashMap::new(), b"ptrk");
         assert_eq!(summary.removed, 0);
         assert_eq!(summary.substituted, 0);
         assert_eq!(summary.deduped, 0);
         assert_eq!(out, data);
+    }
+}
+
+#[cfg(test)]
+mod pfil_decode_tests {
+    use super::*;
+    use rstest::rstest;
+    use std::path::{Path, PathBuf};
+
+    #[rstest]
+    #[case("Users/dj/Music/song.mp3", "/", "/Users/dj/Music/song.mp3")]
+    #[case("Music/song.mp3", "/Volumes/GIGS", "/Volumes/GIGS/Music/song.mp3")]
+    #[case("/already/absolute.mp3", "/Volumes/GIGS", "/already/absolute.mp3")]
+    fn decodes_pfil_relative_to_volume_root(
+        #[case] raw: &str,
+        #[case] root: &str,
+        #[case] expected: &str,
+    ) {
+        let result = decode_pfil_path(raw, Path::new(root));
+        assert_eq!(result, PathBuf::from(expected));
+    }
+
+    #[test]
+    fn empty_pfil_with_root_slash_produces_root() {
+        let result = decode_pfil_path("", Path::new("/"));
+        assert_eq!(result, PathBuf::from("/"));
     }
 }

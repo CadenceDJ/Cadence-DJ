@@ -1380,6 +1380,22 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                 .and_then(|s| s.to_str())
                 .unwrap_or("")
                 .to_string();
+            // Skip the fs::metadata syscall when the file doesn't exist —
+            // most crate-only paths ARE missing (that's the whole point of
+            // surfacing them) so this avoids ~1ms × thousands of misses.
+            // For the rare crate-only path that still exists on disk we
+            // pay one stat to record date_added.
+            let path_obj = std::path::Path::new(&fp);
+            let date_added = if path_obj.exists() {
+                std::fs::metadata(path_obj).ok()
+                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                    .map(|t| {
+                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
+                        dt.format("%Y-%m-%d").to_string()
+                    })
+            } else {
+                None
+            };
             all.push(HealthTrack {
                 title: fallback_title,
                 artist: String::new(),
@@ -1391,12 +1407,7 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
                 source: "serato".into(),
                 missing_fields: Vec::new(),
                 play_count: Some(pc),
-                date_added: std::fs::metadata(&fp).ok()
-                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
-                    .map(|t| {
-                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(t).naive_utc();
-                        dt.format("%Y-%m-%d").to_string()
-                    }),
+                date_added,
                 cleaned_title: None,
                 flagged: false,
             });

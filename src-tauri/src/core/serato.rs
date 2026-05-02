@@ -172,14 +172,48 @@ pub struct TopTrack {
 // ── Encoding helpers ────────────────────────────────────────────
 
 /// Decode a UTF-16 Big Endian byte sequence to a Rust String.
+///
+/// Single-pass decoder: pushes chars directly into the output to avoid the
+/// double allocation (`Vec<u16>` + trimmed clone) the naive form does.
+/// Skips NUL words inline (Serato pads with trailing NULs and never embeds
+/// real NULs in valid paths). Replaces invalid surrogate pairs with U+FFFD
+/// to match `String::from_utf16_lossy` semantics for the inputs we see.
 pub fn decode_utf16be(bytes: &[u8]) -> String {
-    let words: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|b| u16::from_be_bytes([b[0], b[1]]))
-        .collect();
-    String::from_utf16_lossy(&words)
-        .trim_matches('\0')
-        .to_string()
+    let mut out = String::with_capacity(bytes.len() / 2);
+    let mut i = 0usize;
+    while i + 1 < bytes.len() {
+        let unit = u16::from_be_bytes([bytes[i], bytes[i + 1]]);
+        i += 2;
+        if unit == 0 {
+            continue;
+        }
+        if (0xD800..=0xDBFF).contains(&unit) {
+            // High surrogate — peek (don't consume) the next word so a
+            // non-low-surrogate follower can still be decoded normally.
+            if i + 1 < bytes.len() {
+                let low = u16::from_be_bytes([bytes[i], bytes[i + 1]]);
+                if (0xDC00..=0xDFFF).contains(&low) {
+                    i += 2; // consume the low surrogate
+                    let cp = 0x10000
+                        + (((unit as u32 - 0xD800) << 10) | (low as u32 - 0xDC00));
+                    if let Some(c) = char::from_u32(cp) {
+                        out.push(c);
+                    } else {
+                        out.push('\u{FFFD}');
+                    }
+                    continue;
+                }
+            }
+            // Lone high surrogate, or no follower at all.
+            out.push('\u{FFFD}');
+        } else if (0xDC00..=0xDFFF).contains(&unit) {
+            // Stray low surrogate.
+            out.push('\u{FFFD}');
+        } else {
+            out.push(char::from_u32(unit as u32).unwrap_or('\u{FFFD}'));
+        }
+    }
+    out
 }
 
 /// Encode a Rust string to UTF-16 Big Endian bytes with null terminator.
@@ -1192,3 +1226,88 @@ mod crate_paths_tests {
     }
 }
 
+
+#[cfg(test)]
+mod decode_utf16be_tests {
+    use super::*;
+
+    #[test]
+    fn ascii_round_trips() {
+        let bytes = encode_utf16be("Hello, world!");
+        // encode_utf16be appends a null terminator; decode should strip it.
+        assert_eq!(decode_utf16be(&bytes), "Hello, world!");
+    }
+
+    #[test]
+    fn empty_input() {
+        assert_eq!(decode_utf16be(&[]), "");
+    }
+
+    #[test]
+    fn unicode_outside_bmp() {
+        // 🎵 (U+1F3B5 MUSICAL NOTE) — surrogate pair
+        let bytes = encode_utf16be("Track 🎵 1");
+        assert_eq!(decode_utf16be(&bytes), "Track 🎵 1");
+    }
+
+    #[test]
+    fn embedded_nul_words_are_skipped() {
+        // [A] [NUL] [B]
+        let bytes = vec![0x00, 0x41, 0x00, 0x00, 0x00, 0x42];
+        assert_eq!(decode_utf16be(&bytes), "AB");
+    }
+
+    #[test]
+    fn lone_high_surrogate_yields_replacement() {
+        // 0xD800 alone (not followed by a low surrogate) → U+FFFD
+        let bytes = vec![0xD8, 0x00, 0x00, 0x41];
+        assert_eq!(decode_utf16be(&bytes), "\u{FFFD}A");
+    }
+
+    #[test]
+    fn lone_low_surrogate_yields_replacement() {
+        // 0xDC00 alone → U+FFFD
+        let bytes = vec![0xDC, 0x00, 0x00, 0x41];
+        assert_eq!(decode_utf16be(&bytes), "\u{FFFD}A");
+    }
+
+    #[test]
+    fn handles_typical_serato_pfil_path() {
+        let path = "Users/dj/Music/Track Name (Remix) [Label].mp3";
+        let bytes = encode_utf16be(path);
+        assert_eq!(decode_utf16be(&bytes), path);
+    }
+
+    #[test]
+    fn matches_string_from_utf16_lossy_for_valid_input() {
+        // Reference impl: the old behavior.
+        fn old_decode(bytes: &[u8]) -> String {
+            let words: Vec<u16> = bytes.chunks_exact(2)
+                .map(|b| u16::from_be_bytes([b[0], b[1]]))
+                .collect();
+            String::from_utf16_lossy(&words).trim_matches('\0').to_string()
+        }
+        for sample in [
+            "ASCII only",
+            "Café Münster",
+            "Track 🎵 中文",
+            "",
+            "Just\0NUL\0separators",
+        ] {
+            let bytes = encode_utf16be(sample);
+            // Old impl trims '\0' chars from edges only — emulate by removing
+            // edge nulls in our expectation. Our new impl skips ALL NUL
+            // words inline, which is stricter but matches Serato's real
+            // data better (no embedded NULs in valid paths).
+            let new = decode_utf16be(&bytes);
+            let old = old_decode(&bytes);
+            // For inputs without embedded NULs, the two must match exactly.
+            if !sample.contains('\0') {
+                assert_eq!(new, old, "mismatch on input: {:?}", sample);
+            } else {
+                // Embedded-NUL case: new strips inner NULs, old keeps them.
+                assert_eq!(new, sample.replace('\0', ""));
+            }
+        }
+    }
+}

@@ -950,16 +950,19 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
 
     emit("Parsing Serato…", 20.0);
 
-    // ── Serato (binary DB) ──
-    let serato_db = format!("{}/database V2", serato_dir(&home));
-    if std::path::Path::new(&serato_db).exists() {
-        let db = core::serato::SeratoDb {
-            db_path: std::path::PathBuf::from(&serato_db),
-            volume_root: std::path::PathBuf::from("/"),
-        };
+    // ── Serato (binary DB + crate references) ──
+    // Walks every reachable Serato library (boot + connected drives) and
+    // also enumerates each library's Subcrates/*.crate so crate-only paths
+    // (referenced by a crate but absent from main DB) flow through the
+    // missing-files phase. Crate-only paths are typically the bulk of
+    // "missing" entries Serato shows in its UI — orphan crate references
+    // that survived a removal from main DB or were imported crate-only.
+    for db in core::serato::discover_serato_databases(&home) {
         let track_map = parse_serato_main_db(&db);
         let sr_total = track_map.len();
+        let mut main_db_paths: HashSet<String> = HashSet::new();
         for (i, (fp, t)) in track_map.iter().enumerate() {
+            main_db_paths.insert(fp.replace('\\', "/").to_lowercase());
             let da = std::fs::metadata(fp).ok()
                 .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
                 .map(|ts| {
@@ -982,6 +985,50 @@ async fn analyze_libraries(app: tauri::AppHandle, entitlements: State<'_, Entitl
                 let pct = 20.0 + (i as f32 / sr_total as f32) * 10.0; // 20–30%
                 emit("Parsing Serato…", pct);
             }
+        }
+
+        // Crate-only paths
+        let subcrates_dir = match db.db_path.parent() {
+            Some(p) => p.join("Subcrates"),
+            None => continue,
+        };
+        if !subcrates_dir.exists() { continue; }
+        let crate_paths = core::serato::collect_crate_track_paths(&subcrates_dir, &db.volume_root);
+        for fp in crate_paths {
+            if fp.is_empty() { continue; }
+            let key = fp.replace('\\', "/").to_lowercase();
+            if main_db_paths.contains(&key) { continue; }
+            // Crate refs carry no tag metadata; use filename as title fallback.
+            let fallback_title = std::path::Path::new(&fp)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("")
+                .to_string();
+            // Skip fs::metadata when the path doesn't exist — the whole
+            // point is that most of these are missing.
+            let path_obj = std::path::Path::new(&fp);
+            let date_added = if path_obj.exists() {
+                std::fs::metadata(path_obj).ok()
+                    .and_then(|m| m.created().ok().or_else(|| m.modified().ok()))
+                    .map(|ts| {
+                        let dt: chrono::NaiveDateTime = chrono::DateTime::<chrono::Utc>::from(ts).naive_utc();
+                        dt.format("%Y-%m-%d").to_string()
+                    })
+            } else {
+                None
+            };
+            all_tracks.push(TrackInfo {
+                file_path: fp,
+                title: fallback_title,
+                artist: String::new(),
+                genre: String::new(),
+                bpm: String::new(),
+                key: String::new(),
+                bitrate: None,
+                play_count: 0,
+                source: "serato".into(),
+                date_added,
+            });
         }
     }
 

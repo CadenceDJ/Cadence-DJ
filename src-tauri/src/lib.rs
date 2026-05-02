@@ -6213,6 +6213,7 @@ pub fn run() {
             get_missing_files_with_groups,
             scan_for_file,
             batch_scan_missing_files,
+            core::permissions::prime_filesystem_access,
             get_stale_tracks,
             get_metadata_issues,
             list_library_tracks,

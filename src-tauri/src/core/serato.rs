@@ -37,7 +37,6 @@ pub fn decode_pfil_path(raw: &str, volume_root: &Path) -> PathBuf {
 /// library at `~/Music/_Serato_` plus one entry per connected external drive
 /// at `/Volumes/<DRIVE>/_Serato_`. Disconnected drives are absent from the
 /// result.
-#[allow(dead_code)]
 pub fn discover_serato_databases(home: &str) -> Vec<SeratoDb> {
     discover_serato_databases_in(home, std::path::Path::new("/Volumes"))
 }

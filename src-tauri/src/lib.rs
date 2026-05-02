@@ -1321,20 +1321,17 @@ fn collect_all_health_tracks() -> Vec<HealthTrack> {
         }
     }
 
-    // serato — enrich with play counts from session files
-    let serato_db = format!("{}/database V2", serato_dir(&home));
-    if std::path::Path::new(&serato_db).exists() {
-        let db = core::serato::SeratoDb {
-            db_path: std::path::PathBuf::from(&serato_db),
-            volume_root: std::path::PathBuf::from("/"),
-        };
+    // serato — enrich with play counts from session files. Walks the boot
+    // _Serato_ database plus every connected drive's _Serato_ database.
+    // Disconnected drives are simply absent (not marked as missing).
+    let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
+    let play_counts = if std::path::Path::new(&sessions_dir).exists() {
+        count_serato_plays(&sessions_dir)
+    } else {
+        HashMap::new()
+    };
+    for db in core::serato::discover_serato_databases(&home) {
         let track_map = parse_serato_main_db(&db);
-        let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
-        let play_counts = if std::path::Path::new(&sessions_dir).exists() {
-            count_serato_plays(&sessions_dir)
-        } else {
-            HashMap::new()
-        };
         for (fp, t) in &track_map {
             let norm_fp = normalize_path(fp);
             let pc = play_counts.get(&norm_fp).copied().unwrap_or(0);
@@ -6945,5 +6942,15 @@ mod tests {
 
         let after = pl_rows(&conn);
         assert!(after.is_empty(), "all refs gone");
+    }
+
+    #[test]
+    fn collect_all_health_tracks_returns_without_panic() {
+        // Smoke test: after the multi-DB Serato rewrite, the function must still
+        // be callable on a host with whatever Serato/rekordbox state happens to
+        // exist. We just assert it returns a Vec — the actual content depends on
+        // the host's libraries. Full integration coverage lives in the unit tests
+        // for parse_serato_main_db and discover_serato_databases.
+        let _ = collect_all_health_tracks();
     }
 }

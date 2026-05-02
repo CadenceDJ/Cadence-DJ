@@ -4035,9 +4035,20 @@ fn batch_flag_tracks(paths: Vec<String>, flag_value: bool) -> Result<serde_json:
     core::health_commands::batch_flag_tracks_inner(&paths, flag_value)
 }
 
+/// Async wrapper that pushes the heavy rekordbox + Serato writes off the
+/// IPC thread so the UI stays responsive. The frontend already opens an
+/// Activity Center task and dismisses the modal as soon as this command
+/// is invoked, so the perceived UX is fire-and-forget — but if this runs
+/// on the IPC thread the entire Tauri main loop stalls until completion.
 #[tauri::command]
-fn batch_relocate_tracks(relocations: Vec<(String, String)>) -> Result<serde_json::Value, String> {
-    core::health_commands::batch_relocate_tracks_inner(&relocations)
+async fn batch_relocate_tracks(
+    relocations: Vec<(String, String)>,
+) -> Result<serde_json::Value, String> {
+    tokio::task::spawn_blocking(move || {
+        core::health_commands::batch_relocate_tracks_inner(&relocations)
+    })
+    .await
+    .map_err(|e| format!("relocate task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -4046,8 +4057,13 @@ fn get_last_relocate_batch() -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn undo_last_relocate() -> Result<serde_json::Value, String> {
-    core::health_commands::undo_last_relocate_inner()
+async fn undo_last_relocate() -> Result<serde_json::Value, String> {
+    // Mirror of batch_relocate_tracks — must run off the IPC thread for the
+    // same reason: rekordbox + Serato writes can take many seconds on large
+    // batches and would otherwise freeze the UI.
+    tokio::task::spawn_blocking(core::health_commands::undo_last_relocate_inner)
+        .await
+        .map_err(|e| format!("undo task panicked: {e}"))?
 }
 
 #[tauri::command]
@@ -4863,14 +4879,17 @@ pub(crate) const RB_KEY: &str = {
 // All rb write paths now use bundled sqlcipher via open_rb_master_db_readwrite().
 
 #[tauri::command]
-fn remove_serato_track_refs(
+async fn remove_serato_track_refs(
     paths: Vec<String>,
     crate_ids: Option<Vec<String>>,
     substitutes: Option<HashMap<String, String>>,
     entitlements: State<'_, EntitlementState>,
 ) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    remove_serato_track_refs_inner(paths, crate_ids, substitutes)
+    // Serato binary rewrites at scale — keep the IPC thread free.
+    tokio::task::spawn_blocking(move || remove_serato_track_refs_inner(paths, crate_ids, substitutes))
+        .await
+        .map_err(|e| format!("remove_serato_track_refs task panicked: {e}"))?
 }
 
 fn remove_rekordbox_track_refs_inner(
@@ -5037,13 +5056,18 @@ fn check_cross_references(paths: Vec<String>) -> Vec<CrossRefCheck> {
 }
 
 #[tauri::command]
-fn remove_rekordbox_track_refs(
+async fn remove_rekordbox_track_refs(
     paths: Vec<String>,
     substitutes: Option<HashMap<String, String>>,
     entitlements: State<'_, EntitlementState>,
 ) -> Result<RemovalResult, String> {
     require_plan(&entitlements, "pro")?;
-    let result = remove_rekordbox_track_refs_inner(paths, substitutes);
+    // rekordbox master.db writes at scale — keep the IPC thread free.
+    let result = tokio::task::spawn_blocking(move || {
+        remove_rekordbox_track_refs_inner(paths, substitutes)
+    })
+    .await
+    .map_err(|e| format!("remove_rekordbox_track_refs task panicked: {e}"))?;
     clear_rb_cache(); // Invalidate cached data after modification
     result
 }
@@ -5185,9 +5209,16 @@ fn trash_audio_files(request: TrashRequest, entitlements: State<'_, EntitlementS
 pub(crate) use core::tag_commands::{BatchTagEdit, BatchTagResult, PublishTagsRequest, PublishTagsResult};
 
 #[tauri::command]
-fn batch_write_tags(request: BatchTagEdit, entitlements: State<'_, EntitlementState>) -> Result<BatchTagResult, String> {
+async fn batch_write_tags(
+    request: BatchTagEdit,
+    entitlements: State<'_, EntitlementState>,
+) -> Result<BatchTagResult, String> {
     require_plan(&entitlements, "pro")?;
-    batch_write_tags_inner(request)
+    // Heavy file-tag rewrites — push off the IPC thread so the UI stays
+    // responsive while the Activity Center task runs.
+    tokio::task::spawn_blocking(move || batch_write_tags_inner(request))
+        .await
+        .map_err(|e| format!("batch_write_tags task panicked: {e}"))?
 }
 
 /// Inner implementation of batch tag writing (no entitlement check).

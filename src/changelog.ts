@@ -7,6 +7,33 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.9",
+    date: "2026-05-26",
+    highlights: [
+      "Window opens at the right size on every Mac — fixes the right-edge clipping some 14-inch MacBook Pro users saw.",
+      "Health panel now reads cleanly in light theme — every label, badge, and status colour.",
+      "Backup restore writes a safety copy of your live library before swapping. Never destructive: every restore is reversible.",
+      "Permission prompts on macOS now identify Cadence by name and explain why each folder is needed.",
+      "Track-tag write failures surface as an honest 'partial' toast instead of a green 'complete' that hid the real outcome.",
+      "Error messages, the version string, and Onboarding copy are now selectable for copy-paste into bug reports.",
+      "Sidebar resize is keyboard-accessible — Tab to it, then arrow keys (Home / End for the min / max).",
+      "Sign-in is more resilient — survives quitting the app mid-flow without surfacing a confusing 'blocked' error.",
+      "Unexpected errors now write a crash report to ~/Library/Application Support/Cadence/ for support.",
+      "If you unplug an external display while Cadence is on it, the window snaps onto your remaining screen automatically.",
+    ],
+  },
+  {
+    version: "0.9.8",
+    date: "2026-05-02",
+    highlights: [
+      "Serato Missing Files now finds dramatically more — surfaces tracks referenced by crates but absent from the main database (was undercounting by roughly 10× on large libraries).",
+      "Permission grants happen once during onboarding instead of cascading mid-action — no more dialog-after-dialog the first time you Locate a missing file.",
+      "Reconnect, batch tag-write, and batch Serato/rekordbox removal now run in the background — the window stays responsive even for 1,400+ track operations.",
+      "Serato libraries on connected external drives are now auto-detected.",
+      "Cold-start Serato parse is roughly twice as fast.",
+    ],
+  },
+  {
     version: "0.9.7",
     date: "2026-04-27",
     highlights: [

@@ -49,6 +49,12 @@ pub fn source_fingerprint() -> String {
 }
 
 /// Initialize the analysis database schema (idempotent).
+///
+/// Creates base tables, then runs `apply_migrations` to bring the schema
+/// up to `CURRENT_SCHEMA_VERSION`. Migration failures are logged to
+/// stderr but not propagated — callers treat this as fire-and-forget,
+/// matching the pre-migration-framework behavior. Test coverage on the
+/// migration helpers lives in this module's `tests` mod.
 pub fn init_analysis_db(conn: &rusqlite::Connection) {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS analysis_meta (
@@ -73,27 +79,10 @@ pub fn init_analysis_db(conn: &rusqlite::Connection) {
         );"
     )
     .ok();
-    // Migrations: add columns if missing (idempotent)
-    conn.execute(
-        "ALTER TABLE analysis_meta ADD COLUMN metadata_issues_json TEXT",
-        [],
-    )
-    .ok();
-    conn.execute(
-        "ALTER TABLE analysis_meta ADD COLUMN source_fingerprint TEXT",
-        [],
-    )
-    .ok();
-    conn.execute(
-        "ALTER TABLE analysis_meta ADD COLUMN duplicate_result_json TEXT",
-        [],
-    )
-    .ok();
-    conn.execute(
-        "ALTER TABLE health_tracks ADD COLUMN flagged INTEGER DEFAULT 0",
-        [],
-    )
-    .ok();
+
+    if let Err(e) = apply_migrations(conn) {
+        eprintln!("[db] migration failed: {} — analysis.db may be partially upgraded", e);
+    }
 
     // Audio fingerprint + AcoustID cache tables
     conn.execute_batch(
@@ -117,6 +106,80 @@ pub fn init_analysis_db(conn: &rusqlite::Connection) {
         );",
     )
     .ok();
+}
+
+/// Current schema version. Bump when a new migration is appended below.
+pub const CURRENT_SCHEMA_VERSION: i64 = 1;
+
+/// Bring the database schema up to `CURRENT_SCHEMA_VERSION`.
+///
+/// Reads `PRAGMA user_version`, runs each pending migration in order, and
+/// writes the new version after each step. Idempotent on re-open — if
+/// `user_version` already matches, this is a no-op.
+///
+/// **Why**: prior code called four `ALTER TABLE … ADD COLUMN … .ok()` on
+/// every boot and relied on the silent "duplicate column" failure to be
+/// idempotent. That worked for ADD COLUMN but offered no path to
+/// destructive migrations (renames, NOT NULL changes, data backfills),
+/// no version bookkeeping, and no migration log. This is the framework
+/// every future schema change goes through.
+pub fn apply_migrations(conn: &rusqlite::Connection) -> Result<i64, String> {
+    let current: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(|e| format!("read user_version: {}", e))?;
+
+    type MigrationFn = fn(&rusqlite::Connection) -> Result<(), String>;
+    // (target_version, migration). Append; never reorder.
+    let migrations: &[(i64, MigrationFn)] = &[(1, migrate_v0_to_v1)];
+
+    for (target, migrate) in migrations {
+        if current < *target {
+            migrate(conn).map_err(|e| format!("v{}→v{}: {}", target - 1, target, e))?;
+            conn.execute(&format!("PRAGMA user_version = {}", target), [])
+                .map_err(|e| format!("set user_version: {}", e))?;
+        }
+    }
+
+    conn.query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(|e| format!("read user_version after migrate: {}", e))
+}
+
+/// v0 → v1: add four columns that were previously installed via
+/// `ALTER TABLE … .ok()` swallows. Existing 0.9.8 databases reach this
+/// migration with the columns already present — `add_column_if_missing`
+/// handles that idempotently.
+fn migrate_v0_to_v1(conn: &rusqlite::Connection) -> Result<(), String> {
+    add_column_if_missing(conn, "analysis_meta", "metadata_issues_json", "TEXT")?;
+    add_column_if_missing(conn, "analysis_meta", "source_fingerprint", "TEXT")?;
+    add_column_if_missing(conn, "analysis_meta", "duplicate_result_json", "TEXT")?;
+    add_column_if_missing(conn, "health_tracks", "flagged", "INTEGER DEFAULT 0")?;
+    Ok(())
+}
+
+/// `ALTER TABLE … ADD COLUMN` is not idempotent in SQLite (no `IF NOT
+/// EXISTS` form). Check column presence via `PRAGMA table_info` first.
+fn add_column_if_missing(
+    conn: &rusqlite::Connection,
+    table: &str,
+    column: &str,
+    spec: &str,
+) -> Result<(), String> {
+    let mut stmt = conn
+        .prepare(&format!("PRAGMA table_info({})", table))
+        .map_err(|e| format!("table_info({}): {}", table, e))?;
+    let exists = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(|e| format!("query table_info: {}", e))?
+        .filter_map(Result::ok)
+        .any(|name| name == column);
+    if !exists {
+        conn.execute(
+            &format!("ALTER TABLE {} ADD COLUMN {} {}", table, column, spec),
+            [],
+        )
+        .map_err(|e| format!("ALTER {} ADD {}: {}", table, column, e))?;
+    }
+    Ok(())
 }
 
 /// Check that persisted analysis is fresh: version matches AND source DB mtimes haven't changed.
@@ -346,4 +409,115 @@ pub fn load_duplicate_result_from_db() -> Option<crate::DuplicateResult> {
         )
         .ok()?;
     serde_json::from_str::<crate::DuplicateResult>(&json?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    /// Helper: build a memory-backed db with the schema as `init_analysis_db`
+    /// leaves it just before `apply_migrations` runs (base columns only),
+    /// so we can drive the migration explicitly from a known v0 state.
+    fn fresh_v0_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS analysis_meta (
+                id INTEGER PRIMARY KEY DEFAULT 1,
+                scan_date TEXT NOT NULL,
+                track_count INTEGER NOT NULL,
+                version INTEGER NOT NULL,
+                lib_filter TEXT NOT NULL,
+                counts_json TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS health_tracks (
+                file_path TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                artist TEXT NOT NULL DEFAULT '',
+                genre TEXT NOT NULL DEFAULT '',
+                bpm TEXT NOT NULL DEFAULT '',
+                key TEXT NOT NULL DEFAULT '',
+                bitrate INTEGER,
+                source TEXT NOT NULL DEFAULT '',
+                play_count INTEGER,
+                date_added TEXT
+            );",
+        )
+        .unwrap();
+        conn
+    }
+
+    fn column_names(conn: &Connection, table: &str) -> Vec<String> {
+        let mut stmt = conn
+            .prepare(&format!("PRAGMA table_info({})", table))
+            .unwrap();
+        stmt.query_map([], |r| r.get::<_, String>(1))
+            .unwrap()
+            .filter_map(Result::ok)
+            .collect()
+    }
+
+    #[test]
+    fn fresh_db_migrates_to_v1_and_adds_columns() {
+        let conn = fresh_v0_db();
+        let v = apply_migrations(&conn).unwrap();
+        assert_eq!(v, CURRENT_SCHEMA_VERSION);
+
+        let meta_cols = column_names(&conn, "analysis_meta");
+        assert!(meta_cols.contains(&"metadata_issues_json".to_string()));
+        assert!(meta_cols.contains(&"source_fingerprint".to_string()));
+        assert!(meta_cols.contains(&"duplicate_result_json".to_string()));
+
+        let health_cols = column_names(&conn, "health_tracks");
+        assert!(health_cols.contains(&"flagged".to_string()));
+    }
+
+    #[test]
+    fn re_run_is_a_noop() {
+        let conn = fresh_v0_db();
+        apply_migrations(&conn).unwrap();
+        let v = apply_migrations(&conn).unwrap();
+        assert_eq!(v, CURRENT_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn migrates_db_that_already_has_columns_from_legacy_ok_swallow() {
+        // Simulates a 0.9.8 user whose db went through the prior
+        // `.ok()`-swallowed ALTERs: columns present, user_version still 0.
+        let conn = fresh_v0_db();
+        conn.execute(
+            "ALTER TABLE analysis_meta ADD COLUMN metadata_issues_json TEXT",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "ALTER TABLE analysis_meta ADD COLUMN source_fingerprint TEXT",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "ALTER TABLE analysis_meta ADD COLUMN duplicate_result_json TEXT",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "ALTER TABLE health_tracks ADD COLUMN flagged INTEGER DEFAULT 0",
+            [],
+        )
+        .unwrap();
+        // user_version is still 0 — migration must run and become a no-op.
+        let v = apply_migrations(&conn).unwrap();
+        assert_eq!(v, CURRENT_SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn add_column_if_missing_is_idempotent() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute("CREATE TABLE t (id INTEGER)", []).unwrap();
+        add_column_if_missing(&conn, "t", "extra", "TEXT").unwrap();
+        // Second call is a no-op (no error).
+        add_column_if_missing(&conn, "t", "extra", "TEXT").unwrap();
+        let cols = column_names(&conn, "t");
+        assert!(cols.contains(&"extra".to_string()));
+    }
 }

@@ -1,18 +1,45 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-04-25 (post-A2.7→A2.12 audit closeout refresh).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-05-26 (post-0.9.9 implementation; not tagged).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** `57e82fe` (`chore(auth): remove A1 diagnostic logs after unit-test coverage` · 2026-04-25)
-- **Branch:** `main` · 127 local commits ahead of `origin/main` · do NOT push without user confirmation
-- **Version:** 0.9.6 across 5 sites — VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts (no bump this wave)
-- **Working tree:** `M PICKUP.md` (handoff hint, not execution truth) plus intentional untracked artifacts only — `?? .claude/rules/` · `?? .codex/` · `?? AGENTS.md` · `?? plans/audit-2026-04-25-claude-full-review.zip` · `?? plans/audit-2026-04-25-full-a-z.zip` · `?? plans/audit-2026-04-25-full-a-z/Archive.zip`. No product-code drift; tree is not clean (PICKUP.md modified by handoff skill, not by this refresh).
+- **HEAD:** `0e96a25` (`fix(window): re-clamp on Moved + ScaleFactorChanged events` · 2026-05-26)
+- **Branch:** `main` · 23 local commits ahead of `origin/main` (the 0.9.9 work; see "0.9.9 status" below) plus an unknown number of older unpushed commits from prior sessions · do NOT push without user confirmation
+- **Version:** still `0.9.8` across all 5 sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts). Bump to `0.9.9` is deliberately deferred until tag-time.
+- **Working tree:** intentional pre-existing modifications (none of the 0.9.9 work — these are from prior sessions): `M .env.example`, `M .gitignore`, `M PICKUP.md`, `M package-lock.json`, `M content/social/*`, `M docs/plans/strategic-plan-number-one-esa-site.md`, `D website-animated`, plus untracked artifacts `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? scripts/rb-boost.sh`. Do not bundle into the 0.9.9 tag commit.
 
-## Verification truth (HEAD `57e82fe`)
+## Verification truth (HEAD `0e96a25`)
+
+- `cargo test --lib` — **130 passed · 0 failed · 3 ignored** (vs 114 at the 0.9.8 baseline; +16 from `core::error` (5), `core::db` migration tests (4), `core::backup_commands` snapshot tests (3), `core::config` validator tests (4))
+- `cargo check --lib` — 29 warnings, all pre-existing (`objc` FFI macro `cfg(cargo-clippy)` notes + the `unused_mut` in `core/credentials.rs:118`); no new ones added by 0.9.9 work
+- `npx tsc --noEmit` — clean
+- `npx vitest run` — **216 passed**, 0 failed (auth deep-link suite still covers the wrong-account mismatch matrix)
+- `npm run build` — clean (existing chunk-size warning only)
+
+## 0.9.9 status — implemented on main, not tagged
+
+23 commits between `a76f461` (0.9.8 baseline) and `0e96a25` (HEAD) implementing every finding from the full multi-agent audit triggered by a 14" MBP cohort report ("everything cut off on the right"). The work is bounded single-concern slices per OPERATING-STANDARD; net diff +1,303 / -197 across 36 files. Per-slice file:line evidence + commit list is in `PICKUP.md` (sessions-resume) and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
+
+**Headline groups:**
+
+- **Trust / safety:** `show_window_gentle` rewrite (constrainFrameRect + visibleFrame, multi-display, re-clamp on Moved/ScaleFactorChanged); process panic hook with crash-log; `restore_rekordbox_backup_inner` pre-restore snapshot; OAuth CSRF dev-bypass removed + persistent TTL store.
+- **Architectural primitives:** `core/error.rs::CadenceError` typed envelope; `core/db.rs::apply_migrations` PRAGMA user_version ladder; `core/backup_commands.rs::snapshot_rb_for_restore` extracted helper; `src/auth/csrfState.ts` storage wrapper; `--panel-max-w-{base,md,lg}` tokens at AppShell.css :root.
+- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220 (content area now 1292pt @ default scaling, crosses 1200pt threshold); traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC.
+- **Data correctness:** 14 state-affecting `.catch(() => {})` IPC swallows converted (LibraryPanel tag/notes, SettingsPanel persistence, HealthPanel cache clears as console.warn, AppShell filter, BatchEnrich cancel); `set_library_paths` validated; `get_library_paths` + `get_top_tracks` in Result<_, String>; `set_quality_threshold` invalidates analysis_meta via new `invalidate_analysis_freshness`; Onboarding `cadence_fs_primed` sessionStorage → localStorage.
+- **Polish:** HealthPanel 33 raw text-color rgba → tokens (`--text-{1..4,muted}`); `--text-muted` lifted to WCAG AA; sidebar resize handle keyboard-accessible (role=separator, arrow keys, Home/End); toast cap-3 + 2s dedup; `data-selectable` applied to toast bodies + version string; CSP `data:` URIs dropped.
+
+**Deferred (polish-tier, post-tag):**
+- Status color tokens (`#4ade80`/`#D85C74`) — Onboarding inline styles need className migration first.
+- Panel max-width migration — tokens defined + BackupsPanel migrated as reference; 13 panels still use literal triplets, will migrate opportunistically when touched.
+- Onboarding selectable body copy.
+
+**Verification truth at older anchors** preserved below for archeology.
+
+## Verification truth (HEAD `57e82fe`, 2026-04-25 — superseded by 0e96a25 above)
 
 - `npx tsc --noEmit` — clean
-- `npx vitest run` — **16 files / 212 tests passed** (+22 tests vs prior baseline; new file `tests/authDeepLink.test.ts` covers the deep-link parser + wrong-account mismatch decision matrix)
+- `npx vitest run` — **16 files / 212 tests passed** (`tests/authDeepLink.test.ts` adds 22 tests covering the deep-link parser + wrong-account mismatch decision matrix)
 - `npm run runtime:audit` — **14/14 captures · 0 console errors · 0 page-errors · 8 dev-only warnings** (`import.meta.env.DEV`-gated `[auth]` + `[health]` informational logs; light + dark main-shell parity; `/tmp/cadence-claude-audit/observations.json`)
 - `npm run build` — succeeds (chunk-size warning only, pre-existing)
 - `npm audit --audit-level=moderate` — 0 vulnerabilities
@@ -178,7 +205,15 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-All A2 audit gates closed (A2.5–A2.12); A1 logic risk closed by unit tests; production diagnostic noise removed. **Next step: kick off the signed/notarized RC build cycle for A1 plumbing validation + 4.2 three-method auth retest.** No bounded fix-now is currently waiting; pull a finding forward only if it surfaces from RC validation and meets the operating rule (bounded + low-risk + quality-improving).
+**0.9.9 is implemented but not tagged or shipped.** The 23 commits on `main` cover every confirmed finding from the 14"-MBP-triggered multi-agent audit. Three gates remain before `v0.9.9` ships:
+
+1. **Manual E2E smoke** on a real 14" MBP at native scaling. Walkthrough: `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md` "End-to-end verification" section. Validates the trust-tier paths that can't be unit-tested (branded TCC prompt for ~/Music, pre-restore artifact on disk, panic-hook crash log written, traffic-light click works on Splash + Onboarding, light/dark mid-scan, restored frame snaps onto current display after hot-unplug).
+2. **Version bump** in 5 sites (`VERSION`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src/changelog.ts`) as a separate commit. Deferred from the implementation phase per the no-version-bump-without-ask rule.
+3. **Notarized DMG build + Vercel Blob upload + `cadencedj.com/api/version.json` flip + `/api/download` redirect** — same sequence as 0.9.8 (see `git show a76f461` parent PICKUP.md for the exact recipe). Use the `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`, not the unrelated `BLOB_READ_WRITE_TOKEN` in `.env.production`.
+
+Also pending before tag: clean up pre-existing working-tree clutter (see "Repo" above) so the bump commit is surgical.
+
+**A2 audit gates** remain closed at this HEAD; the 0.9.9 work did not regress any of them (gates verified above). A1 plumbing-validation on a notarized binary is the same long-running task it was at 0.9.8 — happens during the 0.9.9 notarization round-trip if you decide to run it.
 
 ## Where Phase B decisions land
 

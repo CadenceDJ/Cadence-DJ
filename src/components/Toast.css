@@ -22,9 +22,18 @@
   box-shadow: 0 8px 32px rgba(0,0,0,0.45), 0 0 0 1px rgba(255,255,255,0.03) inset;
   pointer-events: auto; cursor: pointer;
   animation: toastSlideIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
-  user-select: none;
+  /* Toast body must be selectable so users can copy error messages
+     to paste into feedback / support. The body global sets
+     user-select: none; we explicitly opt the message bodies back in
+     below via .toast-title / .toast-detail. */
   line-height: 1.45;
   border-left: 3px solid transparent;
+}
+.toast-title,
+.toast-detail {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
 }
 .toast:hover { background: rgba(20,20,32,0.97); }
 

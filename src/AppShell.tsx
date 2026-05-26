@@ -2241,7 +2241,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
               )}
             </span>
             <div className="app-statusbar-spacer"/>
-            <span className="app-statusbar-version">Cadence v{__APP_VERSION__}</span>
+            <span className="app-statusbar-version" data-selectable>Cadence v{__APP_VERSION__}</span>
           </div>
         )}
       </div>

@@ -2,6 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSMusicFolderUsageDescription</key>
+    <string>Cadence reads your Music folder to load rekordbox and Serato libraries, locate audio files, and run the safety checks before any write.</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>Cadence reads your Desktop to locate music files that may have moved here.</string>
     <key>NSDownloadsFolderUsageDescription</key>

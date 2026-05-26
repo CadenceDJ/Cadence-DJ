@@ -45,10 +45,10 @@
   align-self: center;
   animation: fadeSlideUp 0.4s ease both;
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .org-idle { max-width: 920px; gap: 24px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .org-idle { max-width: 1080px; }
 }
 .org-idle-visual {
@@ -88,7 +88,7 @@
   font-size: 13px; color: var(--text-3); line-height: 1.7;
   max-width: 540px;
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .org-idle-desc { max-width: 720px; }
 }
 .org-idle-desc code {

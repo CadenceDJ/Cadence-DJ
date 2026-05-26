@@ -307,7 +307,10 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       const raw = localStorage.getItem("cadence_prefs");
       if (raw) { const s = JSON.parse(raw); if (s.sidebarWidth) return s.sidebarWidth; }
     } catch {} // best-effort localStorage read
-    return 250;
+    // Default 220 (was 250) — 30pt more for content. At 14" MBP default
+    // scaling (1512pt window), 220pt sidebar leaves 1292pt content,
+    // which now crosses the lowered 1200pt panel breakpoint.
+    return 220;
   });
   const sidebarDragRef = useRef(false);
 

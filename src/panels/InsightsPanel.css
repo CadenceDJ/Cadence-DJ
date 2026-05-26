@@ -11,10 +11,10 @@
   padding: 0 12px;
   font-family: var(--font);
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .ip-root { max-width: 1300px; padding: 0 16px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .ip-root { max-width: 1500px; padding: 0 20px; }
 }
 .ip-loading { padding: 60px; text-align: center; color: var(--text-4); font-size: 13px; }

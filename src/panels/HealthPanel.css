@@ -131,11 +131,11 @@
    leaves 700px+ of empty side margin on a 2560px screen. Bump the cap
    responsively so the cards use the available horizontal space without
    stretching at every breakpoint. */
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .hp-ov-grid { max-width: 1400px; }
   .hp-ov-queue-header { max-width: 1400px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .hp-ov-grid { max-width: 1600px; }
   .hp-ov-queue-header { max-width: 1600px; }
 }

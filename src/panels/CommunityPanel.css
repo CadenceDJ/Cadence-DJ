@@ -12,10 +12,10 @@
   font-family: var(--font);
   background: var(--bg-base);
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .cp-root { max-width: 1300px; padding: 0 16px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .cp-root { max-width: 1500px; padding: 0 20px; }
 }
 

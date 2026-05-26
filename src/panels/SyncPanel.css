@@ -12,10 +12,10 @@
   padding: 0 12px;
   gap: 16px;
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .sync-panel { max-width: 1300px; padding: 0 16px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .sync-panel { max-width: 1500px; padding: 0 20px; }
 }
 .sync-title { display: none; /* legacy — title owned by top toolbar */ }

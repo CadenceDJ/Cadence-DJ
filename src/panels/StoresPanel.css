@@ -11,10 +11,10 @@
   margin: 0 auto;
   padding: 0 12px;
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .stores-panel { max-width: 1300px; padding: 0 16px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .stores-panel { max-width: 1500px; padding: 0 20px; }
 }
 .stores-title { display: none; /* legacy — title owned by top toolbar */ }

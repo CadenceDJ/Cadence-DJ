@@ -216,11 +216,11 @@
 /* On wide / ultrawide displays the 520px grid makes the module cards feel
    cramped and wastes horizontal space. Step the cap up so cards have room
    to breathe without stretching at every breakpoint. */
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .th-hero { max-width: 720px; }
   .th-grid { max-width: 760px; gap: 12px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .th-hero { max-width: 820px; }
   .th-grid { max-width: 920px; }
 }
@@ -333,10 +333,10 @@
   width: 100%;
   align-self: center;
 }
-@media (min-width: 1400px) {
+@media (min-width: 1200px) {
   .th-scanning { max-width: 1200px; }
 }
-@media (min-width: 1800px) {
+@media (min-width: 1600px) {
   .th-scanning { max-width: 1380px; }
 }
 

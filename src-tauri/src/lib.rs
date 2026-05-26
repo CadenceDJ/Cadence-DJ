@@ -3474,24 +3474,119 @@ fn activate_app() {
     }
 }
 
-/// Show the window and bring it to front.
-/// The window-state plugin has already restored position/size, so we
-/// just make it visible. Only zoom if it isn't already maximized.
+/// Show the window and bring it to front, after ensuring its frame fits
+/// the current display's visible area.
+///
+/// Replaces the previous `zoom_()`-based "maximize on first launch" code,
+/// which had two failure modes that the friend's 14" MBP report exposed:
+///
+///   1. `NSWindow.zoom_:` is a *toggle* between the current frame and the
+///      "standard frame" returned by the delegate's
+///      `windowWillUseStandardFrame:defaultFrame:`. With `titleBarStyle:
+///      Overlay` + `transparent: true` + `decorations: true`, that
+///      delegate's defaults are flaky across macOS versions — on some it
+///      returned a rect that extended past the visible frame.
+///   2. `isZoomed` is sticky: once `tauri-plugin-window-state` restored a
+///      frame matching the delegate's "standard frame," the `if !is_zoomed`
+///      guard turned the whole call into a no-op, leaving the window at
+///      whatever rectangle was persisted — including one from a previously
+///      attached external display that no longer exists.
+///
+/// New flow, idiomatic AppKit:
+///
+///   • Look up the screen the window is currently on (multi-display
+///     aware). If that screen is gone, fall back to `+[NSScreen
+///     mainScreen]`. If there are no screens, just show as-is.
+///   • Read `[screen visibleFrame]` — bounds minus menu bar (top) and
+///     Dock. This is the safe placement area.
+///   • Detect first launch by comparing the window's current size to the
+///     Tauri-configured default (1200×800). If it matches, the window-state
+///     plugin found no saved frame → this is a fresh launch → open large by
+///     setting the frame to `visibleFrame` minus a 24pt margin.
+///   • Otherwise, the window was restored from prior state. Run it through
+///     `[ns_win constrainFrameRect:toScreen:]` — Apple's own clamp — and
+///     apply only if it actually shifted (preserves the user's intentional
+///     size while fixing off-screen restored state).
+///   • Always end with `makeKeyAndOrderFront:`.
 #[tauri::command]
 fn show_window_gentle(window: tauri::Window) {
     #[cfg(target_os = "macos")]
     {
-        use cocoa::appkit::NSWindow;
-        if let Ok(hwnd) = window.ns_window() {
-            unsafe {
-                let ns_win = hwnd as cocoa::base::id;
-                // Only zoom if not already maximized (isZoomed == NO)
-                let is_zoomed: bool = objc::msg_send![ns_win, isZoomed];
-                if !is_zoomed {
-                    ns_win.zoom_(cocoa::base::nil);
+        use cocoa::base::{id, nil, YES};
+        use cocoa::foundation::NSRect;
+
+        unsafe {
+            let hwnd = match window.ns_window() {
+                Ok(h) => h,
+                Err(_) => {
+                    let _ = window.show();
+                    return;
                 }
-                ns_win.makeKeyAndOrderFront_(cocoa::base::nil);
+            };
+            let ns_win = hwnd as id;
+
+            // Pick a screen. `[ns_win screen]` is the display the window
+            // currently sits on; nil if the window was restored to a
+            // screen that's no longer attached.
+            let mut screen: id = objc::msg_send![ns_win, screen];
+            if screen == nil {
+                let ns_screen_class = objc::class!(NSScreen);
+                screen = objc::msg_send![ns_screen_class, mainScreen];
             }
+
+            if screen == nil {
+                // Headless / screen saver / fast user switch — nothing to
+                // anchor to. Make the window visible and bail; macOS will
+                // handle placement once a screen reappears.
+                let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
+                return;
+            }
+
+            let visible: NSRect = objc::msg_send![screen, visibleFrame];
+            let current: NSRect = objc::msg_send![ns_win, frame];
+
+            // First-launch heuristic: tauri.conf.json sets 1200×800. If the
+            // window-state plugin had a saved frame it would already differ.
+            // Match within 1pt to absorb any subpixel rounding.
+            let is_first_launch =
+                (current.size.width - 1200.0).abs() < 1.0 && (current.size.height - 800.0).abs() < 1.0;
+
+            if is_first_launch {
+                // Fresh launch — open into the visible frame with a small
+                // breathing margin so the window doesn't kiss the menu bar
+                // or Dock. This replaces the old zoom_() call deterministically:
+                // the result is identical (window fills the usable display)
+                // but does not depend on the delegate's standard-frame logic.
+                let margin: f64 = 24.0;
+                let target = NSRect::new(
+                    cocoa::foundation::NSPoint::new(
+                        visible.origin.x + margin,
+                        visible.origin.y + margin,
+                    ),
+                    cocoa::foundation::NSSize::new(
+                        (visible.size.width - margin * 2.0).max(960.0),
+                        (visible.size.height - margin * 2.0).max(600.0),
+                    ),
+                );
+                let _: () = objc::msg_send![ns_win, setFrame: target display: YES animate: false];
+            } else {
+                // Restored from saved state. Run through Apple's own clamp
+                // — same logic NSWindow uses internally — and apply only if
+                // it actually shifted. Preserves the user's intentional
+                // size; fixes only genuinely off-screen frames.
+                let constrained: NSRect =
+                    objc::msg_send![ns_win, constrainFrameRect: current toScreen: screen];
+                let shifted = (constrained.origin.x - current.origin.x).abs() > 0.5
+                    || (constrained.origin.y - current.origin.y).abs() > 0.5
+                    || (constrained.size.width - current.size.width).abs() > 0.5
+                    || (constrained.size.height - current.size.height).abs() > 0.5;
+                if shifted {
+                    let _: () =
+                        objc::msg_send![ns_win, setFrame: constrained display: YES animate: false];
+                }
+            }
+
+            let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
         }
     }
     #[cfg(not(target_os = "macos"))]

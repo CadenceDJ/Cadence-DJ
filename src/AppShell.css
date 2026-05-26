@@ -48,7 +48,7 @@
   --text-2: rgba(255,255,255,0.72);
   --text-3: rgba(255,255,255,0.58);   /* raised from 0.52 — WCAG-safe tertiary */
   --text-4: rgba(255,255,255,0.42);   /* raised from 0.36 — readable on dark bg */
-  --text-muted: rgba(255,255,255,0.25); /* raised from 0.20 — visible decorative */
+  --text-muted: rgba(255,255,255,0.45); /* raised from 0.25 — WCAG AA on bg-base */
   --bg-surface: rgba(10,10,20,0.98);
   --font: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'SF Mono', 'Fira Code', ui-monospace, 'Menlo', monospace;
@@ -131,7 +131,7 @@
   --text-2: rgba(0,0,20,0.68);
   --text-3: rgba(0,0,20,0.55);      /* tertiary — readable on light bg */
   --text-4: rgba(0,0,20,0.42);
-  --text-muted: rgba(0,0,20,0.25);  /* raised from 0.28 — visible decorative */
+  --text-muted: rgba(0,0,20,0.55);  /* raised from 0.25 — WCAG AA on light bg */
   --hover-bg: rgba(0,0,0,0.04);
   --accent-dim: rgba(var(--accent-pink-rgb),0.08);
   --border: rgba(0,0,0,0.08);        /* assist: slightly more visible borders */

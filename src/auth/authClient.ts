@@ -8,6 +8,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { AuthState, AuthListener, TokenPayload, UserProfile } from "./types.ts";
 import { fetchEntitlements, resetEntitlements, initEntitlements } from "./entitlements.ts";
 import { isWrongAccountMismatch } from "./deepLinkParse.ts";
+import { setCsrfState, readCsrfState, clearCsrfState } from "./csrfState.ts";
 
 import { CADENCE_DOMAIN, API_BASE } from "../config.ts";
 
@@ -186,23 +187,22 @@ async function handleDeepLink(url: string) {
   try {
     const normalized = url.replace("cadence://", "https://cadence.app/");
     const parsed = new URL(normalized);
-    // Verify state parameter to prevent CSRF
-    const storedState = sessionStorage.getItem("cadence_auth_state");
+    // Verify CSRF state parameter — enforced in BOTH dev and prod.
+    // The prior DEV-skip branch was a phishing footgun: anyone running
+    // `npm run tauri dev` who followed a malicious cadence:// deep-link
+    // got signed in. There is no defensible reason for the development
+    // codepath to be weaker than production. Local testing against a
+    // server that strips state must be opted into via env, not assumed.
+    const storedState = readCsrfState();
     const returnedState = parsed.searchParams.get("state");
     if (!storedState || !returnedState || storedState !== returnedState) {
-      if (import.meta.env.DEV) {
-        console.warn("[auth] state mismatch or missing — skipping check in dev mode");
-      } else {
-        // Prod: surface a visible error instead of silent return so broken
-        // state-passthrough (server or cookie) can't hide as a stalled "signingIn"
-        console.warn("[auth] state mismatch or missing — rejecting callback (possible CSRF or server misconfig)");
-        browserSignInActive = false;
-        if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
-        setState({ status: "signedOut", lastError: "Sign-in was blocked (state mismatch). Please try again." });
-        return;
-      }
+      console.warn("[auth] state mismatch or missing — rejecting callback (possible CSRF or relaunch after TTL)");
+      browserSignInActive = false;
+      if (linkInFlight) { linkInFlight = false; linkExpectedUserId = undefined; linkResolve?.(false); linkResolve = null; return; }
+      setState({ status: "signedOut", lastError: "Sign-in was blocked (state mismatch). Please try again." });
+      return;
     }
-    sessionStorage.removeItem("cadence_auth_state");
+    clearCsrfState();
 
     const error = parsed.searchParams.get("error");
 
@@ -419,7 +419,7 @@ export async function signIn() {
   setState({ status: "signingIn" });
 
   const state_param = crypto.randomUUID();
-  sessionStorage.setItem("cadence_auth_state", state_param);
+  setCsrfState(state_param);
   const loginUrlWithState = `${LOGIN_URL}&state=${state_param}`;
 
   try {
@@ -452,7 +452,7 @@ export async function signInWithProvider(provider: "google" | "apple") {
   setState({ status: "signingIn" });
 
   const state_param = crypto.randomUUID();
-  sessionStorage.setItem("cadence_auth_state", state_param);
+  setCsrfState(state_param);
   const providerUrl = `${LOGIN_URL}&provider=${provider}&state=${state_param}`;
 
   try {
@@ -493,7 +493,7 @@ export async function linkProvider(provider: "google" | "apple"): Promise<void> 
   }
 
   const state_param = crypto.randomUUID();
-  sessionStorage.setItem("cadence_auth_state", state_param);
+  setCsrfState(state_param);
   const providerUrl = `${LOGIN_URL}&provider=${provider}&state=${state_param}`;
 
   try {

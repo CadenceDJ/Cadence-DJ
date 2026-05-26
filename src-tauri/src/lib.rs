@@ -102,8 +102,12 @@ use core::serato::{
 // serato_dir has been extracted to core::config module.
 
 #[tauri::command]
-fn get_library_paths() -> HashMap<String, String> {
-    let home = std::env::var("HOME").unwrap_or_default();
+fn get_library_paths() -> Result<HashMap<String, String>, String> {
+    let home = std::env::var("HOME")
+        .map_err(|_| "HOME environment variable not set".to_string())?;
+    if home.is_empty() {
+        return Err("HOME is empty".to_string());
+    }
     let rb_default = format!("{}/Library/Pioneer/rekordbox", home);
     let sr_default = format!("{}/Music/_Serato_", home);
     let config = load_path_config();
@@ -112,7 +116,7 @@ fn get_library_paths() -> HashMap<String, String> {
     map.insert("serato".to_string(), config.serato_dir.unwrap_or_else(|| sr_default.clone()));
     map.insert("rekordbox_default".to_string(), rb_default);
     map.insert("serato_default".to_string(), sr_default);
-    map
+    Ok(map)
 }
 
 #[tauri::command]
@@ -366,13 +370,20 @@ fn require_plan(state: &EntitlementState, min_plan: &str) -> Result<(), String> 
 // count_serato_plays has been extracted to core::serato module.
 
 #[tauri::command]
-fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
+fn get_top_tracks(source: String, limit: usize) -> Result<Vec<TopTrack>, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     let limit = if limit == 0 { 10 } else { limit };
+    // Result envelope (vs. the old bare Vec) lets the frontend distinguish
+    // "library configured but no tracks meet criteria" (Ok with empty Vec)
+    // from "library not configured / unreachable" (Err). Future migration
+    // can carry typed CadenceError instead of String.
     match source.as_str() {
         "serato" => {
             let db_path = format!("{}/database V2", serato_dir(&home));
             let sessions_dir = format!("{}/History/Sessions", serato_dir(&home));
+            if !std::path::Path::new(&db_path).exists() {
+                return Err(format!("Serato database not found at {}", db_path));
+            }
             let serato_db = core::serato::SeratoDb {
                 db_path: std::path::PathBuf::from(&db_path),
                 volume_root: std::path::PathBuf::from("/"),
@@ -396,9 +407,19 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                 .collect();
             sorted.sort_by(|a, b| b.play_count.cmp(&a.play_count));
             sorted.truncate(limit);
-            sorted
+            Ok(sorted)
         }
         "rekordbox" => {
+            let rb_master = format!("{}/master.db", rb_dir(&home));
+            let rb_network = format!("{}/networkAnalyze6.db", rb_dir(&home));
+            if !std::path::Path::new(&rb_master).exists()
+                && !std::path::Path::new(&rb_network).exists()
+            {
+                return Err(format!(
+                    "rekordbox database not found at {}",
+                    rb_dir(&home)
+                ));
+            }
             if let Some(result) = get_rekordbox_data(&home) {
                 let mut sorted = result.tracks;
                 // Sort by play_count desc, then by date_added desc
@@ -408,7 +429,7 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                         .then_with(|| b.date_added.cmp(&a.date_added))
                 });
                 sorted.truncate(limit);
-                sorted
+                Ok(sorted
                     .into_iter()
                     .map(|t| TopTrack {
                         title: t.name,
@@ -419,48 +440,45 @@ fn get_top_tracks(source: String, limit: usize) -> Vec<TopTrack> {
                         play_count: t.play_count,
                         file_path: t.file_path,
                     })
-                    .collect()
+                    .collect())
             } else {
                 // Fallback: networkAnalyze6.db only has file paths
                 let db_path = format!("{}/networkAnalyze6.db", rb_dir(&home));
-                let conn = match rusqlite::Connection::open_with_flags(
+                let conn = rusqlite::Connection::open_with_flags(
                     &db_path,
                     rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-                ) {
-                    Ok(c) => c,
-                    Err(_) => return vec![],
-                };
+                )
+                .map_err(|e| format!("open networkAnalyze6.db: {}", e))?;
                 let sql = "SELECT SongFilePath FROM manage_tbl ORDER BY Modified DESC LIMIT ?1";
-                let mut stmt = match conn.prepare(sql) {
-                    Ok(s) => s,
-                    Err(_) => return vec![],
-                };
-                stmt.query_map([limit as i64], |row| row.get::<_, String>(0))
-                    .map(|rows| {
-                        rows.flatten()
-                            .enumerate()
-                            .map(|(i, fp)| {
-                                let filename = std::path::Path::new(&fp)
-                                    .file_stem()
-                                    .and_then(|s| s.to_str())
-                                    .unwrap_or("")
-                                    .to_string();
-                                TopTrack {
-                                    title: filename,
-                                    artist: String::new(),
-                                    bpm: String::new(),
-                                    key: String::new(),
-                                    genre: String::new(),
-                                    play_count: (limit.saturating_sub(i)) as u32,
-                                    file_path: fp,
-                                }
-                            })
-                            .collect()
+                let mut stmt = conn
+                    .prepare(sql)
+                    .map_err(|e| format!("prepare networkAnalyze6 query: {}", e))?;
+                let rows = stmt
+                    .query_map([limit as i64], |row| row.get::<_, String>(0))
+                    .map_err(|e| format!("query networkAnalyze6: {}", e))?;
+                Ok(rows
+                    .flatten()
+                    .enumerate()
+                    .map(|(i, fp)| {
+                        let filename = std::path::Path::new(&fp)
+                            .file_stem()
+                            .and_then(|s| s.to_str())
+                            .unwrap_or("")
+                            .to_string();
+                        TopTrack {
+                            title: filename,
+                            artist: String::new(),
+                            bpm: String::new(),
+                            key: String::new(),
+                            genre: String::new(),
+                            play_count: (limit.saturating_sub(i)) as u32,
+                            file_path: fp,
+                        }
                     })
-                    .unwrap_or_default()
+                    .collect())
             }
         }
-        _ => vec![],
+        other => Err(format!("Unknown source: {}", other)),
     }
 }
 

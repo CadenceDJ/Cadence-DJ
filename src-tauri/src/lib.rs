@@ -6343,8 +6343,70 @@ async fn dev_eval_js(window: tauri::WebviewWindow, js: String) -> Result<String,
     Ok("executed".to_string())
 }
 
+/// Install a process-wide panic hook that writes a crash log to
+/// `~/Library/Application Support/Cadence/crash-<ISO>.log` (or the
+/// platform equivalent) before chaining to the default hook.
+///
+/// Why: before this hook, a panic inside a `#[tauri::command]` aborted
+/// the worker thread silently — the JS `await invoke(...)` never resolved
+/// or rejected, leaving the UI stuck on a spinner with no log on disk.
+/// `core/rb_conn.rs:81` already runs `catch_unwind` around bundled
+/// sqlcipher; this hook is the same safety net at process scope.
+///
+/// The hook chains to the default after writing the log so console / dev
+/// tools still receive the standard output and tests fail loudly.
+fn install_panic_hook() {
+    use std::panic;
+    use std::sync::Once;
+
+    static INIT: Once = Once::new();
+    INIT.call_once(|| {
+        let default_hook = panic::take_hook();
+        panic::set_hook(Box::new(move |info| {
+            let payload = info.payload();
+            let msg = if let Some(s) = payload.downcast_ref::<&str>() {
+                (*s).to_string()
+            } else if let Some(s) = payload.downcast_ref::<String>() {
+                s.clone()
+            } else {
+                "<non-string panic payload>".to_string()
+            };
+            let location = info
+                .location()
+                .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+                .unwrap_or_else(|| "<unknown>".to_string());
+            let thread = std::thread::current()
+                .name()
+                .unwrap_or("<unnamed>")
+                .to_string();
+            let ts = chrono::Utc::now().format("%Y-%m-%dT%H-%M-%SZ").to_string();
+
+            let content = format!(
+                "Cadence panic — {ts}\n\
+                 Version: {version}\n\
+                 Thread: {thread}\n\
+                 Location: {location}\n\
+                 Message: {msg}\n",
+                version = env!("CARGO_PKG_VERSION"),
+            );
+
+            if let Ok(home) = std::env::var("HOME") {
+                let log_dir = format!("{}/Library/Application Support/Cadence", home);
+                if std::fs::create_dir_all(&log_dir).is_ok() {
+                    let log_path = format!("{}/crash-{}.log", log_dir, ts);
+                    let _ = std::fs::write(&log_path, &content);
+                    eprintln!("[panic] crash log: {}", log_path);
+                }
+            }
+
+            default_hook(info);
+        }));
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    install_panic_hook();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
                 // Focus existing window when a second instance tries to launch

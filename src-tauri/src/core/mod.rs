@@ -24,6 +24,7 @@ pub mod musicbrainz;
 pub mod permissions;
 pub mod playlist_commands;
 pub mod credentials;
+pub mod error;
 pub mod rb_conn;
 pub mod rekordbox;
 pub mod serato;

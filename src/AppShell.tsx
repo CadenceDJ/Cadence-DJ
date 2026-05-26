@@ -1016,8 +1016,11 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
       // Refresh health counts from the analysis we just ran
       refreshHealthCounts();
     };
-    // Delay to let app initialize
-    setTimeout(run, 3000);
+    // Delay to let app initialize. Track the id so HMR remounts in dev
+    // don't leak stale timers that fire against an unmounted tree
+    // (would invoke smoke IPCs against a fresh mount before it's ready).
+    const id = setTimeout(run, 3000);
+    return () => clearTimeout(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Settings handlers — persist to localStorage + apply immediately

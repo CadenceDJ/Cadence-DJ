@@ -1696,15 +1696,18 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   // Max zoom: don't zoom in tighter than 16 bars visible.
   // 16 bars = 64 beats. At BPM b, that's 64 * (60/b) seconds.
   // Max zoom = duration / (64 * 60/bpm). Falls back to 16x if no BPM.
+  // Previously read deckRef.current with deps on `deck.*` and a lint
+  // disable — fragile (recompute timing depended on deckRef.current
+  // being assigned in sync with the deck state value). Now reads
+  // `deck` directly so the dependency graph matches the data flow.
   const maxZoom = useMemo(() => {
-    const d = deckRef.current;
-    const dur = d?.waveform?.duration_secs ?? 0;
-    const bpm = d ? parseFloat(d.track.bpm) || 0 : 0;
+    const dur = deck?.waveform?.duration_secs ?? 0;
+    const bpm = deck ? parseFloat(deck.track.bpm) || 0 : 0;
     if (dur <= 0) return 16;
     if (bpm <= 0) return Math.min(16, dur / 10); // fallback: min 10s visible
     const sixteenBarsSec = 64 * (60 / bpm);
     return Math.max(1, Math.min(32, dur / sixteenBarsSec));
-  }, [deck?.waveform, deck?.track.bpm]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [deck]);
 
   const handleWaveformWheel = useCallback((e: React.WheelEvent) => {
     e.preventDefault();

@@ -99,14 +99,22 @@ function LibraryPathRow({ label, pathKey }: { label: string; pathKey: "rekordbox
   };
 
   const handleReset = async () => {
-    const args: Record<string, string | null> = { rekordbox: null, serato: null };
-    const paths = await invoke<Record<string, string>>("get_library_paths");
-    args.rekordbox = paths.rekordbox || null;
-    args.serato = paths.serato || null;
-    args[pathKey] = defaultPath;
-    await invoke("set_library_paths", args);
-    setPath(defaultPath);
-    toast.success(`${label} path reset to default`);
+    try {
+      const args: Record<string, string | null> = { rekordbox: null, serato: null };
+      const paths = await invoke<Record<string, string>>("get_library_paths");
+      args.rekordbox = paths.rekordbox || null;
+      args.serato = paths.serato || null;
+      args[pathKey] = defaultPath;
+      await invoke("set_library_paths", args);
+      setPath(defaultPath);
+      toast.success(`${label} path reset to default`);
+    } catch (e) {
+      if (import.meta.env.DEV) console.error("[settings] reset library path failed:", e);
+      toast.error(
+        "Could not reset library path",
+        e instanceof Error ? e.message : String(e),
+      );
+    }
   };
 
   const isCustom = path && defaultPath && path !== defaultPath;

@@ -866,8 +866,21 @@ fn set_active_library_filter(source: String) {
 
 #[tauri::command]
 fn set_quality_threshold(threshold: i64) {
-    let mut t = QUALITY_THRESHOLD.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
-    *t = threshold.clamp(128, 1024);
+    let clamped = threshold.clamp(128, 1024);
+    let prev: i64;
+    {
+        let mut t = QUALITY_THRESHOLD.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
+        prev = *t;
+        *t = clamped;
+    }
+    // If the threshold actually changed, the cached Health analysis is
+    // stale — its low-quality count was computed against the old cut.
+    // Drop the analysis_meta row so the next is_analysis_fresh() check
+    // returns false and the user's next scan re-runs with the new
+    // threshold. Track listings, fingerprints, and acoustid cache stay.
+    if prev != clamped {
+        core::db::invalidate_analysis_freshness();
+    }
 }
 
 #[tauri::command]

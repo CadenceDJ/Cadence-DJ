@@ -206,6 +206,24 @@ pub fn clear_analysis_db() {
     }
 }
 
+/// Invalidate the freshness check by clearing the analysis_meta row.
+/// Called when something the analysis depends on changes outside the
+/// source_fingerprint (e.g., the user changes the quality-threshold
+/// preference). Next call to `is_analysis_fresh` returns false →
+/// next Health scan re-runs with the new setting.
+///
+/// Keeps `health_tracks`, audio_fingerprints, acoustid_results — only
+/// drops the "what was this analysis" summary row.
+pub fn invalidate_analysis_freshness() {
+    let path = analysis_db_path();
+    if !path.exists() {
+        return;
+    }
+    if let Ok(conn) = rusqlite::Connection::open(&path) {
+        let _ = conn.execute("DELETE FROM analysis_meta WHERE id = 1", []);
+    }
+}
+
 /// Save analysis summary to the database.
 ///
 /// `lib_filter`: the active library filter at scan time ("all", "rekordbox", "serato")

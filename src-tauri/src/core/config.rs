@@ -138,3 +138,47 @@ pub fn serato_dir(home: &str) -> String {
         .serato_dir
         .unwrap_or_else(|| format!("{}/Music/_Serato_", home))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_rejects_nonexistent_path() {
+        let result = validate_file_path("/this/path/should/not/exist/cadence-test-zzz");
+        assert!(result.is_err(), "nonexistent path must be rejected");
+        let msg = result.unwrap_err();
+        assert!(msg.contains("Cannot resolve") || msg.contains("outside"));
+    }
+
+    #[test]
+    fn validate_rejects_path_outside_allowed_dirs() {
+        // /etc exists on every macOS install and is outside every allowed prefix.
+        let result = validate_file_path("/etc");
+        assert!(result.is_err(), "/etc must be rejected");
+        assert!(result.unwrap_err().contains("outside allowed directories"));
+    }
+
+    #[test]
+    fn validate_accepts_path_inside_allowed_dir() {
+        // $HOME always exists; $HOME/Music is one of the allowed prefixes.
+        // Skip if the directory doesn't materialize on the runner.
+        let home = home_dir();
+        let music = format!("{}/Music", home);
+        if !std::path::Path::new(&music).exists() {
+            eprintln!("[test] skipping — {} not present on this host", music);
+            return;
+        }
+        assert!(validate_file_path(&music).is_ok());
+    }
+
+    #[test]
+    fn validate_crate_name_rejects_traversal() {
+        assert!(!validate_crate_name(""));
+        assert!(!validate_crate_name(".."));
+        assert!(!validate_crate_name("foo/bar"));
+        assert!(!validate_crate_name("foo\\bar"));
+        assert!(!validate_crate_name("foo\0bar"));
+        assert!(validate_crate_name("My Crate"));
+    }
+}

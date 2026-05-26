@@ -121,9 +121,23 @@ fn set_library_paths(rekordbox: Option<String>, serato: Option<String>) -> Resul
     let rb_default = format!("{}/Library/Pioneer/rekordbox", home);
     let sr_default = format!("{}/Music/_Serato_", home);
 
+    // Only validate non-empty custom paths. Defaults and clears (Some(""))
+    // are filtered to None below; nothing to check for those.
+    let rb_clean = rekordbox.filter(|p| p != &rb_default && !p.is_empty());
+    let sr_clean = serato.filter(|p| p != &sr_default && !p.is_empty());
+
+    if let Some(p) = rb_clean.as_ref() {
+        validate_file_path(p)
+            .map_err(|e| format!("rekordbox path is invalid: {}", e))?;
+    }
+    if let Some(p) = sr_clean.as_ref() {
+        validate_file_path(p)
+            .map_err(|e| format!("serato path is invalid: {}", e))?;
+    }
+
     let config = PathConfig {
-        rekordbox_dir: rekordbox.filter(|p| p != &rb_default && !p.is_empty()),
-        serato_dir: serato.filter(|p| p != &sr_default && !p.is_empty()),
+        rekordbox_dir: rb_clean,
+        serato_dir: sr_clean,
     };
     save_path_config(&config)?;
     invalidate_path_config_cache();

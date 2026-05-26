@@ -751,10 +751,12 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
   }, []);
 
   const handleScanForFile = useCallback(async (track: HealthTrack, e: React.MouseEvent) => {
-    if (sessionStorage.getItem("cadence_fs_primed") !== "true") {
+    // localStorage (not sessionStorage) — see comment in Onboarding step 8.
+    // TCC grants persist across restarts; this flag should too.
+    if (localStorage.getItem("cadence_fs_primed") !== "true") {
       const granted = await showPermissionPrimer();
       if (!granted) return;
-      sessionStorage.setItem("cadence_fs_primed", "true");
+      localStorage.setItem("cadence_fs_primed", "true");
     }
     const filename = track.filePath.split("/").pop() || "";
     if (!filename) { toast.error("No filename to search"); return; }

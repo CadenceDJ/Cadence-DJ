@@ -976,7 +976,11 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                       const result = await invoke<ScopeStatus[]>("prime_filesystem_access");
                       setPermStatuses(result);
                       if (allGranted(result)) {
-                        sessionStorage.setItem("cadence_fs_primed", "true");
+                        // localStorage (not sessionStorage) — TCC grants
+                        // persist across app restarts, so the "already
+                        // primed" flag should too. Previously the user
+                        // got re-prompted on every launch.
+                        localStorage.setItem("cadence_fs_primed", "true");
                       }
                     } catch {
                       setPermStatuses([]);

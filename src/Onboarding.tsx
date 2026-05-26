@@ -210,8 +210,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
   // Heading block
   const Head = ({ title, sub: subtitle }: { title: string; sub: string }) => (
     <div style={{ textAlign: "center", marginBottom: 12 }}>
-      <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>{title}</h2>
-      <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>{subtitle}</p>
+      <h2 data-selectable style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>{title}</h2>
+      <p data-selectable style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>{subtitle}</p>
     </div>
   );
 
@@ -315,8 +315,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
             </div>
             <div>
               <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 2, color: "var(--accent-orange)", marginBottom: 8 }}>Early Access Beta</div>
-              <h2 style={{ fontSize: 30, fontWeight: 700, margin: "0 0 10px" }}>Welcome to the Cadence Beta</h2>
-              <p style={{ fontSize: 15, color: c.sub, margin: 0, lineHeight: 1.6 }}>
+              <h2 data-selectable style={{ fontSize: 30, fontWeight: 700, margin: "0 0 10px" }}>Welcome to the Cadence Beta</h2>
+              <p data-selectable style={{ fontSize: 15, color: c.sub, margin: 0, lineHeight: 1.6 }}>
                 You're one of the first to try Cadence. This is a beta release — things may not be perfect yet, and we'd love your feedback.
               </p>
             </div>
@@ -351,7 +351,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 </div>
               </div>
             </div>
-            <p style={{ fontSize: 11, color: c.muted, margin: "4px 0 0", lineHeight: 1.5 }}>
+            <p data-selectable style={{ fontSize: 11, color: c.muted, margin: "4px 0 0", lineHeight: 1.5 }}>
               By continuing, you understand this is pre-release software and agree to let Cadence create automatic backups of your libraries.
             </p>
           </div>
@@ -368,10 +368,10 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   <rect x="9" y="16.7" width="10.5" height="38.5" rx="5.2" fill="#E8A93E"/><rect x="23.6" y="24.9" width="10.5" height="22.2" rx="5.2" fill="#D85C74"/><rect x="38.2" y="10.5" width="10.5" height="50.9" rx="5.2" fill="#C47AAC"/><rect x="52.9" y="20.1" width="10.5" height="31.8" rx="5.2" fill="#6656B2"/>
                 </svg>
               </div>
-              <p style={{ fontSize: 11, color: c.muted, fontWeight: 600, letterSpacing: 4, margin: "0 0 6px" }}>WELCOME TO</p>
-              <h1 style={{ fontSize: 72, fontWeight: 800, background: "linear-gradient(135deg, #E8A93E 0%, #D85C74 40%, #6656B2 60%, #E8A93E 100%)", backgroundSize: "200% 100%", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", margin: "0 0 14px", letterSpacing: -1, lineHeight: 1, filter: isDark ? "drop-shadow(0 0 30px rgba(232,169,62,0.35)) drop-shadow(0 0 60px rgba(216,92,116,0.2))" : "drop-shadow(0 0 20px rgba(232,169,62,0.15))", animation: "wordmarkShine 3s ease-in-out infinite" }}>Cadence</h1>
-              <p style={{ fontSize: 18, color: c.sub, fontWeight: 500, margin: "0 0 6px" }}>Your music. Your rules.</p>
-              <p style={{ fontSize: 13, fontWeight: 600, margin: 0, letterSpacing: 1.5, background: "linear-gradient(90deg, #E8A93E, #D85C74, #6656B2)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", opacity: isDark ? 0.7 : 0.85 }}>Clean · Organize · Perform</p>
+              <p data-selectable style={{ fontSize: 11, color: c.muted, fontWeight: 600, letterSpacing: 4, margin: "0 0 6px" }}>WELCOME TO</p>
+              <h1 data-selectable style={{ fontSize: 72, fontWeight: 800, background: "linear-gradient(135deg, #E8A93E 0%, #D85C74 40%, #6656B2 60%, #E8A93E 100%)", backgroundSize: "200% 100%", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", margin: "0 0 14px", letterSpacing: -1, lineHeight: 1, filter: isDark ? "drop-shadow(0 0 30px rgba(232,169,62,0.35)) drop-shadow(0 0 60px rgba(216,92,116,0.2))" : "drop-shadow(0 0 20px rgba(232,169,62,0.15))", animation: "wordmarkShine 3s ease-in-out infinite" }}>Cadence</h1>
+              <p data-selectable style={{ fontSize: 18, color: c.sub, fontWeight: 500, margin: "0 0 6px" }}>Your music. Your rules.</p>
+              <p data-selectable style={{ fontSize: 13, fontWeight: 600, margin: 0, letterSpacing: 1.5, background: "linear-gradient(90deg, #E8A93E, #D85C74, #6656B2)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", opacity: isDark ? 0.7 : 0.85 }}>Clean · Organize · Perform</p>
             </div>
             <div style={{ display: "flex", gap: 12, width: "100%", maxWidth: 380, justifyContent: "center" }}>
               {hasRb && (
@@ -389,7 +389,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 </div>
               )}
             </div>
-            <p style={{ fontSize: 12, color: c.muted, margin: "16px 0 0", textAlign: "center" }}>Cadence never modifies your files or shares your data.</p>
+            <p data-selectable style={{ fontSize: 12, color: c.muted, margin: "16px 0 0", textAlign: "center" }}>Cadence never modifies your files or shares your data.</p>
           </div>
         )}
 
@@ -484,7 +484,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 </div>
               </div>
             </div>
-            <p style={{ fontSize: 11, color: c.sub, textAlign: "center", marginTop: 8 }}>Your files are never moved or modified without your explicit approval.</p>
+            <p data-selectable style={{ fontSize: 11, color: c.sub, textAlign: "center", marginTop: 8 }}>Your files are never moved or modified without your explicit approval.</p>
           </div>);
         })()}
 
@@ -537,9 +537,9 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
         {step === 5 && (
           <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 20, width: "100%", maxWidth: 1000 }}>
             <div style={{ textAlign: "center" }}>
-              <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>What Matters Most?</h2>
-              <p style={{ fontSize: 16, fontWeight: 600, margin: "0 0 4px", color: c.text }}>Pick up to 3 features to prioritize.</p>
-              <p style={{ fontSize: 14, color: c.sub, margin: 0, lineHeight: 1.4 }}>Cadence will highlight these tools when you launch.</p>
+              <h2 data-selectable style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>What Matters Most?</h2>
+              <p data-selectable style={{ fontSize: 16, fontWeight: 600, margin: "0 0 4px", color: c.text }}>Pick up to 3 features to prioritize.</p>
+              <p data-selectable style={{ fontSize: 14, color: c.sub, margin: 0, lineHeight: 1.4 }}>Cadence will highlight these tools when you launch.</p>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, width: "100%" }}>
               {FEATURES.map(f => {
@@ -729,7 +729,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   );
                 })}
               </div>
-              <p style={{ fontSize: 12, color: c.muted, marginTop: 12, textAlign: "center" }}>
+              <p data-selectable style={{ fontSize: 12, color: c.muted, marginTop: 12, textAlign: "center" }}>
                 {density === "compact" ? "Maximum tracks visible — ideal for large libraries" : density === "spacious" ? "Extra breathing room — easy on the eyes during long sessions" : "Balanced density for everyday use"}
               </p>
             </div>
@@ -800,13 +800,13 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   </div>
 
                   {/* Name */}
-                  <h2 style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: "-0.02em", textAlign: "center" }}>
+                  <h2 data-selectable style={{ fontSize: 24, fontWeight: 800, margin: 0, letterSpacing: "-0.02em", textAlign: "center" }}>
                     {displayName}
                   </h2>
 
                   {/* Email */}
                   {auth.profile?.displayName && (
-                    <p style={{ fontSize: 13, color: c.sub, margin: "4px 0 0", textAlign: "center" }}>
+                    <p data-selectable style={{ fontSize: 13, color: c.sub, margin: "4px 0 0", textAlign: "center" }}>
                       Welcome back
                     </p>
                   )}
@@ -834,7 +834,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 </div>
 
                 {/* Subtle message below card */}
-                <p style={{ fontSize: 13, color: c.muted, margin: "20px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+                <p data-selectable style={{ fontSize: 13, color: c.muted, margin: "20px 0 0", textAlign: "center", lineHeight: 1.6 }}>
                   {isPaid ? "All features unlocked. Let's get started." : "Your account is linked and ready."}
                 </p>
               </div>
@@ -872,10 +872,10 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   </svg>
                 </div>
 
-                <h2 style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: "-0.02em", textAlign: "center" }}>
+                <h2 data-selectable style={{ fontSize: 22, fontWeight: 800, margin: 0, letterSpacing: "-0.02em", textAlign: "center" }}>
                   Sign in to continue
                 </h2>
-                <p style={{ fontSize: 14, color: c.sub, margin: "8px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+                <p data-selectable style={{ fontSize: 14, color: c.sub, margin: "8px 0 0", textAlign: "center", lineHeight: 1.6 }}>
                   Cadence is currently in invite-only beta.<br />
                   Sign in with your beta account to get started.
                 </p>
@@ -926,7 +926,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
               </button>
 
               {/* Footer note */}
-              <p style={{ fontSize: 11, color: c.muted, margin: "16px 0 0", textAlign: "center", lineHeight: 1.6 }}>
+              <p data-selectable style={{ fontSize: 11, color: c.muted, margin: "16px 0 0", textAlign: "center", lineHeight: 1.6 }}>
                 Don't have an account?{" "}
                 <button
                   onClick={() => invoke("open_url_fallback", { url: `${CADENCE_DOMAIN}/login?client=cadence-desktop` })}
@@ -952,8 +952,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   <path d="M19 26 L24 31 L34 21" stroke="url(#pg)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               </div>
-              <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>Grant Folder Access</h2>
-              <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5, maxWidth: 480 }}>
+              <h2 data-selectable style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>Grant Folder Access</h2>
+              <p data-selectable style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5, maxWidth: 480 }}>
                 Cadence needs read access to your music folders to find missing files and scan your library. macOS will ask once per location — four dialogs may stack; click through each.
               </p>
             </div>
@@ -1005,7 +1005,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 >
                   {permRunning ? "Requesting..." : "Grant Access"}
                 </button>
-                <p style={{ fontSize: 12, color: c.muted, margin: 0, textAlign: "center" }}>You can skip this and grant later — Cadence will ask again when needed.</p>
+                <p data-selectable style={{ fontSize: 12, color: c.muted, margin: 0, textAlign: "center" }}>You can skip this and grant later — Cadence will ask again when needed.</p>
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, width: "100%", maxWidth: 440 }}>
@@ -1019,7 +1019,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   ))}
                 </div>
                 {permStatuses.some((s) => !s.granted) && (
-                  <p style={{ fontSize: 12, color: c.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
+                  <p data-selectable style={{ fontSize: 12, color: c.muted, margin: 0, textAlign: "center", maxWidth: 400 }}>
                     You can change these anytime in System Settings → Privacy & Security → Files and Folders.
                   </p>
                 )}
@@ -1038,8 +1038,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                   <circle cx="26" cy="26" r="22" stroke="url(#rg)" strokeWidth="2"/><path d="M16 26 L22 32 L36 18" stroke="url(#rg)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
               </div>
-              <h2 style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>You're All Set</h2>
-              <p style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>Here's what Cadence will do when you launch.</p>
+              <h2 data-selectable style={{ fontSize: 34, fontWeight: 700, margin: "0 0 8px" }}>You're All Set</h2>
+              <p data-selectable style={{ fontSize: 16, color: c.sub, margin: 0, lineHeight: 1.5 }}>Here's what Cadence will do when you launch.</p>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 480, margin: "0 auto" }}>
               {[
@@ -1097,7 +1097,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
           })()}
         </div>
         {step === TOTAL_STEPS - 1 && (
-          <p style={{ fontSize: 11, color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", textAlign: "center", marginTop: 8, lineHeight: 1.5 }}>
+          <p data-selectable style={{ fontSize: 11, color: isDark ? "rgba(255,255,255,0.3)" : "rgba(0,0,0,0.3)", textAlign: "center", marginTop: 8, lineHeight: 1.5 }}>
             By continuing, you agree to our{" "}
             <a href="https://cadencedj.com/terms" target="_blank" rel="noopener noreferrer" style={{ color: "var(--text-3)", textDecoration: "underline" }}>Terms</a>
             {" "}and{" "}

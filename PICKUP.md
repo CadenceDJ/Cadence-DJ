@@ -43,12 +43,10 @@ The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users
 
 - Branch: `main` · HEAD `0e96a25` · **23 commits ahead of `origin/main`** · NOT pushed
 - Version string: still `0.9.8` across all version files. Bump deferred until tag-time.
-- Working tree (intentional uncommitted, pre-existing from prior sessions — **NOT touched by this work**):
-  - ` M PICKUP.md` (this file's updated content)
+- Working tree (uncommitted; pre-existing from prior sessions — **NOT touched by this work**):
   - ` M package-lock.json` (from npm install during the 14" MBP investigation; harmless)
-  - ` M .env.example`, ` M .gitignore`, ` D website-animated`
-  - ` M content/social/BIO-LINKS.md`, ` M content/social/SOCIAL-STRATEGY.md`, ` M docs/plans/strategic-plan-number-one-esa-site.md`
-  - `?? .codex/`, `?? plans/archive/*.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`
+  - ` D website-animated`
+  - `?? .codex/`, `?? plans/archive/audit-2026-04-25-claude-full-review.zip`, `?? plans/archive/audit-2026-04-25-full-a-z.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`
 - Gates green at HEAD:
   - `cargo test --lib` — **130 passed**, 0 failed, 3 ignored (vs 114 at 0.9.8 baseline; +16 new from `core/error.rs`, `core/db.rs` migration framework, `core/backup_commands.rs` pre-restore, `core/config.rs` validator)
   - `cargo check --lib` — 29 warnings (all pre-existing `objc` FFI macro `cfg(cargo-clippy)` + `core/credentials.rs:118` `unused_mut`)

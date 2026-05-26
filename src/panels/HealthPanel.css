@@ -106,7 +106,7 @@
   top: 6px; left: 8px;
   font-size: 13px;
   font-weight: 700;
-  color: rgba(255,255,255,0.5);
+  color: var(--text-3, rgba(255,255,255,0.5));
   line-height: 1;
 }
 
@@ -167,7 +167,7 @@
   color: rgba(var(--cc-rgb), 0.70);
 }
 .hp-ov-card:hover .hp-ov-card-label {
-  color: rgba(255,255,255,0.85);
+  color: var(--text-1, rgba(255,255,255,0.85));
 }
 
 /* Icon — stacked, same as idle */
@@ -185,7 +185,7 @@
 /* Label — stacked below icon */
 .hp-ov-card-label {
   font-size: 13px; font-weight: 700;
-  color: rgba(255,255,255,0.85);
+  color: var(--text-1, rgba(255,255,255,0.85));
   letter-spacing: 0.01em;
   transition: color 0.3s;
 }
@@ -195,7 +195,7 @@
   font-size: 24px; font-weight: 800;
   letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
-  color: rgba(255,255,255,0.82);
+  color: var(--text-1, rgba(255,255,255,0.82));
   line-height: 1.1;
   margin-top: 1px;
 }
@@ -246,7 +246,7 @@
   opacity: 0.45;
 }
 .hp-ov-card--clean .hp-ov-card-val {
-  color: rgba(255,255,255,0.25);
+  color: var(--text-muted, rgba(255,255,255,0.25));
 }
 
 /* Re-scan — centered below grid */
@@ -254,7 +254,7 @@
   padding: 8px 24px; border-radius: 999px;
   border: 1px solid var(--border-glass);
   background: var(--glass-bg);
-  color: rgba(255,255,255,0.40);
+  color: var(--text-4, rgba(255,255,255,0.40));
   font-family: var(--font); font-size: 13px; font-weight: 600;
   cursor: pointer; letter-spacing: 0.01em;
   transition: all 0.2s;
@@ -262,7 +262,7 @@
 .hp-ov-rescan:hover {
   background: rgba(255,255,255,0.08);
   border-color: rgba(255,255,255,0.14);
-  color: rgba(255,255,255,0.70);
+  color: var(--text-2, rgba(255,255,255,0.70));
 }
 
 
@@ -297,7 +297,7 @@
 .hp-welcome-title {
   font-size: 28px; font-weight: 800; letter-spacing: -0.03em;
   margin-bottom: 12px;
-  color: rgba(255,255,255,0.92);
+  color: var(--text-1, rgba(255,255,255,0.92));
 }
 
 .hp-welcome-subtitle {
@@ -315,7 +315,7 @@
 }
 .hp-check-row {
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  font-size: 12.5px; color: rgba(255,255,255,0.45);
+  font-size: 12.5px; color: var(--text-3, rgba(255,255,255,0.45));
 }
 .hp-check-dot {
   width: 5px; height: 5px; border-radius: 50%;
@@ -1384,7 +1384,7 @@
 .hp-quality-coach-histo-seg--empty { opacity: 0.35; cursor: default; }
 .hp-quality-coach-histo-seg-label {
   font-size: 11px; font-weight: 700;
-  color: rgba(255,255,255,0.78);
+  color: var(--text-1, rgba(255,255,255,0.78));
   letter-spacing: 0.02em;
   line-height: 1;
   pointer-events: none;
@@ -1392,7 +1392,7 @@
 }
 .hp-quality-coach-histo-seg-count {
   font-size: 11px; font-weight: 600;
-  color: rgba(255,255,255,0.55);
+  color: var(--text-3, rgba(255,255,255,0.55));
   letter-spacing: 0.01em;
   line-height: 1;
   pointer-events: none;
@@ -2786,11 +2786,11 @@
   font-size: 13px; font-family: ui-monospace, monospace;
 }
 .hp-modal-preview-path {
-  color: rgba(255,255,255,0.5); padding: 2px 0;
+  color: var(--text-3, rgba(255,255,255,0.5)); padding: 2px 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hp-modal-preview-more {
-  color: rgba(255,255,255,0.3); font-style: italic; padding-top: 2px;
+  color: var(--text-4, rgba(255,255,255,0.3)); font-style: italic; padding-top: 2px;
 }
 .hp-modal-preview-track {
   display: flex; align-items: center; gap: 6px;
@@ -2798,14 +2798,14 @@
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .hp-modal-preview-title {
-  font-weight: 600; color: rgba(255,255,255,0.85);
+  font-weight: 600; color: var(--text-1, rgba(255,255,255,0.85));
   overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0;
 }
 .hp-modal-preview-sep {
-  color: rgba(255,255,255,0.2); flex-shrink: 0;
+  color: var(--text-muted, rgba(255,255,255,0.2)); flex-shrink: 0;
 }
 .hp-modal-preview-artist {
-  color: rgba(255,255,255,0.5);
+  color: var(--text-3, rgba(255,255,255,0.5));
   overflow: hidden; text-overflow: ellipsis; flex-shrink: 1; min-width: 0;
 }
 .hp-modal-preview-badge {
@@ -2827,7 +2827,7 @@
   outline: none;
 }
 .hp-modal-confirm-input input:focus {
-  border-color: rgba(255,255,255,0.25);
+  border-color: var(--text-muted, rgba(255,255,255,0.25));
 }
 .hp-modal-footer {
   display: flex; justify-content: flex-end; gap: 8px;

@@ -45,7 +45,7 @@ interface OnboardingProps {
 // "Clean My Library" is the overall service — these are individual sub-features
 const FEATURES: { id: string; label: string; sub: string; color: string; icon: string; minPlan?: "pro" | "max"; comingSoon?: boolean }[] = [
   { id: "duplicates",    label: "Duplicate Detection",  sub: "Find and safely remove duplicate tracks",                  color: "var(--accent-orange)", icon: "⧉" },
-  { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "#4ade80", icon: "▽" },
+  { id: "quality",       label: "Low Quality Detection", sub: "Flag low-bitrate and clipping tracks",                    color: "var(--status-ok)", icon: "▽" },
   { id: "missing-tags",  label: "Missing Tags",              sub: "Surface tracks with incomplete metadata",                  color: "#00d4ff", icon: "⊘" },
   { id: "missing-files", label: "Missing Files",        sub: "Locate tracks whose audio files have moved or vanished",   color: "#fb923c", icon: "⚠" },
   { id: "orphans",       label: "Stale Tracks",  sub: "Find tracks with zero software plays (CDJ plays not counted)", color: "#c084fc", icon: "⧖" },
@@ -322,8 +322,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
             </div>
             <div style={{ ...glass, padding: "18px 22px", width: "100%", textAlign: "left", display: "flex", flexDirection: "column", gap: 14 }}>
               <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-                <div style={{ width: 32, height: 32, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(74,222,128,0.10)", flexShrink: 0, marginTop: 2 }}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <div style={{ width: 32, height: 32, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(var(--status-ok-rgb), 0.10)", flexShrink: 0, marginTop: 2 }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--status-ok)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                 </div>
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 2 }}>Your libraries are safe</div>
@@ -398,7 +398,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
           const bothFound = hasRb && hasSr;
           const totalCount = ((rbLib?.trackCount ?? 0) + (srLib?.trackCount ?? 0)).toLocaleString();
           const sources = [
-            { id: "all", name: "All Libraries", tracks: totalCount, clr: "#4ade80", found: hasRb && hasSr, desc: "Merge rekordbox & Serato into one unified view", pro: true },
+            { id: "all", name: "All Libraries", tracks: totalCount, clr: "var(--status-ok)", found: hasRb && hasSr, desc: "Merge rekordbox & Serato into one unified view", pro: true },
             { id: "rekordbox", name: "rekordbox", tracks: rbCount, clr: "#E8A93E", found: hasRb, desc: "BPM, key, beatgrids & hot cues preserved", pro: false },
             { id: "serato", name: "Serato DJ", tracks: srCount, clr: "#00d4ff", found: hasSr, desc: "Crates, BPM, key & beatgrid analysis preserved", pro: false },
           ];
@@ -441,7 +441,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
               })}
               {noLibrariesFound && onRequestPermissions && (
                 <button
-                  style={{ ...glass, padding: "14px 20px", display: "flex", gap: 12, alignItems: "center", cursor: rescanning ? "wait" : "pointer", width: "100%", border: `1px solid rgba(74,222,128,0.25)`, background: "rgba(74,222,128,0.05)", fontFamily: "inherit", color: c.text, fontSize: 14, fontWeight: 600 }}
+                  style={{ ...glass, padding: "14px 20px", display: "flex", gap: 12, alignItems: "center", cursor: rescanning ? "wait" : "pointer", width: "100%", border: `1px solid rgba(var(--status-ok-rgb), 0.25)`, background: "rgba(var(--status-ok-rgb), 0.05)", fontFamily: "inherit", color: c.text, fontSize: 14, fontWeight: 600 }}
                   disabled={rescanning}
                   onClick={async () => {
                     setRescanning(true);
@@ -452,7 +452,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                     setRescanning(false);
                   }}
                 >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--status-ok)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                   {rescanning ? "Scanning..." : "Grant Access & Scan"}
                 </button>
               )}
@@ -474,8 +474,8 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 </div>
               </div>
               {/* Start Fresh */}
-              <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "none" ? { border: "1px solid rgba(74,222,128,0.3)", background: "rgba(74,222,128,0.04)" } : {}) }} onClick={() => selectSource("none")}>
-                <div style={{ width: 44, height: 44, borderRadius: 11, border: "1.5px solid rgba(74,222,128,0.4)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "#4ade80", pointerEvents: "none" }}>
+              <div role="button" tabIndex={0} style={{ ...glass, padding: "16px 20px", display: "flex", gap: 16, alignItems: "center", cursor: "pointer", minHeight: 60, position: "relative", zIndex: 2, userSelect: "none", ...(importSource === "none" ? { border: "1px solid rgba(var(--status-ok-rgb), 0.3)", background: "rgba(var(--status-ok-rgb), 0.04)" } : {}) }} onClick={() => selectSource("none")}>
+                <div style={{ width: 44, height: 44, borderRadius: 11, border: "1.5px solid rgba(var(--status-ok-rgb), 0.4)", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, color: "var(--status-ok)", pointerEvents: "none" }}>
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="7" stroke="currentColor" strokeWidth="1.5"/><path d="M7 10h6M10 7v6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
                 </div>
                 <div style={{ flex: 1, pointerEvents: "none", display: "flex", flexDirection: "column", gap: 3 }}>
@@ -644,14 +644,14 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                 onClick={() => setAutoUpdate(!autoUpdate)}
                 style={{
                   position: "relative", width: 40, height: 22, borderRadius: 11, border: "none",
-                  background: autoUpdate ? "rgba(74,222,128,0.25)" : (isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"),
+                  background: autoUpdate ? "rgba(var(--status-ok-rgb), 0.25)" : (isDark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.08)"),
                   cursor: "pointer", padding: 0, flexShrink: 0, transition: "background 0.2s",
                 }}
               >
                 <span style={{
                   position: "absolute", top: 3, left: autoUpdate ? 20 : 3,
                   width: 16, height: 16, borderRadius: "50%",
-                  background: autoUpdate ? "#4ade80" : (isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.25)"),
+                  background: autoUpdate ? "var(--status-ok)" : (isDark ? "rgba(255,255,255,0.4)" : "rgba(0,0,0,0.25)"),
                   transition: "all 0.2s",
                 }} />
               </button>
@@ -825,7 +825,7 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
                         <div style={{ fontSize: 10, fontWeight: 600, color: c.muted, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 6 }}>
                           {item.label}
                         </div>
-                        <div style={{ fontSize: 15, fontWeight: 700, color: item.label === "Status" ? "#4ade80" : undefined }}>
+                        <div style={{ fontSize: 15, fontWeight: 700, color: item.label === "Status" ? "var(--status-ok)" : undefined }}>
                           {item.value}
                         </div>
                       </div>
@@ -1011,10 +1011,10 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, width: "100%", maxWidth: 440 }}>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
                   {permStatuses.map((s) => (
-                    <div key={s.scope} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", borderRadius: 10, background: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)", border: `1px solid ${s.granted ? "rgba(74,222,128,0.25)" : "rgba(216,92,116,0.25)"}` }}>
-                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: s.granted ? "#4ade80" : "#D85C74" }} />
+                    <div key={s.scope} style={{ display: "flex", gap: 12, alignItems: "center", padding: "12px 14px", borderRadius: 10, background: isDark ? "rgba(255,255,255,0.03)" : "rgba(0,0,0,0.03)", border: `1px solid ${s.granted ? "rgba(var(--status-ok-rgb), 0.25)" : "rgba(216,92,116,0.25)"}` }}>
+                      <div style={{ width: 8, height: 8, borderRadius: "50%", background: s.granted ? "var(--status-ok)" : "#D85C74" }} />
                       <span style={{ fontSize: 14, fontWeight: 600 }}>{scopeLabel(s.scope)}</span>
-                      <span style={{ marginLeft: "auto", fontSize: 12, color: s.granted ? "#4ade80" : c.muted, fontWeight: 600 }}>{s.granted ? "Granted" : "Denied"}</span>
+                      <span style={{ marginLeft: "auto", fontSize: 12, color: s.granted ? "var(--status-ok)" : c.muted, fontWeight: 600 }}>{s.granted ? "Granted" : "Denied"}</span>
                     </div>
                   ))}
                 </div>
@@ -1044,12 +1044,12 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
             <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxWidth: 480, margin: "0 auto" }}>
               {[
                 { text: `${importSource === "rekordbox" ? "rekordbox" : importSource === "serato" ? "Serato DJ" : importSource === "import" ? "Imported" : "Fresh"} library ${importSource === "none" ? "— starting from scratch" : "connected"}`, detail: importSource === "none" ? "Add tracks manually or import a library any time" : importSource === "import" ? "Your imported library will be scanned and organized" : "Playlists, cue points, and all metadata preserved", color: "var(--accent-orange)" },
-                { text: "Library health scan starts on first launch", detail: "Duplicates, missing files, and quality issues surfaced automatically", color: "#4ade80" },
+                { text: "Library health scan starts on first launch", detail: "Duplicates, missing files, and quality issues surfaced automatically", color: "var(--status-ok)" },
                 { text: `Keys displayed in ${keyFormat === "camelot" ? "Camelot notation" : keyFormat === "musical" ? "Musical notation" : "Camelot & Musical side by side"}`, detail: "Applied consistently across your entire track list", color: "#00d4ff" },
                 ...selectedFeatures.map(fId => { const f = FEATURES.find(x => x.id === fId); return f ? { text: `${f.label} prioritized`, detail: f.sub, color: f.color } : null; }).filter((x): x is { text: string; detail: string; color: string } => x !== null),
                 { text: `${theme === "dark" ? "Dark" : theme === "light" ? "Light" : "Auto"} appearance${theme === "auto" ? " — follows macOS" : ""}`, detail: theme === "auto" ? "Switches automatically with your system" : `Locked to ${theme} mode regardless of system preference`, color: "var(--accent-pink)" },
                 { text: `${density === "compact" ? "Compact" : density === "spacious" ? "Large" : "Regular"} display density`, detail: density === "compact" ? "Maximum tracks visible at once" : density === "spacious" ? "Extra breathing room between rows" : "Balanced view for everyday use", color: "var(--accent-purple)" },
-                { text: autoUpdate ? "Automatic update checks enabled" : "Automatic update checks disabled", detail: autoUpdate ? "You'll be notified when a new version is available" : "You can check manually in Settings", color: autoUpdate ? "#4ade80" : c.muted },
+                { text: autoUpdate ? "Automatic update checks enabled" : "Automatic update checks disabled", detail: autoUpdate ? "You'll be notified when a new version is available" : "You can check manually in Settings", color: autoUpdate ? "var(--status-ok)" : c.muted },
                 { text: "Nothing is modified without your approval", detail: "Every change is explicit, reversible, and confirmed by you", color: c.muted },
               ].map((item, i) => (
                 <div key={i} style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>

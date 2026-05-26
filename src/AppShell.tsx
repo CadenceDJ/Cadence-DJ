@@ -101,7 +101,7 @@ const NAV_LIBRARY: NavItem[] = [
 ];
 
 const NAV_HEALTH_TOP: NavItem[] = [
-  { id: "library-health",        label: "Library Health",  icon: "◉",  iconColor: "#4ade80" },
+  { id: "library-health",        label: "Library Health",  icon: "◉",  iconColor: "var(--status-ok)" },
   { id: "health-overview",      label: "Overview",        icon: "♥",  iconColor: "#f472b6" },
 ];
 
@@ -584,7 +584,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
   // Sidebar dot / tray ring color derives from the score.
   const healthDotColor = useMemo(() => {
-    if (scanState.status !== "done") return "#4ade80";
+    if (scanState.status !== "done") return "var(--status-ok)";
     return healthScore >= 80 ? "#28c840" : healthScore >= 60 ? "#E8A93E" : "#D85C74";
   }, [scanState.status, healthScore]);
 
@@ -2227,7 +2227,7 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
             <span className="app-statusbar-context">
               {isHealthView && scanState.status === "done" && view !== "library-health" ? (
                 <>
-                  <span style={{ color: "rgba(74,222,128,0.75)" }}>✓ Analysis complete</span>
+                  <span style={{ color: "rgba(var(--status-ok-rgb), 0.75)" }}>✓ Analysis complete</span>
                   <div className="app-statusbar-divider"/>
                   <span>{Object.values(healthCounts).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0)} issues found</span>
                 </>

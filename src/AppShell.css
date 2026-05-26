@@ -26,6 +26,15 @@
   --accent: #D85C74;
   --accent-orange: #E8A93E;
   --accent-pink: #D85C74;
+  /* Semantic status tokens. `status-ok` is the green used for
+     granted/success/connected indicators; `status-bad` aliases the
+     pink so red/error semantics share the brand palette. Both have
+     -rgb companion tokens for use inside rgba() — e.g.
+     `rgba(var(--status-ok-rgb), 0.10)` for a tinted background. */
+  --status-ok: #4ade80;
+  --status-ok-rgb: 74, 222, 128;
+  --status-bad: var(--accent-pink);
+  --status-bad-rgb: var(--accent-pink-rgb);
   --accent-orchid: #C47AAC;
   --accent-purple: #6656B2;
   --accent-cyan: #00d4ff;

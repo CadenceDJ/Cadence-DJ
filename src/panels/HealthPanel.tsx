@@ -105,7 +105,7 @@ function ScoreRing({ score = 0 }: { score?: number }) {
   const size = 140, cx = size / 2, r = 62;
   const c = 2 * Math.PI * r;
   const offset = c - (score / 100) * c;
-  const color = score >= 80 ? "#4ade80" : score >= 50 ? "#E8A93E" : score > 25 ? "#fb923c" : "#ef4444";
+  const color = score >= 80 ? "var(--status-ok)" : score >= 50 ? "#E8A93E" : score > 25 ? "#fb923c" : "#ef4444";
   const fontSize = score === 100 ? 30 : 36;
   return (
     <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
@@ -3933,7 +3933,7 @@ export default function HealthPanel({ activeView, onNavigate, counts, scan, onSt
         const totalIssues = catKeys.reduce((sum, k) => sum + (counts[k] ?? 0), 0);
         const issueAreas = RESULT_CARDS.filter(c => (counts[c.key] ?? 0) > 0).length;
         const verdict = healthScore >= 80 ? "Looking Good" : healthScore >= 50 ? "Needs Work" : healthScore > 25 ? "Needs Attention" : "Critical";
-        const verdictColor = healthScore >= 80 ? "#4ade80" : healthScore >= 50 ? "#E8A93E" : healthScore > 25 ? "#fb923c" : "#ef4444";
+        const verdictColor = healthScore >= 80 ? "var(--status-ok)" : healthScore >= 50 ? "#E8A93E" : healthScore > 25 ? "#fb923c" : "#ef4444";
         const summary = totalIssues === 0
           ? "Your library is in perfect shape."
           : `${totalIssues.toLocaleString()} issue${totalIssues !== 1 ? "s" : ""} across ${issueAreas} area${issueAreas !== 1 ? "s" : ""}`;

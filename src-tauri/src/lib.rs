@@ -3519,6 +3519,45 @@ fn activate_app() {
     }
 }
 
+/// Clamp the window's frame to its current screen's visible area
+/// (excludes menu bar + Dock). No-op if the resulting frame matches the
+/// current one. Called both from `show_window_gentle` on launch and
+/// from the Moved / ScaleFactorChanged handlers in `on_window_event`,
+/// so a display hot-unplug or scale-factor change resnaps the window
+/// without waiting for the next launch.
+#[cfg(target_os = "macos")]
+fn clamp_window_to_visible_frame_macos(window: &tauri::Window) {
+    use cocoa::base::{id, nil, YES};
+    use cocoa::foundation::NSRect;
+
+    unsafe {
+        let hwnd = match window.ns_window() {
+            Ok(h) => h,
+            Err(_) => return,
+        };
+        let ns_win = hwnd as id;
+        let mut screen: id = objc::msg_send![ns_win, screen];
+        if screen == nil {
+            let ns_screen_class = objc::class!(NSScreen);
+            screen = objc::msg_send![ns_screen_class, mainScreen];
+        }
+        if screen == nil {
+            return;
+        }
+        let current: NSRect = objc::msg_send![ns_win, frame];
+        let constrained: NSRect =
+            objc::msg_send![ns_win, constrainFrameRect: current toScreen: screen];
+        let shifted = (constrained.origin.x - current.origin.x).abs() > 0.5
+            || (constrained.origin.y - current.origin.y).abs() > 0.5
+            || (constrained.size.width - current.size.width).abs() > 0.5
+            || (constrained.size.height - current.size.height).abs() > 0.5;
+        if shifted {
+            let _: () =
+                objc::msg_send![ns_win, setFrame: constrained display: YES animate: false];
+        }
+    }
+}
+
 /// Show the window and bring it to front, after ensuring its frame fits
 /// the current display's visible area.
 ///
@@ -6984,6 +7023,22 @@ pub fn run() {
                 if window.label() == "main" {
                     let _ = window.hide();
                     api.prevent_close();
+                }
+            }
+            // Re-clamp the window to the current display's visible frame
+            // whenever it Moves or its ScaleFactor changes. Catches the
+            // friend's "I unplugged my external display" case: macOS
+            // emits Moved as it relocates the window, and we constrain
+            // back into a frame that actually fits the remaining screen.
+            // ScaleFactorChanged fires on display reconfig (1x → 2x or
+            // moving between Retina and external).
+            #[cfg(target_os = "macos")]
+            if matches!(
+                event,
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::ScaleFactorChanged { .. }
+            ) {
+                if window.label() == "main" {
+                    clamp_window_to_visible_frame_macos(window);
                 }
             }
         })

@@ -41,6 +41,23 @@
         </svg>
       </div>
     </div>
+    <!-- Apply display-size zoom BEFORE React mounts so users on compact
+         (0.85) or large (1.15) don't see a flash of 1.0 layout that
+         snaps after the first React commit. App.tsx still re-applies on
+         mount for cases where prefs change at runtime; keep these in
+         sync if the zoom map ever changes. -->
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem("cadence_prefs");
+          if (!raw) return;
+          var prefs = JSON.parse(raw);
+          var map = { compact: 0.85, default: 1.0, large: 1.15 };
+          var zoom = map[prefs && prefs.displaySize] || 1.0;
+          if (zoom !== 1.0) document.documentElement.style.zoom = String(zoom);
+        } catch (_) { /* best-effort — defaults to 1.0 */ }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

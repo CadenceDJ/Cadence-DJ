@@ -46,6 +46,12 @@ let nextId = 0;
 const TOAST_DURATION = 4000;
 const EXIT_MS = 280;
 const MAX_HISTORY = 50;
+/** Visible-stack cap. Older toasts overflow to the history bell so a
+ *  bulk-action error cascade can't pin 20+ messages on screen. */
+const MAX_VISIBLE_TOASTS = 3;
+/** Same-message dedup window. If an identical type+message+detail
+ *  fires inside this window, drop the new toast (history still records). */
+const DEDUP_WINDOW_MS = 2000;
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<NotificationItem[]>([]);
@@ -62,14 +68,47 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 
   const push = useCallback((type: ToastType, message: string, detail?: string) => {
     const id = ++nextId;
-    const item: NotificationItem = { id, type, message, detail, time: Date.now() };
-    // Add to visible toasts
-    setToasts(prev => [item, ...prev]);
-    // Add to history
+    const now = Date.now();
+    const item: NotificationItem = { id, type, message, detail, time: now };
+
+    // Dedup: if an identical toast was pushed within DEDUP_WINDOW_MS,
+    // skip the visible stack entirely but still record in history.
+    // Prevents the cascade where a batch loop fires the same failure
+    // toast per-item (HealthPanel batch ops were the canonical case).
+    let suppressed = false;
+    setToasts(prev => {
+      const dup = prev.find(t =>
+        t.type === type &&
+        t.message === message &&
+        (t.detail ?? "") === (detail ?? "") &&
+        now - t.time < DEDUP_WINDOW_MS
+      );
+      if (dup) {
+        suppressed = true;
+        return prev;
+      }
+      // Cap visible stack at MAX_VISIBLE_TOASTS — drop the oldest
+      // (which is at the bottom of the array since new items are
+      // prepended). Dropped toasts still live in history.
+      const next = [item, ...prev];
+      if (next.length > MAX_VISIBLE_TOASTS) {
+        const overflow = next.slice(MAX_VISIBLE_TOASTS);
+        for (const t of overflow) {
+          const ttimer = timersRef.current.get(t.id);
+          if (ttimer) { clearTimeout(ttimer); timersRef.current.delete(t.id); }
+        }
+        return next.slice(0, MAX_VISIBLE_TOASTS);
+      }
+      return next;
+    });
+
+    // Always record in history (even if visually suppressed).
     setHistory(prev => [item, ...prev].slice(0, MAX_HISTORY));
-    // Auto-dismiss toast after duration
-    const timer = setTimeout(() => dismissToast(id), TOAST_DURATION);
-    timersRef.current.set(id, timer);
+
+    if (!suppressed) {
+      const timer = setTimeout(() => dismissToast(id), TOAST_DURATION);
+      timersRef.current.set(id, timer);
+    }
     return id;
   }, [dismissToast]);
 

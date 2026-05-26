@@ -202,8 +202,12 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: transparent; transition: background 0.15s;
 }
 .sidebar-resize:hover::after,
-.sidebar-resize.dragging::after {
+.sidebar-resize.dragging::after,
+.sidebar-resize:focus-visible::after {
   background: var(--accent-pink);
+}
+.sidebar-resize:focus-visible {
+  outline: none; /* visible ring is rendered by ::after pseudo */
 }
 .sidebar::before {
   content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0;

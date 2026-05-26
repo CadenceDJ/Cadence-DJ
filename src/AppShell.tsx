@@ -323,6 +323,41 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return () => { resizeCleanupRef.current?.(); };
   }, []);
 
+  /**
+   * Keyboard-accessible adjust for the sidebar resize handle.
+   * Arrow keys nudge ±10pt; Home/End snap to the min/max bounds
+   * (matching `Math.max(180, Math.min(400, …))` in handleResizeStart).
+   * Persists to localStorage via the same updatePrefs path as drag.
+   */
+  const handleResizeKeydown = useCallback((e: React.KeyboardEvent) => {
+    let delta = 0;
+    let snap: number | null = null;
+    switch (e.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        delta = -10;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        delta = 10;
+        break;
+      case "Home":
+        snap = 180;
+        break;
+      case "End":
+        snap = 400;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    const current = sidebarWidthRef.current;
+    const target = snap !== null ? snap : current + delta;
+    const clamped = Math.max(180, Math.min(400, target));
+    setSidebarWidth(clamped);
+    updatePrefs(p => { p.sidebarWidth = clamped; });
+  }, []);
+
   const handleResizeStart = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
     sidebarDragRef.current = true;
@@ -1272,7 +1307,18 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
 
       {/* ── Sidebar ── */}
       <nav className="sidebar" style={{ width: sidebarWidth }}>
-        <div className="sidebar-resize" onMouseDown={handleResizeStart} />
+        <div
+          className="sidebar-resize"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={180}
+          aria-valuemax={400}
+          aria-valuenow={sidebarWidth}
+          tabIndex={0}
+          onMouseDown={handleResizeStart}
+          onKeyDown={handleResizeKeydown}
+        />
         <div className="sidebar-top" onMouseDown={(e) => {
           if (e.button !== 0) return;
           const t = e.target as HTMLElement;

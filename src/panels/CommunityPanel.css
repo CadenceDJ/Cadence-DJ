@@ -6,17 +6,17 @@
 .cp-root {
   display: flex; flex-direction: column;
   width: 100%;
-  max-width: 1100px;
+  max-width: var(--panel-max-w-base);
   margin: 0 auto;
   padding: 0 12px;
   font-family: var(--font);
   background: var(--bg-base);
 }
 @media (min-width: 1200px) {
-  .cp-root { max-width: 1300px; padding: 0 16px; }
+  .cp-root { max-width: var(--panel-max-w-md); padding: 0 16px; }
 }
 @media (min-width: 1600px) {
-  .cp-root { max-width: 1500px; padding: 0 20px; }
+  .cp-root { max-width: var(--panel-max-w-lg); padding: 0 20px; }
 }
 
 /* ── Loading ── */

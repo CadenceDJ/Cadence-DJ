@@ -192,6 +192,27 @@ pub fn restore_rekordbox_backup_inner(backup_dir: &str) -> Result<serde_json::Va
     if !canonical.starts_with(&canonical_prefix) {
         return Err("Cannot restore from outside Backups directory".into());
     }
+
+    // Pre-restore snapshot — before we overwrite the live db, copy the
+    // current master.db / networkAnalyze6.db into a sibling pre-restore
+    // directory inside ~/Music/Cadence/Backups so the user has an undo
+    // path. Per docs/practices/trust-contract.md: every destructive
+    // operation must be reversible. The receipt names the snapshot dir
+    // so the BackupsPanel can surface it.
+    let ts = chrono::Utc::now().format("%Y-%m-%d-%H%M%S").to_string();
+    let pre_restore_dir = format!("{}/Music/Cadence/Backups/pre-restore-{}", home, ts);
+    let (snapshotted, snapshot_errors) =
+        snapshot_rb_for_restore(&rb_root, &pre_restore_dir)?;
+    // If we couldn't snapshot anything but the live files exist, refuse —
+    // restoring without a safety copy would be destructive.
+    if !snapshot_errors.is_empty() && snapshotted.is_empty() {
+        let _ = std::fs::remove_dir(&pre_restore_dir);
+        return Err(format!(
+            "Refusing to restore — pre-restore snapshot failed: {}",
+            snapshot_errors.join("; ")
+        ));
+    }
+
     let mut restored: Vec<String> = vec![];
     let mut errors: Vec<String> = vec![];
 
@@ -207,5 +228,110 @@ pub fn restore_rekordbox_backup_inner(backup_dir: &str) -> Result<serde_json::Va
     }
 
     crate::clear_rb_cache();
-    Ok(serde_json::json!({ "restored": restored, "errors": errors }))
+    Ok(serde_json::json!({
+        "restored": restored,
+        "errors": errors,
+        "pre_restore_dir": pre_restore_dir,
+        "pre_restore_snapshotted": snapshotted,
+        "pre_restore_errors": snapshot_errors,
+    }))
+}
+
+/// Copy `master.db` and `networkAnalyze6.db` from `rb_root` into
+/// `pre_restore_dir` before a restore overwrites them. Creates
+/// `pre_restore_dir` if needed. Returns (snapshotted_filenames,
+/// per-file errors). Extracted so the restore command stays a
+/// straightforward shape and so this can be unit-tested without an
+/// `HOME` override.
+fn snapshot_rb_for_restore(
+    rb_root: &str,
+    pre_restore_dir: &str,
+) -> Result<(Vec<String>, Vec<String>), String> {
+    std::fs::create_dir_all(pre_restore_dir)
+        .map_err(|e| format!("Create pre-restore dir: {}", e))?;
+    let mut snapshotted: Vec<String> = vec![];
+    let mut errors: Vec<String> = vec![];
+    for fname in &["master.db", "networkAnalyze6.db"] {
+        let live = format!("{}/{}", rb_root, fname);
+        if !std::path::Path::new(&live).exists() {
+            continue;
+        }
+        let snap = format!("{}/{}", pre_restore_dir, fname);
+        match std::fs::copy(&live, &snap) {
+            Ok(_) => snapshotted.push(fname.to_string()),
+            Err(e) => errors.push(format!("Snapshot {}: {}", fname, e)),
+        }
+    }
+    Ok((snapshotted, errors))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn tempdir() -> PathBuf {
+        let base = std::env::temp_dir().join(format!(
+            "cadence-pre-restore-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        fs::create_dir_all(&base).unwrap();
+        base
+    }
+
+    #[test]
+    fn snapshot_copies_existing_dbs_into_pre_restore_dir() {
+        let tmp = tempdir();
+        let rb = tmp.join("rb");
+        let pre = tmp.join("pre");
+        fs::create_dir_all(&rb).unwrap();
+
+        fs::write(rb.join("master.db"), b"LIVE_MASTER").unwrap();
+        fs::write(rb.join("networkAnalyze6.db"), b"LIVE_NET").unwrap();
+
+        let (snap, errs) =
+            snapshot_rb_for_restore(rb.to_str().unwrap(), pre.to_str().unwrap()).unwrap();
+
+        assert!(errs.is_empty(), "no errors expected, got {:?}", errs);
+        assert_eq!(snap.len(), 2);
+        let snapped_master = fs::read(pre.join("master.db")).unwrap();
+        assert_eq!(snapped_master, b"LIVE_MASTER");
+        let snapped_net = fs::read(pre.join("networkAnalyze6.db")).unwrap();
+        assert_eq!(snapped_net, b"LIVE_NET");
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn snapshot_skips_missing_files_without_erroring() {
+        let tmp = tempdir();
+        let rb = tmp.join("rb");
+        let pre = tmp.join("pre");
+        fs::create_dir_all(&rb).unwrap();
+        // Only master.db exists; networkAnalyze6.db doesn't.
+        fs::write(rb.join("master.db"), b"LIVE_MASTER").unwrap();
+
+        let (snap, errs) =
+            snapshot_rb_for_restore(rb.to_str().unwrap(), pre.to_str().unwrap()).unwrap();
+
+        assert!(errs.is_empty());
+        assert_eq!(snap, vec!["master.db".to_string()]);
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn snapshot_creates_pre_restore_dir_if_absent() {
+        let tmp = tempdir();
+        let rb = tmp.join("rb");
+        let pre = tmp.join("nested/pre");
+        fs::create_dir_all(&rb).unwrap();
+        fs::write(rb.join("master.db"), b"X").unwrap();
+
+        let result = snapshot_rb_for_restore(rb.to_str().unwrap(), pre.to_str().unwrap());
+        assert!(result.is_ok());
+        assert!(pre.exists());
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

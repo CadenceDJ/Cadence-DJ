@@ -2845,18 +2845,29 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
                   const updates: Record<string, unknown> = {};
                   const parts: string[] = [];
+                  // Track which writes failed so the user isn't told "Analysis
+                  // complete" when the file tags couldn't actually be written.
+                  const writeFailures: string[] = [];
 
                   if (result.bpm) {
                     const bpmStr = result.bpm.bpm.toFixed(2);
                     updates.bpm = bpmStr;
                     parts.push(`BPM: ${bpmStr}`);
-                    await invoke("batch_write_tags", { request: { file_paths: [path], bpm: bpmStr } }).catch(() => {});
+                    try {
+                      await invoke("batch_write_tags", { request: { file_paths: [path], bpm: bpmStr } });
+                    } catch (e) {
+                      writeFailures.push(`BPM (${e instanceof Error ? e.message : String(e)})`);
+                    }
                   }
                   if (result.key) {
                     updates.key = result.key.camelot;
                     updates.musicalKey = result.key.key;
                     parts.push(`Key: ${result.key.camelot}`);
-                    await invoke("batch_write_tags", { request: { file_paths: [path], key: result.key.camelot } }).catch(() => {});
+                    try {
+                      await invoke("batch_write_tags", { request: { file_paths: [path], key: result.key.camelot } });
+                    } catch (e) {
+                      writeFailures.push(`Key (${e instanceof Error ? e.message : String(e)})`);
+                    }
                   }
                   if (result.energy) {
                     updates.energy = result.energy.energy;
@@ -2875,7 +2886,17 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                     }));
                   }
 
-                  toast.success("Analysis complete", parts.join(" · "));
+                  if (writeFailures.length > 0) {
+                    // Some analysis values computed fine but couldn't be written
+                    // to the file's tags — surface this so the user knows the
+                    // sidebar's value won't match the file on next scan.
+                    toast.error(
+                      "Analysis partial — could not write tags",
+                      writeFailures.join("; "),
+                    );
+                  } else {
+                    toast.success("Analysis complete", parts.join(" · "));
+                  }
                 } catch (e) {
                   toast.error("Analysis failed", e instanceof Error ? e.message : String(e));
                 }
@@ -3393,9 +3414,18 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
                   const fp = infoTrack.filePath || infoTrack.file_path || "";
                   setTrackNotes(prev => ({ ...prev, [fp]: e.target.value }));
                 }}
-                onBlur={e => {
+                onBlur={async e => {
                   const fp = infoTrack.filePath || infoTrack.file_path || "";
-                  invoke("set_track_note", { filePath: fp, note: e.target.value }).catch(() => {});
+                  try {
+                    await invoke("set_track_note", { filePath: fp, note: e.target.value });
+                  } catch (err) {
+                    // Note never persisted — tell the user so they can retry,
+                    // rather than silently losing what they typed.
+                    toast.error(
+                      "Could not save note",
+                      err instanceof Error ? err.message : String(err),
+                    );
+                  }
                 }}
               />
             </div>

@@ -237,9 +237,13 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
     return "rekordbox";
   });
 
-  // Sync active library filter to Rust backend for scoped health analysis
+  // Sync active library filter to Rust backend for scoped health analysis.
+  // Backend uses this filter to gate which library a Health scan covers;
+  // silent failure desyncs UI from backend, causing scoped scans to use
+  // the wrong subset. Log so the desync is at least diagnosable.
   useEffect(() => {
-    invoke("set_active_library_filter", { source: activeLib }).catch(() => {}); // best-effort
+    invoke("set_active_library_filter", { source: activeLib })
+      .catch(e => { if (import.meta.env.DEV) console.warn("[appshell] set_active_library_filter:", e); });
   }, [activeLib]);
 
   // Playlist state

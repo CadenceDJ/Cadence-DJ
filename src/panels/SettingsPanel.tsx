@@ -220,18 +220,28 @@ export default function SettingsPanel({ theme, onThemeChange, defaultSource, onD
     } catch {} // best-effort
   };
 
-  const handleQualityThreshold = (t: string) => {
+  const handleQualityThreshold = async (t: string) => {
     const val = parseInt(t, 10);
     if (isNaN(val)) return;
     const clamped = Math.max(128, Math.min(1024, val));
     setQualityThreshold(clamped);
-    invoke("set_quality_threshold", { threshold: clamped }).catch(() => {}); // best-effort
+    try {
+      await invoke("set_quality_threshold", { threshold: clamped });
+    } catch (e) {
+      // Backend rejected the threshold — UI value will desync from
+      // what the next Health scan actually uses. Tell the user so
+      // they can retry, instead of silently keeping a stale value.
+      toast.error(
+        "Could not save quality threshold",
+        e instanceof Error ? e.message : String(e),
+      );
+    }
     try {
       const raw = localStorage.getItem("cadence_prefs");
       const stored = raw ? JSON.parse(raw) : {};
       stored.qualityThreshold = clamped;
       localStorage.setItem("cadence_prefs", JSON.stringify(stored));
-    } catch {} // best-effort
+    } catch {} // best-effort localStorage write
   };
 
   const handleAutoCheckUpdates = (enabled: boolean) => {

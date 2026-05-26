@@ -347,7 +347,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         setTracks(prev => prev.filter(t => !appliedSet.has(t.filePath)));
         setSelectedPaths(prev => { const next = new Set(prev); for (const p of appliedPaths) next.delete(p); return next; });
         for (const p of appliedPaths) {
-          invoke("clear_health_track_by_path", { filePath: p }).catch(() => { /* best-effort */ });
+          invoke("clear_health_track_by_path", { filePath: p }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
         }
         if (drilldownCache[activeView]) delete drilldownCache[activeView];
         onRefreshCounts?.();
@@ -445,7 +445,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       setTracks(prev => prev.filter(t => !removedSet.has(t.filePath)));
       setSelectedPaths(new Set());
       for (const p of paths) {
-        invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+        invoke("clear_health_track_by_path", { filePath: p }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
       }
 
       // Aggregate mixed-result fields — partial success must route to needs-review,
@@ -799,7 +799,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         activity.markCompleted(taskId);
       }
       setTracks(prev => prev.filter(t => t.filePath !== oldPath));
-      invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
+      invoke("clear_health_track_by_path", { filePath: oldPath }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
     } catch (err) {
@@ -868,7 +868,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       }
       // Remove from local list + durable cache (path is now valid — issue resolved)
       setTracks(prev => prev.filter(t => t.filePath !== track.filePath));
-      invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(() => {});
+      invoke("clear_health_track_by_path", { filePath: track.filePath }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
     } catch (e) {
@@ -957,7 +957,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
         toast.success(trackTitle ? `Replaced ${trackTitle}` : "Track replaced", toastDetail);
       }
       setTracks(prev => prev.filter(t => t.filePath !== oldPath));
-      invoke("clear_health_track_by_path", { filePath: oldPath }).catch(() => {});
+      invoke("clear_health_track_by_path", { filePath: oldPath }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
       // If walking through a selection, record the delta and advance.
@@ -1081,7 +1081,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       }
       setTracks(prev => prev.filter(t => t.filePath !== path));
       // Clear from durable analysis cache
-      invoke("clear_health_track_by_path", { filePath: path }).catch(() => {});
+      invoke("clear_health_track_by_path", { filePath: path }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
       if (drilldownCache[activeView]) delete drilldownCache[activeView];
       onRefreshCounts?.();
     } catch (e) {
@@ -1646,7 +1646,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
                     const enrichedSet = new Set(paths);
                     setTracks(prev => prev.filter(t => !enrichedSet.has(t.filePath)));
                     setSelectedPaths(prev => { const next = new Set(prev); for (const p of paths) next.delete(p); return next; });
-                    for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(() => {});
+                    for (const p of paths) invoke("clear_health_track_by_path", { filePath: p }).catch(e => { if (import.meta.env.DEV) console.warn("[health] clear_health_track_by_path:", e); });
                     if (drilldownCache[activeView]) delete drilldownCache[activeView];
                     const remaining = tracks.length - paths.length;
                     setBatchComplete({

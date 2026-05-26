@@ -405,7 +405,11 @@ const BatchEnrichUI = forwardRef<BatchEnrichHandle, Props>(function BatchEnrichU
     if (taskIdRef.current) {
       activity.updateTask(taskIdRef.current, { detail: "Cancelling…" });
     }
-    invoke("cancel_operation").catch(() => {});
+    // If cancel_operation fails the backend keeps running — log so the
+    // stuck-cancel symptom (Activity says "Cancelling…" forever) has a
+    // trail engineers can find instead of a silent no-op.
+    invoke("cancel_operation")
+      .catch(e => { if (import.meta.env.DEV) console.warn("[enrich] cancel_operation:", e); });
   }, [activity]);
 
   const handleDismiss = useCallback(() => {

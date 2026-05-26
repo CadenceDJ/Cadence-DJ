@@ -10,7 +10,23 @@
   z-index: 2000;
   overflow: hidden;
   cursor: default;
+  /* Drag region moved to a dedicated child (.splash-titlebar) so the
+     macOS traffic lights at top-left aren't competing with a
+     window-wide drag region for hit events. */
+}
+
+/* Dedicated drag strip across the top of the splash. Starts 80pt in
+   from the left so the traffic-light cluster (~70x22pt) is untouched
+   by the drag region; ends 24pt before the right edge for symmetry. */
+.splash-titlebar {
+  position: absolute;
+  top: 0;
+  left: 80px;
+  right: 24px;
+  height: 28px;
+  z-index: 2001;
   -webkit-app-region: drag;
+  pointer-events: none; /* never block content */
 }
 
 /* Interactive elements need no-drag so they're clickable */

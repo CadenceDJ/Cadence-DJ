@@ -285,8 +285,11 @@ export default function Onboarding({ onComplete, detected = [], sampleTracks, on
         <div style={{ position: "absolute", inset: 0, background: isDark ? "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.5) 100%)" : "radial-gradient(ellipse at center, transparent 40%, rgba(200,195,185,0.4) 100%)" }} />
       </div>
 
-      {/* Titlebar drag zone (native traffic lights via titleBarStyle: Overlay) */}
-      <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 0, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as CSSCustomProperties} />
+      {/* Titlebar drag zone — starts 80pt in from the left so the
+          macOS traffic-light cluster (~70x22pt at top-left under
+          titleBarStyle: Overlay) isn't competing for hit events with
+          our drag region. */}
+      <div ref={titleBarRef} style={{ position: "absolute", top: 0, left: 80, right: 0, height: 52, zIndex: 20, WebkitAppRegion: "drag" } as CSSCustomProperties} />
 
       {/* Screen reader step announcement */}
       <div aria-live="polite" aria-atomic="true" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0,0,0,0)" }}>

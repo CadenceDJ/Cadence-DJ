@@ -112,6 +112,9 @@ export default function Splash({ onDone, onPreload }: SplashProps) {
 
   return (
     <div className={`splash${exiting ? " splash-out" : ""}${ready ? " splash-ready" : ""}`} onMouseMove={handleMouseMove}>
+      {/* Dedicated drag strip that excludes the macOS traffic-light
+          cluster at top-left. See .splash-titlebar in Splash.css. */}
+      <div className="splash-titlebar" />
       <div className="splash-cursor-glow" ref={glowRef} />
       <div className="splash-orb a" />
       <div className="splash-orb b" />

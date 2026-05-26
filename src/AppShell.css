@@ -92,6 +92,17 @@
   --space-2xl: 32px;
   --space-3xl: 40px;
 
+  /* Panel max-width scale. Used by panel roots (.bp-root, .ep-root, etc.)
+     to cap content width on wide screens. Three tiers correspond to the
+     1200px / 1600px breakpoints in panel CSS. Replaces the
+     1100/1300/1500 triplet repeated across 14 files; new panels should
+     reach for these tokens directly. Migration of legacy literal values
+     is opportunistic — touched panels convert; untouched panels keep
+     their literal max-widths until they get edited for other reasons. */
+  --panel-max-w-base: 1100px;
+  --panel-max-w-md:   1300px;
+  --panel-max-w-lg:   1500px;
+
   /* Brand gradients */
   --gradient-brand: linear-gradient(135deg, var(--accent-orange), var(--accent-pink), var(--accent-purple));
   --gradient-brand-2: linear-gradient(135deg, var(--accent-orange), var(--accent-pink));

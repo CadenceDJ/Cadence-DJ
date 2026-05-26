@@ -859,6 +859,12 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const playheadRef = useRef<HTMLDivElement>(null);
   const waveClickRef = useRef<HTMLDivElement>(null);
   const deckRequestRef = useRef<number>(0);  // "latest wins" counter for deck loads
+  /** Timeout id for the 30s waveform safety net. Cleared on each new
+   *  track load so rapid track-hops don't accumulate stale timers. */
+  const deckWaveformTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Token shared with the latest in-flight loadLibrary() call so the
+   *  unmount cleanup can short-circuit a slow list_library_tracks. */
+  const loadLibraryCancelRef = useRef<{ current: boolean } | null>(null);
   const [waveZoom, setWaveZoom] = useState<number>(() => {
     try {
       const raw = localStorage.getItem("cadence_prefs");
@@ -1132,12 +1138,21 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       setLibraryTracks(mapRawTracks(preloadedTracks));
       setLibLoaded(true);
     } else {
+      // Cancel-on-unmount so a slow load that finishes after the user
+      // navigates away doesn't call setLibraryTracks on an unmounted
+      // tree (React dev warning + leaked 50K-track closure on big
+      // libraries). The check fires inside .then / .catch; if cancelled
+      // we drop the result silently.
+      const cancelled = { current: false };
+      loadLibraryCancelRef.current = cancelled;
       invoke<RawLibraryTrack[]>("list_library_tracks")
         .then(tracks => {
+          if (cancelled.current) return;
           setLibraryTracks(mapRawTracks(tracks));
           setLibLoaded(true);
         })
         .catch((e) => {
+          if (cancelled.current) return;
           if (import.meta.env.DEV) console.error("[library] Failed to load tracks:", e);
           setLibLoaded(true);
           setLibLoadError(true);
@@ -1145,7 +1160,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
         });
     }
   }, [preloadedTracks, mapRawTracks, toast]);
-  useEffect(() => { loadLibrary(); }, [loadLibrary]);
+  useEffect(() => {
+    loadLibrary();
+    return () => {
+      // Mark the in-flight loadLibrary's `cancelled` token. Any pending
+      // list_library_tracks promise will short-circuit in its then/catch.
+      if (loadLibraryCancelRef.current) loadLibraryCancelRef.current.current = true;
+    };
+  }, [loadLibrary]);
 
   // ── Audio playback: smooth 60fps playhead via direct DOM, throttled React state for time display ──
   useEffect(() => {
@@ -1495,6 +1517,14 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
 
     // "Latest wins" — bump counter; stale results will be ignored
     const reqId = ++deckRequestRef.current;
+    // Clear the previous track's 30s waveform-fallback timer so its
+    // setDeck closure doesn't fire against the new track. (Stale-result
+    // guard above would also drop it, but freeing the timer avoids the
+    // pinned closure on rapid track hops in long DJ sessions.)
+    if (deckWaveformTimeoutRef.current) {
+      clearTimeout(deckWaveformTimeoutRef.current);
+      deckWaveformTimeoutRef.current = null;
+    }
 
     setDeck({ track, waveform: null, loading: true, playing: false, currentTime: 0 });
 
@@ -1536,7 +1566,13 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
           setDeck(prev => prev ? { ...prev, waveform: isPending ? null : wf, loading: isPending } : prev);
           // Safety timeout: if background FFT doesn't deliver within 30s, show error
           if (isPending) {
-            setTimeout(() => {
+            // Clear any prior 30s timer first so rapid track-hops don't
+            // accumulate stale timers each holding a setDeck closure.
+            if (deckWaveformTimeoutRef.current) {
+              clearTimeout(deckWaveformTimeoutRef.current);
+            }
+            deckWaveformTimeoutRef.current = setTimeout(() => {
+              deckWaveformTimeoutRef.current = null;
               if (deckRequestRef.current !== reqId) return;
               setDeck(prev => prev?.loading ? { ...prev, loading: false, waveformError: true } : prev);
             }, 30_000);
@@ -1568,6 +1604,10 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       // fall back to reading bytes via Rust IPC and creating a blob URL.
       let triedFallback = false;
 
+      // {once: true} matches the canplay pattern below: this listener
+      // self-removes after the first error so a subsequent audio.load()
+      // retry (or a second error on the same element) can't double-fire
+      // the fallback / double-toast.
       audio.addEventListener("error", () => {
         if (!triedFallback && deckRequestRef.current === reqId) {
           // Asset protocol failed — try IPC blob fallback
@@ -1596,7 +1636,7 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
             setDeck(prev => prev ? { ...prev, loading: false } : prev);
           }
         }
-      });
+      }, { once: true });
 
       // Try asset protocol first
       const assetUrl = convertFileSrc(filePath);

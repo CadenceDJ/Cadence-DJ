@@ -2,13 +2,15 @@
 
 > **NOT EXECUTION TRUTH.** Canonical execution lives in `plans/CADENCE-CURRENT-EXECUTION.md` and repo HEAD. This file is a session-resume hint only.
 
-**Resume keyword:** `cadence-0.9.9-implemented-not-tagged-2026-05-26`
-**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `0e96a25`.
+**Resume keyword:** `cadence-0.9.9-audited-not-tagged-2026-05-26`
+**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `7db91f4`.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`, then this file's "Current State" section.
 
 ## Current State
 
-Cadence **0.9.9 is implemented on `main` but NOT yet tagged or shipped.** 23 commits land between `a76f461` (0.9.8 baseline) and `0e96a25` (HEAD), implementing every finding from the full multi-agent audit triggered by a 14" MBP cohort report ("everything cut off on the right"). 0.9.8 is still the version string everywhere — the bump + tag + notarized DMG build is deliberately separate so it happens with an explicit decision.
+Cadence **0.9.9 is implemented + audited on `main` but NOT yet tagged or shipped.** **34 commits** land between `a76f461` (0.9.8 baseline) and `7db91f4` (HEAD): the original 24-slice plan + 6 follow-up commits (status-token CSS sweep, drift-variant panel migrations, smoke checklist, changelog draft, T1 verification, regression fix) + 4 audit-driven fixes from a pre-push three-agent audit pass (correctness / security / clean-state). 0.9.8 is still the version string everywhere — the bump + tag + notarized DMG build is deliberately separate so it happens with an explicit decision.
+
+The pre-push audit surfaced 1 blocker (CSP `data:` regression broke FeedbackPanel screenshot thumbnails), 3 fixed risks (partial-snapshot in restore, 1200×800 first-launch false positive, loadLibrary cancel-token stale closure), and a handful of nits/follow-ups documented inline. All fixed in `7db91f4`.
 
 The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
@@ -41,7 +43,7 @@ The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users
 
 ## Repo
 
-- Branch: `main` · HEAD `0e96a25` · **23 commits ahead of `origin/main`** · NOT pushed
+- Branch: `main` · HEAD `7db91f4` · **34 commits ahead of `origin/main`** · NOT pushed
 - Version string: still `0.9.8` across all version files. Bump deferred until tag-time.
 - Working tree (uncommitted; pre-existing from prior sessions — **NOT touched by this work**):
   - ` M package-lock.json` (from npm install during the 14" MBP investigation; harmless)
@@ -56,7 +58,7 @@ The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users
 
 ## Commits This Session
 
-The 0.9.9 work shipped as 23 single-concern commits between `a76f461` and `0e96a25`:
+The 0.9.9 work shipped as **34 single-concern commits** between `a76f461` and `7db91f4`. For the full ordered list, run `git log --oneline a76f461..HEAD` — the table below names the original 24-slice work; the remaining 10 commits are docs/audit follow-ups not numbered as slices:
 
 | SHA | Slice | Summary |
 |-----|-------|---------|
@@ -84,7 +86,7 @@ The 0.9.9 work shipped as 23 single-concern commits between `a76f461` and `0e96a
 | `d41abe1` | 1  | feat(core): typed error envelope + process-wide panic hook |
 | `8003f4b` | 0  | fix(window): replace zoom_() toggle with constrainFrameRect-based clamp |
 
-Net diff vs `a76f461`: **+1,303 / -197 across 36 files**.
+Net diff vs `a76f461` at HEAD `7db91f4`: **+1,968 / -480 across 49 files**.
 
 ## Open Blockers Before Tag
 
@@ -115,5 +117,5 @@ These were called out and deliberately deferred from the 0.9.9 scope:
 ```
 Cadence DJ.
 Read plans/CADENCE-CURRENT-EXECUTION.md and PICKUP.md.
-0.9.9 is implemented on main (23 commits ahead of origin); not tagged.
+0.9.9 is implemented + audited on main (34 commits ahead of origin); not tagged.
 ```

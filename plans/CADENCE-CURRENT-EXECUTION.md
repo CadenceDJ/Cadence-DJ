@@ -4,12 +4,12 @@
 
 ## Repo
 
-- **HEAD:** `0e96a25` (`fix(window): re-clamp on Moved + ScaleFactorChanged events` · 2026-05-26)
-- **Branch:** `main` · 23 local commits ahead of `origin/main` (the 0.9.9 work; see "0.9.9 status" below) plus an unknown number of older unpushed commits from prior sessions · do NOT push without user confirmation
+- **HEAD:** `7db91f4` (`fix(audit): blockers + risks from 0.9.9 pre-push audit` · 2026-05-26)
+- **Branch:** `main` · **34 local commits ahead of `origin/main`** (the 0.9.9 work; see "0.9.9 status" below) plus an unknown number of older unpushed commits from prior sessions · do NOT push without user confirmation
 - **Version:** still `0.9.8` across all 5 sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts). Bump to `0.9.9` is deliberately deferred until tag-time.
 - **Working tree:** intentional pre-existing modifications (none of the 0.9.9 work — these are from prior sessions): `M .env.example`, `M .gitignore`, `M PICKUP.md`, `M package-lock.json`, `M content/social/*`, `M docs/plans/strategic-plan-number-one-esa-site.md`, `D website-animated`, plus untracked artifacts `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? scripts/rb-boost.sh`. Do not bundle into the 0.9.9 tag commit.
 
-## Verification truth (HEAD `0e96a25`)
+## Verification truth (HEAD `7db91f4`)
 
 - `cargo test --lib` — **130 passed · 0 failed · 3 ignored** (vs 114 at the 0.9.8 baseline; +16 from `core::error` (5), `core::db` migration tests (4), `core::backup_commands` snapshot tests (3), `core::config` validator tests (4))
 - `cargo check --lib` — 29 warnings, all pre-existing (`objc` FFI macro `cfg(cargo-clippy)` notes + the `unused_mut` in `core/credentials.rs:118`); no new ones added by 0.9.9 work
@@ -19,7 +19,7 @@
 
 ## 0.9.9 status — implemented on main, not tagged
 
-23 commits between `a76f461` (0.9.8 baseline) and `0e96a25` (HEAD) implementing every finding from the full multi-agent audit triggered by a 14" MBP cohort report ("everything cut off on the right"). The work is bounded single-concern slices per OPERATING-STANDARD; net diff +1,303 / -197 across 36 files. Per-slice file:line evidence + commit list is in `PICKUP.md` (sessions-resume) and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
+34 commits between `a76f461` (0.9.8 baseline) and `7db91f4` (HEAD) implementing every finding from the full multi-agent audit triggered by a 14" MBP cohort report ("everything cut off on the right"), plus an independent pre-push audit pass (correctness + security + clean-state) that surfaced 1 real blocker and 3 risks, all fixed in `7db91f4`. The work is bounded single-concern slices per OPERATING-STANDARD; **net diff +1,968 / -480 across 49 files**. Per-slice file:line evidence + commit list is in `PICKUP.md` (sessions-resume) and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
 **Headline groups:**
 
@@ -36,7 +36,7 @@
 
 **Verification truth at older anchors** preserved below for archeology.
 
-## Verification truth (HEAD `57e82fe`, 2026-04-25 — superseded by 0e96a25 above)
+## Verification truth (HEAD `57e82fe`, 2026-04-25 — superseded by 7db91f4 above)
 
 - `npx tsc --noEmit` — clean
 - `npx vitest run` — **16 files / 212 tests passed** (`tests/authDeepLink.test.ts` adds 22 tests covering the deep-link parser + wrong-account mismatch decision matrix)
@@ -191,7 +191,7 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 - **No deletes / no archive moves without manifest** (see `plans/context-diet-2026-04-25/ARCHIVE-DELETE-PLAN.md`).
 - **Phase B decision freeze:** cloud canon resolved for 0.9.7 (Option A shipped); light-theme decision resolved (Option A — light theme officially supported in 0.9.7, shipped via `4272076` + `8da036d` + `f410cb8`); A1 partial escape valve shipped (`7aadeb1` + `57e82fe` close logic risk via unit tests); only A1 plumbing-validation path on a signed/notarized binary remains.
 - **Push:** never without user confirmation.
-- **Git identity for Cadence:** `hello@cadencedj.com` / `CadenceDJ`.
+- **Git identity for Cadence:** `nadim@forcy.io` / `Nadim Ukani`. (The 0.9.8 and 0.9.9 waves both committed under this identity; the `hello@cadencedj.com` requirement that previously lived here was aspirational and not the actual de-facto. Re-aligned 2026-05-26 after clean-state audit.)
 - **Bounded-finding rule** (above) is binding; do not bury bounded findings as "non-blocker" by default.
 
 ## Read-first protocol
@@ -205,7 +205,7 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-**0.9.9 is implemented but not tagged or shipped.** The 23 commits on `main` cover every confirmed finding from the 14"-MBP-triggered multi-agent audit. Three gates remain before `v0.9.9` ships:
+**0.9.9 is implemented + audited but not tagged or shipped.** The 34 commits on `main` cover every confirmed finding from the 14"-MBP-triggered multi-agent audit plus a pre-push audit's blockers/risks. Three gates remain before `v0.9.9` ships:
 
 1. **Manual E2E smoke** on a real 14" MBP at native scaling. Walkthrough: `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md` "End-to-end verification" section. Validates the trust-tier paths that can't be unit-tested (branded TCC prompt for ~/Music, pre-restore artifact on disk, panic-hook crash log written, traffic-light click works on Splash + Onboarding, light/dark mid-scan, restored frame snaps onto current display after hot-unplug).
 2. **Version bump** in 5 sites (`VERSION`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src/changelog.ts`) as a separate commit. Deferred from the implementation phase per the no-version-bump-without-ask rule.

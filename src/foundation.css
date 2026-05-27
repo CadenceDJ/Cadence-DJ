@@ -127,9 +127,9 @@
   border-color: rgba(var(--accent-cyan-rgb), 0.18);
 }
 .chip-source[data-source="both"] {
-  background: rgba(var(--accent-green-rgb), 0.12);
-  color: rgba(var(--accent-green-rgb), 0.9);
-  border-color: rgba(var(--accent-green-rgb), 0.18);
+  background: rgba(var(--status-ok-rgb), 0.12);
+  color: rgba(var(--status-ok-rgb), 0.9);
+  border-color: rgba(var(--status-ok-rgb), 0.18);
 }
 .chip-source[data-source="orphan"],
 .chip-source[data-source="file"] {
@@ -149,9 +149,9 @@
   border-color: rgba(var(--accent-cyan-rgb), 0.25);
 }
 [data-theme="light"] .chip-source[data-source="both"] {
-  background: rgba(var(--accent-green-rgb), 0.08);
+  background: rgba(var(--status-ok-rgb), 0.08);
   color: rgba(30, 140, 70, 1);
-  border-color: rgba(var(--accent-green-rgb), 0.25);
+  border-color: rgba(var(--status-ok-rgb), 0.25);
 }
 [data-theme="light"] .chip-source[data-source="orphan"],
 [data-theme="light"] .chip-source[data-source="file"] {

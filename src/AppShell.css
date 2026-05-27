@@ -26,11 +26,29 @@
   --accent: #D85C74;
   --accent-orange: #E8A93E;
   --accent-pink: #D85C74;
-  /* Semantic status tokens. `status-ok` is the green used for
-     granted/success/connected indicators; `status-bad` aliases the
-     pink so red/error semantics share the brand palette. Both have
-     -rgb companion tokens for use inside rgba() — e.g.
-     `rgba(var(--status-ok-rgb), 0.10)` for a tinted background. */
+  /* ── Three greens, three roles ─────────────────────────
+     We intentionally carry three named greens. Each owns a specific
+     surface; they are NOT interchangeable. If you're adding a new
+     green-toned site, match it to one of these:
+
+     • `--status-ok` (#4ade80, Tailwind green-400) — status semantics.
+       Use for granted/success/connected indicators, success toasts,
+       "fixed"/"matched" Health badges, OK chip backgrounds.
+       Companion: --status-ok-rgb for rgba() composition.
+
+     • `--green` (#32d74b, Apple SF system signal-green) — system
+       checkmark stroke + Apple-style success surfaces. Use for
+       SVG checkmark icons, Organize result count colors, the
+       library `.quality-dot.green`. Slightly darker / cooler than
+       --status-ok; carries Apple-system feel rather than Tailwind.
+
+     • `--accent-green` (#28c840, Apple SF system green-2) — brand
+       identity. Use for library-identity dots (`.lib-dot-all`) and
+       brand-color pulses. Don't reach for it for status; that's
+       --status-ok's job.
+
+     `--status-bad` aliases --accent-pink so error semantics share
+     the brand palette — no second red. */
   --status-ok: #4ade80;
   --status-ok-rgb: 74, 222, 128;
   --status-bad: var(--accent-pink);
@@ -39,7 +57,7 @@
   --accent-purple: #6656B2;
   --accent-cyan: #00d4ff;
   --accent-red: #ef4444;
-  --accent-green: #28c840;
+  --accent-green: #28c840; /* brand identity green — see header comment */
   /* RGB variants for rgba() usage: rgba(var(--accent-orange-rgb), 0.15) */
   --accent-orange-rgb: 232,169,62;
   --accent-pink-rgb: 216,92,116;
@@ -47,8 +65,11 @@
   --accent-purple-rgb: 102,86,178;
   --accent-cyan-rgb: 0,212,255;
   --accent-red-rgb: 239,68,68;
-  --accent-green-rgb: 74,222,128;
-  --green: #32d74b;
+  /* --accent-green-rgb was removed 2026-05-26: its triplet was 74,222,128
+     (which is #4ade80 — the wrong hex for #28c840). The 5 foundation.css
+     callers were migrated to --status-ok-rgb (preserves rendered behavior
+     since the literal value was always status-ok's triplet). */
+  --green: #32d74b; /* Apple system signal-green — see header comment */
   --red: #ff453a;
   --amber: #ff9f0a;
   --yellow: #ffd60a;

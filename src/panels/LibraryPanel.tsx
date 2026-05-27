@@ -1143,6 +1143,16 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
       // tree (React dev warning + leaked 50K-track closure on big
       // libraries). The check fires inside .then / .catch; if cancelled
       // we drop the result silently.
+      //
+      // Race fix (audit feedback 2026-05-26): if loadLibrary is called
+      // again before the cleanup fires (e.g. rapid prop change to
+      // preloadedTracks / mapRawTracks / toast), flip the PREVIOUS
+      // token's cancelled flag before installing a new one. Otherwise
+      // the first call's closure keeps reading `false` from its own
+      // captured object and both setState paths race.
+      if (loadLibraryCancelRef.current) {
+        loadLibraryCancelRef.current.current = true;
+      }
       const cancelled = { current: false };
       loadLibraryCancelRef.current = cancelled;
       invoke<RawLibraryTrack[]>("list_library_tracks")

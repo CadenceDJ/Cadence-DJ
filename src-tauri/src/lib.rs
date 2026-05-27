@@ -3629,11 +3629,27 @@ fn show_window_gentle(window: tauri::Window) {
             let visible: NSRect = objc::msg_send![screen, visibleFrame];
             let current: NSRect = objc::msg_send![ns_win, frame];
 
-            // First-launch heuristic: tauri.conf.json sets 1200×800. If the
-            // window-state plugin had a saved frame it would already differ.
-            // Match within 1pt to absorb any subpixel rounding.
-            let is_first_launch =
-                (current.size.width - 1200.0).abs() < 1.0 && (current.size.height - 800.0).abs() < 1.0;
+            // First-launch detection (audit feedback 2026-05-26): the
+            // earlier size-equality heuristic ("matches tauri.conf 1200×800
+            // within 1pt") caught the fresh-install case BUT also
+            // mis-detected any returning user whose intentional resize
+            // happened to land at 1200×800 — `tauri-plugin-window-state`
+            // would restore exactly that rect, and we'd snap them to
+            // visibleFrame as if it were a fresh launch.
+            //
+            // Sentinel file under Application Support is the durable
+            // signal: present → window has been shown before, treat as
+            // restored. Absent → first launch on this machine, do the
+            // visibleFrame open. The file is touched after a successful
+            // show; subsequent show_window_gentle invocations take the
+            // restored branch.
+            let sentinel_path = std::env::var("HOME").ok().map(|h| {
+                format!("{}/Library/Application Support/Cadence/.window-shown", h)
+            });
+            let is_first_launch = match sentinel_path.as_ref() {
+                Some(p) => !std::path::Path::new(p).exists(),
+                None => false, // can't tell — be conservative; clamp-only path
+            };
 
             if is_first_launch {
                 // Fresh launch — open into the visible frame with a small
@@ -3671,6 +3687,16 @@ fn show_window_gentle(window: tauri::Window) {
             }
 
             let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
+
+            // Touch the sentinel so subsequent launches take the
+            // restored-state branch even if the user happens to resize
+            // to the configured default.
+            if let Some(p) = sentinel_path.as_ref() {
+                if let Some(parent) = std::path::Path::new(p).parent() {
+                    let _ = std::fs::create_dir_all(parent);
+                }
+                let _ = std::fs::write(p, b"");
+            }
         }
     }
     #[cfg(not(target_os = "macos"))]
@@ -7032,6 +7058,14 @@ pub fn run() {
             // back into a frame that actually fits the remaining screen.
             // ScaleFactorChanged fires on display reconfig (1x → 2x or
             // moving between Retina and external).
+            //
+            // Note: clamp_window_to_visible_frame_macos uses
+            // `constrainFrameRect:toScreen:` which is AppKit's own clamp.
+            // Apple's threshold matches what macOS itself enforces on
+            // user drags — a no-op for any in-bounds drag, only fires
+            // when the title bar would become unreachable. So user
+            // drag-to-far-edge gestures are not fought; only genuinely
+            // unreachable frames get pulled back.
             #[cfg(target_os = "macos")]
             if matches!(
                 event,

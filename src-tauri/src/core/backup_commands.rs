@@ -203,13 +203,35 @@ pub fn restore_rekordbox_backup_inner(backup_dir: &str) -> Result<serde_json::Va
     let pre_restore_dir = format!("{}/Music/Cadence/Backups/pre-restore-{}", home, ts);
     let (snapshotted, snapshot_errors) =
         snapshot_rb_for_restore(&rb_root, &pre_restore_dir)?;
-    // If we couldn't snapshot anything but the live files exist, refuse —
-    // restoring without a safety copy would be destructive.
-    if !snapshot_errors.is_empty() && snapshotted.is_empty() {
-        let _ = std::fs::remove_dir(&pre_restore_dir);
+    // Per-file safety check (audit feedback 2026-05-26): if a live file
+    // exists and we did NOT snapshot it, refuse to overwrite it. The
+    // earlier "any-success-is-good-enough" gate let a partial snapshot
+    // through — master.db snapshotted, networkAnalyze6.db snapshot
+    // failed, restore proceeded and clobbered the unbackuped file.
+    let snapshotted_set: std::collections::HashSet<&str> =
+        snapshotted.iter().map(|s| s.as_str()).collect();
+    let mut unsafe_overwrites: Vec<String> = vec![];
+    for fname in &["master.db", "networkAnalyze6.db"] {
+        let live = format!("{}/{}", rb_root, fname);
+        let will_overwrite = std::path::Path::new(&live).exists()
+            && backup_path.join(fname).exists();
+        if will_overwrite && !snapshotted_set.contains(*fname) {
+            unsafe_overwrites.push((*fname).to_string());
+        }
+    }
+    if !unsafe_overwrites.is_empty() {
+        // Clean up the partial snapshot dir if it exists and is empty.
+        if snapshotted.is_empty() {
+            let _ = std::fs::remove_dir(&pre_restore_dir);
+        }
         return Err(format!(
-            "Refusing to restore — pre-restore snapshot failed: {}",
-            snapshot_errors.join("; ")
+            "Refusing to restore — pre-restore snapshot incomplete for {} (snapshot errors: {})",
+            unsafe_overwrites.join(", "),
+            if snapshot_errors.is_empty() {
+                "<none>".to_string()
+            } else {
+                snapshot_errors.join("; ")
+            }
         ));
     }
 

@@ -235,8 +235,8 @@ export default function ExportPanel({ playlists }: { playlists: PlaylistOption[]
           <div className="ep-done-hero">
             <div className="ep-done-check" aria-hidden="true">
               <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
-                <circle cx="14" cy="14" r="13" stroke="rgba(74,222,128,0.35)" strokeWidth="2" fill="rgba(74,222,128,0.08)" />
-                <path d="M8 14.5l4 4 8-9" stroke="rgba(74,222,128,0.95)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                <circle cx="14" cy="14" r="13" stroke="rgba(var(--status-ok-rgb), 0.35)" strokeWidth="2" fill="rgba(var(--status-ok-rgb), 0.08)" />
+                <path d="M8 14.5l4 4 8-9" stroke="rgba(var(--status-ok-rgb), 0.95)" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
               </svg>
             </div>
             <div className="ep-done-title">Exported to USB</div>

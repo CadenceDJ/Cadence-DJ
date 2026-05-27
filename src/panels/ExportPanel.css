@@ -126,7 +126,7 @@
   font-variant-numeric: tabular-nums;
 }
 .ep-trust-icon--info { color: rgba(0, 212, 255, 0.85); }
-.ep-trust-icon--ok   { color: rgba(74, 222, 128, 0.85); }
+.ep-trust-icon--ok   { color: rgba(var(--status-ok-rgb), 0.85); }
 .ep-trust-preview {
   display: inline-block;
   padding: 2px 8px;
@@ -228,8 +228,8 @@
   display: flex; align-items: center; justify-content: center;
   width: 56px; height: 56px;
   border-radius: 50%;
-  background: rgba(74,222,128,0.06);
-  border: 1px solid rgba(74,222,128,0.20);
+  background: rgba(var(--status-ok-rgb), 0.06);
+  border: 1px solid rgba(var(--status-ok-rgb), 0.20);
 }
 .ep-done-title {
   font-size: 22px; font-weight: 800;

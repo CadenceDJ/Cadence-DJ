@@ -413,7 +413,7 @@ function CamelotMiniWheel({ keyA, keyB }: { keyA: string; keyB: string }) {
           });
         })}
         {/* Center label */}
-        <text x={cx} y={cy - 4} textAnchor="middle" fill={isCompat ? "#4ade80" : "#f87171"} fontSize={10} fontWeight={700}>
+        <text x={cx} y={cy - 4} textAnchor="middle" fill={isCompat ? "var(--status-ok)" : "#f87171"} fontSize={10} fontWeight={700}>
           {isCompat ? "MATCH" : "CLASH"}
         </text>
         <text x={cx} y={cy + 8} textAnchor="middle" fill="rgba(255,255,255,0.35)" fontSize={7}>

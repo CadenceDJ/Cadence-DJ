@@ -643,7 +643,7 @@
 .stores-analyze-score {
   font-size: 26px; font-weight: 800; letter-spacing: -0.02em;
 }
-.stores-analyze-score.high { color: #4ade80; }
+.stores-analyze-score.high { color: var(--status-ok); }
 .stores-analyze-score.mid  { color: var(--accent-orange); }
 .stores-analyze-score.low  { color: #ef4444; }
 .stores-analyze-score-label {
@@ -695,7 +695,7 @@
   color: var(--text-4); font-size: 13px; flex-shrink: 0;
 }
 .stores-diff-suggested {
-  flex: 1; color: #4ade80; font-weight: 600; min-width: 0;
+  flex: 1; color: var(--status-ok); font-weight: 600; min-width: 0;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .stores-diff-confidence {
@@ -725,7 +725,7 @@
   transition: transform 0.2s;
 }
 .stores-diff-toggle input:checked + .stores-diff-toggle-track {
-  background: #4ade80;
+  background: var(--status-ok);
 }
 .stores-diff-toggle input:checked + .stores-diff-toggle-track::after {
   transform: translateX(14px);
@@ -748,7 +748,7 @@
 .stores-apply-selected-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .stores-applied-confirm {
   display: flex; align-items: center; gap: 5px;
-  font-size: 12px; color: #4ade80; font-weight: 600;
+  font-size: 12px; color: var(--status-ok); font-weight: 600;
 }
 /* ── Fingerprint identification info ─────────────────────── */
 .stores-fingerprint-info {
@@ -797,7 +797,7 @@
   line-height: 1.4;
 }
 .stores-apply-result-ok {
-  color: #4ade80;
+  color: var(--status-ok);
 }
 .stores-apply-result-ok svg {
   width: 13px; height: 13px; flex-shrink: 0;
@@ -818,8 +818,8 @@
 .stores-diff-clean {
   display: flex; align-items: center; gap: 8px;
   padding: 14px; border-radius: 10px;
-  background: rgba(74,222,128,0.06); border: 1px solid rgba(74,222,128,0.12);
-  font-size: 13px; color: #4ade80; font-weight: 600;
+  background: rgba(var(--status-ok-rgb), 0.06); border: 1px solid rgba(var(--status-ok-rgb), 0.12);
+  font-size: 13px; color: var(--status-ok); font-weight: 600;
   margin-top: 12px;
 }
 

@@ -242,8 +242,8 @@
   transition: all 0.2s ease;
 }
 .sp-toggle--on {
-  background: rgba(74,222,128,0.2);
-  border-color: rgba(74,222,128,0.35);
+  background: rgba(var(--status-ok-rgb), 0.2);
+  border-color: rgba(var(--status-ok-rgb), 0.35);
 }
 .sp-toggle-knob {
   position: absolute;
@@ -255,7 +255,7 @@
 }
 .sp-toggle--on .sp-toggle-knob {
   left: 20px;
-  background: #4ade80;
+  background: var(--status-ok);
 }
 
 [data-theme="light"] .sp-toggle {

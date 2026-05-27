@@ -55,9 +55,9 @@
   -webkit-backdrop-filter: blur(12px);
 }
 .fb-result--ok {
-  background: rgba(74,222,128,0.08);
-  color: #4ade80;
-  border: 1px solid rgba(74,222,128,0.20);
+  background: rgba(var(--status-ok-rgb), 0.08);
+  color: var(--status-ok);
+  border: 1px solid rgba(var(--status-ok-rgb), 0.20);
 }
 .fb-result--err {
   background: rgba(239,68,68,0.08);

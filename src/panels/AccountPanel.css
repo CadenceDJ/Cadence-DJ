@@ -152,7 +152,7 @@
 .ap-detail-val { font-size: 13px; font-weight: 600; color: var(--text-1); }
 
 .ap-status { font-size: 13px; font-weight: 600; }
-.ap-status--active { color: #4ade80; }
+.ap-status--active { color: var(--status-ok); }
 .ap-status--inactive { color: var(--text-3); }
 .ap-status--free { color: var(--text-3); }
 
@@ -278,9 +278,9 @@
   width: 5px; height: 5px; border-radius: 50%;
 }
 .ap-email-badge--verified {
-  background: rgba(74,222,128,0.10); color: #4ade80;
+  background: rgba(var(--status-ok-rgb), 0.10); color: var(--status-ok);
 }
-.ap-email-badge--verified .ap-email-badge-dot { background: #4ade80; }
+.ap-email-badge--verified .ap-email-badge-dot { background: var(--status-ok); }
 .ap-email-badge--unverified {
   background: rgba(251,191,36,0.10); color: #fbbf24;
 }
@@ -330,7 +330,7 @@
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--border-glass); flex-shrink: 0;
 }
-.ap-method-dot--on { background: #4ade80; }
+.ap-method-dot--on { background: var(--status-ok); }
 
 .ap-unlink-confirm {
   display: flex; align-items: center; gap: 6px;

@@ -84,8 +84,8 @@ const WarnIcon = () => (
 );
 const CheckIcon = () => (
   <svg width="11" height="11" viewBox="0 0 11 11" fill="none">
-    <circle cx="5.5" cy="5.5" r="4.3" stroke="var(--green, #4ade80)" strokeWidth="1.1"/>
-    <path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--green, #4ade80)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
+    <circle cx="5.5" cy="5.5" r="4.3" stroke="var(--status-ok)" strokeWidth="1.1"/>
+    <path d="M3.2 5.5 L4.7 7 L7.8 4" stroke="var(--status-ok)" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 

@@ -313,8 +313,8 @@
 .sync-trust-summary {
   display: flex; flex-direction: column; gap: 6px;
   padding: 12px 14px;
-  background: rgba(74,222,128,0.03);
-  border: 1px solid rgba(74,222,128,0.08);
+  background: rgba(var(--status-ok-rgb), 0.03);
+  border: 1px solid rgba(var(--status-ok-rgb), 0.08);
   border-radius: var(--radius-sm, 8px);
   margin-bottom: 8px;
   flex-shrink: 0;

@@ -586,13 +586,13 @@ export function BatchCompleteModal({ info, onDismiss }: {
         <div className="hp-complete-hero">
           <div className="hp-complete-check">
             <svg width="44" height="44" viewBox="0 0 44 44" fill="none">
-              <circle cx="22" cy="22" r="20" stroke="rgba(74,222,128,0.25)" strokeWidth="2" />
-              <circle cx="22" cy="22" r="20" stroke="rgba(74,222,128,0.8)" strokeWidth="2"
+              <circle cx="22" cy="22" r="20" stroke="rgba(var(--status-ok-rgb), 0.25)" strokeWidth="2" />
+              <circle cx="22" cy="22" r="20" stroke="rgba(var(--status-ok-rgb), 0.8)" strokeWidth="2"
                 strokeDasharray="126" strokeDashoffset="126" strokeLinecap="round">
                 <animate attributeName="stroke-dashoffset" from="126" to="0" dur="0.6s" begin="0.15s" fill="freeze"
                   calcMode="spline" keySplines="0.22 1 0.36 1" />
               </circle>
-              <path d="M14 22.5L20 28.5L30 16.5" stroke="rgba(74,222,128,0.9)" strokeWidth="2.5"
+              <path d="M14 22.5L20 28.5L30 16.5" stroke="rgba(var(--status-ok-rgb), 0.9)" strokeWidth="2.5"
                 strokeLinecap="round" strokeLinejoin="round"
                 strokeDasharray="30" strokeDashoffset="30">
                 <animate attributeName="stroke-dashoffset" from="30" to="0" dur="0.35s" begin="0.55s" fill="freeze"

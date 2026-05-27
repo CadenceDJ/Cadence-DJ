@@ -272,7 +272,7 @@ export default function Activity({ tasks, reviewCount, runningCount, onNavigate,
             const virtualized = doneItems.length > DONE_VIRT_THRESHOLD;
             const renderRow = ({ task: t, kind }: DoneEntry) => kind === "completed" ? (
               <div key={t.id} className="ac-done-row" style={virtualized ? { height: DONE_ROW_H } : undefined}>
-                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="#4ade80" strokeWidth="1.4" strokeLinecap="round"><path d="M2 5l2 2 4-4"/></svg>
+                <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="var(--status-ok)" strokeWidth="1.4" strokeLinecap="round"><path d="M2 5l2 2 4-4"/></svg>
                 <span>{TYPE_LABELS[t.type] || t.type}</span>
                 <span className="ac-done-label">{t.label}</span>
                 <button className="ac-done-dismiss" onClick={() => onDismiss(t.id)}>×</button>

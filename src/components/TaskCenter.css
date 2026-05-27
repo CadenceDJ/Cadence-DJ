@@ -117,11 +117,11 @@
 }
 .ac-stat--review .ac-stat-dot { background: var(--accent-pink, #D85C74); }
 .ac-stat--done {
-  color: rgba(74,222,128,0.92);
-  background: rgba(74,222,128,0.08);
-  border-color: rgba(74,222,128,0.22);
+  color: rgba(var(--status-ok-rgb), 0.92);
+  background: rgba(var(--status-ok-rgb), 0.08);
+  border-color: rgba(var(--status-ok-rgb), 0.22);
 }
-.ac-stat--done .ac-stat-dot { background: rgba(74,222,128,0.92); }
+.ac-stat--done .ac-stat-dot { background: rgba(var(--status-ok-rgb), 0.92); }
 .ac-stat--failed {
   color: #ef4444;
   background: rgba(239,68,68,0.08);

@@ -289,9 +289,9 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 .lib-switch-btn:hover { color: var(--text-2); background: var(--bg-glass); }
 .lib-btn-all.active {
-  background: rgba(74,222,128,0.10);
+  background: rgba(var(--status-ok-rgb), 0.10);
   color: var(--text-1);
-  border: 1px solid rgba(74,222,128,0.18);
+  border: 1px solid rgba(var(--status-ok-rgb), 0.18);
 }
 .lib-btn-rb.active {
   background: rgba(var(--accent-orange-rgb),0.10);
@@ -858,7 +858,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .health-quick-wrap { position: relative; }
 
 /* Button states */
-.health-btn-done { border-color: rgba(74,222,128,0.15); }
+.health-btn-done { border-color: rgba(var(--status-ok-rgb), 0.15); }
 .health-btn-dot {
   width: 6px; height: 6px; border-radius: 50%;
   background: var(--accent-green); flex-shrink: 0;

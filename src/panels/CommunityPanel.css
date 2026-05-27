@@ -314,7 +314,7 @@
 .cp-set-card-vis { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; /* intentional: compact badge */ }
 .cp-vis-stealth { color: var(--text-4); }
 .cp-vis-anonymized { color: #eab308; }
-.cp-vis-public { color: #4ade80; }
+.cp-vis-public { color: var(--status-ok); }
 .cp-set-card-delete {
   width: 20px; height: 20px; border-radius: 4px; border: none;
   background: rgba(255,255,255,0.04); color: var(--text-4);

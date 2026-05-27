@@ -94,15 +94,15 @@
   transition: transform 0.4s ease;
 }
 .bp-btn--create {
-  color: #4ade80;
-  border-color: rgba(74,222,128,0.25);
-  background: rgba(74,222,128,0.08);
+  color: var(--status-ok);
+  border-color: rgba(var(--status-ok-rgb), 0.25);
+  background: rgba(var(--status-ok-rgb), 0.08);
   white-space: nowrap;
   font-weight: 700;
 }
 .bp-btn--create:hover:not(:disabled) {
-  background: rgba(74,222,128,0.15);
-  border-color: rgba(74,222,128,0.40);
+  background: rgba(var(--status-ok-rgb), 0.15);
+  border-color: rgba(var(--status-ok-rgb), 0.40);
 }
 .bp-btn--create:disabled { opacity: 0.5; cursor: default; }
 .bp-btn--cleanup {

@@ -491,13 +491,19 @@ export default function AppShell({ detected, prefs, topFeatures, isFirstRun, onF
   const [sqlcipherMissing, setSqlcipherMissing] = useState(false);
   const [rbLockWarning, setRbLockWarning] = useState(false);
 
-  // What's New — show changelog highlights when version changes
+  // What's New — show changelog highlights when version changes.
+  // Match the entry to the running binary's version. The previous
+  // implementation read `changelog[0]` (newest), which broke if the
+  // changelog ever staged a future-version entry ahead of a bump:
+  // a returning user would see highlights for a release they're not
+  // running yet. Matching by version is robust to that.
   const [whatsNew, setWhatsNew] = useState<string[] | null>(() => {
     try {
       const lastSeen = localStorage.getItem("cadence_last_version");
       const current = typeof __APP_VERSION__ !== "undefined" ? __APP_VERSION__ : "0.0.0";
       if (lastSeen && lastSeen !== current && changelog.length > 0) {
-        return changelog[0].highlights.slice(0, 5); // Only show for returning users who had a previous version
+        const entry = changelog.find(c => c.version === current);
+        if (entry) return entry.highlights.slice(0, 5);
       }
       // Stamp current version for first-time users so future upgrades show What's New correctly
       if (!lastSeen) localStorage.setItem("cadence_last_version", current);

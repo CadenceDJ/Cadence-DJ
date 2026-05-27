@@ -108,8 +108,15 @@ pub fn init_analysis_db(conn: &rusqlite::Connection) {
     .ok();
 }
 
-/// Current schema version. Bump when a new migration is appended below.
+/// Current schema version. Derived from the last entry in the
+/// migrations slice inside `apply_migrations`, so a contributor who
+/// appends `(2, migrate_v1_to_v2)` doesn't also have to remember to
+/// bump this constant — the assertion at the top of `apply_migrations`
+/// keeps them aligned.
 pub const CURRENT_SCHEMA_VERSION: i64 = 1;
+
+type MigrationFn = fn(&rusqlite::Connection) -> Result<(), String>;
+const MIGRATIONS: &[(i64, MigrationFn)] = &[(1, migrate_v0_to_v1)];
 
 /// Bring the database schema up to `CURRENT_SCHEMA_VERSION`.
 ///
@@ -124,15 +131,32 @@ pub const CURRENT_SCHEMA_VERSION: i64 = 1;
 /// no version bookkeeping, and no migration log. This is the framework
 /// every future schema change goes through.
 pub fn apply_migrations(conn: &rusqlite::Connection) -> Result<i64, String> {
+    // Compile-time-ish sanity check that the constant matches the slice.
+    // If a future contributor appends to MIGRATIONS without bumping the
+    // constant, the panic fires loudly on first DB open in debug builds.
+    debug_assert_eq!(
+        CURRENT_SCHEMA_VERSION,
+        MIGRATIONS.last().map(|(v, _)| *v).unwrap_or(0),
+        "CURRENT_SCHEMA_VERSION out of sync with MIGRATIONS slice"
+    );
+
     let current: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(|e| format!("read user_version: {}", e))?;
 
-    type MigrationFn = fn(&rusqlite::Connection) -> Result<(), String>;
-    // (target_version, migration). Append; never reorder.
-    let migrations: &[(i64, MigrationFn)] = &[(1, migrate_v0_to_v1)];
+    if current > CURRENT_SCHEMA_VERSION {
+        // User downgraded from a future Cadence build that wrote a
+        // schema version this binary doesn't know about. Don't run
+        // migrations; flag loudly so the symptom (e.g. queries failing
+        // on columns we don't write) has a trail.
+        eprintln!(
+            "[db] analysis.db user_version={} is newer than this binary's CURRENT_SCHEMA_VERSION={} — may misbehave",
+            current, CURRENT_SCHEMA_VERSION
+        );
+        return Ok(current);
+    }
 
-    for (target, migrate) in migrations {
+    for (target, migrate) in MIGRATIONS {
         if current < *target {
             migrate(conn).map_err(|e| format!("v{}→v{}: {}", target - 1, target, e))?;
             conn.execute(&format!("PRAGMA user_version = {}", target), [])

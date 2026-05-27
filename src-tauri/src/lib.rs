@@ -6481,9 +6481,36 @@ fn install_panic_hook() {
             } else {
                 "<non-string panic payload>".to_string()
             };
+            // Strip absolute build-machine prefixes out of panic::Location's
+            // file string before writing to the on-disk crash log. Panics
+            // inside dependency crates carry paths like
+            // `/Users/<build-user>/.cargo/registry/src/index.crates.io-<hash>/<crate>-<ver>/src/...`
+            // — leaks the build user's home dir to anyone who sees the
+            // log. Until profile.trim-paths stabilizes (Cargo unstable
+            // feature as of 1.94), do it at hook time.
+            fn sanitize_panic_path(p: &str) -> String {
+                // Prefer the cargo-registry crate boundary if present.
+                if let Some(idx) = p.find(".cargo/registry/src/") {
+                    if let Some(rest) = p[idx..].splitn(5, '/').nth(4) {
+                        return format!("<cargo-registry>/{}", rest);
+                    }
+                }
+                // Project-local: strip everything before the workspace marker.
+                for marker in &["/src-tauri/", "/src/"] {
+                    if let Some(idx) = p.rfind(marker) {
+                        return p[idx + 1..].to_string();
+                    }
+                }
+                // Anything else: keep just the file name.
+                std::path::Path::new(p)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or(p)
+                    .to_string()
+            }
             let location = info
                 .location()
-                .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+                .map(|l| format!("{}:{}:{}", sanitize_panic_path(l.file()), l.line(), l.column()))
                 .unwrap_or_else(|| "<unknown>".to_string());
             let thread = std::thread::current()
                 .name()
@@ -6504,8 +6531,48 @@ fn install_panic_hook() {
                 let log_dir = format!("{}/Library/Application Support/Cadence", home);
                 if std::fs::create_dir_all(&log_dir).is_ok() {
                     let log_path = format!("{}/crash-{}.log", log_dir, ts);
-                    let _ = std::fs::write(&log_path, &content);
+                    // 0o600 — crash log contains panic payload + source
+                    // location; not world-readable on shared macOS hosts.
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::OpenOptionsExt;
+                        if let Ok(mut f) = std::fs::OpenOptions::new()
+                            .write(true).create(true).truncate(true).mode(0o600)
+                            .open(&log_path)
+                        {
+                            use std::io::Write;
+                            let _ = f.write_all(content.as_bytes());
+                        }
+                    }
+                    #[cfg(not(unix))]
+                    {
+                        let _ = std::fs::write(&log_path, &content);
+                    }
                     eprintln!("[panic] crash log: {}", log_path);
+
+                    // Rotation: keep at most 10 most recent crash logs.
+                    // Older ones are removed best-effort. A repeatable
+                    // panic loop won't accumulate hundreds of files in
+                    // ~/Library/Application Support/Cadence/.
+                    if let Ok(entries) = std::fs::read_dir(&log_dir) {
+                        let mut crash_files: Vec<(std::path::PathBuf, std::time::SystemTime)> = entries
+                            .flatten()
+                            .filter_map(|e| {
+                                let p = e.path();
+                                let name = p.file_name()?.to_string_lossy().into_owned();
+                                if name.starts_with("crash-") && name.ends_with(".log") {
+                                    let mtime = e.metadata().ok()?.modified().ok()?;
+                                    Some((p, mtime))
+                                } else {
+                                    None
+                                }
+                            })
+                            .collect();
+                        crash_files.sort_by(|a, b| b.1.cmp(&a.1)); // newest first
+                        for (path, _) in crash_files.into_iter().skip(10) {
+                            let _ = std::fs::remove_file(path);
+                        }
+                    }
                 }
             }
 

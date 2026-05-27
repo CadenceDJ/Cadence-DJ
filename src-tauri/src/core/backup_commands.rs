@@ -239,7 +239,13 @@ pub fn restore_rekordbox_backup_inner(backup_dir: &str) -> Result<serde_json::Va
     let mut errors: Vec<String> = vec![];
 
     for fname in &["master.db", "networkAnalyze6.db"] {
-        let bak = backup_path.join(fname);
+        // Use the canonicalized path that we already validated lives
+        // inside ~/Music/Cadence/Backups — closes a small TOCTOU window
+        // where a process with user-level write could swap
+        // backup_path/master.db for a symlink to a privileged file
+        // between the prefix check and the copy. Audit finding
+        // 2026-05-26.
+        let bak = canonical.join(fname);
         if bak.exists() {
             let dest = format!("{}/{}", rb_root, fname);
             match std::fs::copy(&bak, &dest) {

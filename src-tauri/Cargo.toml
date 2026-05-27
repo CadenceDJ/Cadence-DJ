@@ -53,6 +53,11 @@ strip = true        # strip debug symbols from binary
 lto = "thin"         # thin LTO (avoids bitcode conflicts with native crates)
 codegen-units = 1    # single codegen unit for better optimization
 opt-level = 3        # maximum optimization
+# Note: profile.trim-paths = "all" would handle source-path sanitization
+# at the toolchain level, but it's still unstable in Cargo 1.94. Until
+# it stabilizes, the panic hook in src/lib.rs::install_panic_hook
+# strips absolute build-machine prefixes from panic::Location output
+# at write time. Re-introduce trim-paths here once stable.
 
 [dev-dependencies]
 rstest = "0.26.1"

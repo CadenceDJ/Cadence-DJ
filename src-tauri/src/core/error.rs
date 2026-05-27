@@ -53,7 +53,19 @@ impl CadenceError {
     pub fn from_db_error(detail: impl Into<String>) -> Self {
         let detail = detail.into();
         let lower = detail.to_lowercase();
-        if lower.contains("locked") || lower.contains("busy") {
+        // Narrow match to the verbatim sqlite error texts (and the
+        // bundled-sqlcipher equivalents). Broader substrings like
+        // "locked" alone would mis-classify unrelated errors such as
+        // "file is locked by another process" or "device busy",
+        // telling users to quit rekordbox when rekordbox isn't the
+        // cause. Audit finding 2026-05-26.
+        let is_rb_locked = lower.contains("database is locked")
+            || lower.contains("database is busy")
+            // SQLite SQLITE_BUSY / SQLITE_LOCKED error codes leak as
+            // these phrases when stringified via rusqlite.
+            || lower.contains("sqlite_busy")
+            || lower.contains("sqlite_locked");
+        if is_rb_locked {
             CadenceError::RekordboxLocked { detail }
         } else {
             CadenceError::Internal { context: detail }

@@ -2827,7 +2827,11 @@
   outline: none;
 }
 .hp-modal-confirm-input input:focus {
-  border-color: var(--text-muted, rgba(255,255,255,0.25));
+  /* Subtle focus stroke — kept as literal rgba (not --text-muted)
+     because (a) it's a border, not text, and (b) --text-muted was
+     lifted to WCAG-AA alpha (0.45 dark / 0.55 light) which makes the
+     focus stroke ~2x more visible than the input's design intent. */
+  border-color: rgba(255,255,255,0.25);
 }
 .hp-modal-footer {
   display: flex; justify-content: flex-end; gap: 8px;

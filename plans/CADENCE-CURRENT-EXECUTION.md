@@ -1,12 +1,13 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-05-26 (post-0.9.9 implementation; not tagged).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-05-26 (0.9.9 SHIPPED).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** `7db91f4` (`fix(audit): blockers + risks from 0.9.9 pre-push audit` · 2026-05-26)
-- **Branch:** `main` · **34 local commits ahead of `origin/main`** (the 0.9.9 work; see "0.9.9 status" below) plus an unknown number of older unpushed commits from prior sessions · do NOT push without user confirmation
-- **Version:** still `0.9.8` across all 5 sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts). Bump to `0.9.9` is deliberately deferred until tag-time.
+- **HEAD:** `9cc03fc` (`chore(release): 0.9.8 → 0.9.9` · 2026-05-26 · pushed)
+- **Branch:** `main` · `origin/main` up-to-date · tag `v0.9.9` pushed to `CadenceDJ/Cadence-DJ`
+- **Version:** `0.9.9` across all sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts).
+- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22.7 MB, Notarized Developer ID, stapled). Website's `/api/version.json` and `/api/download` flipped automatically on first poll after upload.
 - **Working tree:** intentional pre-existing modifications (none of the 0.9.9 work — these are from prior sessions): `M .env.example`, `M .gitignore`, `M PICKUP.md`, `M package-lock.json`, `M content/social/*`, `M docs/plans/strategic-plan-number-one-esa-site.md`, `D website-animated`, plus untracked artifacts `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? scripts/rb-boost.sh`. Do not bundle into the 0.9.9 tag commit.
 
 ## Verification truth (HEAD `7db91f4`)
@@ -17,9 +18,9 @@
 - `npx vitest run` — **216 passed**, 0 failed (auth deep-link suite still covers the wrong-account mismatch matrix)
 - `npm run build` — clean (existing chunk-size warning only)
 
-## 0.9.9 status — implemented on main, not tagged
+## 0.9.9 status — SHIPPED 2026-05-26
 
-34 commits between `a76f461` (0.9.8 baseline) and `7db91f4` (HEAD) implementing every finding from the full multi-agent audit triggered by a 14" MBP cohort report ("everything cut off on the right"), plus an independent pre-push audit pass (correctness + security + clean-state) that surfaced 1 real blocker and 3 risks, all fixed in `7db91f4`. The work is bounded single-concern slices per OPERATING-STANDARD; **net diff +1,968 / -480 across 49 files**. Per-slice file:line evidence + commit list is in `PICKUP.md` (sessions-resume) and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
+38 commits between `a76f461` (0.9.8 baseline) and `9cc03fc` (HEAD), shipped to friends via the website auto-flip. Net diff +1,977 / -489 across 50 files. Apple notarization submission `5812a1d0-10ac-4c94-84f4-711f0ac194d5` Accepted, ticket stapled, Gatekeeper validates as "Notarized Developer ID." Per-slice file:line evidence + commit list is in `PICKUP.md` (sessions-resume) and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
 **Headline groups:**
 
@@ -205,15 +206,15 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-**0.9.9 is implemented + audited but not tagged or shipped.** The 34 commits on `main` cover every confirmed finding from the 14"-MBP-triggered multi-agent audit plus a pre-push audit's blockers/risks. Three gates remain before `v0.9.9` ships:
+**0.9.9 is shipped.** The next active surface depends on signal from friends:
 
-1. **Manual E2E smoke** on a real 14" MBP at native scaling. Walkthrough: `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md` "End-to-end verification" section. Validates the trust-tier paths that can't be unit-tested (branded TCC prompt for ~/Music, pre-restore artifact on disk, panic-hook crash log written, traffic-light click works on Splash + Onboarding, light/dark mid-scan, restored frame snaps onto current display after hot-unplug).
-2. **Version bump** in 5 sites (`VERSION`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src/changelog.ts`) as a separate commit. Deferred from the implementation phase per the no-version-bump-without-ask rule.
-3. **Notarized DMG build + Vercel Blob upload + `cadencedj.com/api/version.json` flip + `/api/download` redirect** — same sequence as 0.9.8 (see `git show a76f461` parent PICKUP.md for the exact recipe). Use the `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`, not the unrelated `BLOB_READ_WRITE_TOKEN` in `.env.production`.
+1. **Watch incoming Activity/feedback** for any regression from the 23-slice + audit-pass changes. Likely surfaces if anything: window-state restore on multi-display setups (Slice 23), CSP-changed FeedbackPanel screenshot upload, OAuth deep-link relaunch (Slice 7), pre-restore snapshot artifact on Rekordbox restore (Slice 4).
+2. **Polish-tier follow-ups** still queued for 0.9.10 if they ever resurface:
+   - CSRF reject UX during link (would change linkResolve signature across 11 callsites; not bounded; out of polish scope unless user reports the confusing "blocked" toast).
+   - Two of three greens consolidation — `--green`, `--accent-green`, `--status-ok` all coexist with documented rationale at AppShell.css :root; consolidating would be a design call, not mechanical.
+3. **1.0 architectural items** unchanged: T4 monolith splits (`HealthPanel.tsx`, `LibraryPanel.tsx`, `AppShell.tsx`, `lib.rs`); T7 test coverage uplift + CI gate + bundle splitting; T1-1 / T1-3 batch atomicity unifications.
 
-Also pending before tag: clean up pre-existing working-tree clutter (see "Repo" above) so the bump commit is surgical.
-
-**A2 audit gates** remain closed at this HEAD; the 0.9.9 work did not regress any of them (gates verified above). A1 plumbing-validation on a notarized binary is the same long-running task it was at 0.9.8 — happens during the 0.9.9 notarization round-trip if you decide to run it.
+**A2 audit gates** remain closed at this HEAD; the 0.9.9 work did not regress any of them. A1 plumbing-validation on a notarized binary is now post-ship validation rather than pre-ship.
 
 ## Where Phase B decisions land
 

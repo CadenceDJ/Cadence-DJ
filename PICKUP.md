@@ -2,15 +2,33 @@
 
 > **NOT EXECUTION TRUTH.** Canonical execution lives in `plans/CADENCE-CURRENT-EXECUTION.md` and repo HEAD. This file is a session-resume hint only.
 
-**Resume keyword:** `cadence-0.9.9-audited-not-tagged-2026-05-26`
-**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `7db91f4`.
+**Resume keyword:** `cadence-0.9.9-shipped-2026-05-26`
+**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `9cc03fc`.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`, then this file's "Current State" section.
 
 ## Current State
 
-Cadence **0.9.9 is implemented + audited on `main` but NOT yet tagged or shipped.** **34 commits** land between `a76f461` (0.9.8 baseline) and `7db91f4` (HEAD): the original 24-slice plan + 6 follow-up commits (status-token CSS sweep, drift-variant panel migrations, smoke checklist, changelog draft, T1 verification, regression fix) + 4 audit-driven fixes from a pre-push three-agent audit pass (correctness / security / clean-state). 0.9.8 is still the version string everywhere — the bump + tag + notarized DMG build is deliberately separate so it happens with an explicit decision.
+Cadence **0.9.9 is live** as of 2026-05-26 (UTC 2026-05-27 ~02:01). 38 commits land between `a76f461` (0.9.8 baseline) and `9cc03fc` (HEAD): the original 24-slice plan + 6 follow-up commits + 4 audit-driven fixes from a pre-push three-agent audit + 3 follow-up bounded fixes after user pushback on the deferred list + the green-token rationalization commit + the version bump. Tag `v0.9.9` pushed to `CadenceDJ/Cadence-DJ`.
 
-The pre-push audit surfaced 1 blocker (CSP `data:` regression broke FeedbackPanel screenshot thumbnails), 3 fixed risks (partial-snapshot in restore, 1200×800 first-launch false positive, loadLibrary cancel-token stale closure), and a handful of nits/follow-ups documented inline. All fixed in `7db91f4`.
+**Notarized DMG live at** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22.7 MB, universal arm64 + x86_64, Gatekeeper "accepted, source=Notarized Developer ID", Apple submission `5812a1d0-10ac-4c94-84f4-711f0ac194d5`). Website's auto-version-aware reader picked it up automatically: `cadencedj.com/api/version.json` now returns `{"version":"0.9.9","minVersion":"0.9.4",...}` and `/api/download` 302s to the new DMG. In-app updater on existing 0.9.x installs prompts on next check.
+
+**Build sequence used:**
+1. `set -a; source ~/Projects/Cadence/Website/Live/.env.production; set +a` (ENTITLEMENT_SECRET).
+2. `export RB_KEY=402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497` (public rekordbox 6 SQLCipher key; also the debug-build fallback at `src-tauri/src/lib.rs:5072`).
+3. `npm run tauri -- build --target universal-apple-darwin` — 4m16s compile to `src-tauri/target/universal-apple-darwin/release/bundle/macos/Cadence.app`.
+4. Tauri did NOT sign the binary (no `APPLE_SIGNING_IDENTITY` env set during the build). Manual sign + repackage:
+   ```
+   codesign --deep --force --options runtime --timestamp \
+     --entitlements src-tauri/Cadence.entitlements \
+     --sign "Developer ID Application: Nadim Ukani (9LAATNN9NA)" Cadence.app
+   # then hdiutil-staged DMG with Applications symlink, codesign DMG envelope
+   ```
+   For next ship, set `APPLE_SIGNING_IDENTITY="Developer ID Application: Nadim Ukani (9LAATNN9NA)"` alongside the build to skip the manual step.
+5. `xcrun notarytool submit --keychain-profile cadence --wait` (~6 min, Accepted).
+6. `xcrun stapler staple` + `spctl --assess --type install -v` (Notarized Developer ID).
+7. `curl -X PUT https://blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` with `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`.
+
+**Pre-push audit findings** (independent correctness + security + clean-state pass): 1 blocker (CSP `data:` regression broke FeedbackPanel screenshot thumbnails — fixed in `7db91f4`), 3 fixed risks (partial-snapshot in restore, 1200×800 first-launch heuristic false positive, loadLibrary cancel-token stale closure), 7 bounded follow-ups (crash-log rotation + permissions + path-sanitization, schema-version sync + downgrade warning, TOCTOU in restore, `from_db_error` substring tightening, focus-border ride-along revert — all fixed in `3f36fb0`). Two deliberately deferred: CSRF reject UX during link (touches 11 callsites of linkResolve signature; not bounded), and a single third-green design decision (kept all three with documented rationale at AppShell.css :root).
 
 The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
@@ -86,14 +104,11 @@ The 0.9.9 work shipped as **34 single-concern commits** between `a76f461` and `7
 | `d41abe1` | 1  | feat(core): typed error envelope + process-wide panic hook |
 | `8003f4b` | 0  | fix(window): replace zoom_() toggle with constrainFrameRect-based clamp |
 
-Net diff vs `a76f461` at HEAD `7db91f4`: **+1,968 / -480 across 49 files**.
+Net diff vs `a76f461` at HEAD `9cc03fc`: **+1,977 / -489 across 50 files** (38 commits including version bump). For the post-tag commits (`9cc03fc` bump, `7db91f4` audit fixes, `269d41a` greens doc + lie-fix, `3f36fb0` bounded follow-ups, `1bfb925` panel max-width, `f9cc62f` status-token sweep, etc.), run `git log --oneline a76f461..HEAD`.
 
 ## Open Blockers Before Tag
 
-- **Manual E2E smoke** — see the 10-step walkthrough in `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`. Needs a 14" MBP at native scaling, `tccutil reset All com.cadencedj.app`, a real rekordbox backup directory, and a debug-only `panic!()` command to verify the panic hook crash-log path.
-- **Version bump (5 sites)** — `VERSION`, `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `src/changelog.ts`. Deferred until tag-time.
-- **Working-tree cleanup** — decide what to do with the pre-existing untracked / deleted / unrelated modifications listed under "Repo" above. None are 0.9.9 work; the bump-and-tag commit should not include them.
-- **Notarized DMG build + Vercel Blob upload + `/api/version.json` + `/api/download` flip** — same dance as 0.9.8 (see prior PICKUP.md captured in commit `a76f461`'s parent for the exact sequence). Use the production token `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`.
+**None — 0.9.9 shipped.** Notarized DMG accepted + stapled + uploaded; website auto-flipped. Manual E2E smoke checklist at `plans/smoke-0.9.9.md` is now a post-ship sanity check rather than a gate, but worth running on a friend's actual 14" MBP to catch anything tests/build wouldn't.
 
 ## Polish-Tier Follow-Ups (post-0.9.9, not blocking)
 
@@ -117,5 +132,5 @@ These were called out and deliberately deferred from the 0.9.9 scope:
 ```
 Cadence DJ.
 Read plans/CADENCE-CURRENT-EXECUTION.md and PICKUP.md.
-0.9.9 is implemented + audited on main (34 commits ahead of origin); not tagged.
+0.9.9 shipped 2026-05-26: tag pushed, notarized DMG live, website auto-flipped.
 ```

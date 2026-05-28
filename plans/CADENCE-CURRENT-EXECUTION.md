@@ -1,16 +1,16 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-05-27 (0.9.9 release candidate reused; later numbering superseded).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-05-28 (0.9.9 shipped; later numbering superseded).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** local 0.9.9 layout candidate on `main`; previous local-only LibraryPanel commit message was relabeled to 0.9.9 before push.
-- **Branch:** `main` · `origin/main` is behind this local release candidate. Existing `v0.9.9` points at the earlier candidate and must be moved to the final layout-pass commit. Existing `v0.9.10` is superseded for public numbering.
+- **HEAD:** 0.9.9 shipped on `main`; previous local-only LibraryPanel commit message was relabeled to 0.9.9 before push.
+- **Branch:** `main` · `origin/main` pushed · `v0.9.9` points at the shipped release commit. Superseded `v0.9.10` tag deleted locally and from origin.
 - **Version:** `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `src/changelog.ts`.
-- **Distribution:** final public artifact should be `Cadence_0.9.9_universal.dmg`. Prior 0.9.9/0.9.10 artifacts and notarization submissions are superseded because no user downloaded the old 0.9.9 candidate.
+- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,384 bytes, SHA-256 `d2e04f22983fae02284644425a2045511d867f897c78f4ac327e64d60c6b43ce`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `eea1b467-a6c2-4fb4-ad01-9e4a7459dfdc`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to this DMG with `X-Cadence-Version: 0.9.9`. Superseded `0.9.10` and accidental random-suffixed `0.9.9` Blob objects deleted.
 - **Working tree:** intentional pre-existing modifications not part of release remain `D website-animated`, `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`. Do not bundle those into the release commit.
 
-## Verification truth (0.9.9 layout candidate)
+## Verification truth (0.9.9 shipped build)
 
 - `npx tsc --noEmit` — clean
 - `npx vitest run` — **216 passed**, 0 failed
@@ -20,11 +20,10 @@
 - `git diff --check` — clean
 - Static grid-template hazard greps — clean for fixed-min `fr` patterns
 - `/private/tmp/cadence-layout-audit.mjs` at `1100x982` — passes Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights
-- Rerun final gates before tag/build if any code changes after this doc refresh
 
-## 0.9.9 status — ACTIVE RELEASE CANDIDATE
+## 0.9.9 status — SHIPPED 2026-05-28
 
-The old `0.9.9` artifact was not downloaded, so the current layout/window-hard-cap candidate is being pushed as `0.9.9`. The changelog top entry is a single `0.9.9` entry that folds in the whole-app reflow fix and the every-launch visibleFrame hard cap. Per-slice file:line evidence for the original 0.9.9 work remains in `PICKUP.md` and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
+The old `0.9.9` artifact was not downloaded, so the layout/window-hard-cap candidate was shipped as `0.9.9`. The changelog top entry is a single `0.9.9` entry that folds in the whole-app reflow fix and the every-launch visibleFrame hard cap. Per-slice file:line evidence for the original 0.9.9 work remains in `PICKUP.md` and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
 **Headline groups:**
 
@@ -210,18 +209,15 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-**0.9.9 is the active ship target.** Next steps:
+**0.9.9 is shipped.** Next active steps:
 
-1. Commit the scoped 0.9.9 layout/version/docs pass.
-2. Push `main`.
-3. Move/push `v0.9.9` to the final release commit.
-4. Build signed `Cadence_0.9.9_universal.dmg`, notarize, staple, upload to Blob, and verify `/api/version.json` + `/api/download`.
-5. **Polish-tier follow-ups** still queued post-0.9.9 if they ever resurface:
+1. Watch incoming feedback for any residual compact-window clipping, especially on 14" MBP factory defaults.
+2. **Polish-tier follow-ups** still queued post-0.9.9 if they ever resurface:
    - CSRF reject UX during link (would change linkResolve signature across 11 callsites; not bounded; out of polish scope unless user reports the confusing "blocked" toast).
    - Two of three greens consolidation — `--green`, `--accent-green`, `--status-ok` all coexist with documented rationale at AppShell.css :root; consolidating would be a design call, not mechanical.
-6. **1.0 architectural items** unchanged: T4 monolith splits (`HealthPanel.tsx`, `LibraryPanel.tsx`, `AppShell.tsx`, `lib.rs`); T7 test coverage uplift + CI gate + bundle splitting; T1-1 / T1-3 batch atomicity unifications.
+3. **1.0 architectural items** unchanged: T4 monolith splits (`HealthPanel.tsx`, `LibraryPanel.tsx`, `AppShell.tsx`, `lib.rs`); T7 test coverage uplift + CI gate + bundle splitting; T1-1 / T1-3 batch atomicity unifications.
 
-**A2 audit gates** remain closed at this release candidate; the 0.9.9 layout pass did not regress them. A1 plumbing-validation on a notarized binary is still post-ship validation rather than pre-ship.
+**A2 audit gates** remain closed at this shipped build; the 0.9.9 layout pass did not regress them. A1 plumbing-validation on a notarized binary is still post-ship validation rather than pre-ship.
 
 ## Where Phase B decisions land
 

@@ -2,19 +2,19 @@
 
 > **NOT EXECUTION TRUTH.** Canonical execution lives in `plans/CADENCE-CURRENT-EXECUTION.md` and repo HEAD. This file is a session-resume hint only.
 
-**Resume keyword:** `cadence-0.9.9-layout-audit`
+**Resume keyword:** `cadence-0.9.9-shipped-2026-05-28`
 **Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`, then this file's "Current State" section.
 
 ## Current State
 
-Cadence **0.9.9 is the active release candidate and is not shipped from this layout pass yet**. Per product direction on 2026-05-27, no user has downloaded the prior 0.9.9 artifact, so the numbering is being reused for this work. The version is `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
+Cadence **0.9.9 is shipped** as of 2026-05-28 ~01:35 ET. Per product direction on 2026-05-27, no user had downloaded the prior 0.9.9 artifact, so the numbering was reused for this whole-app layout/window-hard-cap release. The version is `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
 
 **0.9.9 layout audit status:** the first local commit fixed the Library track list only. The current pass extends the same CSS-grid/flex defensive sizing pattern across AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel CSS surface. The remaining LibraryPanel overflow found by the 1100px audit was fixed by making both fixed and resized grid tracks `minmax(0, <preferred px>)`, constraining header/cell child text, and hiding the closed info drawer instead of leaving it as a visible off-canvas element.
 
-**Verification for 0.9.9:** `npx tsc --noEmit` clean, `npx vitest run` 216 passed, `cd src-tauri && cargo check --lib` passed with pre-existing warnings, `npm run build` passed with the existing chunk-size warning, `npm run runtime:audit` passed with 14 captures / 8 expected dev logs, `git diff --check` clean, static grid-template hazard greps clean, and `/private/tmp/cadence-layout-audit.mjs` passes at `1100x982` across Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights. Rerun final gates before tag/build if the tree changes again.
+**Verification for 0.9.9:** `npx tsc --noEmit` clean, `npx vitest run` 216 passed, `cd src-tauri && cargo check --lib` passed with pre-existing warnings, `npm run build` passed with the existing chunk-size warning, `npm run runtime:audit` passed with 14 captures / 8 expected dev logs, `git diff --check` clean, static grid-template hazard greps clean, and `/private/tmp/cadence-layout-audit.mjs` passes at `1100x982` across Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights.
 
-**Ship direction:** push this as `0.9.9`. The existing local/remote `v0.9.9` tag points at the earlier candidate and must be moved to the final layout-pass commit before release. The `v0.9.10` tag/build is superseded for public release numbering.
+**Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,384 bytes, SHA-256 `d2e04f22983fae02284644425a2045511d867f897c78f4ac327e64d60c6b43ce`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `eea1b467-a6c2-4fb4-ad01-9e4a7459dfdc`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to the 0.9.9 DMG with `X-Cadence-Version: 0.9.9`. The superseded 0.9.10 tag and Blob DMG were deleted.
 
 ### Superseded 0.9.10 Context
 
@@ -24,23 +24,17 @@ Cadence had a local/tagged **0.9.10** hotfix candidate for a residual window-siz
 
 **Folded 0.9.9 fix** (`src-tauri/src/lib.rs::show_window_gentle`): every launch now checks `current.width > visible.width || current.height > visible.height` and force-resizes to `visibleFrame - 24` recentered if so. Apple's `constrainFrameRect` still runs for position-only clamps. Added diagnostic `eprintln!` of visible + current rects so any future bug report has rect numbers to diff. Build also went through cleanly when `APPLE_SIGNING_IDENTITY` was exported before `npm run tauri build`, so Tauri signed inline.
 
-The old `0.9.10` DMG/submission and old `0.9.9` submission are superseded for public release. The final public artifact should be `Cadence_0.9.9_universal.dmg`.
+The old `0.9.10` DMG/submission and old `0.9.9` submission are superseded for public release. The final public artifact is `Cadence_0.9.9_universal.dmg`.
 
 **Build sequence used:**
 1. `set -a; source ~/Projects/Cadence/Website/Live/.env.production; set +a` (ENTITLEMENT_SECRET).
 2. `export RB_KEY=402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497` (public rekordbox 6 SQLCipher key; also the debug-build fallback at `src-tauri/src/lib.rs:5072`).
-3. `npm run tauri -- build --target universal-apple-darwin` — 4m16s compile to `src-tauri/target/universal-apple-darwin/release/bundle/macos/Cadence.app`.
-4. Tauri did NOT sign the binary (no `APPLE_SIGNING_IDENTITY` env set during the build). Manual sign + repackage:
-   ```
-   codesign --deep --force --options runtime --timestamp \
-     --entitlements src-tauri/Cadence.entitlements \
-     --sign "Developer ID Application: Nadim Ukani (9LAATNN9NA)" Cadence.app
-   # then hdiutil-staged DMG with Applications symlink, codesign DMG envelope
-   ```
-   For next ship, set `APPLE_SIGNING_IDENTITY="Developer ID Application: Nadim Ukani (9LAATNN9NA)"` alongside the build to skip the manual step.
-5. `xcrun notarytool submit --keychain-profile cadence --wait` (~6 min, Accepted).
-6. `xcrun stapler staple` + `spctl --assess --type install -v` (Notarized Developer ID).
-7. `curl -X PUT https://blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` with `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`.
+3. `export APPLE_SIGNING_IDENTITY="Developer ID Application: Nadim Ukani (9LAATNN9NA)"`.
+4. `npm run tauri -- build --target universal-apple-darwin` — built and inline-signed `src-tauri/target/universal-apple-darwin/release/bundle/dmg/Cadence_0.9.9_universal.dmg`.
+5. `xcrun notarytool submit ... --keychain-profile cadence --wait` — Accepted, submission `eea1b467-a6c2-4fb4-ad01-9e4a7459dfdc`.
+6. `xcrun stapler staple` + `spctl --assess --type install -v` — stapled and Gatekeeper `accepted`, `source=Notarized Developer ID`.
+7. `vercel blob put ... --pathname Cadence_0.9.9_universal.dmg --access public --allow-overwrite true` with `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`.
+8. Deleted superseded `Cadence_0.9.10_universal.dmg` and accidental random-suffixed `Cadence_0.9.9_universal-*.dmg` from the cadence builds Blob store.
 
 **Pre-push audit findings** (independent correctness + security + clean-state pass): 1 blocker (CSP `data:` regression broke FeedbackPanel screenshot thumbnails — fixed in `7db91f4`), 3 fixed risks (partial-snapshot in restore, 1200×800 first-launch heuristic false positive, loadLibrary cancel-token stale closure), 7 bounded follow-ups (crash-log rotation + permissions + path-sanitization, schema-version sync + downgrade warning, TOCTOU in restore, `from_db_error` substring tightening, focus-border ride-along revert — all fixed in `3f36fb0`). Two deliberately deferred: CSRF reject UX during link (touches 11 callsites of linkResolve signature; not bounded), and a single third-green design decision (kept all three with documented rationale at AppShell.css :root).
 
@@ -75,7 +69,7 @@ The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users
 
 ## Repo
 
-- Branch: `main` · 0.9.9 layout pass local, not pushed/tagged/built from this final commit yet
+- Branch: `main` · `origin/main` pushed · `v0.9.9` points at the shipped 0.9.9 release commit
 - Version string: `0.9.9` across all version files.
 - Working tree (uncommitted; pre-existing from prior sessions — **NOT touched by this work**):
   - ` M package-lock.json` (pre-existing; leave untouched)
@@ -122,7 +116,7 @@ Net diff vs `a76f461` at HEAD `9cc03fc`: **+1,977 / -489 across 50 files** (38 c
 
 ## Open Blockers Before Tag
 
-**Code blockers are closed for the layout pass.** Remaining release mechanics: commit, push `main`, move/push tag `v0.9.9`, build signed `Cadence_0.9.9_universal.dmg`, notarize/staple, upload to Blob, and verify `/download` serves `0.9.9`.
+**None.** 0.9.9 is committed, pushed, tagged, signed, notarized, stapled, uploaded, and verified through `/api/version.json` + `/api/download`.
 
 ## Polish-Tier Follow-Ups (post-0.9.9, not blocking)
 
@@ -146,5 +140,5 @@ These were called out and deliberately deferred from the 0.9.9 scope:
 ```
 Cadence DJ.
 Read plans/CADENCE-CURRENT-EXECUTION.md and PICKUP.md.
-0.9.9 release candidate uses the whole-app layout pass plus the folded window-size hard-cap fix.
+0.9.9 shipped with the whole-app layout pass plus the folded window-size hard-cap fix.
 ```

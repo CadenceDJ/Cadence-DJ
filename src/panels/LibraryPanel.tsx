@@ -944,7 +944,15 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
     activeCols.map(c => {
       const custom = colWidths[c.id];
       if (custom) return `${custom}px`;
-      return c.flex ? `minmax(${c.min}px, 1fr)` : `${c.init}px`;
+      // Flex columns use minmax(0, 1fr) — the `0` min lets the track
+      // shrink below the cell's min-content, which keeps the grid total
+      // ≤ container width even when titles/artists are unbreakable
+      // strings. The original `minmax(${c.min}px, 1fr)` floor was a
+      // soft preference that CSS Grid had to violate at narrow widths
+      // anyway. `min-width: 0` on `.lp-cell` + ellipsis handles the
+      // visual collapse so a column never disappears entirely; it just
+      // gets very narrow when there's not enough room.
+      return c.flex ? `minmax(0, 1fr)` : `${c.init}px`;
     }).join(" "),
     [activeCols, colWidths]
   );

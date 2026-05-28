@@ -598,6 +598,9 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   -webkit-app-region: no-drag;
   display: flex; flex-direction: column;
   animation: panelEnter 0.22s ease both;
+  /* min-width: 0 so this flex item can shrink with its parent .main-area
+     and not be forced wider by grid descendants with nowrap content. */
+  min-width: 0;
 }
 
 @keyframes panelEnter {

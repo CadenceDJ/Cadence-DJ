@@ -20,6 +20,12 @@
   position: relative;
   display: flex; flex-direction: column; height: 100%;
   overflow: hidden;
+  /* min-width: 0 propagates through the flex/grid chain below so cells
+     with white-space: nowrap content can't force the grid wider than
+     the viewport. Without this, CSS Grid auto-expands fr tracks to
+     fit min-content (the unbroken string width), and the layout
+     overflows the parent silently. */
+  min-width: 0;
 }
 
 /* Health → Library return bar */
@@ -379,20 +385,30 @@
   display: flex; align-items: stretch; flex-shrink: 0;
   height: 28px; background: var(--bg-surface);
   border-bottom: 1px solid var(--border-glass);
+  min-width: 0;
 }
 
 /* ── Column headers ────────────────────────────────────── */
 .lp-header {
-  flex-shrink: 0; height: 28px; align-items: center;
+  height: 28px; align-items: center;
   font-size: 12px; font-weight: 700; text-transform: uppercase;
   letter-spacing: 0.08em; color: var(--text-4);
   user-select: none; position: relative;
+  /* Was flex-shrink: 0 — replaced with min-width: 0 so the inline
+     `flex: 1` correctly allows shrinking. The grid container is the
+     element whose min-width gate decides whether tracks can shrink
+     below their content. */
+  min-width: 0;
 }
 .lp-header-cell {
   display: flex; align-items: center; gap: 3px;
   padding: 0 8px; height: 100%;
-  white-space: nowrap; overflow: hidden;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   position: relative;
+  /* min-width: 0 so the cell can shrink below its text's min-content;
+     ellipsis handles the visual truncation. Without this the grid
+     track auto-expands to fit the full header label. */
+  min-width: 0;
 }
 /* Column separator lines */
 .lp-header-cell + .lp-header-cell {
@@ -432,6 +448,7 @@
 /* ── Track rows ────────────────────────────────────────── */
 .lp-list {
   flex: 1; overflow-y: auto; overflow-x: hidden;
+  min-width: 0;
 }
 .lp-list::-webkit-scrollbar { width: 6px; }
 .lp-list::-webkit-scrollbar-track { background: transparent; }
@@ -444,6 +461,7 @@
   align-items: center; font-size: 12px; cursor: default;
   border-bottom: 1px solid rgba(255,255,255,0.025);
   transition: background 0.08s; position: relative;
+  min-width: 0;
 }
 .lp-row:hover { background: rgba(255,255,255,0.035); }
 .lp-row:nth-child(even) { background: rgba(255,255,255,0.018); }
@@ -488,6 +506,7 @@
   display: flex; align-items: center;
   padding: 0 8px; overflow: hidden;
   white-space: nowrap; text-overflow: ellipsis;
+  min-width: 0;
 }
 /* Column separator lines in rows */
 .lp-cell + .lp-cell {

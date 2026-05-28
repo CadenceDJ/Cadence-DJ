@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.11",
+    date: "2026-05-27",
+    highlights: [
+      "Track list adapts to any window size. Resize Cadence to whatever fits your screen — columns flow with the viewport, headers truncate cleanly, and the right side never gets clipped off-screen.",
+    ],
+  },
+  {
     version: "0.9.10",
     date: "2026-05-27",
     highlights: [

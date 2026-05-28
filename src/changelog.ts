@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
+    version: "0.9.10",
+    date: "2026-05-27",
+    highlights: [
+      "Fixes a window-sizing edge case 0.9.9 missed: if a previous session restored a frame wider than your current screen, the window stayed oversized. 0.9.10 now caps the window to your display every launch, not just on first open.",
+    ],
+  },
+  {
     version: "0.9.9",
     date: "2026-05-26",
     highlights: [

@@ -3629,58 +3629,96 @@ fn show_window_gentle(window: tauri::Window) {
             let visible: NSRect = objc::msg_send![screen, visibleFrame];
             let current: NSRect = objc::msg_send![ns_win, frame];
 
-            // First-launch detection (audit feedback 2026-05-26): the
-            // earlier size-equality heuristic ("matches tauri.conf 1200×800
-            // within 1pt") caught the fresh-install case BUT also
-            // mis-detected any returning user whose intentional resize
-            // happened to land at 1200×800 — `tauri-plugin-window-state`
-            // would restore exactly that rect, and we'd snap them to
-            // visibleFrame as if it were a fresh launch.
-            //
-            // Sentinel file under Application Support is the durable
-            // signal: present → window has been shown before, treat as
-            // restored. Absent → first launch on this machine, do the
-            // visibleFrame open. The file is touched after a successful
-            // show; subsequent show_window_gentle invocations take the
-            // restored branch.
+            // Diagnostic log — 0.9.9 had a user-reported case where the
+            // window opened wider than the screen. Apple's
+            // `constrainFrameRect:toScreen:` only guarantees the title bar
+            // stays grabbable; it does NOT shrink an oversized window.
+            // Until we have a deterministic repro, log the rects so a
+            // future bug report has something to diff against.
+            eprintln!(
+                "[window] visibleFrame=({:.0},{:.0},{:.0},{:.0}) current=({:.0},{:.0},{:.0},{:.0})",
+                visible.origin.x, visible.origin.y, visible.size.width, visible.size.height,
+                current.origin.x, current.origin.y, current.size.width, current.size.height
+            );
+
+            // Sentinel file under Application Support tracks "has this
+            // window ever been shown on this machine?" — used only to
+            // decide whether to open at visibleFrame on first launch.
+            // Size clamping runs every launch regardless.
             let sentinel_path = std::env::var("HOME").ok().map(|h| {
                 format!("{}/Library/Application Support/Cadence/.window-shown", h)
             });
             let is_first_launch = match sentinel_path.as_ref() {
                 Some(p) => !std::path::Path::new(p).exists(),
-                None => false, // can't tell — be conservative; clamp-only path
+                None => false,
             };
 
+            let margin: f64 = 24.0;
+            let max_w = (visible.size.width - margin * 2.0).max(960.0);
+            let max_h = (visible.size.height - margin * 2.0).max(600.0);
+
             if is_first_launch {
-                // Fresh launch — open into the visible frame with a small
-                // breathing margin so the window doesn't kiss the menu bar
-                // or Dock. This replaces the old zoom_() call deterministically:
-                // the result is identical (window fills the usable display)
-                // but does not depend on the delegate's standard-frame logic.
-                let margin: f64 = 24.0;
+                // Fresh launch on this machine — open at visibleFrame - 24
+                // unconditionally. The result fills the usable display
+                // deterministically (no dependence on the delegate's
+                // standard-frame logic).
                 let target = NSRect::new(
                     cocoa::foundation::NSPoint::new(
                         visible.origin.x + margin,
                         visible.origin.y + margin,
                     ),
-                    cocoa::foundation::NSSize::new(
-                        (visible.size.width - margin * 2.0).max(960.0),
-                        (visible.size.height - margin * 2.0).max(600.0),
-                    ),
+                    cocoa::foundation::NSSize::new(max_w, max_h),
+                );
+                eprintln!(
+                    "[window] first-launch resize → ({:.0},{:.0},{:.0},{:.0})",
+                    target.origin.x, target.origin.y, target.size.width, target.size.height
                 );
                 let _: () = objc::msg_send![ns_win, setFrame: target display: YES animate: false];
             } else {
-                // Restored from saved state. Run through Apple's own clamp
-                // — same logic NSWindow uses internally — and apply only if
-                // it actually shifted. Preserves the user's intentional
-                // size; fixes only genuinely off-screen frames.
+                // Returning user. Three checks, in order:
+                //
+                // 1. Hard size cap. If width OR height exceeds the screen's
+                //    visible-frame size, force-resize to fit. Apple's
+                //    constrainFrameRect doesn't do this — it only protects
+                //    the title bar. A user-reported 0.9.9 bug showed the
+                //    window opening wider than the screen on a friend's
+                //    14" MBP even after our first-launch fix shipped (the
+                //    sentinel logic only covered initial launches; saved
+                //    state from a wider display restored the over-wide
+                //    frame on subsequent launches).
+                let needs_size_clamp = current.size.width > visible.size.width
+                    || current.size.height > visible.size.height;
+                // 2. constrainFrameRect: Apple's position-only clamp, keeps
+                //    title bar grabbable on the current screen.
                 let constrained: NSRect =
                     objc::msg_send![ns_win, constrainFrameRect: current toScreen: screen];
-                let shifted = (constrained.origin.x - current.origin.x).abs() > 0.5
+                let needs_pos_clamp = (constrained.origin.x - current.origin.x).abs() > 0.5
                     || (constrained.origin.y - current.origin.y).abs() > 0.5
                     || (constrained.size.width - current.size.width).abs() > 0.5
                     || (constrained.size.height - current.size.height).abs() > 0.5;
-                if shifted {
+
+                if needs_size_clamp {
+                    // Force fit: cap to visibleFrame - margin, recenter.
+                    let new_w = current.size.width.min(max_w);
+                    let new_h = current.size.height.min(max_h);
+                    let new_x = visible.origin.x + (visible.size.width - new_w) / 2.0;
+                    let new_y = visible.origin.y + (visible.size.height - new_h) / 2.0;
+                    let target = NSRect::new(
+                        cocoa::foundation::NSPoint::new(new_x, new_y),
+                        cocoa::foundation::NSSize::new(new_w, new_h),
+                    );
+                    eprintln!(
+                        "[window] size-clamp → ({:.0},{:.0},{:.0},{:.0})",
+                        target.origin.x, target.origin.y, target.size.width, target.size.height
+                    );
+                    let _: () =
+                        objc::msg_send![ns_win, setFrame: target display: YES animate: false];
+                } else if needs_pos_clamp {
+                    eprintln!(
+                        "[window] pos-clamp → ({:.0},{:.0},{:.0},{:.0})",
+                        constrained.origin.x, constrained.origin.y,
+                        constrained.size.width, constrained.size.height
+                    );
                     let _: () =
                         objc::msg_send![ns_win, setFrame: constrained display: YES animate: false];
                 }

@@ -219,6 +219,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   cursor: default;
   transition: background-color 0.7s ease, color 0.7s ease;
   position: relative;
+  min-width: 0;
 }
 
 /* ── Sidebar ───────────────────────────────────────────── */
@@ -262,16 +263,20 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   position: relative; z-index: 1;
   cursor: default;
   -webkit-app-region: drag;
+  min-width: 0;
 }
 .sidebar-top button, .sidebar-top a, .sidebar-top input {
   -webkit-app-region: no-drag;
 }
 
-.logo-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+.logo-row { display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; }
 .logo-text {
   font-size: 17px; font-weight: 800; letter-spacing: -0.03em;
   background: linear-gradient(135deg, var(--accent-orange), var(--accent-pink), var(--accent-purple));
   -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* ── Avatar affordance in logo row ─────────────────────── */
@@ -299,6 +304,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   display: flex; flex-direction: column; gap: 4px; padding: 0 6px 10px;
   margin-bottom: 0;
   border-bottom: 1px solid var(--border-glass);
+  min-width: 0;
 }
 .lib-switch-btn {
   flex: 1; padding: 7px 10px; border-radius: 8px;
@@ -307,6 +313,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   color: var(--text-3); transition: all 0.15s;
   letter-spacing: 0.02em;
   display: flex; align-items: center; gap: 6px;
+  min-width: 0;
+  overflow: hidden;
 }
 .lib-switch-btn:hover { color: var(--text-2); background: var(--bg-glass); }
 .lib-btn-all.active {
@@ -345,6 +353,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
      no-op and Feedback/Settings/Sign Out fall below the visible area on
      shorter screens (e.g. 1440x900 Intel laptops with the Dock showing). */
   display: flex; flex-direction: column;
+  min-width: 0;
 }
 .sidebar-nav::-webkit-scrollbar { width: 3px; }
 .sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 2px; }
@@ -367,6 +376,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.25s ease-out, opacity 0.2s ease-out;
   opacity: 1;
+  min-width: 0;
 }
 .nav-section-body > * { overflow: hidden; }
 .nav-section-body.collapsed {
@@ -388,6 +398,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   text-transform: uppercase; letter-spacing: 0.10em;
   color: var(--text-4); padding: 16px 10px 6px;
   transition: padding 0.2s ease;
+  min-width: 0;
 }
 .nav-group:has(.nav-section-body.collapsed) .nav-label-toggle {
   padding: 8px 10px 6px;
@@ -509,6 +520,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: rgba(14,14,22,0.80);
   flex-shrink: 0; position: relative; z-index: 2;
   -webkit-app-region: drag;
+  min-width: 0;
 }
 /* Ensure interactive elements inside topbar are clickable */
 .topbar button, .topbar input, .topbar a, .topbar select {
@@ -517,10 +529,13 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .topbar-title {
   font-size: 15px; font-weight: 700;
   letter-spacing: -0.02em; white-space: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* Search bar — center */
-.search-wrap { flex: 1; max-width: 340px; margin: 0 auto; position: relative; }
+.search-wrap { flex: 1; min-width: 0; max-width: 340px; margin: 0 auto; position: relative; }
 .search-bar {
   width: 100%; height: 32px; padding: 0 12px 0 32px; border-radius: 8px;
   border: 1px solid var(--border-glass);
@@ -542,7 +557,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 }
 
 /* ── Quick Jump / Health dropdown ──────────────────────── */
-.quick-wrap { position: relative; }
+.quick-wrap { position: relative; min-width: 0; }
 .quick-btn {
   display: flex; align-items: center; gap: 6px;
   padding: 6px 12px; height: 32px; border-radius: 8px;
@@ -550,6 +565,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: var(--bg-glass); cursor: pointer;
   font-family: var(--font); font-size: 12px; font-weight: 600;
   color: var(--text-2); transition: all 0.15s; white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .quick-btn:hover { background: var(--bg-glass-hover); color: var(--text-1); }
 /* ── Insights button ─────────────────────────────────── */
@@ -561,6 +578,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   cursor: pointer;
   font-family: var(--font); font-size: 12px; font-weight: 600;
   color: var(--text-2); transition: all 0.2s; white-space: nowrap;
+  min-width: 0;
+  max-width: 100%;
 }
 .insights-icon {
   stroke: #D85C74;
@@ -587,6 +606,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   padding: 28px; position: relative; z-index: 1;
   animation: panelEnter 0.22s ease both;
   -webkit-app-region: no-drag;
+  min-width: 0;
 }
 .content::-webkit-scrollbar { width: 5px; }
 .content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.06); border-radius: 3px; }
@@ -879,7 +899,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
 .nav-rename-input:focus { border-color: rgba(var(--accent-orange-rgb),0.5); box-shadow: 0 0 0 2px rgba(var(--accent-orange-rgb),0.12); }
 
 /* ── Health tray (topbar) ─────────────────────────────── */
-.health-quick-wrap { position: relative; }
+.health-quick-wrap { position: relative; min-width: 0; }
 
 /* Button states */
 .health-btn-done { border-color: rgba(var(--status-ok-rgb), 0.15); }
@@ -1022,6 +1042,8 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   background: rgba(255,255,255,0.04); cursor: pointer;
   font-family: var(--font); font-size: 12px; font-weight: 600;
   color: rgba(255,255,255,0.5); transition: all 0.15s; white-space: nowrap;
+  min-width: 0;
+  max-width: 140px;
 }
 .account-btn:hover { background: rgba(255,255,255,0.07); color: rgba(255,255,255,0.65); }
 .account-avatar {
@@ -1433,8 +1455,14 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border-bottom: 1px solid rgba(239,68,68,0.15);
   font-size: 12px; color: rgba(239,68,68,0.9);
   animation: fadeSlideDown 0.2s ease both;
+  min-width: 0;
 }
 .offline-banner-icon { font-size: 14px; flex-shrink: 0; }
+.offline-banner span:not(.offline-banner-icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 @keyframes fadeSlideDown {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
@@ -1453,6 +1481,7 @@ input, textarea, [contenteditable] { cursor: text; -webkit-user-select: text; us
   border-bottom: 1px solid rgba(var(--accent-pink-rgb),0.12);
   font-size: 12px;
   flex-shrink: 0;
+  min-width: 0;
   animation: fb-slide-in 0.3s ease;
 }
 

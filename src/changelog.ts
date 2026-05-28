@@ -7,23 +7,11 @@ export interface ChangelogEntry {
 
 export const changelog: ChangelogEntry[] = [
   {
-    version: "0.9.11",
-    date: "2026-05-27",
-    highlights: [
-      "Track list adapts to any window size. Resize Cadence to whatever fits your screen — columns flow with the viewport, headers truncate cleanly, and the right side never gets clipped off-screen.",
-    ],
-  },
-  {
-    version: "0.9.10",
-    date: "2026-05-27",
-    highlights: [
-      "Fixes a window-sizing edge case 0.9.9 missed: if a previous session restored a frame wider than your current screen, the window stayed oversized. 0.9.10 now caps the window to your display every launch, not just on first open.",
-    ],
-  },
-  {
     version: "0.9.9",
-    date: "2026-05-26",
+    date: "2026-05-27",
     highlights: [
+      "Cadence now adapts across the whole app at compact window sizes. Navigation, top bars, health drilldowns, panels, forms, cards, and track grids stay inside the viewport, with long labels truncating cleanly instead of pushing content off-screen.",
+      "Restored windows are capped to the visible display every launch, so an oversized saved frame cannot reopen past the right edge of the current screen.",
       "Window opens at the right size on every Mac — fixes the right-edge clipping some 14-inch MacBook Pro users saw.",
       "Health panel now reads cleanly in light theme — every label, badge, and status colour.",
       "Backup restore writes a safety copy of your live library before swapping. Never destructive: every restore is reversible.",

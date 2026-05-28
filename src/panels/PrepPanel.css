@@ -6,15 +6,17 @@
   height: 100%; overflow-y: auto; padding: 24px 32px;
   font-family: var(--font);
   display: flex; flex-direction: column;
+  min-width: 0;
 }
 .pp-root::-webkit-scrollbar { width: 6px; }
 .pp-root::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
 
 /* ── Builder (config) ── */
-.pp-builder { max-width: 520px; margin: auto; /* vertically + horizontally centered */ }
+.pp-builder { max-width: 520px; width: 100%; min-width: 0; margin: auto; /* vertically + horizontally centered */ }
 
 .pp-hero {
   text-align: center; padding: 32px 0 24px; position: relative;
+  min-width: 0;
 }
 .pp-hero-glow {
   position: absolute; top: -20px; left: 50%; transform: translateX(-50%);
@@ -37,8 +39,8 @@
 }
 
 /* Config */
-.pp-config { display: flex; flex-direction: column; gap: 24px; margin-top: 8px; }
-.pp-config-field { display: flex; flex-direction: column; gap: 8px; }
+.pp-config { display: flex; flex-direction: column; gap: 24px; margin-top: 8px; min-width: 0; }
+.pp-config-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .pp-config-label {
   font-size: 12px; font-weight: 700; color: var(--text-2);
   text-transform: uppercase; letter-spacing: 0.06em;
@@ -46,9 +48,9 @@
 .pp-config-hint { font-weight: 500; color: var(--text-4); text-transform: none; letter-spacing: 0; }
 
 /* Set length slider */
-.pp-length-row { display: flex; align-items: center; gap: 14px; }
+.pp-length-row { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .pp-slider {
-  flex: 1; -webkit-appearance: none; height: 4px;
+  flex: 1; min-width: 0; -webkit-appearance: none; height: 4px;
   background: rgba(255,255,255,0.1); border-radius: 2px; outline: none;
 }
 .pp-slider::-webkit-slider-thumb {
@@ -62,12 +64,13 @@
 }
 
 /* Energy arc cards */
-.pp-arc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pp-arc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; min-width: 0; }
 .pp-arc-card {
   display: flex; flex-direction: column; gap: 4px;
   padding: 14px; border-radius: 12px; cursor: pointer;
   background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
   font-family: var(--font); transition: all 0.2s; text-align: left;
+  min-width: 0;
 }
 .pp-arc-card:hover { border-color: rgba(var(--accent-purple-rgb),0.25); }
 .pp-arc-card.active {
@@ -102,9 +105,10 @@
 .pp-build-btn:disabled { opacity: 0.4; cursor: default; transform: none; box-shadow: none; }
 
 /* ── Result ── */
-.pp-result { max-width: 900px; }
+.pp-result { max-width: 900px; width: 100%; min-width: 0; }
 .pp-result-header {
   display: flex; align-items: center; gap: 16px; margin-bottom: 16px;
+  min-width: 0;
 }
 .pp-back-btn {
   background: none; border: 1px solid rgba(255,255,255,0.08);
@@ -112,7 +116,7 @@
   font-size: 12px; font-weight: 600; cursor: pointer; font-family: var(--font);
 }
 .pp-back-btn:hover { border-color: rgba(255,255,255,0.15); }
-.pp-result-stats { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-3); }
+.pp-result-stats { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-3); min-width: 0; flex-wrap: wrap; }
 .pp-stat { font-weight: 600; }
 .pp-stat-dot { opacity: 0.3; }
 .pp-result-actions { display: flex; gap: 6px; margin-left: auto; }
@@ -128,6 +132,7 @@
 /* Key journey visualization */
 .pp-key-journey {
   display: flex; gap: 3px; margin-bottom: 16px; padding: 10px 0;
+  min-width: 0;
 }
 .pp-key-dot {
   width: 12px; height: 12px; border-radius: 50%;
@@ -145,6 +150,7 @@
   background: rgba(255,255,255,0.02);
   border: 1px solid rgba(255,255,255,0.06);
   flex-wrap: wrap;
+  min-width: 0;
 }
 .pp-tracklist-count {
   display: inline-flex; align-items: baseline; gap: 6px;
@@ -164,6 +170,7 @@
 }
 .pp-tracklist-hint {
   flex: 1;
+  min-width: 0;
   font-size: 11px;
   font-weight: 500;
   color: var(--text-4, rgba(255,255,255,0.40));
@@ -232,13 +239,14 @@
 }
 
 /* Tracklist */
-.pp-tracklist { display: flex; flex-direction: column; gap: 2px; }
+.pp-tracklist { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pp-track {
   display: flex; align-items: center; gap: 12px;
   padding: 10px 14px; border-radius: 10px;
   transition: background 0.1s, opacity 0.12s, transform 0.12s;
   position: relative;
   cursor: pointer;
+  min-width: 0;
 }
 .pp-track:hover { background: rgba(255,255,255,0.03); }
 /* Slice 1 — selected + drop-target row treatments. */
@@ -279,6 +287,7 @@
 }
 .pp-track-meta {
   display: flex; gap: 8px; font-size: 13px; color: var(--text-3); margin-top: 3px;
+  min-width: 0; flex-wrap: wrap;
 }
 .pp-track-bpm { font-variant-numeric: tabular-nums; font-weight: 600; }
 .pp-track-key { font-weight: 700; }
@@ -287,6 +296,7 @@
 /* Transition badges */
 .pp-track-transition {
   display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0;
+  min-width: 0;
 }
 .pp-trans-badge {
   font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 10px;

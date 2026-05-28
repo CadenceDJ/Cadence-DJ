@@ -13,6 +13,7 @@
   max-width: 720px;
   margin: 0 auto;
   padding: 0 12px;
+  min-width: 0;
 }
 @media (min-width: 1200px) {
   .ap-root { max-width: 920px; padding: 0 16px; }
@@ -30,13 +31,17 @@
 .ap-scroll {
   display: flex; flex-direction: column;
   padding: 4px 0 12px;
+  min-width: 0;
 }
 
 /* ── Sections ── */
-.ap-section { margin-bottom: 14px; }
+.ap-section { margin-bottom: 14px; min-width: 0; }
 .ap-section-header {
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 6px;
+  min-width: 0;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 .ap-section-title {
   font-size: 12px; font-weight: 700;
@@ -55,11 +60,13 @@
   -webkit-backdrop-filter: blur(var(--blur));
   box-shadow: var(--glass-shadow-sm);
   display: flex; flex-direction: column; gap: 8px;
+  min-width: 0;
 }
 
 /* ── Profile inline (avatar + name + badges in section header) ── */
 .ap-profile-inline {
   display: flex; align-items: center; gap: 10px;
+  min-width: 0;
 }
 .ap-avatar {
   width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0;
@@ -90,9 +97,16 @@
 .ap-profile-name {
   font-size: 15px; font-weight: 700;
   color: var(--text-1);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .ap-profile-badges {
   display: flex; align-items: center; gap: 6px;
+  flex-shrink: 0;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .ap-badge-comp {
   font-size: 12px; font-weight: 600; color: var(--text-4); /* intentional: compact badge */
@@ -113,9 +127,9 @@
 .ap-plan-max, .ap-plan-friends_family { background: var(--gradient-brand-2); color: #fff; }
 
 /* ── Fields ── */
-.ap-field-row { display: flex; gap: 12px; }
-.ap-field-row > .ap-field { flex: 1; }
-.ap-field { display: flex; flex-direction: column; gap: 2px; }
+.ap-field-row { display: flex; gap: 12px; min-width: 0; }
+.ap-field-row > .ap-field { flex: 1; min-width: 0; }
+.ap-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ap-field-label {
   font-size: 12px; font-weight: 700; /* intentional: compact badge */
   text-transform: uppercase; letter-spacing: 0.08em;
@@ -124,6 +138,7 @@
 .ap-field-value {
   font-size: 13px; color: var(--text-1); padding: 4px 0;
   display: flex; align-items: center; gap: 8px;
+  min-width: 0;
 }
 .ap-placeholder { color: var(--text-4); font-style: italic; font-size: 12px; }
 .ap-field-error { font-size: 13px; color: #ef4444; }
@@ -146,10 +161,17 @@
 .ap-detail-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 4px 0;
+  min-width: 0;
 }
 .ap-detail-key { font-size: 13px; color: var(--text-3); }
 .ap-detail-key--dim { opacity: 0.5; }
-.ap-detail-val { font-size: 13px; font-weight: 600; color: var(--text-1); }
+.ap-detail-val {
+  font-size: 13px; font-weight: 600; color: var(--text-1);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: right;
+}
 
 .ap-status { font-size: 13px; font-weight: 600; }
 .ap-status--active { color: var(--status-ok); }
@@ -213,6 +235,7 @@
 /* Inline action row — used for Edit/Save, Password Save/Cancel, Danger confirm/cancel */
 .ap-inline-actions {
   display: flex; gap: 8px; align-items: center;
+  min-width: 0;
 }
 .ap-inline-actions--spaced { margin-top: 8px; }
 
@@ -232,6 +255,7 @@
 .ap-toggle-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 1px 0;
+  min-width: 0;
 }
 .ap-toggle-label { font-size: 13px; font-weight: 600; color: var(--text-1); }
 .ap-toggle-desc { font-size: 12px; color: var(--text-4); }
@@ -257,6 +281,7 @@
 /* ── Referral code ── */
 .ap-referral-code {
   display: flex; align-items: center; gap: 10px;
+  min-width: 0;
 }
 .ap-referral-code code {
   font-family: "SF Mono", "Fira Code", monospace;
@@ -299,6 +324,7 @@
 .ap-method-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 6px 0;
+  min-width: 0;
 }
 .ap-method-row + .ap-method-row {
   /* Tokenized — was --border (7%); tightened to --border-glass (10%) for
@@ -309,7 +335,10 @@
 
 .ap-method-info {
   display: flex; align-items: center; gap: 10px;
+  flex: 1;
+  min-width: 0;
 }
+.ap-method-info > div { min-width: 0; }
 .ap-method-icon {
   width: 28px; height: 28px; border-radius: 7px;
   display: flex; align-items: center; justify-content: center;
@@ -319,12 +348,16 @@
 .ap-method-icon--dim { opacity: 0.5; }
 .ap-method-name {
   font-size: 12px; font-weight: 600; color: var(--text-1);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ap-method-desc {
   font-size: 12px; color: var(--text-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .ap-method-actions {
   display: flex; align-items: center; gap: 8px;
+  flex-shrink: 0;
+  min-width: 0;
 }
 .ap-method-dot {
   width: 7px; height: 7px; border-radius: 50%;
@@ -354,8 +387,9 @@
    Referral stay readable at narrow panel widths. */
 .ap-two-col {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: 12px;
+  min-width: 0;
 }
 
 /* ── Subscription hero card ── Paying-user status lives at the top of the
@@ -368,6 +402,7 @@
 .ap-sub-hero-row {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: 16px; flex-wrap: wrap;
+  min-width: 0;
 }
 .ap-sub-hero-text {
   display: flex; flex-direction: column; gap: 4px;
@@ -533,6 +568,7 @@
 .ap-device-row {
   display: flex; align-items: center; justify-content: space-between;
   padding: 8px 0; gap: 8px;
+  min-width: 0;
 }
 .ap-device-row + .ap-device-row {
   /* Tokenized — was rgba 0.04 alpha (audit: disappears at distance);

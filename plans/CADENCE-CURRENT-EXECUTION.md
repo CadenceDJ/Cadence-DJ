@@ -1,32 +1,36 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-05-27 (0.9.10 SHIPPED, window-size hotfix for 0.9.9).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-05-27 (0.9.9 release candidate reused; later numbering superseded).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** `9a84dda` (`fix(window): hard-cap window size to visibleFrame every launch (0.9.10)` · 2026-05-27 · pushed)
-- **Branch:** `main` · `origin/main` up-to-date · tags `v0.9.9` + `v0.9.10` pushed to `CadenceDJ/Cadence-DJ`
-- **Version:** `0.9.10` across all sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts).
-- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.10_universal.dmg` (22.7 MB, Notarized Developer ID, stapled, submission `4f749e76-9835-4d34-ba6c-da72af88f294`). Website's `/api/version.json` and `/api/download` flipped automatically. Old 0.9.9 DMG deleted from Blob.
-- **Working tree:** intentional pre-existing modifications (none of the 0.9.9 work — these are from prior sessions): `M .env.example`, `M .gitignore`, `M PICKUP.md`, `M package-lock.json`, `M content/social/*`, `M docs/plans/strategic-plan-number-one-esa-site.md`, `D website-animated`, plus untracked artifacts `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? scripts/rb-boost.sh`. Do not bundle into the 0.9.9 tag commit.
+- **HEAD:** local 0.9.9 layout candidate on `main`; previous local-only LibraryPanel commit message was relabeled to 0.9.9 before push.
+- **Branch:** `main` · `origin/main` is behind this local release candidate. Existing `v0.9.9` points at the earlier candidate and must be moved to the final layout-pass commit. Existing `v0.9.10` is superseded for public numbering.
+- **Version:** `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `src/changelog.ts`.
+- **Distribution:** final public artifact should be `Cadence_0.9.9_universal.dmg`. Prior 0.9.9/0.9.10 artifacts and notarization submissions are superseded because no user downloaded the old 0.9.9 candidate.
+- **Working tree:** intentional pre-existing modifications not part of release remain `D website-animated`, `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`. Do not bundle those into the release commit.
 
-## Verification truth (HEAD `7db91f4`)
+## Verification truth (0.9.9 layout candidate)
 
-- `cargo test --lib` — **130 passed · 0 failed · 3 ignored** (vs 114 at the 0.9.8 baseline; +16 from `core::error` (5), `core::db` migration tests (4), `core::backup_commands` snapshot tests (3), `core::config` validator tests (4))
-- `cargo check --lib` — 29 warnings, all pre-existing (`objc` FFI macro `cfg(cargo-clippy)` notes + the `unused_mut` in `core/credentials.rs:118`); no new ones added by 0.9.9 work
 - `npx tsc --noEmit` — clean
-- `npx vitest run` — **216 passed**, 0 failed (auth deep-link suite still covers the wrong-account mismatch matrix)
-- `npm run build` — clean (existing chunk-size warning only)
+- `npx vitest run` — **216 passed**, 0 failed
+- `cd src-tauri && cargo check --lib` — passed with pre-existing objc macro warnings + `core/credentials.rs` `unused_mut`
+- `npm run build` — clean, existing chunk-size warning only
+- `npm run runtime:audit` — passed, 14 captures / 8 expected dev-only logs
+- `git diff --check` — clean
+- Static grid-template hazard greps — clean for fixed-min `fr` patterns
+- `/private/tmp/cadence-layout-audit.mjs` at `1100x982` — passes Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights
+- Rerun final gates before tag/build if any code changes after this doc refresh
 
-## 0.9.9 status — SHIPPED 2026-05-26
+## 0.9.9 status — ACTIVE RELEASE CANDIDATE
 
-38 commits between `a76f461` (0.9.8 baseline) and `9cc03fc` (HEAD), shipped to friends via the website auto-flip. Net diff +1,977 / -489 across 50 files. Apple notarization submission `5812a1d0-10ac-4c94-84f4-711f0ac194d5` Accepted, ticket stapled, Gatekeeper validates as "Notarized Developer ID." Per-slice file:line evidence + commit list is in `PICKUP.md` (sessions-resume) and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
+The old `0.9.9` artifact was not downloaded, so the current layout/window-hard-cap candidate is being pushed as `0.9.9`. The changelog top entry is a single `0.9.9` entry that folds in the whole-app reflow fix and the every-launch visibleFrame hard cap. Per-slice file:line evidence for the original 0.9.9 work remains in `PICKUP.md` and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
 **Headline groups:**
 
 - **Trust / safety:** `show_window_gentle` rewrite (constrainFrameRect + visibleFrame, multi-display, re-clamp on Moved/ScaleFactorChanged); process panic hook with crash-log; `restore_rekordbox_backup_inner` pre-restore snapshot; OAuth CSRF dev-bypass removed + persistent TTL store.
 - **Architectural primitives:** `core/error.rs::CadenceError` typed envelope; `core/db.rs::apply_migrations` PRAGMA user_version ladder; `core/backup_commands.rs::snapshot_rb_for_restore` extracted helper; `src/auth/csrfState.ts` storage wrapper; `--panel-max-w-{base,md,lg}` tokens at AppShell.css :root.
-- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220 (content area now 1292pt @ default scaling, crosses 1200pt threshold); traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC.
+- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220; traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC; restored windows are hard-capped to the visible display every launch; AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel/nav surface now carry defensive `min-width: 0` / shrink-safe grid guards where nowrap/fixed-min content could otherwise push past the viewport.
 - **Data correctness:** 14 state-affecting `.catch(() => {})` IPC swallows converted (LibraryPanel tag/notes, SettingsPanel persistence, HealthPanel cache clears as console.warn, AppShell filter, BatchEnrich cancel); `set_library_paths` validated; `get_library_paths` + `get_top_tracks` in Result<_, String>; `set_quality_threshold` invalidates analysis_meta via new `invalidate_analysis_freshness`; Onboarding `cadence_fs_primed` sessionStorage → localStorage.
 - **Polish:** HealthPanel 33 raw text-color rgba → tokens (`--text-{1..4,muted}`); `--text-muted` lifted to WCAG AA; sidebar resize handle keyboard-accessible (role=separator, arrow keys, Home/End); toast cap-3 + 2s dedup; `data-selectable` applied to toast bodies + version string; CSP `data:` URIs dropped.
 
@@ -206,15 +210,18 @@ Full standard: `plans/CADENCE-OPERATING-STANDARD.md` § "Whole-Surface Quality S
 
 ## Next active step
 
-**0.9.9 is shipped.** The next active surface depends on signal from friends:
+**0.9.9 is the active ship target.** Next steps:
 
-1. **Watch incoming Activity/feedback** for any regression from the 23-slice + audit-pass changes. Likely surfaces if anything: window-state restore on multi-display setups (Slice 23), CSP-changed FeedbackPanel screenshot upload, OAuth deep-link relaunch (Slice 7), pre-restore snapshot artifact on Rekordbox restore (Slice 4).
-2. **Polish-tier follow-ups** still queued for 0.9.10 if they ever resurface:
+1. Commit the scoped 0.9.9 layout/version/docs pass.
+2. Push `main`.
+3. Move/push `v0.9.9` to the final release commit.
+4. Build signed `Cadence_0.9.9_universal.dmg`, notarize, staple, upload to Blob, and verify `/api/version.json` + `/api/download`.
+5. **Polish-tier follow-ups** still queued post-0.9.9 if they ever resurface:
    - CSRF reject UX during link (would change linkResolve signature across 11 callsites; not bounded; out of polish scope unless user reports the confusing "blocked" toast).
    - Two of three greens consolidation — `--green`, `--accent-green`, `--status-ok` all coexist with documented rationale at AppShell.css :root; consolidating would be a design call, not mechanical.
-3. **1.0 architectural items** unchanged: T4 monolith splits (`HealthPanel.tsx`, `LibraryPanel.tsx`, `AppShell.tsx`, `lib.rs`); T7 test coverage uplift + CI gate + bundle splitting; T1-1 / T1-3 batch atomicity unifications.
+6. **1.0 architectural items** unchanged: T4 monolith splits (`HealthPanel.tsx`, `LibraryPanel.tsx`, `AppShell.tsx`, `lib.rs`); T7 test coverage uplift + CI gate + bundle splitting; T1-1 / T1-3 batch atomicity unifications.
 
-**A2 audit gates** remain closed at this HEAD; the 0.9.9 work did not regress any of them. A1 plumbing-validation on a notarized binary is now post-ship validation rather than pre-ship.
+**A2 audit gates** remain closed at this release candidate; the 0.9.9 layout pass did not regress them. A1 plumbing-validation on a notarized binary is still post-ship validation rather than pre-ship.
 
 ## Where Phase B decisions land
 

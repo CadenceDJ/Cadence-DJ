@@ -6,6 +6,7 @@
   position: fixed; inset: 0;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
+  min-width: 0;
   background: var(--bg-base);
   z-index: 2000;
   overflow: hidden;
@@ -152,6 +153,8 @@
   display: flex; flex-direction: column;
   align-items: center; gap: 0;
   position: relative; z-index: 1;
+  min-width: 0;
+  max-width: calc(100vw - 48px);
 }
 
 /* ── Logo mark ── */
@@ -202,6 +205,7 @@
   -webkit-text-fill-color: transparent;
   background-clip: text;
   padding-right: 0.28em;
+  max-width: 100%;
   overflow: visible;
   animation:
     wordmarkReveal 1600ms cubic-bezier(0.22, 1, 0.36, 1) 600ms both,
@@ -228,6 +232,8 @@
   text-transform: uppercase;
   color: rgba(255,255,255,0.30);
   margin-top: 12px;
+  max-width: 100%;
+  text-align: center;
   animation: taglineReveal 1200ms cubic-bezier(0.22, 1, 0.36, 1) 1200ms both;
 }
 [data-theme="light"] .splash-tagline {
@@ -276,6 +282,9 @@
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
+  max-width: calc(100vw - 48px);
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.02em;

@@ -2,21 +2,29 @@
 
 > **NOT EXECUTION TRUTH.** Canonical execution lives in `plans/CADENCE-CURRENT-EXECUTION.md` and repo HEAD. This file is a session-resume hint only.
 
-**Resume keyword:** `cadence-0.9.10-shipped-2026-05-27`
-**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `9a84dda`.
+**Resume keyword:** `cadence-0.9.9-layout-audit`
+**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`, then this file's "Current State" section.
 
 ## Current State
 
-Cadence **0.9.10 is live** as of 2026-05-27 ~22:44 ET. Hotfix on top of 0.9.9 for a residual window-sizing case: 0.9.9's first-launch fix correctly sized fresh installs but didn't help users whose `tauri-plugin-window-state` had a saved frame wider than the current screen. A friend's 14" MBP screenshot showed the window still extending past the right edge of the display.
+Cadence **0.9.9 is the active release candidate and is not shipped from this layout pass yet**. Per product direction on 2026-05-27, no user has downloaded the prior 0.9.9 artifact, so the numbering is being reused for this work. The version is `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
+
+**0.9.9 layout audit status:** the first local commit fixed the Library track list only. The current pass extends the same CSS-grid/flex defensive sizing pattern across AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel CSS surface. The remaining LibraryPanel overflow found by the 1100px audit was fixed by making both fixed and resized grid tracks `minmax(0, <preferred px>)`, constraining header/cell child text, and hiding the closed info drawer instead of leaving it as a visible off-canvas element.
+
+**Verification for 0.9.9:** `npx tsc --noEmit` clean, `npx vitest run` 216 passed, `cd src-tauri && cargo check --lib` passed with pre-existing warnings, `npm run build` passed with the existing chunk-size warning, `npm run runtime:audit` passed with 14 captures / 8 expected dev logs, `git diff --check` clean, static grid-template hazard greps clean, and `/private/tmp/cadence-layout-audit.mjs` passes at `1100x982` across Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights. Rerun final gates before tag/build if the tree changes again.
+
+**Ship direction:** push this as `0.9.9`. The existing local/remote `v0.9.9` tag points at the earlier candidate and must be moved to the final layout-pass commit before release. The `v0.9.10` tag/build is superseded for public release numbering.
+
+### Superseded 0.9.10 Context
+
+Cadence had a local/tagged **0.9.10** hotfix candidate for a residual window-sizing case, but this is now folded into the reused **0.9.9** release line because no user has downloaded 0.9.9 yet.
 
 **Root cause**: 0.9.9's "restored" branch used `[NSWindow constrainFrameRect:toScreen:]` — Apple's clamp guarantees title-bar accessibility, NOT size containment. An oversized saved frame stayed oversized.
 
-**0.9.10 fix** (`src-tauri/src/lib.rs::show_window_gentle`): every launch now checks `current.width > visible.width || current.height > visible.height` and force-resizes to `visibleFrame - 24` recentered if so. Apple's `constrainFrameRect` still runs for position-only clamps. Added diagnostic `eprintln!` of visible + current rects so any future bug report has rect numbers to diff. Build also went through cleanly this time — `APPLE_SIGNING_IDENTITY` was exported before `npm run tauri build` so Tauri signed inline (no manual `codesign` + `hdiutil` rebuild step).
+**Folded 0.9.9 fix** (`src-tauri/src/lib.rs::show_window_gentle`): every launch now checks `current.width > visible.width || current.height > visible.height` and force-resizes to `visibleFrame - 24` recentered if so. Apple's `constrainFrameRect` still runs for position-only clamps. Added diagnostic `eprintln!` of visible + current rects so any future bug report has rect numbers to diff. Build also went through cleanly when `APPLE_SIGNING_IDENTITY` was exported before `npm run tauri build`, so Tauri signed inline.
 
-**Notarized DMG live at** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.10_universal.dmg` (22.7 MB, universal arm64 + x86_64, Gatekeeper "accepted, source=Notarized Developer ID", Apple submission `4f749e76-9835-4d34-ba6c-da72af88f294`). Website auto-flipped: `/api/version.json` returns `0.9.10`, `/api/download` 302s to the new DMG. Old 0.9.9 DMG deleted from Blob.
-
-**0.9.9 also live as of 2026-05-26** but no longer the latest — Apple submission `5812a1d0-10ac-4c94-84f4-711f0ac194d5` for archeology.
+The old `0.9.10` DMG/submission and old `0.9.9` submission are superseded for public release. The final public artifact should be `Cadence_0.9.9_universal.dmg`.
 
 **Build sequence used:**
 1. `set -a; source ~/Projects/Cadence/Website/Live/.env.production; set +a` (ENTITLEMENT_SECRET).
@@ -67,10 +75,10 @@ The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users
 
 ## Repo
 
-- Branch: `main` · HEAD `7db91f4` · **34 commits ahead of `origin/main`** · NOT pushed
-- Version string: still `0.9.8` across all version files. Bump deferred until tag-time.
+- Branch: `main` · 0.9.9 layout pass local, not pushed/tagged/built from this final commit yet
+- Version string: `0.9.9` across all version files.
 - Working tree (uncommitted; pre-existing from prior sessions — **NOT touched by this work**):
-  - ` M package-lock.json` (from npm install during the 14" MBP investigation; harmless)
+  - ` M package-lock.json` (pre-existing; leave untouched)
   - ` D website-animated`
   - `?? .codex/`, `?? plans/archive/audit-2026-04-25-claude-full-review.zip`, `?? plans/archive/audit-2026-04-25-full-a-z.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`
 - Gates green at HEAD:
@@ -114,7 +122,7 @@ Net diff vs `a76f461` at HEAD `9cc03fc`: **+1,977 / -489 across 50 files** (38 c
 
 ## Open Blockers Before Tag
 
-**None — 0.9.9 shipped.** Notarized DMG accepted + stapled + uploaded; website auto-flipped. Manual E2E smoke checklist at `plans/smoke-0.9.9.md` is now a post-ship sanity check rather than a gate, but worth running on a friend's actual 14" MBP to catch anything tests/build wouldn't.
+**Code blockers are closed for the layout pass.** Remaining release mechanics: commit, push `main`, move/push tag `v0.9.9`, build signed `Cadence_0.9.9_universal.dmg`, notarize/staple, upload to Blob, and verify `/download` serves `0.9.9`.
 
 ## Polish-Tier Follow-Ups (post-0.9.9, not blocking)
 
@@ -138,5 +146,5 @@ These were called out and deliberately deferred from the 0.9.9 scope:
 ```
 Cadence DJ.
 Read plans/CADENCE-CURRENT-EXECUTION.md and PICKUP.md.
-0.9.10 shipped 2026-05-27 (window-size hard-cap hotfix for 0.9.9 cohort).
+0.9.9 release candidate uses the whole-app layout pass plus the folded window-size hard-cap fix.
 ```

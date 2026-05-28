@@ -943,16 +943,11 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
   const gridTemplate = useMemo(() =>
     activeCols.map(c => {
       const custom = colWidths[c.id];
-      if (custom) return `${custom}px`;
-      // Flex columns use minmax(0, 1fr) — the `0` min lets the track
-      // shrink below the cell's min-content, which keeps the grid total
-      // ≤ container width even when titles/artists are unbreakable
-      // strings. The original `minmax(${c.min}px, 1fr)` floor was a
-      // soft preference that CSS Grid had to violate at narrow widths
-      // anyway. `min-width: 0` on `.lp-cell` + ellipsis handles the
-      // visual collapse so a column never disappears entirely; it just
-      // gets very narrow when there's not enough room.
-      return c.flex ? `minmax(0, 1fr)` : `${c.init}px`;
+      // Every track has an explicit 0 minimum. Flex columns can collapse
+      // below their text min-content, while fixed/custom columns keep their
+      // preferred width until the viewport can no longer afford it.
+      if (custom) return `minmax(0, ${custom}px)`;
+      return c.flex ? `minmax(0, 1fr)` : `minmax(0, ${c.init}px)`;
     }).join(" "),
     [activeCols, colWidths]
   );
@@ -2635,7 +2630,9 @@ export default function LibraryPanel({ activeView, search, prefs, topTracks = []
               onDragOver={e => handleColDragOver(e, col.id)}
               onDrop={e => handleColDrop(e, col.id)}
               onDragEnd={handleColDragEnd}>
-              {col.id === "status" ? <StatusLegend/> : col.label}
+              <span className="lp-header-label">
+                {col.id === "status" ? <StatusLegend/> : col.label}
+              </span>
               {col.sortable && <SortArrow col={col.id} sortKeys={sortKeys}/>}
               {col.id !== "status" && (
                 <div className="lp-resize-handle"

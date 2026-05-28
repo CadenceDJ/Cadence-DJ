@@ -6,6 +6,7 @@
 .fb-root {
   display: flex; flex-direction: column;
   width: 100%;
+  min-width: 0;
   max-width: 720px;
   margin: 0 auto;
   padding: 0 12px;
@@ -19,6 +20,7 @@
 .fb-header {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: 16px; margin-bottom: 16px; flex-shrink: 0;
+  min-width: 0;
 }
 .fb-header-left { flex: 1; min-width: 0; }
 .fb-title { display: none; /* legacy */
@@ -51,6 +53,7 @@
   padding: 10px 14px; border-radius: var(--radius-md);
   font-size: 13px; font-weight: 600;
   margin-bottom: 14px; flex-shrink: 0;
+  min-width: 0;
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
 }
@@ -67,7 +70,7 @@
 
 /* Single-column scrollable form area */
 .fb-form {
-  flex: 1; min-height: 0;
+  flex: 1; min-height: 0; min-width: 0;
   overflow-y: auto;
   display: flex; flex-direction: column; gap: 18px;
   padding-bottom: 12px;
@@ -80,6 +83,7 @@
 .fb-types-row {
   display: flex; flex-wrap: wrap; gap: 8px;
   flex-shrink: 0;
+  min-width: 0;
 }
 .fb-type-chip {
   display: inline-flex; align-items: center; gap: 6px;
@@ -119,6 +123,7 @@
 .fb-fields {
   display: flex; flex-direction: column; gap: 14px;
   flex-shrink: 0;
+  min-width: 0;
   animation: fbFieldsFadeIn 0.18s ease both;
 }
 @keyframes fbFieldsFadeIn {
@@ -127,6 +132,7 @@
 }
 .fb-field {
   display: flex; flex-direction: column; gap: 6px;
+  min-width: 0;
 }
 .fb-field-label {
   font-size: 12px; font-weight: 700;
@@ -142,6 +148,7 @@
 .fb-field-input,
 .fb-field-textarea {
   width: 100%; box-sizing: border-box;
+  min-width: 0;
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--glass-bg);
@@ -174,6 +181,7 @@
 .fb-screenshots {
   display: flex; gap: 8px; align-items: center;
   flex-wrap: wrap;
+  min-width: 0;
 }
 .fb-screenshot-thumb {
   position: relative;
@@ -218,6 +226,7 @@
   gap: 12px;
   padding-top: 4px;
   flex-shrink: 0;
+  min-width: 0;
 }
 .fb-footer-left {
   display: flex; align-items: center; gap: 10px;
@@ -260,6 +269,7 @@
   padding: 8px 0 0;
   flex-shrink: 0;
   border: none; background: none;
+  min-width: 0;
 }
 .fb-reward-icon {
   font-size: 13px; flex-shrink: 0;

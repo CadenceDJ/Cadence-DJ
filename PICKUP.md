@@ -2,15 +2,21 @@
 
 > **NOT EXECUTION TRUTH.** Canonical execution lives in `plans/CADENCE-CURRENT-EXECUTION.md` and repo HEAD. This file is a session-resume hint only.
 
-**Resume keyword:** `cadence-0.9.9-shipped-2026-05-26`
-**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `9cc03fc`.
+**Resume keyword:** `cadence-0.9.10-shipped-2026-05-27`
+**Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD `9a84dda`.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`, then this file's "Current State" section.
 
 ## Current State
 
-Cadence **0.9.9 is live** as of 2026-05-26 (UTC 2026-05-27 ~02:01). 38 commits land between `a76f461` (0.9.8 baseline) and `9cc03fc` (HEAD): the original 24-slice plan + 6 follow-up commits + 4 audit-driven fixes from a pre-push three-agent audit + 3 follow-up bounded fixes after user pushback on the deferred list + the green-token rationalization commit + the version bump. Tag `v0.9.9` pushed to `CadenceDJ/Cadence-DJ`.
+Cadence **0.9.10 is live** as of 2026-05-27 ~22:44 ET. Hotfix on top of 0.9.9 for a residual window-sizing case: 0.9.9's first-launch fix correctly sized fresh installs but didn't help users whose `tauri-plugin-window-state` had a saved frame wider than the current screen. A friend's 14" MBP screenshot showed the window still extending past the right edge of the display.
 
-**Notarized DMG live at** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22.7 MB, universal arm64 + x86_64, Gatekeeper "accepted, source=Notarized Developer ID", Apple submission `5812a1d0-10ac-4c94-84f4-711f0ac194d5`). Website's auto-version-aware reader picked it up automatically: `cadencedj.com/api/version.json` now returns `{"version":"0.9.9","minVersion":"0.9.4",...}` and `/api/download` 302s to the new DMG. In-app updater on existing 0.9.x installs prompts on next check.
+**Root cause**: 0.9.9's "restored" branch used `[NSWindow constrainFrameRect:toScreen:]` — Apple's clamp guarantees title-bar accessibility, NOT size containment. An oversized saved frame stayed oversized.
+
+**0.9.10 fix** (`src-tauri/src/lib.rs::show_window_gentle`): every launch now checks `current.width > visible.width || current.height > visible.height` and force-resizes to `visibleFrame - 24` recentered if so. Apple's `constrainFrameRect` still runs for position-only clamps. Added diagnostic `eprintln!` of visible + current rects so any future bug report has rect numbers to diff. Build also went through cleanly this time — `APPLE_SIGNING_IDENTITY` was exported before `npm run tauri build` so Tauri signed inline (no manual `codesign` + `hdiutil` rebuild step).
+
+**Notarized DMG live at** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.10_universal.dmg` (22.7 MB, universal arm64 + x86_64, Gatekeeper "accepted, source=Notarized Developer ID", Apple submission `4f749e76-9835-4d34-ba6c-da72af88f294`). Website auto-flipped: `/api/version.json` returns `0.9.10`, `/api/download` 302s to the new DMG. Old 0.9.9 DMG deleted from Blob.
+
+**0.9.9 also live as of 2026-05-26** but no longer the latest — Apple submission `5812a1d0-10ac-4c94-84f4-711f0ac194d5` for archeology.
 
 **Build sequence used:**
 1. `set -a; source ~/Projects/Cadence/Website/Live/.env.production; set +a` (ENTITLEMENT_SECRET).
@@ -132,5 +138,5 @@ These were called out and deliberately deferred from the 0.9.9 scope:
 ```
 Cadence DJ.
 Read plans/CADENCE-CURRENT-EXECUTION.md and PICKUP.md.
-0.9.9 shipped 2026-05-26: tag pushed, notarized DMG live, website auto-flipped.
+0.9.10 shipped 2026-05-27 (window-size hard-cap hotfix for 0.9.9 cohort).
 ```

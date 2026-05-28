@@ -1,13 +1,13 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-05-26 (0.9.9 SHIPPED).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-05-27 (0.9.10 SHIPPED, window-size hotfix for 0.9.9).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** `9cc03fc` (`chore(release): 0.9.8 → 0.9.9` · 2026-05-26 · pushed)
-- **Branch:** `main` · `origin/main` up-to-date · tag `v0.9.9` pushed to `CadenceDJ/Cadence-DJ`
-- **Version:** `0.9.9` across all sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts).
-- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22.7 MB, Notarized Developer ID, stapled). Website's `/api/version.json` and `/api/download` flipped automatically on first poll after upload.
+- **HEAD:** `9a84dda` (`fix(window): hard-cap window size to visibleFrame every launch (0.9.10)` · 2026-05-27 · pushed)
+- **Branch:** `main` · `origin/main` up-to-date · tags `v0.9.9` + `v0.9.10` pushed to `CadenceDJ/Cadence-DJ`
+- **Version:** `0.9.10` across all sites (VERSION, package.json, src-tauri/Cargo.toml, src-tauri/tauri.conf.json, src/changelog.ts).
+- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.10_universal.dmg` (22.7 MB, Notarized Developer ID, stapled, submission `4f749e76-9835-4d34-ba6c-da72af88f294`). Website's `/api/version.json` and `/api/download` flipped automatically. Old 0.9.9 DMG deleted from Blob.
 - **Working tree:** intentional pre-existing modifications (none of the 0.9.9 work — these are from prior sessions): `M .env.example`, `M .gitignore`, `M PICKUP.md`, `M package-lock.json`, `M content/social/*`, `M docs/plans/strategic-plan-number-one-esa-site.md`, `D website-animated`, plus untracked artifacts `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? scripts/rb-boost.sh`. Do not bundle into the 0.9.9 tag commit.
 
 ## Verification truth (HEAD `7db91f4`)

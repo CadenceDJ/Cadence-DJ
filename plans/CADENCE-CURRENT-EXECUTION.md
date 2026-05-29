@@ -4,10 +4,10 @@
 
 ## Repo
 
-- **HEAD:** 0.9.9 shipped on `main`; 2026-05-29 same-version refresh fixes the residual default-scaling launch window size.
+- **HEAD:** 0.9.9 shipped on `main`; 2026-05-29 same-version refresh fixes the residual compact-window launch issue, stale onboarding state after uninstall, launch preload RAM spike, and Sync Conflicts chip overlap.
 - **Branch:** `main` · `origin/main` pushed · `v0.9.9` remains the original shipped release tag unless product explicitly asks to move it. Superseded `v0.9.10` tag deleted locally and from origin.
 - **Version:** `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `src/changelog.ts`.
-- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,613 bytes, SHA-256 `7adde8306e133310a8fad0bec291281b3eb963aa3faa4cb20ea33e5643d7d9d1`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `3d02f0ba-8917-4332-a462-da346a196465`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to this DMG with `X-Cadence-Version: 0.9.9`. Superseded `0.9.10` and accidental random-suffixed `0.9.9` Blob objects deleted.
+- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,730,002 bytes, SHA-256 `2db305b1d16145bff187fa78477b43f244a7561f21fd8d429afa27dff87351fa`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `5c431f12-2159-4f2e-b5e4-1b08a6088cc3`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to this DMG with `X-Cadence-Version: 0.9.9`. Superseded `0.9.10` and accidental random-suffixed `0.9.9` Blob objects deleted.
 - **Working tree:** intentional pre-existing modifications not part of release remain `D website-animated`, `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`. Do not bundle those into the release commit.
 
 ## Verification truth (0.9.9 refreshed build)
@@ -17,10 +17,10 @@
 - `cd src-tauri && cargo check --lib` — passed with pre-existing objc macro warnings + `core/credentials.rs` `unused_mut`
 - `npm run build` — clean, existing chunk-size warning only
 - `npm run desktop:build -- --target universal-apple-darwin` — built and signed `Cadence_0.9.9_universal.dmg`
-- `xcrun notarytool submit ... --keychain-profile cadence --wait` — accepted, submission `3d02f0ba-8917-4332-a462-da346a196465`
+- `xcrun notarytool submit ... --keychain-profile cadence --no-s3-acceleration --wait --timeout 30m --verbose` — accepted, submission `5c431f12-2159-4f2e-b5e4-1b08a6088cc3`; earlier submissions `0c87f998-9220-4ba2-b35e-9f284c5c9236` and `b0140fd8-697a-481a-8fc6-e935995c87ea` created Apple IDs but did not reach "Successfully uploaded file"
 - `xcrun stapler staple` + `xcrun stapler validate` — stapled and validated
 - `spctl -a -vv -t open --context context:primary-signature` — local and downloaded DMGs accepted, `source=Notarized Developer ID`
-- Published DMG download — 22,700,613 bytes, SHA-256 `7adde8306e133310a8fad0bec291281b3eb963aa3faa4cb20ea33e5643d7d9d1`
+- Published DMG download — 22,730,002 bytes, SHA-256 `2db305b1d16145bff187fa78477b43f244a7561f21fd8d429afa27dff87351fa`
 - `/api/download` — redirects to the same `Cadence_0.9.9_universal.dmg` URL with `X-Cadence-Version: 0.9.9`
 - `npm run runtime:audit` — passed, 14 captures / 8 expected dev-only logs
 - `git diff --check` — clean
@@ -31,14 +31,14 @@
 
 The old `0.9.9` artifact was not downloaded, so the layout/window-hard-cap candidate was shipped as `0.9.9`. The changelog top entry is a single `0.9.9` entry that folds in the whole-app reflow fix and the every-launch visibleFrame hard cap. Per-slice file:line evidence for the original 0.9.9 work remains in `PICKUP.md` and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
-The 2026-05-29 same-version refresh keeps `0.9.9` but replaces the public DMG to normalize first launch, zoomed windows, and display-sized restored windows back to the centered 1200x800 default capped to the current visible frame. The window-state plugin now restores only size and position, not maximized/fullscreen/visibility state.
+The 2026-05-29 same-version refresh keeps `0.9.9` but replaces the public DMG to normalize first launch, default-sized, zoomed, display-sized, and retina-half restored windows to the current screen visible frame minus a 24pt margin. The window-state plugin now restores position only, not stale size/maximized/fullscreen/visibility state. Onboarding state now requires a native marker or native app-state evidence, launch preload is deduped, rekordbox cache fill is serialized, and Sync Conflicts value chips truncate instead of overlapping rows.
 
 **Headline groups:**
 
-- **Trust / safety:** `show_window_gentle` rewrite (centered default frame capped to visibleFrame, multi-display, re-clamp on Moved/ScaleFactorChanged); process panic hook with crash-log; `restore_rekordbox_backup_inner` pre-restore snapshot; OAuth CSRF dev-bypass removed + persistent TTL store.
+- **Trust / safety:** `show_window_gentle` rewrite (visibleFrame minus 24pt launch normalization, position-only restore, multi-display, re-clamp on Moved/ScaleFactorChanged); native onboarding marker/stale WKWebView localStorage cleanup; process panic hook with crash-log; `restore_rekordbox_backup_inner` pre-restore snapshot; OAuth CSRF dev-bypass removed + persistent TTL store.
 - **Architectural primitives:** `core/error.rs::CadenceError` typed envelope; `core/db.rs::apply_migrations` PRAGMA user_version ladder; `core/backup_commands.rs::snapshot_rb_for_restore` extracted helper; `src/auth/csrfState.ts` storage wrapper; `--panel-max-w-{base,md,lg}` tokens at AppShell.css :root.
-- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220; traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC; restored windows are hard-capped to the visible display every launch and display-sized restores normalize to the default launch frame; AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel/nav surface now carry defensive `min-width: 0` / shrink-safe grid guards where nowrap/fixed-min content could otherwise push past the viewport.
-- **Data correctness:** 14 state-affecting `.catch(() => {})` IPC swallows converted (LibraryPanel tag/notes, SettingsPanel persistence, HealthPanel cache clears as console.warn, AppShell filter, BatchEnrich cancel); `set_library_paths` validated; `get_library_paths` + `get_top_tracks` in Result<_, String>; `set_quality_threshold` invalidates analysis_meta via new `invalidate_analysis_freshness`; Onboarding `cadence_fs_primed` sessionStorage → localStorage.
+- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220; traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC; stale restored window sizes are ignored at launch and normalized to the visible display minus margin; AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel/nav surface now carry defensive `min-width: 0` / shrink-safe grid guards where nowrap/fixed-min content could otherwise push past the viewport.
+- **Data correctness:** 14 state-affecting `.catch(() => {})` IPC swallows converted (LibraryPanel tag/notes, SettingsPanel persistence, HealthPanel cache clears as console.warn, AppShell filter, BatchEnrich cancel); `set_library_paths` validated; `get_library_paths` + `get_top_tracks` in Result<_, String>; `set_quality_threshold` invalidates analysis_meta via new `invalidate_analysis_freshness`; Onboarding `cadence_fs_primed` sessionStorage → localStorage; launch-time rekordbox data cache fill serialized so parallel preloads do not parse `master.db` multiple times.
 - **Polish:** HealthPanel 33 raw text-color rgba → tokens (`--text-{1..4,muted}`); `--text-muted` lifted to WCAG AA; sidebar resize handle keyboard-accessible (role=separator, arrow keys, Home/End); toast cap-3 + 2s dedup; `data-selectable` applied to toast bodies + version string; CSP `data:` URIs dropped.
 
 **Deferred (polish-tier, post-tag):**

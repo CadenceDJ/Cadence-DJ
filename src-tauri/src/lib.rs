@@ -3655,15 +3655,24 @@ fn centered_cadence_frame_for_visible_frame(
     visible: cocoa::foundation::NSRect,
 ) -> cocoa::foundation::NSRect {
     let margin: f64 = 24.0;
+    let preferred_w: f64 = 1200.0;
+    let preferred_h: f64 = 800.0;
     let min_w: f64 = 960.0;
     let min_h: f64 = 600.0;
 
-    let target_w = (visible.size.width - margin * 2.0)
-        .max(min_w)
-        .min(visible.size.width);
-    let target_h = (visible.size.height - margin * 2.0)
-        .max(min_h)
-        .min(visible.size.height);
+    let available_w = (visible.size.width - margin * 2.0).max(0.0);
+    let available_h = (visible.size.height - margin * 2.0).max(0.0);
+
+    let target_w = if available_w >= min_w {
+        preferred_w.min(available_w).max(min_w)
+    } else {
+        available_w.max(visible.size.width.min(preferred_w))
+    };
+    let target_h = if available_h >= min_h {
+        preferred_h.min(available_h).max(min_h)
+    } else {
+        available_h.max(visible.size.height.min(preferred_h))
+    };
 
     cocoa::foundation::NSRect::new(
         cocoa::foundation::NSPoint::new(
@@ -3700,8 +3709,9 @@ fn centered_cadence_frame_for_visible_frame(
 ///   • Read `[screen visibleFrame]` — bounds minus menu bar (top) and
 ///     Dock. This is the safe placement area.
 ///   • Fresh launches, default-size launches, known half-scale Retina
-///     restores, and display-sized restored windows normalize to the visible
-///     frame minus a 24pt margin, capped to the current display.
+///     restores, and display-sized restored windows normalize to the
+///     app-sized 1200x800 frame, capped to the current visible frame with a
+///     24pt margin.
 ///   • Otherwise, the window was restored from prior state. Keep the user's
 ///     size when it is within the usable workspace range, but shrink frames
 ///     that no longer fit and run position through `[ns_win

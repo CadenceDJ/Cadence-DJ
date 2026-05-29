@@ -9,6 +9,7 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use std::path::PathBuf;
 
 #[cfg(target_os = "macos")]
 #[macro_use]
@@ -117,6 +118,79 @@ fn get_library_paths() -> Result<HashMap<String, String>, String> {
     map.insert("rekordbox_default".to_string(), rb_default);
     map.insert("serato_default".to_string(), sr_default);
     Ok(map)
+}
+
+fn cadence_support_dir_no_create() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_default();
+    PathBuf::from(format!("{}/Library/Application Support/Cadence", home))
+}
+
+fn onboarding_marker_path() -> PathBuf {
+    cadence_support_dir_no_create().join(".onboarding-complete")
+}
+
+fn path_has_entries(path: &PathBuf) -> bool {
+    std::fs::read_dir(path)
+        .ok()
+        .and_then(|mut entries| entries.next())
+        .is_some()
+}
+
+#[derive(serde::Serialize)]
+struct OnboardingInstallState {
+    onboarding_complete: bool,
+    has_legacy_app_state: bool,
+    legacy_paths: Vec<String>,
+}
+
+#[tauri::command]
+fn get_onboarding_install_state() -> OnboardingInstallState {
+    let support_dir = cadence_support_dir_no_create();
+    let marker = onboarding_marker_path();
+    let legacy_candidates = [
+        support_dir.join("config.json"),
+        support_dir.join("analysis.db"),
+        support_dir.join("playlists.json"),
+        support_dir.join(".credentials.json"),
+        support_dir.join("acoustid_key.txt"),
+    ];
+    let mut legacy_paths: Vec<String> = legacy_candidates
+        .iter()
+        .filter(|path| path.exists())
+        .map(|path| path.to_string_lossy().to_string())
+        .collect();
+
+    let waveform_dir = support_dir.join("waveforms");
+    if waveform_dir.is_dir() && path_has_entries(&waveform_dir) {
+        legacy_paths.push(waveform_dir.to_string_lossy().to_string());
+    }
+
+    OnboardingInstallState {
+        onboarding_complete: marker.exists(),
+        has_legacy_app_state: !legacy_paths.is_empty(),
+        legacy_paths,
+    }
+}
+
+#[tauri::command]
+fn mark_onboarding_complete() -> Result<(), String> {
+    let marker = onboarding_marker_path();
+    let parent = marker
+        .parent()
+        .ok_or_else(|| "Invalid onboarding marker path".to_string())?;
+    std::fs::create_dir_all(parent).map_err(|e| format!("Create app support dir: {e}"))?;
+    let completed_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let body = serde_json::json!({
+        "version": env!("CARGO_PKG_VERSION"),
+        "completed_at_unix": completed_at,
+    });
+    let tmp = marker.with_extension("tmp");
+    std::fs::write(&tmp, body.to_string()).map_err(|e| format!("Write onboarding marker: {e}"))?;
+    std::fs::rename(&tmp, &marker).map_err(|e| format!("Save onboarding marker: {e}"))?;
+    Ok(())
 }
 
 #[tauri::command]
@@ -543,21 +617,22 @@ fn clear_cache() {
 /// Get rekordbox data from master.db via bundled sqlcipher.
 /// Results are cached in memory — call `clear_rb_cache()` after writes.
 pub(crate) fn get_rekordbox_data(home: &str) -> Option<RbXmlResult> {
-    // Check cache first
-    {
-        let cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
-        if let Some(ref data) = *cache {
-            return Some(data.clone());
-        }
+    let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| {
+        eprintln!("[warn] mutex poisoned, recovering");
+        e.into_inner()
+    });
+    if let Some(ref data) = *cache {
+        return Some(data.clone());
     }
 
+    // Hold the cache lock while filling it. Launch issues several parallel
+    // library commands; releasing the lock here lets each command parse the
+    // full encrypted rekordbox database, causing a large avoidable RAM spike.
     let result = read_rekordbox_master_db(home);
     // NOTE: XML fallback removed — Alpha 0.8.0 is master.db-only via sqlcipher.
     // rekordbox master.db is the single source of truth.
 
-    // Cache the result
     if let Some(ref data) = result {
-        let mut cache = RB_DATA_CACHE.lock().unwrap_or_else(|e| { eprintln!("[warn] mutex poisoned, recovering"); e.into_inner() });
         *cache = Some(data.clone());
     }
 
@@ -3580,15 +3655,15 @@ fn centered_cadence_frame_for_visible_frame(
     visible: cocoa::foundation::NSRect,
 ) -> cocoa::foundation::NSRect {
     let margin: f64 = 24.0;
-    let default_w: f64 = 1200.0;
-    let default_h: f64 = 800.0;
     let min_w: f64 = 960.0;
     let min_h: f64 = 600.0;
 
-    let max_w = (visible.size.width - margin * 2.0).max(min_w).min(visible.size.width);
-    let max_h = (visible.size.height - margin * 2.0).max(min_h).min(visible.size.height);
-    let target_w = default_w.min(max_w);
-    let target_h = default_h.min(max_h);
+    let target_w = (visible.size.width - margin * 2.0)
+        .max(min_w)
+        .min(visible.size.width);
+    let target_h = (visible.size.height - margin * 2.0)
+        .max(min_h)
+        .min(visible.size.height);
 
     cocoa::foundation::NSRect::new(
         cocoa::foundation::NSPoint::new(
@@ -3624,152 +3699,183 @@ fn centered_cadence_frame_for_visible_frame(
 ///     mainScreen]`. If there are no screens, just show as-is.
 ///   • Read `[screen visibleFrame]` — bounds minus menu bar (top) and
 ///     Dock. This is the safe placement area.
-///   • Fresh launches and display-sized restored windows normalize to the
-///     configured 1200×800 default, capped to the visible frame.
+///   • Fresh launches, default-size launches, known half-scale Retina
+///     restores, and display-sized restored windows normalize to the visible
+///     frame minus a 24pt margin, capped to the current display.
 ///   • Otherwise, the window was restored from prior state. Keep the user's
-///     size when it is reasonable, but shrink frames that no longer fit and
-///     run position through `[ns_win constrainFrameRect:toScreen:]`.
+///     size when it is within the usable workspace range, but shrink frames
+///     that no longer fit and run position through `[ns_win
+///     constrainFrameRect:toScreen:]`.
 ///   • Always end with `makeKeyAndOrderFront:`.
+#[cfg(target_os = "macos")]
+fn schedule_show_window_gentle_macos(window: tauri::Window) {
+    let win_for_main = window.clone();
+    if window
+        .run_on_main_thread(move || show_window_gentle_macos(win_for_main))
+        .is_err()
+    {
+        let _ = window.show();
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn show_window_gentle_macos(window: tauri::Window) {
+    use cocoa::base::{id, nil, YES};
+    use cocoa::foundation::NSRect;
+
+    unsafe {
+        let hwnd = match window.ns_window() {
+            Ok(h) => h,
+            Err(_) => {
+                let _ = window.show();
+                return;
+            }
+        };
+        let ns_win = hwnd as id;
+
+        // Pick a screen. `[ns_win screen]` is the display the window
+        // currently sits on; nil if the window was restored to a screen
+        // that's no longer attached.
+        let mut screen: id = objc::msg_send![ns_win, screen];
+        if screen == nil {
+            let ns_screen_class = objc::class!(NSScreen);
+            screen = objc::msg_send![ns_screen_class, mainScreen];
+        }
+
+        if screen == nil {
+            // Headless / screen saver / fast user switch: make the window
+            // visible and let macOS place it once a screen reappears.
+            let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
+            return;
+        }
+
+        let visible: NSRect = objc::msg_send![screen, visibleFrame];
+        let current: NSRect = objc::msg_send![ns_win, frame];
+
+        // Diagnostic log for launch geometry bug reports.
+        eprintln!(
+            "[window] visibleFrame=({:.0},{:.0},{:.0},{:.0}) current=({:.0},{:.0},{:.0},{:.0})",
+            visible.origin.x,
+            visible.origin.y,
+            visible.size.width,
+            visible.size.height,
+            current.origin.x,
+            current.origin.y,
+            current.size.width,
+            current.size.height
+        );
+
+        let sentinel_path = std::env::var("HOME")
+            .ok()
+            .map(|h| format!("{}/Library/Application Support/Cadence/.window-shown", h));
+        let is_first_launch = sentinel_path
+            .as_ref()
+            .map(|p| !std::path::Path::new(p).exists())
+            .unwrap_or(false);
+
+        let margin: f64 = 24.0;
+        let max_w = (visible.size.width - margin * 2.0)
+            .max(960.0)
+            .min(visible.size.width);
+        let max_h = (visible.size.height - margin * 2.0)
+            .max(600.0)
+            .min(visible.size.height);
+        let target = centered_cadence_frame_for_visible_frame(visible);
+        let is_zoomed: bool = objc::msg_send![ns_win, isZoomed];
+        let is_display_sized = current.size.width >= visible.size.width - margin * 2.5
+            || current.size.height >= visible.size.height - margin * 2.5;
+        let is_default_size_launch =
+            (current.size.width - 1200.0).abs() <= 24.0
+                && (current.size.height - 800.0).abs() <= 24.0;
+        let is_retina_half_restore =
+            current.size.width <= visible.size.width * 0.55
+                && current.size.height <= visible.size.height * 0.60
+                && target.size.width >= 1200.0
+                && target.size.height >= 700.0;
+
+        if is_first_launch
+            || is_zoomed
+            || is_display_sized
+            || is_default_size_launch
+            || is_retina_half_restore
+        {
+            if is_zoomed {
+                let _: () = objc::msg_send![ns_win, zoom: nil];
+            }
+            let reason = if is_first_launch {
+                "first-launch"
+            } else if is_zoomed {
+                "zoomed"
+            } else if is_display_sized {
+                "display-sized"
+            } else if is_default_size_launch {
+                "default-size"
+            } else {
+                "retina-half-restore"
+            };
+            eprintln!(
+                "[window] normalize reason={} → ({:.0},{:.0},{:.0},{:.0})",
+                reason,
+                target.origin.x,
+                target.origin.y,
+                target.size.width,
+                target.size.height
+            );
+            let _: () = objc::msg_send![ns_win, setFrame: target display: YES animate: false];
+        } else {
+            let needs_size_clamp =
+                current.size.width > visible.size.width || current.size.height > visible.size.height;
+            let constrained: NSRect =
+                objc::msg_send![ns_win, constrainFrameRect: current toScreen: screen];
+            let needs_pos_clamp = (constrained.origin.x - current.origin.x).abs() > 0.5
+                || (constrained.origin.y - current.origin.y).abs() > 0.5
+                || (constrained.size.width - current.size.width).abs() > 0.5
+                || (constrained.size.height - current.size.height).abs() > 0.5;
+
+            if needs_size_clamp {
+                let new_w = current.size.width.min(max_w);
+                let new_h = current.size.height.min(max_h);
+                let new_x = visible.origin.x + (visible.size.width - new_w) / 2.0;
+                let new_y = visible.origin.y + (visible.size.height - new_h) / 2.0;
+                let target = NSRect::new(
+                    cocoa::foundation::NSPoint::new(new_x, new_y),
+                    cocoa::foundation::NSSize::new(new_w, new_h),
+                );
+                eprintln!(
+                    "[window] size-clamp → ({:.0},{:.0},{:.0},{:.0})",
+                    target.origin.x, target.origin.y, target.size.width, target.size.height
+                );
+                let _: () =
+                    objc::msg_send![ns_win, setFrame: target display: YES animate: false];
+            } else if needs_pos_clamp {
+                eprintln!(
+                    "[window] pos-clamp → ({:.0},{:.0},{:.0},{:.0})",
+                    constrained.origin.x,
+                    constrained.origin.y,
+                    constrained.size.width,
+                    constrained.size.height
+                );
+                let _: () =
+                    objc::msg_send![ns_win, setFrame: constrained display: YES animate: false];
+            }
+        }
+
+        let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
+
+        if let Some(p) = sentinel_path.as_ref() {
+            if let Some(parent) = std::path::Path::new(p).parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            let _ = std::fs::write(p, b"");
+        }
+    }
+}
+
 #[tauri::command]
 fn show_window_gentle(window: tauri::Window) {
     #[cfg(target_os = "macos")]
     {
-        use cocoa::base::{id, nil, YES};
-        use cocoa::foundation::NSRect;
-
-        unsafe {
-            let hwnd = match window.ns_window() {
-                Ok(h) => h,
-                Err(_) => {
-                    let _ = window.show();
-                    return;
-                }
-            };
-            let ns_win = hwnd as id;
-
-            // Pick a screen. `[ns_win screen]` is the display the window
-            // currently sits on; nil if the window was restored to a
-            // screen that's no longer attached.
-            let mut screen: id = objc::msg_send![ns_win, screen];
-            if screen == nil {
-                let ns_screen_class = objc::class!(NSScreen);
-                screen = objc::msg_send![ns_screen_class, mainScreen];
-            }
-
-            if screen == nil {
-                // Headless / screen saver / fast user switch — nothing to
-                // anchor to. Make the window visible and bail; macOS will
-                // handle placement once a screen reappears.
-                let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
-                return;
-            }
-
-            let visible: NSRect = objc::msg_send![screen, visibleFrame];
-            let current: NSRect = objc::msg_send![ns_win, frame];
-
-            // Diagnostic log — 0.9.9 had a user-reported case where the
-            // window opened wider than the screen. Apple's
-            // `constrainFrameRect:toScreen:` only guarantees the title bar
-            // stays grabbable; it does NOT shrink an oversized window.
-            // Until we have a deterministic repro, log the rects so a
-            // future bug report has something to diff against.
-            eprintln!(
-                "[window] visibleFrame=({:.0},{:.0},{:.0},{:.0}) current=({:.0},{:.0},{:.0},{:.0})",
-                visible.origin.x, visible.origin.y, visible.size.width, visible.size.height,
-                current.origin.x, current.origin.y, current.size.width, current.size.height
-            );
-
-            // Sentinel file under Application Support tracks "has this
-            // window ever been shown on this machine?" — used only to
-            // decide whether to normalize to the default launch size.
-            // Size clamping runs every launch regardless.
-            let sentinel_path = std::env::var("HOME").ok().map(|h| {
-                format!("{}/Library/Application Support/Cadence/.window-shown", h)
-            });
-            let is_first_launch = match sentinel_path.as_ref() {
-                Some(p) => !std::path::Path::new(p).exists(),
-                None => false,
-            };
-
-            let margin: f64 = 24.0;
-            let max_w = (visible.size.width - margin * 2.0).max(960.0).min(visible.size.width);
-            let max_h = (visible.size.height - margin * 2.0).max(600.0).min(visible.size.height);
-            let target = centered_cadence_frame_for_visible_frame(visible);
-            let is_zoomed: bool = objc::msg_send![ns_win, isZoomed];
-            let is_display_sized = current.size.width >= visible.size.width - margin * 2.5
-                || current.size.height >= visible.size.height - margin * 2.5;
-
-            if is_first_launch || is_zoomed || is_display_sized {
-                if is_zoomed {
-                    let _: () = objc::msg_send![ns_win, zoom: nil];
-                }
-                eprintln!(
-                    "[window] normalize → ({:.0},{:.0},{:.0},{:.0})",
-                    target.origin.x, target.origin.y, target.size.width, target.size.height
-                );
-                let _: () = objc::msg_send![ns_win, setFrame: target display: YES animate: false];
-            } else {
-                // Returning user. Two checks, in order:
-                //
-                // 1. Hard size cap. If width OR height exceeds the screen's
-                //    visible-frame size, force-resize to fit. Apple's
-                //    constrainFrameRect doesn't do this — it only protects
-                //    the title bar. A user-reported 0.9.9 bug showed the
-                //    window opening wider than the screen on a friend's
-                //    14" MBP even after our first-launch fix shipped (the
-                //    sentinel logic only covered initial launches; saved
-                //    state from a wider display restored the over-wide
-                //    frame on subsequent launches).
-                let needs_size_clamp = current.size.width > visible.size.width
-                    || current.size.height > visible.size.height;
-                // 2. constrainFrameRect: Apple's position-only clamp, keeps
-                //    title bar grabbable on the current screen.
-                let constrained: NSRect =
-                    objc::msg_send![ns_win, constrainFrameRect: current toScreen: screen];
-                let needs_pos_clamp = (constrained.origin.x - current.origin.x).abs() > 0.5
-                    || (constrained.origin.y - current.origin.y).abs() > 0.5
-                    || (constrained.size.width - current.size.width).abs() > 0.5
-                    || (constrained.size.height - current.size.height).abs() > 0.5;
-
-                if needs_size_clamp {
-                    // Force fit: cap to visibleFrame - margin, recenter.
-                    let new_w = current.size.width.min(max_w);
-                    let new_h = current.size.height.min(max_h);
-                    let new_x = visible.origin.x + (visible.size.width - new_w) / 2.0;
-                    let new_y = visible.origin.y + (visible.size.height - new_h) / 2.0;
-                    let target = NSRect::new(
-                        cocoa::foundation::NSPoint::new(new_x, new_y),
-                        cocoa::foundation::NSSize::new(new_w, new_h),
-                    );
-                    eprintln!(
-                        "[window] size-clamp → ({:.0},{:.0},{:.0},{:.0})",
-                        target.origin.x, target.origin.y, target.size.width, target.size.height
-                    );
-                    let _: () =
-                        objc::msg_send![ns_win, setFrame: target display: YES animate: false];
-                } else if needs_pos_clamp {
-                    eprintln!(
-                        "[window] pos-clamp → ({:.0},{:.0},{:.0},{:.0})",
-                        constrained.origin.x, constrained.origin.y,
-                        constrained.size.width, constrained.size.height
-                    );
-                    let _: () =
-                        objc::msg_send![ns_win, setFrame: constrained display: YES animate: false];
-                }
-            }
-
-            let _: () = objc::msg_send![ns_win, makeKeyAndOrderFront: nil];
-
-            // Touch the sentinel so subsequent launches take the
-            // restored-state branch even if the user happens to resize
-            // to the configured default.
-            if let Some(p) = sentinel_path.as_ref() {
-                if let Some(parent) = std::path::Path::new(p).parent() {
-                    let _ = std::fs::create_dir_all(parent);
-                }
-                let _ = std::fs::write(p, b"");
-            }
-        }
+        schedule_show_window_gentle_macos(window);
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -6676,8 +6782,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(
-                    tauri_plugin_window_state::StateFlags::SIZE
-                        | tauri_plugin_window_state::StateFlags::POSITION,
+                    tauri_plugin_window_state::StateFlags::POSITION,
                 )
                 .build(),
         )
@@ -6703,6 +6808,8 @@ pub fn run() {
             evaluate_smart_playlist,
             get_library_paths,
             set_library_paths,
+            get_onboarding_install_state,
+            mark_onboarding_complete,
             activate_app,
             show_window_gentle,
             set_window_size,
@@ -6875,10 +6982,11 @@ pub fn run() {
             credentials_init_and_migrate();
 
             // ── Main window ─────────────────────────────────────
-            // NOTE: Window starts at tauri.conf.json defaults (1200×800, centered).
-            // The frontend calls show_window_gentle once React has painted; that
-            // command clamps restored state and normalizes display-sized windows
-            // without stealing focus during native setup.
+            // NOTE: Window starts hidden at tauri.conf.json defaults. The
+            // frontend calls show_window_gentle once React has painted; that
+            // command expands fresh launches to the current visibleFrame,
+            // repairs stale saved geometry, and clamps restored state without
+            // stealing focus during native setup.
             let window = match app.get_webview_window("main") {
                 Some(w) => w,
                 None => {
@@ -6924,14 +7032,22 @@ pub fn run() {
                 }
             }
 
-            // Safety-net: show window after a delay in case React hasn't loaded yet.
-            // If React already called show(), this is a harmless no-op.
-            // NOTE: We only call show() — not set_focus() — to avoid stealing
-            // keyboard/mouse focus from the user's current workflow.
-            let win_clone = window.clone();
+            // Safety-net: show window through the same native sizing path
+            // after a delay in case React hasn't loaded yet.
+            // If React already called show_window_gentle(), this is a harmless no-op.
+            // NOTE: We only make the window visible — no set_focus() — to
+            // avoid stealing keyboard/mouse focus from the user's workflow.
+            let win_clone = window.as_ref().window();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
-                let _ = win_clone.show();
+                #[cfg(target_os = "macos")]
+                {
+                    schedule_show_window_gentle_macos(win_clone);
+                }
+                #[cfg(not(target_os = "macos"))]
+                {
+                    let _ = win_clone.show();
+                }
             });
 
             // ── Tray panel window (system overlay, right screen edge) ──

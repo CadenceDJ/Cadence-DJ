@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
@@ -60,6 +60,47 @@ export interface PlaylistDTO {
 export interface PlaylistResultRaw {
   playlists: PlaylistDTO[];
   memberships: Record<string, string[]>;
+}
+
+interface OnboardingInstallState {
+  onboarding_complete: boolean;
+  has_legacy_app_state: boolean;
+  legacy_paths: string[];
+}
+
+function readStoredPrefs(): UserPreferences {
+  try {
+    const raw = localStorage.getItem("cadence_prefs");
+    if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
+  } catch { /* corrupted prefs — use defaults */ }
+  return DEFAULT_PREFS;
+}
+
+function readStoredTopFeatures(): string[] {
+  try {
+    const raw = localStorage.getItem("cadence_top_features");
+    if (raw) return JSON.parse(raw);
+  } catch { /* corrupted features — use defaults */ }
+  return [];
+}
+
+function applyDisplayZoom(displaySize: UserPreferences["displaySize"]) {
+  const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
+  const zoom = zoomMap[displaySize ?? "default"] || 1.0;
+  document.documentElement.style.zoom = String(zoom);
+}
+
+function clearStaleInstallLocalState() {
+  try {
+    const keep = new Set(["cadence_auth_profile", "cadence_auth_state_v2", "cadence_refresh_token"]);
+    const keys: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith("cadence_") && !keep.has(key)) keys.push(key);
+    }
+    keys.forEach(key => localStorage.removeItem(key));
+  } catch { /* non-fatal */ }
+  document.documentElement.style.zoom = "1";
 }
 
 // ── Crash reporter — sends error + system info to feedback API ──
@@ -166,28 +207,22 @@ function AppInner() {
   // To test onboarding in dev: localStorage.setItem("cadence_force_onboarding", "1") then reload.
   // To return to normal:       localStorage.removeItem("cadence_force_onboarding") then reload.
   const devSkip = import.meta.env.DEV && !localStorage.getItem("cadence_force_onboarding");
-  const alreadyOnboarded = _hasBooted || !!localStorage.getItem("cadence_onboarded") || devSkip;
   const [ready,          setReady]          = useState(_hasBooted);
-  const [onboarded,      setOnboarded]      = useState(alreadyOnboarded);
+  const [onboarded,      setOnboarded]      = useState(_hasBooted || devSkip);
   const [firstRun,       setFirstRun]       = useState(false);
   const [showSplash,     setShowSplash]     = useState(!_hasBooted && !import.meta.env.VITE_DEV_TOUR);
   const [showPermGate,   setShowPermGate]   = useState(false);
   const [, setPermGateReshow] = useState(false);
   const [permState,      setPermState]      = useState<null|"granted"|"skipped">(null);
   const [cameFromSplash, setCameFromSplash] = useState(false);
-  const [prefs,          setPrefs]          = useState<UserPreferences>(() => {
-    try {
-      const raw = localStorage.getItem("cadence_prefs");
-      if (raw) return { ...DEFAULT_PREFS, ...JSON.parse(raw) };
-    } catch { /* corrupted prefs — use defaults */ }
-    return DEFAULT_PREFS;
-  });
+  const [prefs,          setPrefs]          = useState<UserPreferences>(DEFAULT_PREFS);
   const [topFeatures,    setTopFeatures]    = useState<string[]>([]);
   const [detected,       setDetected]       = useState<DetectedLibrary[]>([]);
   const [sampleTracks,   setSampleTracks]   = useState<TopTrack[]>([]);
   const [preloadedTracks,    setPreloadedTracks]    = useState<RawLibraryTrack[] | null>(null);
   const [preloadedPlaylists, setPreloadedPlaylists] = useState<PlaylistResultRaw | null>(null);
   const [betaGate, setBetaGate] = useState<BetaGateInfo | null>(null);
+  const preloadPromiseRef = useRef<Promise<void> | null>(null);
 
   // ── Fallback preload when splash is skipped (HMR, dev tour, _hasBooted) ──
   useEffect(() => {
@@ -198,6 +233,7 @@ function AppInner() {
 
   // ── Load persisted state (runs once, doesn't affect splash) ──
   useEffect(() => {
+    let cancelled = false;
     initAuthListener();
     // Fire-and-forget: analytics + beta gate check
     trackLaunch();
@@ -205,35 +241,65 @@ function AppInner() {
     // Show window after webview has had time to paint the splash.
     // 150ms lets React mount + WKWebView composite before the window appears.
     // show_window_gentle is the single activation point (no premature focus steal).
-    setTimeout(() => {
+    const showTimer = setTimeout(() => {
       invoke("show_window_gentle").catch(() => {
         getCurrentWindow().show().catch(() => {}); // best-effort fallback
       });
     }, 150);
-    const done = localStorage.getItem("cadence_onboarded");
-    if (done) {
-      setOnboarded(true);
-      try {
-        const p = localStorage.getItem("cadence_prefs");
-        if (p) {
-          try {
-            const parsed = JSON.parse(p);
-            setPrefs(parsed);
-            const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
-            const zoom = zoomMap[parsed.displaySize] || 1.0;
-            document.documentElement.style.zoom = String(zoom);
-          } catch { /* corrupted prefs — use defaults */ }
+
+    const loadPersistedState = async () => {
+      if (_hasBooted || devSkip) {
+        const storedPrefs = readStoredPrefs();
+        if (!cancelled) {
+          setPrefs(storedPrefs);
+          setTopFeatures(readStoredTopFeatures());
+          setOnboarded(true);
+          applyDisplayZoom(storedPrefs.displaySize);
+          setReady(true);
         }
-        const f = localStorage.getItem("cadence_top_features");
-        if (f) {
-          try { setTopFeatures(JSON.parse(f)); } catch { /* corrupted features — use defaults */ }
+        return;
+      }
+
+      let storedOnboardingIsValid = false;
+      const done = localStorage.getItem("cadence_onboarded");
+      if (done) {
+        try {
+          const installState = await invoke<OnboardingInstallState>("get_onboarding_install_state");
+          storedOnboardingIsValid = installState.onboarding_complete || installState.has_legacy_app_state;
+          if (storedOnboardingIsValid && !installState.onboarding_complete) {
+            invoke("mark_onboarding_complete").catch(() => {});
+          }
+        } catch {
+          storedOnboardingIsValid = true;
         }
-      } catch {} // best-effort localStorage read
-    }
-    setReady(true);
-    // If already booted (remount after hide/show), mark immediately
-    if (_hasBooted) return;
-  }, []);
+        if (!storedOnboardingIsValid) {
+          console.warn("[onboarding] clearing stale local onboarding state with no native app state");
+          clearStaleInstallLocalState();
+        }
+      }
+
+      if (cancelled) return;
+      if (storedOnboardingIsValid) {
+        const storedPrefs = readStoredPrefs();
+        setPrefs(storedPrefs);
+        setTopFeatures(readStoredTopFeatures());
+        setOnboarded(true);
+        applyDisplayZoom(storedPrefs.displaySize);
+      } else {
+        setPrefs(DEFAULT_PREFS);
+        setTopFeatures([]);
+        setOnboarded(false);
+        applyDisplayZoom(DEFAULT_PREFS.displaySize);
+      }
+      setReady(true);
+    };
+
+    loadPersistedState();
+    return () => {
+      cancelled = true;
+      clearTimeout(showTimer);
+    };
+  }, [devSkip]);
 
   // ── Apply theme ───────────────────────────────────────
   useEffect(() => {
@@ -275,33 +341,37 @@ function AppInner() {
 
   // ── Preload everything during splash ──────────────────
   const preloadAll = useCallback(async () => {
-    // Run all three calls in parallel — detect libraries, load tracks, load playlists
-    const [libs, tracks, playlists] = await Promise.allSettled([
-      invoke<DetectedLibrary[]>("detect_libraries"),
-      invoke<RawLibraryTrack[]>("list_library_tracks"),
-      invoke<PlaylistResultRaw>("list_library_playlists"),
-    ]);
+    if (preloadPromiseRef.current) return preloadPromiseRef.current;
+    preloadPromiseRef.current = (async () => {
+      // Run all three calls in parallel — detect libraries, load tracks, load playlists
+      const [libs, tracks, playlists] = await Promise.allSettled([
+        invoke<DetectedLibrary[]>("detect_libraries"),
+        invoke<RawLibraryTrack[]>("list_library_tracks"),
+        invoke<PlaylistResultRaw>("list_library_playlists"),
+      ]);
 
-    if (libs.status === "fulfilled") {
-      const valid = Array.isArray(libs.value) ? libs.value : [];
-      setDetected(valid);
-      // Also fetch top tracks from the best library
-      if (valid.length > 0) {
-        const best = valid.reduce((a, b) => a.trackCount >= b.trackCount ? a : b);
-        try {
-          const top = await invoke<TopTrack[]>("get_top_tracks", { source: best.type, limit: 10 });
-          if (Array.isArray(top) && top.length > 0) setSampleTracks(top);
-        } catch (e) { if (import.meta.env.DEV) console.error("[app] get_top_tracks failed:", e); }
+      if (libs.status === "fulfilled") {
+        const valid = Array.isArray(libs.value) ? libs.value : [];
+        setDetected(valid);
+        // Also fetch top tracks from the best library
+        if (valid.length > 0) {
+          const best = valid.reduce((a, b) => a.trackCount >= b.trackCount ? a : b);
+          try {
+            const top = await invoke<TopTrack[]>("get_top_tracks", { source: best.type, limit: 10 });
+            if (Array.isArray(top) && top.length > 0) setSampleTracks(top);
+          } catch (e) { if (import.meta.env.DEV) console.error("[app] get_top_tracks failed:", e); }
+        }
       }
-    }
-    if (tracks.status === "fulfilled" && Array.isArray(tracks.value)) {
-      setPreloadedTracks(tracks.value);
-      // Cache track count for system info / crash reports
-      try { localStorage.setItem("cadence_track_count", String(tracks.value.length)); } catch {} // best-effort
-    }
-    if (playlists.status === "fulfilled" && playlists.value) {
-      setPreloadedPlaylists(playlists.value);
-    }
+      if (tracks.status === "fulfilled" && Array.isArray(tracks.value)) {
+        setPreloadedTracks(tracks.value);
+        // Cache track count for system info / crash reports
+        try { localStorage.setItem("cadence_track_count", String(tracks.value.length)); } catch {} // best-effort
+      }
+      if (playlists.status === "fulfilled" && playlists.value) {
+        setPreloadedPlaylists(playlists.value);
+      }
+    })();
+    return preloadPromiseRef.current;
   }, []);
 
   // ── Splash done → route to perm gate or app ───────────
@@ -443,9 +513,8 @@ function AppInner() {
             localStorage.setItem("cadence_prefs",        JSON.stringify({ ...existingPrefs, ...p }));
             localStorage.setItem("cadence_onboarded",    "1");
             localStorage.setItem("cadence_top_features", JSON.stringify(p.topFeatures ?? []));
-            const zoomMap: Record<string, number> = { compact: 0.85, default: 1.0, large: 1.15 };
-            const zoom = zoomMap[p.displaySize ?? "default"] || 1.0;
-            document.documentElement.style.zoom = String(zoom);
+            invoke("mark_onboarding_complete").catch(() => {});
+            applyDisplayZoom(p.displaySize);
           }}
         />
         </div>

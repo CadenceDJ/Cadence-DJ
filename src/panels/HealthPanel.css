@@ -667,28 +667,42 @@
 .hp-drill-col-artist { flex: 2; min-width: 0; color: var(--text-2); padding-right: 12px; }
 .hp-drill-col-info { flex: 1.5; min-width: 0; padding-right: 12px; }
 .hp-drill-col-source { flex: 0 0 70px; text-align: right; }
+.hp-drill-list--metadata .hp-drill-col-title { flex: 2.4; }
+.hp-drill-list--metadata .hp-drill-col-artist { flex: 1.55; }
+.hp-drill-list--metadata .hp-drill-col-info { flex: 2.4; }
 
 /* ── Sync Conflict inline display — cleaner pick UI ──── */
-.hp-sync-conflicts { display: flex; flex-wrap: wrap; gap: 4px; }
+.hp-sync-conflicts {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 4px;
+  overflow: hidden;
+}
 .hp-sync-field {
   display: inline-flex; align-items: center; gap: 4px;
   font-size: 12px; background: rgba(196,122,172,0.06);
   border: 1px solid rgba(196,122,172,0.12); border-radius: 5px;
   padding: 2px 6px; line-height: 1.3;
+  min-width: 0; max-width: 280px; flex: 0 1 auto;
+  overflow: hidden;
 }
-.hp-sync-label { font-weight: 700; color: var(--accent-orchid, #C47AAC); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; }
-.hp-sync-values { display: inline-flex; gap: 3px; align-items: center; }
+.hp-sync-label { font-weight: 700; color: var(--accent-orchid, #C47AAC); font-size: 12px; text-transform: uppercase; letter-spacing: 0.03em; flex-shrink: 0; }
+.hp-sync-values { display: inline-flex; gap: 3px; align-items: center; min-width: 0; overflow: hidden; }
 .hp-sync-vs { font-size: 11px; /* intentional: tight badge */ color: var(--text-4); font-weight: 600; }
 .hp-sync-pick {
   border: none; cursor: pointer; font-family: inherit;
   font-size: 12px; padding: 1px 6px; border-radius: 3px;
   transition: background 0.15s, color 0.15s;
+  min-width: 0; max-width: 110px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .hp-sync-pick-rb { color: var(--accent-orange); background: rgba(var(--accent-orange-rgb),0.08); }
 .hp-sync-pick-sr { color: #00d4ff; background: rgba(0,212,255,0.08); }
 .hp-sync-pick-rb:hover { background: rgba(var(--accent-orange-rgb),0.2); }
 .hp-sync-pick-sr:hover { background: rgba(0,212,255,0.2); }
-.hp-sync-ro { font-size: 12px; color: var(--text-3); }
+.hp-sync-ro {
+  font-size: 12px; color: var(--text-3);
+  min-width: 0; max-width: 110px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 .hp-drill-enrich-btn {
   flex: 0 0 24px; display: flex; align-items: center; justify-content: center;

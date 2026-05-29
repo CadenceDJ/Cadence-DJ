@@ -8,8 +8,17 @@ import type { DuplicateCluster } from "../lib/duplicates";
 
 // ── Shared constants ─────────────────────────────────────
 
-const ROW_H = 34;
+const DEFAULT_ROW_H = 36;
 const OVERSCAN = 12;
+
+function rowHeightForView(activeView: string): number {
+  if (activeView === "health-missing-files") return 38;
+  return DEFAULT_ROW_H;
+}
+
+function viewClassSuffix(activeView: string): string {
+  return activeView.replace(/^health-/, "");
+}
 
 // ── HealthTrack type (matches backend shape) ─────────────
 
@@ -132,19 +141,21 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
     setScrollTop(e.currentTarget.scrollTop);
   }, []);
 
-  const totalH = filtered.length * ROW_H;
-  const startIdx = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN);
-  const endIdx = Math.min(filtered.length, Math.ceil((scrollTop + viewH) / ROW_H) + OVERSCAN);
-  const offsetY = startIdx * ROW_H;
+  const rowH = rowHeightForView(activeView);
+  const viewSuffix = viewClassSuffix(activeView);
+  const totalH = filtered.length * rowH;
+  const startIdx = Math.max(0, Math.floor(scrollTop / rowH) - OVERSCAN);
+  const endIdx = Math.min(filtered.length, Math.ceil((scrollTop + viewH) / rowH) + OVERSCAN);
+  const offsetY = startIdx * rowH;
 
   return (
-    <div className="hp-drill-list-body" ref={containerRef} onScroll={onScroll}>
+    <div className={`hp-drill-list-body hp-drill-list-body--${viewSuffix}`} ref={containerRef} onScroll={onScroll}>
       <div style={{ height: totalH, position: "relative" }}>
         <div style={{ position: "absolute", top: offsetY, left: 0, right: 0 }}>
           {filtered.slice(startIdx, endIdx).map((t, i) => (
             <div key={`${t.filePath}-${startIdx + i}`}
-              className={`hp-drill-row${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}${flaggedPaths?.has(t.filePath) ? " hp-drill-row-flagged" : ""}`}
-              style={{ height: ROW_H }}
+              className={`hp-drill-row hp-drill-row--${viewSuffix}${selectedPaths?.has(t.filePath) ? " hp-drill-row-selected" : ""}${flaggedPaths?.has(t.filePath) ? " hp-drill-row-flagged" : ""}`}
+              style={{ height: rowH }}
               onContextMenu={onRowContextMenu ? (e) => { e.preventDefault(); onRowContextMenu(t, e); } : undefined}>
               {onToggleSelect && (
                 <span className="hp-drill-col hp-drill-col-check">
@@ -230,17 +241,18 @@ export function VirtualDrillList({ filtered, activeView, sourceLabel, onRemoveTr
                       {classChip}
                       {detail.conflicts.map(c => {
                         const canResolve = ["title", "bpm", "artist", "key", "genre"].includes(c.field);
+                        const fieldTitle = `${c.field}: rekordbox "${c.rb_value || "(empty)"}" vs Serato "${c.sr_value || "(empty)"}`;
                         return (
-                          <span key={c.field} className="hp-sync-field">
+                          <span key={c.field} className="hp-sync-field" title={fieldTitle}>
                             <span className="hp-sync-label">{c.field}</span>
                             {canResolve && onResolveConflict ? (
                               <span className="hp-sync-values">
-                                <button className="hp-sync-pick hp-sync-pick-rb" title="Overwrite Serato with the rekordbox value"
+                                <button className="hp-sync-pick hp-sync-pick-rb" title={`Overwrite Serato with: ${c.rb_value || "(empty)"}`}
                                   onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.rb_value, "serato"); }}>
                                   {c.rb_value.slice(0, 18)}
                                 </button>
                                 <span className="hp-sync-vs">vs</span>
-                                <button className="hp-sync-pick hp-sync-pick-sr" title="Overwrite rekordbox with the Serato value"
+                                <button className="hp-sync-pick hp-sync-pick-sr" title={`Overwrite rekordbox with: ${c.sr_value || "(empty)"}`}
                                   onClick={(e) => { e.stopPropagation(); onResolveConflict(t.filePath, c.field, c.sr_value, "rekordbox"); }}>
                                   {c.sr_value.slice(0, 18)}
                                 </button>

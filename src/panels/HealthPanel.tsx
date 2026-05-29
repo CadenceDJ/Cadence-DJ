@@ -2202,7 +2202,7 @@ function HealthDrilldown({ activeView, onBack, onNavigate, onEditTrackTags, onEn
       })()}
 
       {!loading && !error && tracks.length > 0 && (
-        <div className="hp-drill-list" data-multiselect-scope={hasMultiSelect ? "true" : undefined}>
+        <div className={`hp-drill-list hp-drill-list--${activeView.replace(/^health-/, "")}`} data-multiselect-scope={hasMultiSelect ? "true" : undefined}>
           {/* Batch action toolbar for multi-select drilldowns */}
           {hasMultiSelect && selectedPaths.size > 0 && (
             <div className="hp-drill-batch-bar">

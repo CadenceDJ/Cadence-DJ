@@ -1,35 +1,43 @@
 # Cadence — Current Execution (read-first)
 
-> **Authoritative as of 2026-05-28 (0.9.9 shipped; later numbering superseded).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
+> **Authoritative as of 2026-05-29 (0.9.9 refreshed; later numbering superseded).** Compact, fast-load. Branch off here, not from `current-plan.md` (archived) or `PICKUP.md` (low-trust).
 
 ## Repo
 
-- **HEAD:** 0.9.9 shipped on `main`; previous local-only LibraryPanel commit message was relabeled to 0.9.9 before push.
-- **Branch:** `main` · `origin/main` pushed · `v0.9.9` points at the shipped release commit. Superseded `v0.9.10` tag deleted locally and from origin.
+- **HEAD:** 0.9.9 shipped on `main`; 2026-05-29 same-version refresh fixes the residual default-scaling launch window size.
+- **Branch:** `main` · `origin/main` pushed · `v0.9.9` remains the original shipped release tag unless product explicitly asks to move it. Superseded `v0.9.10` tag deleted locally and from origin.
 - **Version:** `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, `src-tauri/tauri.conf.json`, and `src/changelog.ts`.
-- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,384 bytes, SHA-256 `d2e04f22983fae02284644425a2045511d867f897c78f4ac327e64d60c6b43ce`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `eea1b467-a6c2-4fb4-ad01-9e4a7459dfdc`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to this DMG with `X-Cadence-Version: 0.9.9`. Superseded `0.9.10` and accidental random-suffixed `0.9.9` Blob objects deleted.
+- **Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,613 bytes, SHA-256 `7adde8306e133310a8fad0bec291281b3eb963aa3faa4cb20ea33e5643d7d9d1`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `3d02f0ba-8917-4332-a462-da346a196465`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to this DMG with `X-Cadence-Version: 0.9.9`. Superseded `0.9.10` and accidental random-suffixed `0.9.9` Blob objects deleted.
 - **Working tree:** intentional pre-existing modifications not part of release remain `D website-animated`, `?? .codex/`, `?? plans/archive/audit-2026-04-25-*.zip`, `?? plans/audit-2026-04-25-full-a-z/Archive.zip`, `?? scripts/rb-boost.sh`. Do not bundle those into the release commit.
 
-## Verification truth (0.9.9 shipped build)
+## Verification truth (0.9.9 refreshed build)
 
 - `npx tsc --noEmit` — clean
 - `npx vitest run` — **216 passed**, 0 failed
 - `cd src-tauri && cargo check --lib` — passed with pre-existing objc macro warnings + `core/credentials.rs` `unused_mut`
 - `npm run build` — clean, existing chunk-size warning only
+- `npm run desktop:build -- --target universal-apple-darwin` — built and signed `Cadence_0.9.9_universal.dmg`
+- `xcrun notarytool submit ... --keychain-profile cadence --wait` — accepted, submission `3d02f0ba-8917-4332-a462-da346a196465`
+- `xcrun stapler staple` + `xcrun stapler validate` — stapled and validated
+- `spctl -a -vv -t open --context context:primary-signature` — local and downloaded DMGs accepted, `source=Notarized Developer ID`
+- Published DMG download — 22,700,613 bytes, SHA-256 `7adde8306e133310a8fad0bec291281b3eb963aa3faa4cb20ea33e5643d7d9d1`
+- `/api/download` — redirects to the same `Cadence_0.9.9_universal.dmg` URL with `X-Cadence-Version: 0.9.9`
 - `npm run runtime:audit` — passed, 14 captures / 8 expected dev-only logs
 - `git diff --check` — clean
 - Static grid-template hazard greps — clean for fixed-min `fr` patterns
 - `/private/tmp/cadence-layout-audit.mjs` at `1100x982` — passes Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights
 
-## 0.9.9 status — SHIPPED 2026-05-28
+## 0.9.9 status — SHIPPED 2026-05-28, REFRESHED 2026-05-29
 
 The old `0.9.9` artifact was not downloaded, so the layout/window-hard-cap candidate was shipped as `0.9.9`. The changelog top entry is a single `0.9.9` entry that folds in the whole-app reflow fix and the every-launch visibleFrame hard cap. Per-slice file:line evidence for the original 0.9.9 work remains in `PICKUP.md` and full rationale at `/Users/nadim/.claude/plans/effervescent-crunching-pelican.md`.
 
+The 2026-05-29 same-version refresh keeps `0.9.9` but replaces the public DMG to normalize first launch, zoomed windows, and display-sized restored windows back to the centered 1200x800 default capped to the current visible frame. The window-state plugin now restores only size and position, not maximized/fullscreen/visibility state.
+
 **Headline groups:**
 
-- **Trust / safety:** `show_window_gentle` rewrite (constrainFrameRect + visibleFrame, multi-display, re-clamp on Moved/ScaleFactorChanged); process panic hook with crash-log; `restore_rekordbox_backup_inner` pre-restore snapshot; OAuth CSRF dev-bypass removed + persistent TTL store.
+- **Trust / safety:** `show_window_gentle` rewrite (centered default frame capped to visibleFrame, multi-display, re-clamp on Moved/ScaleFactorChanged); process panic hook with crash-log; `restore_rekordbox_backup_inner` pre-restore snapshot; OAuth CSRF dev-bypass removed + persistent TTL store.
 - **Architectural primitives:** `core/error.rs::CadenceError` typed envelope; `core/db.rs::apply_migrations` PRAGMA user_version ladder; `core/backup_commands.rs::snapshot_rb_for_restore` extracted helper; `src/auth/csrfState.ts` storage wrapper; `--panel-max-w-{base,md,lg}` tokens at AppShell.css :root.
-- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220; traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC; restored windows are hard-capped to the visible display every launch; AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel/nav surface now carry defensive `min-width: 0` / shrink-safe grid guards where nowrap/fixed-min content could otherwise push past the viewport.
+- **14" MBP visibility:** all panel @media breakpoints lowered 1400/1800 → 1200/1600; default sidebar 250 → 220; traffic-light carve-out on Splash + Onboarding drag regions; pre-paint display-zoom in main.tsx eliminates FOUC; restored windows are hard-capped to the visible display every launch and display-sized restores normalize to the default launch frame; AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel/nav surface now carry defensive `min-width: 0` / shrink-safe grid guards where nowrap/fixed-min content could otherwise push past the viewport.
 - **Data correctness:** 14 state-affecting `.catch(() => {})` IPC swallows converted (LibraryPanel tag/notes, SettingsPanel persistence, HealthPanel cache clears as console.warn, AppShell filter, BatchEnrich cancel); `set_library_paths` validated; `get_library_paths` + `get_top_tracks` in Result<_, String>; `set_quality_threshold` invalidates analysis_meta via new `invalidate_analysis_freshness`; Onboarding `cadence_fs_primed` sessionStorage → localStorage.
 - **Polish:** HealthPanel 33 raw text-color rgba → tokens (`--text-{1..4,muted}`); `--text-muted` lifted to WCAG AA; sidebar resize handle keyboard-accessible (role=separator, arrow keys, Home/End); toast cap-3 + 2s dedup; `data-selectable` applied to toast bodies + version string; CSP `data:` URIs dropped.
 

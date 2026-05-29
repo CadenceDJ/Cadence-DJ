@@ -3545,6 +3545,23 @@ fn clamp_window_to_visible_frame_macos(window: &tauri::Window) {
             return;
         }
         let current: NSRect = objc::msg_send![ns_win, frame];
+        let visible: NSRect = objc::msg_send![screen, visibleFrame];
+        let margin: f64 = 24.0;
+        let max_w = (visible.size.width - margin * 2.0).max(960.0).min(visible.size.width);
+        let max_h = (visible.size.height - margin * 2.0).max(600.0).min(visible.size.height);
+        if current.size.width > visible.size.width || current.size.height > visible.size.height {
+            let new_w = current.size.width.min(max_w);
+            let new_h = current.size.height.min(max_h);
+            let target = NSRect::new(
+                cocoa::foundation::NSPoint::new(
+                    visible.origin.x + (visible.size.width - new_w) / 2.0,
+                    visible.origin.y + (visible.size.height - new_h) / 2.0,
+                ),
+                cocoa::foundation::NSSize::new(new_w, new_h),
+            );
+            let _: () = objc::msg_send![ns_win, setFrame: target display: YES animate: false];
+            return;
+        }
         let constrained: NSRect =
             objc::msg_send![ns_win, constrainFrameRect: current toScreen: screen];
         let shifted = (constrained.origin.x - current.origin.x).abs() > 0.5
@@ -3556,6 +3573,30 @@ fn clamp_window_to_visible_frame_macos(window: &tauri::Window) {
                 objc::msg_send![ns_win, setFrame: constrained display: YES animate: false];
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn centered_cadence_frame_for_visible_frame(
+    visible: cocoa::foundation::NSRect,
+) -> cocoa::foundation::NSRect {
+    let margin: f64 = 24.0;
+    let default_w: f64 = 1200.0;
+    let default_h: f64 = 800.0;
+    let min_w: f64 = 960.0;
+    let min_h: f64 = 600.0;
+
+    let max_w = (visible.size.width - margin * 2.0).max(min_w).min(visible.size.width);
+    let max_h = (visible.size.height - margin * 2.0).max(min_h).min(visible.size.height);
+    let target_w = default_w.min(max_w);
+    let target_h = default_h.min(max_h);
+
+    cocoa::foundation::NSRect::new(
+        cocoa::foundation::NSPoint::new(
+            visible.origin.x + (visible.size.width - target_w) / 2.0,
+            visible.origin.y + (visible.size.height - target_h) / 2.0,
+        ),
+        cocoa::foundation::NSSize::new(target_w, target_h),
+    )
 }
 
 /// Show the window and bring it to front, after ensuring its frame fits
@@ -3583,14 +3624,11 @@ fn clamp_window_to_visible_frame_macos(window: &tauri::Window) {
 ///     mainScreen]`. If there are no screens, just show as-is.
 ///   • Read `[screen visibleFrame]` — bounds minus menu bar (top) and
 ///     Dock. This is the safe placement area.
-///   • Detect first launch by comparing the window's current size to the
-///     Tauri-configured default (1200×800). If it matches, the window-state
-///     plugin found no saved frame → this is a fresh launch → open large by
-///     setting the frame to `visibleFrame` minus a 24pt margin.
-///   • Otherwise, the window was restored from prior state. Run it through
-///     `[ns_win constrainFrameRect:toScreen:]` — Apple's own clamp — and
-///     apply only if it actually shifted (preserves the user's intentional
-///     size while fixing off-screen restored state).
+///   • Fresh launches and display-sized restored windows normalize to the
+///     configured 1200×800 default, capped to the visible frame.
+///   • Otherwise, the window was restored from prior state. Keep the user's
+///     size when it is reasonable, but shrink frames that no longer fit and
+///     run position through `[ns_win constrainFrameRect:toScreen:]`.
 ///   • Always end with `makeKeyAndOrderFront:`.
 #[tauri::command]
 fn show_window_gentle(window: tauri::Window) {
@@ -3643,7 +3681,7 @@ fn show_window_gentle(window: tauri::Window) {
 
             // Sentinel file under Application Support tracks "has this
             // window ever been shown on this machine?" — used only to
-            // decide whether to open at visibleFrame on first launch.
+            // decide whether to normalize to the default launch size.
             // Size clamping runs every launch regardless.
             let sentinel_path = std::env::var("HOME").ok().map(|h| {
                 format!("{}/Library/Application Support/Cadence/.window-shown", h)
@@ -3654,28 +3692,24 @@ fn show_window_gentle(window: tauri::Window) {
             };
 
             let margin: f64 = 24.0;
-            let max_w = (visible.size.width - margin * 2.0).max(960.0);
-            let max_h = (visible.size.height - margin * 2.0).max(600.0);
+            let max_w = (visible.size.width - margin * 2.0).max(960.0).min(visible.size.width);
+            let max_h = (visible.size.height - margin * 2.0).max(600.0).min(visible.size.height);
+            let target = centered_cadence_frame_for_visible_frame(visible);
+            let is_zoomed: bool = objc::msg_send![ns_win, isZoomed];
+            let is_display_sized = current.size.width >= visible.size.width - margin * 2.5
+                || current.size.height >= visible.size.height - margin * 2.5;
 
-            if is_first_launch {
-                // Fresh launch on this machine — open at visibleFrame - 24
-                // unconditionally. The result fills the usable display
-                // deterministically (no dependence on the delegate's
-                // standard-frame logic).
-                let target = NSRect::new(
-                    cocoa::foundation::NSPoint::new(
-                        visible.origin.x + margin,
-                        visible.origin.y + margin,
-                    ),
-                    cocoa::foundation::NSSize::new(max_w, max_h),
-                );
+            if is_first_launch || is_zoomed || is_display_sized {
+                if is_zoomed {
+                    let _: () = objc::msg_send![ns_win, zoom: nil];
+                }
                 eprintln!(
-                    "[window] first-launch resize → ({:.0},{:.0},{:.0},{:.0})",
+                    "[window] normalize → ({:.0},{:.0},{:.0},{:.0})",
                     target.origin.x, target.origin.y, target.size.width, target.size.height
                 );
                 let _: () = objc::msg_send![ns_win, setFrame: target display: YES animate: false];
             } else {
-                // Returning user. Three checks, in order:
+                // Returning user. Two checks, in order:
                 //
                 // 1. Hard size cap. If width OR height exceeds the screen's
                 //    visible-frame size, force-resize to fit. Apple's
@@ -6639,7 +6673,14 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_deep_link::init())
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION,
+                )
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             open_url_fallback,
             cancel_operation,
@@ -6834,13 +6875,10 @@ pub fn run() {
             credentials_init_and_migrate();
 
             // ── Main window ─────────────────────────────────────
-            // NOTE: Window starts at tauri.conf.json defaults (1120×770, centered).
-            // The frontend (App.tsx / Onboarding.tsx) applies the correct geometry
-            // once the boot pipeline decides on a mode (onboarding → 75% centered,
-            // main → maximize).  We intentionally do NOT resize here to avoid
-            // setting a "restore-from-maximize" size tied to the primary display,
-            // which would cause an unexpected size jump when the user later
-            // unmaximizes on a different display.
+            // NOTE: Window starts at tauri.conf.json defaults (1200×800, centered).
+            // The frontend calls show_window_gentle once React has painted; that
+            // command clamps restored state and normalizes display-sized windows
+            // without stealing focus during native setup.
             let window = match app.get_webview_window("main") {
                 Some(w) => w,
                 None => {

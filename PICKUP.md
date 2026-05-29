@@ -2,19 +2,19 @@
 
 > **NOT EXECUTION TRUTH.** Canonical execution lives in `plans/CADENCE-CURRENT-EXECUTION.md` and repo HEAD. This file is a session-resume hint only.
 
-**Resume keyword:** `cadence-0.9.9-shipped-2026-05-28`
+**Resume keyword:** `cadence-0.9.9-refreshed-2026-05-29`
 **Authoritative for execution:** `plans/CADENCE-CURRENT-EXECUTION.md` + repo HEAD.
 **Read first after restart:** `plans/CADENCE-CURRENT-EXECUTION.md`, then this file's "Current State" section.
 
 ## Current State
 
-Cadence **0.9.9 is shipped** as of 2026-05-28 ~01:35 ET. Per product direction on 2026-05-27, no user had downloaded the prior 0.9.9 artifact, so the numbering was reused for this whole-app layout/window-hard-cap release. The version is `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
+Cadence **0.9.9 is shipped** as of 2026-05-28 ~01:35 ET and **refreshed in place** on 2026-05-29 for the residual default-scaling launch window size. Per product direction on 2026-05-27, no user had downloaded the prior 0.9.9 artifact, so the numbering was reused for this whole-app layout/window-hard-cap release. The version is `0.9.9` across `VERSION`, `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`.
 
 **0.9.9 layout audit status:** the first local commit fixed the Library track list only. The current pass extends the same CSS-grid/flex defensive sizing pattern across AppShell/sidebar/topbar, Splash, Onboarding, `src/health-next`, and every panel CSS surface. The remaining LibraryPanel overflow found by the 1100px audit was fixed by making both fixed and resized grid tracks `minmax(0, <preferred px>)`, constraining header/cell child text, and hiding the closed info drawer instead of leaving it as a visible off-canvas element.
 
-**Verification for 0.9.9:** `npx tsc --noEmit` clean, `npx vitest run` 216 passed, `cd src-tauri && cargo check --lib` passed with pre-existing warnings, `npm run build` passed with the existing chunk-size warning, `npm run runtime:audit` passed with 14 captures / 8 expected dev logs, `git diff --check` clean, static grid-template hazard greps clean, and `/private/tmp/cadence-layout-audit.mjs` passes at `1100x982` across Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights.
+**Verification for 0.9.9:** `npx tsc --noEmit` clean, `npx vitest run` 216 passed, `cd src-tauri && cargo check --lib` passed with pre-existing warnings, `npm run build` passed with the existing chunk-size warning, refreshed universal DMG signed/notarized/stapled/Gatekeeper accepted, downloaded public DMG hash verified, `npm run runtime:audit` passed with 14 captures / 8 expected dev logs, `git diff --check` clean, static grid-template hazard greps clean, and `/private/tmp/cadence-layout-audit.mjs` passes at `1100x982` across Splash, Onboarding, Library All/Recent, Music Stores, Library Health, Missing Files, Duplicates, Low Quality, Missing Tags, Stale Tracks, Sync Conflicts, Organize Files, Set Builder, Practice, USB Export, Library Sync, Community, Account, Backups, Feedback, Settings, and Library Insights.
 
-**Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,384 bytes, SHA-256 `d2e04f22983fae02284644425a2045511d867f897c78f4ac327e64d60c6b43ce`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `eea1b467-a6c2-4fb4-ad01-9e4a7459dfdc`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to the 0.9.9 DMG with `X-Cadence-Version: 0.9.9`. The superseded 0.9.10 tag and Blob DMG were deleted.
+**Distribution:** `https://foyuc0p7qi2dj5po.public.blob.vercel-storage.com/Cadence_0.9.9_universal.dmg` (22,700,613 bytes, SHA-256 `7adde8306e133310a8fad0bec291281b3eb963aa3faa4cb20ea33e5643d7d9d1`, universal arm64 + x86_64, signed, notarized, stapled, Gatekeeper `accepted`, Apple submission `3d02f0ba-8917-4332-a462-da346a196465`). `/api/version.json` reports `0.9.9`; `/api/download` redirects to the 0.9.9 DMG with `X-Cadence-Version: 0.9.9`. The superseded 0.9.10 tag, old Blob DMG bytes, and accidental random-suffixed 0.9.9 Blob objects were deleted.
 
 ### Superseded 0.9.10 Context
 
@@ -22,7 +22,7 @@ Cadence had a local/tagged **0.9.10** hotfix candidate for a residual window-siz
 
 **Root cause**: 0.9.9's "restored" branch used `[NSWindow constrainFrameRect:toScreen:]` — Apple's clamp guarantees title-bar accessibility, NOT size containment. An oversized saved frame stayed oversized.
 
-**Folded 0.9.9 fix** (`src-tauri/src/lib.rs::show_window_gentle`): every launch now checks `current.width > visible.width || current.height > visible.height` and force-resizes to `visibleFrame - 24` recentered if so. Apple's `constrainFrameRect` still runs for position-only clamps. Added diagnostic `eprintln!` of visible + current rects so any future bug report has rect numbers to diff. Build also went through cleanly when `APPLE_SIGNING_IDENTITY` was exported before `npm run tauri build`, so Tauri signed inline.
+**Folded 0.9.9 fix** (`src-tauri/src/lib.rs::show_window_gentle`): every launch now keeps reasonable restored user sizes, hard-shrinks frames larger than the current visible display, and normalizes first-launch, zoomed, or display-sized restored windows to a centered 1200x800 default capped to the visible frame. Apple's `constrainFrameRect` still runs for position-only clamps. The window-state plugin now restores only size and position, not maximized/fullscreen/visibility state. Build also went through cleanly when `APPLE_SIGNING_IDENTITY` was exported before `npm run tauri build`, so Tauri signed inline.
 
 The old `0.9.10` DMG/submission and old `0.9.9` submission are superseded for public release. The final public artifact is `Cadence_0.9.9_universal.dmg`.
 
@@ -31,9 +31,9 @@ The old `0.9.10` DMG/submission and old `0.9.9` submission are superseded for pu
 2. `export RB_KEY=402fd482c38817c35ffa8ffb8c7d93143b749e7d315df7a81732a1ff43608497` (public rekordbox 6 SQLCipher key; also the debug-build fallback at `src-tauri/src/lib.rs:5072`).
 3. `export APPLE_SIGNING_IDENTITY="Developer ID Application: Nadim Ukani (9LAATNN9NA)"`.
 4. `npm run tauri -- build --target universal-apple-darwin` — built and inline-signed `src-tauri/target/universal-apple-darwin/release/bundle/dmg/Cadence_0.9.9_universal.dmg`.
-5. `xcrun notarytool submit ... --keychain-profile cadence --wait` — Accepted, submission `eea1b467-a6c2-4fb4-ad01-9e4a7459dfdc`.
-6. `xcrun stapler staple` + `spctl --assess --type install -v` — stapled and Gatekeeper `accepted`, `source=Notarized Developer ID`.
-7. `vercel blob put ... --pathname Cadence_0.9.9_universal.dmg --access public --allow-overwrite true` with `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`.
+5. `xcrun notarytool submit ... --keychain-profile cadence --wait` — Accepted, latest submission `3d02f0ba-8917-4332-a462-da346a196465`.
+6. `xcrun stapler staple` + `xcrun stapler validate` + `spctl -a -vv -t open --context context:primary-signature` — stapled and Gatekeeper `accepted`, `source=Notarized Developer ID`.
+7. `vercel blob put ... --pathname Cadence_0.9.9_universal.dmg --access public --allow-overwrite` with `cadence_builds_READ_WRITE_TOKEN` from `Projects/Cadence/Website/Live/.env.local`.
 8. Deleted superseded `Cadence_0.9.10_universal.dmg` and accidental random-suffixed `Cadence_0.9.9_universal-*.dmg` from the cadence builds Blob store.
 
 **Pre-push audit findings** (independent correctness + security + clean-state pass): 1 blocker (CSP `data:` regression broke FeedbackPanel screenshot thumbnails — fixed in `7db91f4`), 3 fixed risks (partial-snapshot in restore, 1200×800 first-launch heuristic false positive, loadLibrary cancel-token stale closure), 7 bounded follow-ups (crash-log rotation + permissions + path-sanitization, schema-version sync + downgrade warning, TOCTOU in restore, `from_db_error` substring tightening, focus-border ride-along revert — all fixed in `3f36fb0`). Two deliberately deferred: CSRF reject UX during link (touches 11 callsites of linkResolve signature; not bounded), and a single third-green design decision (kept all three with documented rationale at AppShell.css :root).
@@ -42,7 +42,7 @@ The full plan + per-slice rationale + end-to-end smoke walkthrough is at `/Users
 
 **What 0.9.9 covers (24 bounded slices, 23 commits):**
 
-- **Window sizing (`show_window_gentle`)** — replaced `NSWindow.zoom_:` toggle with `constrainFrameRect:toScreen:` + first-launch `visibleFrame` clamp. Multi-display correct via `[ns_win screen]` with `mainScreen` fallback. Also re-clamps on `WindowEvent::Moved` + `ScaleFactorChanged` (display hot-unplug, scale change).
+- **Window sizing (`show_window_gentle`)** — replaces `NSWindow.zoom_:` launch behavior with centered 1200x800 default sizing capped to `visibleFrame`, preserves reasonable restored user sizes, hard-shrinks frames larger than the current display, and normalizes display-sized restores. Multi-display correct via `[ns_win screen]` with `mainScreen` fallback. Also re-clamps on `WindowEvent::Moved` + `ScaleFactorChanged` (display hot-unplug, scale change).
 - **Typed error envelope** — new `src-tauri/src/core/error.rs` with `CadenceError` enum (Validation, NotFound, RekordboxLocked, Io, Internal, Panicked). `impl From<CadenceError> for String` enables gradual migration from the legacy `Result<_, String>` surface.
 - **Process panic hook** — installed in `run()`; writes crash log to `~/Library/Application Support/Cadence/crash-<ISO>.log` with thread, location, version, payload, then chains to default. No more silently-aborted command threads + hanging IPC promises.
 - **Versioned DB migrations** — `apply_migrations()` ladder via `PRAGMA user_version` replaces the four `.ok()`-swallowed `ALTER TABLE` calls in `core/db.rs`. Idempotent for legacy 0.9.8 dbs already at v1 schema.

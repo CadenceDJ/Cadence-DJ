@@ -21,9 +21,8 @@ import { getSystemInfo } from "./lib/systemInfo.ts";
  */
 let _hasBooted = false;
 
-/* Window maximize is handled natively by Tauri config (maximized:true)
-   and tauri-plugin-window-state (restores last position/size).
-   No JS intervention needed — let macOS handle double-click, drag, etc. */
+/* Window placement is handled natively by Tauri config plus the Rust
+   show_window_gentle command. No JS sizing intervention needed. */
 
 const DEFAULT_PREFS: UserPreferences = {
   exportFormat: "both",
@@ -249,7 +248,7 @@ function AppInner() {
     return () => mq.removeEventListener("change", h);
   }, [prefs.theme]);
 
-  // Window positioning handled natively by Tauri config + window-state plugin
+  // Window positioning handled natively by Tauri config + show_window_gentle.
 
   // ── Library detection ─────────────────────────────────
   const runDetect = useCallback(async (): Promise<DetectedLibrary[]> => {
